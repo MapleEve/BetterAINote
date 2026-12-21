@@ -4,7 +4,6 @@
 仪表盘工作台、搜索、列表和转写轮询。
 
 ## 真实文件
-- `transcription-polling.ts`
 - `workstation.tsx`
 
 ## 下级入口

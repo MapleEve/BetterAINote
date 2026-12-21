@@ -7,10 +7,7 @@ import {
     isSourceProvider,
     sourceProviderSupportsCapability,
 } from "@/lib/data-sources/catalog";
-import {
-    buildDisplaySegments,
-    mergeSpeakerMaps,
-} from "@/lib/transcription/voice-transcribe-metadata";
+import { mergeSpeakerMaps } from "@/lib/transcription/voice-transcribe-metadata";
 import {
     enqueueTranscriptionJobs,
     getTranscriptionJobForRecording,
@@ -18,6 +15,7 @@ import {
     serializeTranscriptionJob,
 } from "@/server/modules/transcription/jobs";
 import { findOwnedRecording } from "./ownership";
+import { buildPublicProviderPayloadSegments } from "./serialize";
 
 export class RecordingTranscriptionError extends Error {
     constructor(
@@ -73,14 +71,13 @@ function serializeSavedTranscript(
         text: savedTranscription.text,
         detectedLanguage: savedTranscription.detectedLanguage ?? null,
         transcriptionType: savedTranscription.transcriptionType ?? null,
-        provider: savedTranscription.provider,
-        model: savedTranscription.model,
         speakerMap,
-        segments: buildDisplaySegments(
-            savedTranscription.providerPayload,
-            speakerMap,
-        ),
-        createdAt: savedTranscription.createdAt.toISOString(),
+        segments: savedTranscription.providerPayload
+            ? buildPublicProviderPayloadSegments(
+                  savedTranscription.providerPayload,
+                  speakerMap,
+              )
+            : null,
     };
 }
 
@@ -164,13 +161,15 @@ export async function queueRecordingTranscription(
         };
     }
 
-    await enqueueTranscriptionJobs(userId, [recordingId], { force });
+    const queue = await enqueueTranscriptionJobs(userId, [recordingId], {
+        force,
+    });
     const job = await getTranscriptionJobForRecording(userId, recordingId);
 
     return {
         status: 202,
         body: {
-            queued: true,
+            queued: queue.queued > 0,
             job: serializeTranscriptionJob(job),
         },
     };

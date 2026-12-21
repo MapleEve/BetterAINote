@@ -3,10 +3,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-    areDashboardTranscriptionJobsEqual,
-    getDashboardTranscriptionPollingKey,
-    resolveDashboardTranscriptionPoll,
-} from "@/features/dashboard/transcription-polling";
+    arePublicTranscriptionJobsEqual,
+    normalizePublicTranscriptionJob,
+    resolveTranscriptionState,
+} from "@/lib/transcription/job-state";
 
 const ROOT = path.join(process.cwd(), "src");
 
@@ -16,37 +16,48 @@ function readSource(relativePath: string) {
 
 describe("dashboard transcription polling", () => {
     it("does not treat an existing transcript as complete while the job is still active", () => {
-        const result = resolveDashboardTranscriptionPoll({
+        const result = resolveTranscriptionState({
             transcript: {
                 text: "old transcript",
+                detectedLanguage: null,
+                transcriptionType: null,
+                speakerMap: null,
+                segments: null,
             },
             job: {
                 status: "submitted",
                 remoteStatus: "transcribing",
-                lastError: null,
             },
         });
 
         expect(result).toEqual({
             state: "active",
+            transcript: {
+                text: "old transcript",
+                detectedLanguage: null,
+                transcriptionType: null,
+                speakerMap: null,
+                segments: null,
+            },
             job: {
                 status: "submitted",
                 remoteStatus: "transcribing",
-                lastError: null,
             },
         });
     });
 
     it("treats a transcript as complete once the job is no longer active", () => {
-        const result = resolveDashboardTranscriptionPoll({
+        const result = resolveTranscriptionState({
             transcript: {
                 text: "new transcript",
                 detectedLanguage: "zh",
+                transcriptionType: "private",
+                speakerMap: null,
+                segments: null,
             },
             job: {
                 status: "succeeded",
                 remoteStatus: null,
-                lastError: null,
             },
         });
 
@@ -59,57 +70,68 @@ describe("dashboard transcription polling", () => {
             job: {
                 status: "succeeded",
                 remoteStatus: null,
-                lastError: null,
             },
         });
     });
 
-    it("keeps the polling dependency stable for equivalent active job snapshots", () => {
+    it("keeps an old transcript visible while failed remains the lifecycle state", () => {
+        const result = resolveTranscriptionState({
+            transcript: {
+                text: "preserved transcript",
+                detectedLanguage: "en",
+                transcriptionType: "private",
+                speakerMap: null,
+                segments: null,
+            },
+            job: { status: "failed", remoteStatus: "failed" },
+        });
+
+        expect(result).toMatchObject({
+            state: "failed",
+            transcript: { text: "preserved transcript" },
+            job: { status: "failed" },
+        });
+    });
+
+    it("normalizes public job snapshots to status and whitelisted remote status only", () => {
         expect(
-            getDashboardTranscriptionPollingKey("rec-1", {
+            normalizePublicTranscriptionJob({
                 status: "submitted",
                 remoteStatus: "transcribing",
+                providerJobId: "must-not-escape",
+                lastError: "must-not-escape",
             }),
-        ).toBe(
-            getDashboardTranscriptionPollingKey("rec-1", {
-                status: "submitted",
-                remoteStatus: "transcribing",
-            }),
-        );
+        ).toEqual({ status: "submitted", remoteStatus: "transcribing" });
         expect(
-            getDashboardTranscriptionPollingKey("rec-1", {
-                status: "succeeded",
-                remoteStatus: null,
+            normalizePublicTranscriptionJob({
+                status: "processing",
+                remoteStatus: "provider-private-state",
             }),
-        ).toBeNull();
+        ).toEqual({ status: "processing", remoteStatus: null });
     });
 
     it("compares job snapshots without terminal-state update churn", () => {
         expect(
-            areDashboardTranscriptionJobsEqual(
+            arePublicTranscriptionJobsEqual(
                 {
                     status: "failed",
-                    remoteStatus: "error",
-                    lastError: "worker unavailable",
+                    remoteStatus: "failed",
                 },
                 {
                     status: "failed",
-                    remoteStatus: "error",
-                    lastError: "worker unavailable",
+                    remoteStatus: "failed",
                 },
             ),
         ).toBe(true);
         expect(
-            areDashboardTranscriptionJobsEqual(
+            arePublicTranscriptionJobsEqual(
                 {
                     status: "failed",
-                    remoteStatus: "error",
-                    lastError: "worker unavailable",
+                    remoteStatus: "failed",
                 },
                 {
-                    status: "failed",
-                    remoteStatus: "error",
-                    lastError: "timeout",
+                    status: "succeeded",
+                    remoteStatus: "completed",
                 },
             ),
         ).toBe(false);
@@ -130,14 +152,37 @@ describe("dashboard transcription polling", () => {
     it("wires active jobs through the real polling route with idempotent terminal updates", () => {
         const workstation = readSource("features/dashboard/workstation.tsx");
 
-        expect(workstation).toContain("getDashboardTranscriptionPollingKey(");
-        expect(workstation).toContain("resolveDashboardTranscriptionPoll");
-        expect(workstation).toMatch(
-            /fetch\([\s\S]*?\/api\/recordings\/\$\{recordingId\}\/transcribe/,
-        );
-        expect(workstation).toContain("areDashboardTranscriptionJobsEqual(");
+        expect(workstation).toContain("activeTranscriptionRecordingIdsKey");
+        expect(workstation).toContain("transcriptionPollsRef");
+        expect(workstation).toContain("pollRecordingTranscription(");
+        expect(workstation).toContain("arePublicTranscriptionJobsEqual(");
+        expect(workstation).toContain("setRecordingRetxState(");
         expect(workstation).toContain(
             "if (areTranscriptionsEqual(current, merged))",
+        );
+    });
+
+    it("lets the standalone owner leave the active state after a non-retryable poll error", () => {
+        const workstation = readSource("features/recordings/workstation.tsx");
+        const pollCatch = workstation.slice(
+            workstation.indexOf("void pollRecordingTranscription(recording.id"),
+        );
+        const catchBlock = pollCatch.slice(
+            pollCatch.indexOf("}).catch(() => {"),
+            pollCatch.indexOf("return () => {"),
+        );
+
+        expect(catchBlock).toContain(
+            'job: { status: "failed", remoteStatus: null }',
+        );
+        expect(workstation).toContain(
+            "setTranscriptionPollEpoch((epoch) => epoch + 1)",
+        );
+        expect(workstation).toContain(
+            "if (transcriptionJobActive || transcriptionSubmitting) {",
+        );
+        expect(catchBlock).toContain(
+            'toast.error(t("transcription.failedToLoad"))',
         );
     });
 });

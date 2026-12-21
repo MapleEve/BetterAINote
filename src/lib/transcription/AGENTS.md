@@ -7,6 +7,7 @@
 - `diarize.ts`
 - `format.ts`
 - `job-display.ts`
+- `job-state.ts`
 - `jobs.ts`
 - `public-errors.ts`
 - `transcribe-recording.ts`

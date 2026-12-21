@@ -9,7 +9,7 @@ import {
     isRecordingTagIcon,
     type RecordingTag,
 } from "@/lib/recording-tags";
-import { sanitizeTranscriptionJobLastError } from "@/lib/transcription/public-errors";
+import { normalizePublicTranscriptionRemoteStatus } from "@/lib/transcription/job-state";
 import {
     applySpeakerMap,
     buildDisplaySegments,
@@ -99,7 +99,6 @@ export type DashboardTranscriptionData = {
 export type DashboardTranscriptionJobData = {
     status: string;
     remoteStatus?: string | null;
-    lastError?: string | null;
 };
 
 export type RecordingDetailTranscriptionData = {
@@ -212,28 +211,38 @@ export function buildSerializedTranscriptSegments(
         });
 }
 
+export function buildPublicProviderPayloadSegments(
+    providerPayload: RecordingTranscriptionRow["providerPayload"],
+    speakerMap: Record<string, string> | null | undefined,
+): DashboardTranscriptSegment[] {
+    return (buildDisplaySegments(providerPayload, speakerMap) ?? []).flatMap(
+        (segment) => {
+            const text = segment.text?.trim();
+            if (!text) {
+                return [];
+            }
+
+            return [
+                {
+                    text,
+                    speakerLabel: segment.speakerLabel,
+                    displaySpeaker: segment.displaySpeaker,
+                    startMs: secondsToMs(segment.start),
+                    endMs: secondsToMs(segment.end),
+                },
+            ];
+        },
+    );
+}
+
 function buildProviderPayloadSegments(
     transcription: RecordingTranscriptionRow,
     speakerMap: Record<string, string> | null | undefined,
 ): DashboardTranscriptSegment[] {
-    return (
-        buildDisplaySegments(transcription.providerPayload, speakerMap) ?? []
-    ).flatMap((segment) => {
-        const text = segment.text?.trim();
-        if (!text) {
-            return [];
-        }
-
-        return [
-            {
-                text,
-                speakerLabel: segment.speakerLabel,
-                displaySpeaker: segment.displaySpeaker,
-                startMs: secondsToMs(segment.start),
-                endMs: secondsToMs(segment.end),
-            },
-        ];
-    });
+    return buildPublicProviderPayloadSegments(
+        transcription.providerPayload,
+        speakerMap,
+    );
 }
 
 function buildTranscriptSegments(
@@ -304,8 +313,9 @@ export function buildDashboardTranscriptionJobMap(
             row.recordingId,
             {
                 status: row.status,
-                remoteStatus: row.remoteStatus,
-                lastError: row.lastError,
+                remoteStatus: normalizePublicTranscriptionRemoteStatus(
+                    row.remoteStatus,
+                ),
             },
         ]),
     );
@@ -346,10 +356,8 @@ export function serializeRecordingDetailTranscriptionJob(
 
     return {
         status: transcriptionJob.status,
-        remoteStatus: transcriptionJob.remoteStatus,
-        lastError: sanitizeTranscriptionJobLastError(
-            transcriptionJob.lastError,
-            transcriptionJob.status,
+        remoteStatus: normalizePublicTranscriptionRemoteStatus(
+            transcriptionJob.remoteStatus,
         ),
     };
 }
@@ -381,12 +389,9 @@ export function serializeQueriedRecording(
         transcriptionJob: transcriptionJob
             ? {
                   status: transcriptionJob.status,
-                  remoteStatus: transcriptionJob.remoteStatus,
-                  lastError: sanitizeTranscriptionJobLastError(
-                      transcriptionJob.lastError,
-                      transcriptionJob.status,
+                  remoteStatus: normalizePublicTranscriptionRemoteStatus(
+                      transcriptionJob.remoteStatus,
                   ),
-                  updatedAt: transcriptionJob.updatedAt.toISOString(),
               }
             : null,
         transcript:
