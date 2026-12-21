@@ -88,7 +88,16 @@ import {
 } from "@/lib/platform/browser-router";
 import { writeBrowserClipboardText } from "@/lib/platform/clipboard";
 import type { RecordingTag } from "@/lib/recording-tags";
+import {
+    isActiveTranscriptionJob,
+    normalizePublicTranscriptionJob,
+    type TranscriptionStateResponse,
+} from "@/lib/transcription/job-state";
 import { cn } from "@/lib/utils";
+import {
+    pollRecordingTranscription,
+    queueRecordingTranscription,
+} from "@/services/transcription";
 import type { Recording } from "@/types/recording";
 
 interface Transcription {
@@ -283,6 +292,24 @@ async function readResponseError(response: Response, fallback: string) {
     }
 }
 
+function createTranscriptionSnapshot(
+    transcription: Transcription | undefined,
+    job: TranscriptionJob | undefined,
+): TranscriptionStateResponse {
+    return {
+        transcript: transcription
+            ? {
+                  text: transcription.text ?? "",
+                  detectedLanguage: transcription.detectedLanguage ?? null,
+                  transcriptionType: transcription.transcriptionType ?? null,
+                  speakerMap: transcription.speakerMap ?? null,
+                  segments: null,
+              }
+            : null,
+        job: normalizePublicTranscriptionJob(job),
+    };
+}
+
 export function RecordingWorkstation({
     recording,
     transcription,
@@ -317,12 +344,24 @@ export function RecordingWorkstation({
         useState<SourceReportAvailabilitySnapshot>(() =>
             createSourceReportAvailability(recording.sourceProvider),
         );
+    const [transcriptionSnapshot, setTranscriptionSnapshot] = useState(() =>
+        createTranscriptionSnapshot(transcription, transcriptionJob),
+    );
+    const [transcriptionSubmitting, setTranscriptionSubmitting] =
+        useState(false);
+    const [transcriptionPollEpoch, setTranscriptionPollEpoch] = useState(0);
+    const transcriptionSnapshotRef = useRef(transcriptionSnapshot);
+    transcriptionSnapshotRef.current = transcriptionSnapshot;
     const [liveSpeakerMap, setLiveSpeakerMap] = useState(
-        transcription?.speakerMap ?? null,
+        transcriptionSnapshot.transcript?.speakerMap ?? null,
     );
     const localTranscriptCopyText = useMemo(
-        () => applySpeakerMap(transcription?.text ?? "", liveSpeakerMap),
-        [liveSpeakerMap, transcription?.text],
+        () =>
+            applySpeakerMap(
+                transcriptionSnapshot.transcript?.text ?? "",
+                liveSpeakerMap,
+            ),
+        [liveSpeakerMap, transcriptionSnapshot.transcript?.text],
     );
     const [tagCatalog, setTagCatalog] = useState<RecordingTag[]>(
         recording.tags,
@@ -332,6 +371,9 @@ export function RecordingWorkstation({
     );
     const [tagManagerOpen, setTagManagerOpen] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
+    const transcriptionOperationVersionRef = useRef(0);
+    const transcriptionSnapshotRecordingIdRef = useRef(recording.id);
+    const transcriptionPollControllerRef = useRef<AbortController | null>(null);
     const moreAnchorRef = useRef<HTMLDivElement>(null);
     const moreTriggerRef = useRef<HTMLButtonElement>(null);
     const renameTriggerRef = useRef<HTMLButtonElement>(null);
@@ -350,7 +392,7 @@ export function RecordingWorkstation({
         hasAudio: recording.hasAudio,
     });
     const hasLocalTranscriptContent = Boolean(
-        transcription?.text || transcriptionJob,
+        transcriptionSnapshot.transcript?.text || transcriptionSnapshot.job,
     );
     const titleGenerationProviderConfigured = Boolean(
         titleGenerationSettings.titleGenerationApiKeySet &&
@@ -358,14 +400,14 @@ export function RecordingWorkstation({
     );
     const autoRenameDisabledReason = !titleGenerationProviderConfigured
         ? t("transcription.aiRenameConfigureFirst")
-        : !transcription?.text?.trim()
+        : !transcriptionSnapshot.transcript?.text.trim()
           ? t("transcription.aiRenameNeedsTranscript")
           : !canRenameRecording
             ? renameActionLabel
             : null;
     const canAutoRenameRecording = Boolean(
         canRenameRecording &&
-            transcription?.text?.trim() &&
+            transcriptionSnapshot.transcript?.text.trim() &&
             titleGenerationProviderConfigured &&
             !isSavingRename &&
             !isAutoRenaming &&
@@ -458,14 +500,81 @@ export function RecordingWorkstation({
     }, [recording.tags]);
 
     useEffect(() => {
+        transcriptionSnapshotRecordingIdRef.current = recording.id;
+        transcriptionOperationVersionRef.current += 1;
+        transcriptionPollControllerRef.current?.abort();
+        transcriptionPollControllerRef.current = null;
+        setTranscriptionSubmitting(false);
+        setTranscriptionSnapshot(
+            createTranscriptionSnapshot(transcription, transcriptionJob),
+        );
+    }, [recording.id, transcription, transcriptionJob]);
+
+    const transcriptionJobActive = isActiveTranscriptionJob(
+        transcriptionSnapshot.job,
+    );
+
+    // biome-ignore lint/correctness/useExhaustiveDependencies: transcriptionPollEpoch intentionally resubscribes after a submission superseded the poll.
+    useEffect(() => {
+        transcriptionPollControllerRef.current?.abort();
+        transcriptionPollControllerRef.current = null;
+        if (!transcriptionJobActive) {
+            return;
+        }
+
+        const controller = new AbortController();
+        const operationVersion = transcriptionOperationVersionRef.current + 1;
+        transcriptionOperationVersionRef.current = operationVersion;
+        transcriptionPollControllerRef.current = controller;
+
+        void pollRecordingTranscription(recording.id, {
+            signal: controller.signal,
+            onSnapshot: (snapshot) => {
+                if (
+                    controller.signal.aborted ||
+                    operationVersion !==
+                        transcriptionOperationVersionRef.current ||
+                    currentRecordingIdRef.current !== recording.id
+                ) {
+                    return;
+                }
+
+                setTranscriptionSnapshot((current) => ({
+                    transcript: snapshot.transcript ?? current.transcript,
+                    job: snapshot.job,
+                }));
+            },
+        }).catch(() => {
+            if (
+                !controller.signal.aborted &&
+                operationVersion === transcriptionOperationVersionRef.current &&
+                currentRecordingIdRef.current === recording.id
+            ) {
+                setTranscriptionSnapshot((current) => ({
+                    transcript: current.transcript,
+                    job: { status: "failed", remoteStatus: null },
+                }));
+                toast.error(t("transcription.failedToLoad"));
+            }
+        });
+
+        return () => {
+            controller.abort();
+            if (transcriptionPollControllerRef.current === controller) {
+                transcriptionPollControllerRef.current = null;
+            }
+        };
+    }, [recording.id, t, transcriptionJobActive, transcriptionPollEpoch]);
+
+    useEffect(() => {
         if (!showLocalTranscriptTab && activeTranscriptTab === "local") {
             setActiveTranscriptTab("source");
         }
     }, [activeTranscriptTab, showLocalTranscriptTab]);
 
     useEffect(() => {
-        setLiveSpeakerMap(transcription?.speakerMap ?? null);
-    }, [transcription?.speakerMap]);
+        setLiveSpeakerMap(transcriptionSnapshot.transcript?.speakerMap ?? null);
+    }, [transcriptionSnapshot.transcript?.speakerMap]);
 
     useEffect(() => {
         setSourceReportAvailability(
@@ -789,9 +898,84 @@ export function RecordingWorkstation({
         void handleAutoRename();
     }, [handleAutoRename]);
 
+    const transcribeRecording = useCallback(
+        async (force: boolean) => {
+            if (!canPrivateTranscribe) {
+                toast.error(
+                    transcriptionUnavailableReason ??
+                        t("transcription.failedToLoad"),
+                );
+                return;
+            }
+
+            transcriptionPollControllerRef.current?.abort();
+            const controller = new AbortController();
+            const operationVersion =
+                transcriptionOperationVersionRef.current + 1;
+            transcriptionOperationVersionRef.current = operationVersion;
+            transcriptionPollControllerRef.current = controller;
+            setTranscriptionSubmitting(true);
+
+            try {
+                const result = await queueRecordingTranscription(recording.id, {
+                    force,
+                    signal: controller.signal,
+                });
+                if (
+                    controller.signal.aborted ||
+                    operationVersion !==
+                        transcriptionOperationVersionRef.current ||
+                    currentRecordingIdRef.current !== recording.id
+                ) {
+                    return;
+                }
+
+                setTranscriptionSnapshot((current) => ({
+                    transcript: result.transcript ?? current.transcript,
+                    job: result.job,
+                }));
+                if (result.queued) {
+                    toast.success(
+                        force
+                            ? t("transcription.requeuedSuccess")
+                            : t("transcription.queuedSuccess"),
+                    );
+                } else if (
+                    !isActiveTranscriptionJob(result.job) &&
+                    !result.transcript
+                ) {
+                    toast.error(t("transcription.failedToLoad"));
+                }
+            } catch {
+                if (
+                    !controller.signal.aborted &&
+                    operationVersion ===
+                        transcriptionOperationVersionRef.current &&
+                    currentRecordingIdRef.current === recording.id
+                ) {
+                    toast.error(t("transcription.failedToLoad"));
+                }
+            } finally {
+                if (
+                    operationVersion ===
+                    transcriptionOperationVersionRef.current
+                ) {
+                    setTranscriptionSubmitting(false);
+                    // The submission superseded any running poll; resubscribe
+                    // so a job that is still active keeps refreshing.
+                    setTranscriptionPollEpoch((epoch) => epoch + 1);
+                }
+            }
+        },
+        [canPrivateTranscribe, recording.id, t, transcriptionUnavailableReason],
+    );
+
     const handleMoreRetranscribe = useCallback(async () => {
         setMoreOpen(false);
         moreTriggerRef.current?.focus({ preventScroll: true });
+        if (transcriptionJobActive || transcriptionSubmitting) {
+            return;
+        }
         if (!canPrivateTranscribe) {
             toast.error(
                 transcriptionUnavailableReason ??
@@ -812,37 +996,21 @@ export function RecordingWorkstation({
             confirmLabel: t("transcription.retranscribeConfirmLabel"),
             cancelLabel: t("common.cancel"),
         });
-        if (!confirmed) {
+        if (
+            !confirmed ||
+            isActiveTranscriptionJob(transcriptionSnapshotRef.current.job)
+        ) {
             return;
         }
 
-        try {
-            const response = await fetch(
-                `/api/recordings/${recording.id}/transcribe`,
-                {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ force: true }),
-                },
-            );
-            if (!response.ok) {
-                toast.error(
-                    await readResponseError(
-                        response,
-                        t("transcription.failedToLoad"),
-                    ),
-                );
-                return;
-            }
-            toast.success(t("transcription.requeuedSuccess"));
-        } catch {
-            toast.error(t("transcription.failedToLoad"));
-        }
+        await transcribeRecording(true);
     }, [
         canPrivateTranscribe,
         confirm,
-        recording.id,
         t,
+        transcribeRecording,
+        transcriptionJobActive,
+        transcriptionSubmitting,
         transcriptionUnavailableReason,
     ]);
 
@@ -912,7 +1080,7 @@ export function RecordingWorkstation({
     }, [localTranscriptCopyText, t]);
 
     const handleCopyRawTranscript = useCallback(async () => {
-        if (!transcription?.text?.trim()) {
+        if (!transcriptionSnapshot.transcript?.text.trim()) {
             toast.error(t("transcription.noTranscript"));
             return;
         }
@@ -943,7 +1111,7 @@ export function RecordingWorkstation({
         } finally {
             setCopyingAction(null);
         }
-    }, [recording.id, t, transcription?.text]);
+    }, [recording.id, t, transcriptionSnapshot.transcript?.text]);
 
     const durationLabel = `${Math.floor(recording.duration / 60000)}:${(
         (recording.duration % 60000) /
@@ -1547,6 +1715,10 @@ export function RecordingWorkstation({
                                                     <DropdownMenuItem
                                                         density="compact"
                                                         data-menu-item="retranscribe"
+                                                        disabled={
+                                                            transcriptionJobActive ||
+                                                            transcriptionSubmitting
+                                                        }
                                                         onSelect={() =>
                                                             void handleMoreRetranscribe()
                                                         }
@@ -1823,7 +1995,7 @@ export function RecordingWorkstation({
                                                 disabled={
                                                     copyingAction ===
                                                         "raw-transcript" ||
-                                                    !transcription?.text?.trim()
+                                                    !transcriptionSnapshot.transcript?.text.trim()
                                                 }
                                                 aria-busy={
                                                     copyingAction ===
@@ -1961,28 +2133,14 @@ export function RecordingWorkstation({
                                             transcribeUnavailableReason={
                                                 transcriptionUnavailableReason
                                             }
-                                            initialTranscription={
-                                                transcription?.text
+                                            snapshot={transcriptionSnapshot}
+                                            isSubmitting={
+                                                transcriptionSubmitting
                                             }
-                                            initialLanguage={
-                                                transcription?.detectedLanguage
-                                            }
-                                            initialType={
-                                                transcription?.transcriptionType
-                                            }
-                                            initialSpeakerMap={liveSpeakerMap}
-                                            initialJobStatus={
-                                                transcriptionJob?.status
-                                            }
-                                            initialJobRemoteStatus={
-                                                transcriptionJob?.remoteStatus
-                                            }
-                                            initialJobError={
-                                                transcriptionJob?.lastError
-                                            }
+                                            onTranscribe={transcribeRecording}
                                             showSpeakerReview={false}
                                         />
-                                    ) : transcription?.text?.trim() ? (
+                                    ) : transcriptionSnapshot.transcript?.text.trim() ? (
                                         <div data-part="recording-source-record-speakers-pane">
                                             <SpeakerLabelEditor
                                                 recordingId={recording.id}

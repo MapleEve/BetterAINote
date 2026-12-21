@@ -1,7 +1,5 @@
-import {
-    getPublicTranscriptionFailureMessage,
-    sanitizeTranscriptionJobLastError,
-} from "@/lib/transcription/public-errors";
+import { normalizePublicTranscriptionRemoteStatus } from "@/lib/transcription/job-state";
+import { getPublicTranscriptionFailureMessage } from "@/lib/transcription/public-errors";
 import {
     applySpeakerMap,
     buildDisplaySegments,
@@ -31,21 +29,16 @@ function serializeRecording(detail: TranscriptReadDetail) {
     };
 }
 
-function serializeJob(
-    job: TranscriptReadJob,
-    options: { includeRemoteStatus: boolean },
-) {
+function serializeJob(job: TranscriptReadJob) {
     if (!job) {
         return null;
     }
 
     return {
         status: job.status,
-        ...(options.includeRemoteStatus
-            ? { remoteStatus: job.remoteStatus }
-            : {}),
-        lastError: sanitizeTranscriptionJobLastError(job.lastError, job.status),
-        updatedAt: job.updatedAt.toISOString(),
+        remoteStatus: normalizePublicTranscriptionRemoteStatus(
+            job.remoteStatus,
+        ),
     };
 }
 
@@ -58,9 +51,7 @@ function buildPendingTranscriptResponse(
             recording: serializeRecording(detail),
             transcript: null,
             speakerMap: null,
-            job: serializeJob(detail.transcriptionJob, {
-                includeRemoteStatus: true,
-            }),
+            job: serializeJob(detail.transcriptionJob),
         },
     };
 }
@@ -75,9 +66,7 @@ function buildMissingTranscriptResponse(
                 detail.transcriptionJob?.status,
                 detail.transcriptionJob?.lastError,
             ),
-            job: serializeJob(detail.transcriptionJob, {
-                includeRemoteStatus: true,
-            }),
+            job: serializeJob(detail.transcriptionJob),
         },
     };
 }
@@ -100,9 +89,7 @@ function buildSharedTranscriptPayload(detail: TranscriptReadDetail) {
         transcription,
         speakerMap,
         metrics,
-        job: serializeJob(detail.transcriptionJob, {
-            includeRemoteStatus: false,
-        }),
+        job: serializeJob(detail.transcriptionJob),
     };
 }
 

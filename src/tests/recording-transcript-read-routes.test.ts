@@ -341,8 +341,6 @@ describe("Read-only transcript routes", () => {
         expect(json.recordings[0].transcriptionJob).toEqual({
             status: "completed",
             remoteStatus: "completed",
-            lastError: null,
-            updatedAt: "2026-04-18T10:06:00.000Z",
         });
     });
 
@@ -526,8 +524,9 @@ describe("Read-only transcript routes", () => {
         expect(json.job).toEqual({
             status: "failed",
             remoteStatus: "failed",
-            lastError: "Transcription failed. Check server logs for details.",
-            updatedAt: "2026-04-18T10:06:00.000Z",
         });
+        expect(json.job).not.toHaveProperty("lastError");
+        expect(json.job).not.toHaveProperty("updatedAt");
+        expect(json.job).not.toHaveProperty("providerJobId");
     });
 });

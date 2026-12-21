@@ -22,10 +22,6 @@ const CANONICAL_SOT_VERIFIER_FIXTURE_INTEGRITY_PATH = path.join(
     ROOT,
     "../e2e/fixtures/canonical-sot-verifier/integrity.json",
 );
-const OLD_CANONICAL_SOT_REFERENCE_ROOT = path.join(
-    ROOT,
-    "../e2e/fixtures/sot-web/handoff-20260531",
-);
 const CANONICAL_SOT_VERIFIER_FIXTURE_SNAPSHOT = {
     fileCount: 1,
     manifestSha256:
@@ -322,9 +318,9 @@ describe("source report framework integration", () => {
         }
     });
 
-    it("marks the old canonical SOT handoff as explicit UNPROVEN evidence", async () => {
+    it("marks a legacy handoff-layout root as explicit UNPROVEN evidence", async () => {
         await withCanonicalSotReferenceRoot(
-            OLD_CANONICAL_SOT_REFERENCE_ROOT,
+            CANONICAL_SOT_VERIFIER_FIXTURE_ROOT,
             async () => {
                 await expect(
                     resolveVerifiedCanonicalSotReference(),

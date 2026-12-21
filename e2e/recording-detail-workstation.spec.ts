@@ -4344,9 +4344,9 @@ async function writePlayerResponsiveFramesEvidence(
             writeBoundary: PLAYER_RESPONSIVE_FRAMES_DIR,
         },
         sotTargets: [
-            "e2e/fixtures/sot-web/handoff-20260531/project/ui_kits/web/component-library.html#player",
-            "e2e/fixtures/sot-web/handoff-20260531/project/ui_kits/web/index.html .real-detail .player",
-            "e2e/fixtures/sot-web/handoff-20260531/project/ui_kits/web/kit.css",
+            "tmp/betterainote-design-evidence/handoff-20260715-094949/betterainote-design-system/project/ui_kits/web/component-library.html#player",
+            "tmp/betterainote-design-evidence/handoff-20260715-094949/betterainote-design-system/project/ui_kits/web/index.html .real-detail .player",
+            "tmp/betterainote-design-evidence/handoff-20260715-094949/betterainote-design-system/project/ui_kits/web/kit.css",
         ],
         status: allFramesPass ? "PASS" : "PARTIAL",
     };
