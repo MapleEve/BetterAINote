@@ -961,7 +961,7 @@ const RECORDING_SOURCE_RECORD_OWNER_CLASS_INITIALIZERS = [
 ] as const;
 
 describe("recording detail copy and title action UI regressions", () => {
-    it("redacts failed transcription job errors before they reach recording detail UI", () => {
+    it("omits failed transcription job internals from recording detail UI", () => {
         expect(
             serializeRecordingDetailTranscriptionJob({
                 recordingId: "rec-1",
@@ -974,7 +974,6 @@ describe("recording detail copy and title action UI regressions", () => {
         ).toEqual({
             status: "failed",
             remoteStatus: "failed",
-            lastError: "Transcription failed. Check server logs for details.",
         });
     });
 
@@ -1066,6 +1065,102 @@ describe("recording detail copy and title action UI regressions", () => {
         expect(readyCopyButton?.onClick).toBeTypeOf("function");
         (readyCopyButton?.onClick as (() => void) | undefined)?.();
         expect(onCopyLocal).toHaveBeenCalledOnce();
+    });
+
+    it("forces the empty-state retry after a failed transcription job", async () => {
+        const {
+            ConfirmDialogProvider,
+            LanguageProvider,
+            React,
+            TranscriptionSection,
+            renderToStaticMarkup,
+        } = renderedRuntime;
+        const onTranscribe = vi.fn();
+        capturedButtons = [];
+
+        renderToStaticMarkup(
+            React.createElement(
+                LanguageProvider,
+                null,
+                React.createElement(
+                    ConfirmDialogProvider,
+                    null,
+                    React.createElement(TranscriptionSection, {
+                        recordingId: "recording-failed-empty",
+                        snapshot: {
+                            job: {
+                                status: "failed",
+                                remoteStatus: "failed",
+                            },
+                            transcript: null,
+                        },
+                        onTranscribe,
+                        showSpeakerReview: false,
+                    }),
+                ),
+            ),
+        );
+
+        const retryButton = capturedButtons.find(
+            (button) =>
+                button["data-control"] === "recording-transcript-transcribe",
+        );
+        expect(retryButton?.disabled).not.toBe(true);
+        await retryButton?.onClick?.({} as never);
+        expect(onTranscribe).toHaveBeenCalledWith(true);
+    });
+
+    it("forces the failed-banner retry while keeping the previous transcript", async () => {
+        const {
+            ConfirmDialogProvider,
+            LanguageProvider,
+            React,
+            TranscriptionSection,
+            renderToStaticMarkup,
+        } = renderedRuntime;
+        const onTranscribe = vi.fn();
+        capturedButtons = [];
+
+        const html = renderToStaticMarkup(
+            React.createElement(
+                LanguageProvider,
+                null,
+                React.createElement(
+                    ConfirmDialogProvider,
+                    null,
+                    React.createElement(TranscriptionSection, {
+                        recordingId: "recording-failed-with-transcript",
+                        snapshot: {
+                            job: {
+                                status: "failed",
+                                remoteStatus: "failed",
+                            },
+                            transcript: {
+                                text: "previous transcript",
+                                detectedLanguage: "en",
+                                transcriptionType: "private",
+                                speakerMap: null,
+                                segments: null,
+                            },
+                        },
+                        onTranscribe,
+                        showSpeakerReview: false,
+                    }),
+                ),
+            ),
+        );
+
+        expect(html).toContain('data-state="failed"');
+        expect(html).toContain("previous transcript");
+        expect(html).toContain(
+            'data-control="recording-transcript-dismiss-error"',
+        );
+        const retryButton = capturedButtons.find(
+            (button) => button["data-control"] === "recording-transcript-retry",
+        );
+        expect(retryButton?.disabled).not.toBe(true);
+        await retryButton?.onClick?.({} as never);
+        expect(onTranscribe).toHaveBeenCalledWith(true);
     });
 
     it("keeps source report copy states explicit without dumping raw detail payloads", async () => {
@@ -2195,12 +2290,14 @@ describe("recording detail copy and title action UI regressions", () => {
         expect(sourceRecordPanel).toContain("handleCopyLocalTranscript");
         expect(sourceRecordPanel).toContain("handleCopyRawTranscript");
         expect(sourceRecordPanel).toContain("!localTranscriptCopyText.trim()");
-        expect(sourceRecordPanel).toContain("!transcription?.text?.trim()");
+        expect(sourceRecordPanel).toContain(
+            "!transcriptionSnapshot.transcript?.text.trim()",
+        );
         expect(sourceRecordPanel).toMatch(
             /disabled=\{\s*copyingAction === "local"\s*\|\|\s*!localTranscriptCopyText\.trim\(\)\s*\}/,
         );
         expect(sourceRecordPanel).toMatch(
-            /disabled=\{\s*copyingAction ===\s*"raw-transcript"\s*\|\|\s*!transcription\?\.text\?\.trim\(\)\s*\}/,
+            /disabled=\{\s*copyingAction ===\s*"raw-transcript"\s*\|\|\s*!transcriptionSnapshot\.transcript\?\.text\.trim\(\)\s*\}/,
         );
         expect(sourceRecordPanel).toContain('t("common.copying")');
         expect(sourceRecordPanel).toMatch(

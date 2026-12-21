@@ -94,7 +94,7 @@ describe("recording transcript read module", () => {
             transcriptionJob: {
                 ...baseJob,
                 status: "processing",
-                remoteStatus: "running",
+                remoteStatus: "provider-private-running",
             },
         });
 
@@ -112,9 +112,7 @@ describe("recording transcript read module", () => {
                 speakerMap: null,
                 job: {
                     status: "processing",
-                    remoteStatus: "running",
-                    lastError: null,
-                    updatedAt: "2026-04-18T10:06:00.000Z",
+                    remoteStatus: null,
                 },
             },
         });
@@ -127,6 +125,7 @@ describe("recording transcript read module", () => {
             transcriptionJob: {
                 ...baseJob,
                 status: "failed",
+                remoteStatus: "provider-private-failed",
                 lastError:
                     "Remote queue lost the transcription job after 3 submission attempts",
             },
@@ -140,10 +139,7 @@ describe("recording transcript read module", () => {
                 error: "Transcription failed. Check server logs for details.",
                 job: {
                     status: "failed",
-                    remoteStatus: "completed",
-                    lastError:
-                        "Transcription failed. Check server logs for details.",
-                    updatedAt: "2026-04-18T10:06:00.000Z",
+                    remoteStatus: null,
                 },
             },
         });
@@ -183,8 +179,7 @@ describe("recording transcript read module", () => {
             speakerMap: { SPEAKER_01: "Alex" },
             job: {
                 status: "completed",
-                lastError: null,
-                updatedAt: "2026-04-18T10:06:00.000Z",
+                remoteStatus: "completed",
             },
         });
     });
@@ -230,8 +225,7 @@ describe("recording transcript read module", () => {
             speakerMap: { SPEAKER_01: "Alex" },
             job: {
                 status: "completed",
-                lastError: null,
-                updatedAt: "2026-04-18T10:06:00.000Z",
+                remoteStatus: "completed",
             },
         });
     });
@@ -266,8 +260,11 @@ describe("recording transcript read module", () => {
             speakerMap: { SPEAKER_01: "Alex" },
             job: {
                 status: "processing",
-                lastError: null,
+                remoteStatus: "transcribing",
             },
         });
+        expect(result.body.job).not.toHaveProperty("lastError");
+        expect(result.body.job).not.toHaveProperty("updatedAt");
+        expect(result.body.job).not.toHaveProperty("providerJobId");
     });
 });
