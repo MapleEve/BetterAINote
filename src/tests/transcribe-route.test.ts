@@ -18,7 +18,15 @@ vi.mock("@/server/modules/transcription/jobs", () => ({
     enqueueTranscriptionJobs: vi.fn(),
     getTranscriptionJobForRecording: vi.fn(),
     hasTranscriptionCapability: vi.fn(),
-    serializeTranscriptionJob: vi.fn((job: unknown) => job),
+    serializeTranscriptionJob: vi.fn(
+        (job: { status?: string; remoteStatus?: string | null } | null) =>
+            job
+                ? {
+                      status: job.status,
+                      remoteStatus: job.remoteStatus ?? null,
+                  }
+                : null,
+    ),
 }));
 
 vi.mock("@/server/modules/recordings/ownership", () => ({
@@ -97,21 +105,72 @@ describe("Transcribe route", () => {
             storagePath: expect.anything(),
             sourceProvider: expect.anything(),
         });
-        await expect(response.json()).resolves.toMatchObject({
+        const json = await response.json();
+        expect(json).toMatchObject({
             transcript: {
                 text: "Speaker 1: Hello",
                 detectedLanguage: "en",
                 transcriptionType: "private",
-                provider: "voice-transcribe",
-                model: "vt-1",
                 speakerMap: { "Speaker 1": "Alex" },
-                createdAt: "2026-04-18T10:05:00.000Z",
             },
             job: {
-                id: "job-1",
                 status: "succeeded",
+                remoteStatus: null,
             },
         });
+        expect(json.job).not.toHaveProperty("lastError");
+        expect(json.job).not.toHaveProperty("updatedAt");
+        expect(json.job).not.toHaveProperty("providerJobId");
+        expect(json.job).not.toHaveProperty("attempts");
+    });
+
+    it("returns only public segment fields from provider payloads", async () => {
+        (db.select as Mock).mockReturnValueOnce({
+            from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockResolvedValue([
+                        {
+                            text: "SPEAKER_00: Hello",
+                            detectedLanguage: "en",
+                            transcriptionType: "private",
+                            speakerMap: { SPEAKER_00: "Alex" },
+                            providerPayload: {
+                                id: "provider-run",
+                                status: "completed",
+                                segments: [
+                                    {
+                                        id: 7,
+                                        start: 1.25,
+                                        end: 2.5,
+                                        text: "Hello",
+                                        speakerLabel: "SPEAKER_00",
+                                        speakerId: "profile-private",
+                                        speakerName: null,
+                                        similarity: 0.91,
+                                        hasOverlap: false,
+                                        words: [{ word: "Hello" }],
+                                    },
+                                ],
+                            },
+                        },
+                    ]),
+                }),
+            }),
+        });
+        (getTranscriptionJobForRecording as Mock).mockResolvedValue(null);
+
+        const response = await GET(makeRequest("GET"), makeParams("rec-1"));
+        const json = await response.json();
+
+        expect(json.transcript.segments).toEqual([
+            {
+                text: "Hello",
+                speakerLabel: "SPEAKER_00",
+                displaySpeaker: "Alex",
+                startMs: 1250,
+                endMs: 2500,
+            },
+        ]);
     });
 
     it("returns 404 from GET when the recording does not belong to the user", async () => {
@@ -174,7 +233,6 @@ describe("Transcribe route", () => {
         await expect(response.json()).resolves.toMatchObject({
             queued: false,
             job: {
-                id: "job-1",
                 status: "succeeded",
             },
         });
@@ -223,9 +281,39 @@ describe("Transcribe route", () => {
         await expect(response.json()).resolves.toMatchObject({
             queued: true,
             job: {
-                id: "job-2",
                 status: "pending",
-                force: true,
+            },
+        });
+    });
+
+    it("returns 202 queued false without resetting an active duplicate", async () => {
+        (db.select as Mock).mockReturnValueOnce({
+            from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockResolvedValue([]),
+                }),
+            }),
+        });
+        (hasTranscriptionCapability as Mock).mockResolvedValue(true);
+        (enqueueTranscriptionJobs as Mock).mockResolvedValue({ queued: 0 });
+        (getTranscriptionJobForRecording as Mock).mockResolvedValue({
+            status: "processing",
+            remoteStatus: "transcribing",
+            providerJobId: "internal-job-id",
+            attempts: 2,
+        });
+
+        const response = await POST(
+            makeRequest({ force: true }),
+            makeParams("rec-1"),
+        );
+
+        expect(response.status).toBe(202);
+        await expect(response.json()).resolves.toEqual({
+            queued: false,
+            job: {
+                status: "processing",
+                remoteStatus: "transcribing",
             },
         });
     });

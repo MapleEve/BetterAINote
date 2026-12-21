@@ -1,8 +1,9 @@
 import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
-import { db } from "@/db";
+import { db, withLibraryWriteTransaction } from "@/db";
 import { recordings, transcriptionJobs } from "@/db/schema/library";
 import { transcriptions } from "@/db/schema/transcripts";
 import { createUserStorageProvider } from "@/lib/storage/factory";
+import { normalizePublicTranscriptionRemoteStatus } from "@/lib/transcription/job-state";
 import {
     getVoiceTranscribeResult,
     normalizeVoiceTranscribeJobError,
@@ -52,6 +53,10 @@ const ACTIVE_TRANSCRIPTION_JOB_STATUSES: TranscriptionJobStatus[] = [
 ];
 export const TRANSCRIPTION_JOB_POLL_MS = 5000;
 const MAX_PRIVATE_JOB_SUBMIT_ATTEMPTS = 3;
+const TRANSCRIPTION_JOB_CLAIM_LEASE_MS = 5 * 60 * 1000;
+const TRANSCRIPTION_JOB_CLAIM_RENEW_MS = TRANSCRIPTION_JOB_CLAIM_LEASE_MS / 3;
+
+type TranscriptionJobRow = typeof transcriptionJobs.$inferSelect;
 
 function nextPrivatePollAt(from = new Date()) {
     return new Date(from.getTime() + TRANSCRIPTION_JOB_POLL_MS);
@@ -80,32 +85,16 @@ function mapRemoteStatusToJobStatus(
     }
 }
 
-export function serializeTranscriptionJob(
-    job: typeof transcriptionJobs.$inferSelect | null,
-) {
+export function serializeTranscriptionJob(job: TranscriptionJobRow | null) {
     if (!job) {
         return null;
     }
 
     return {
-        id: job.id,
-        recordingId: job.recordingId,
         status: job.status,
-        force: job.force,
-        provider: job.provider,
-        model: job.model,
-        providerJobId: job.providerJobId,
-        remoteStatus: job.remoteStatus,
-        attempts: job.attempts,
-        compressionWarning: job.compressionWarning,
-        lastError: job.lastError,
-        requestedAt: job.requestedAt.toISOString(),
-        startedAt: job.startedAt?.toISOString() ?? null,
-        submittedAt: job.submittedAt?.toISOString() ?? null,
-        lastPolledAt: job.lastPolledAt?.toISOString() ?? null,
-        completedAt: job.completedAt?.toISOString() ?? null,
-        nextPollAt: job.nextPollAt?.toISOString() ?? null,
-        updatedAt: job.updatedAt.toISOString(),
+        remoteStatus: normalizePublicTranscriptionRemoteStatus(
+            job.remoteStatus,
+        ),
     };
 }
 
@@ -165,13 +154,33 @@ export async function enqueueTranscriptionJobs(
         return { queued: 0 };
     }
 
-    for (const recordingId of uniqueRecordingIds) {
-        await db
-            .insert(transcriptionJobs)
-            .values({
-                userId,
-                recordingId,
-                status: "pending",
+    return withLibraryWriteTransaction(async (transaction) => {
+        let queued = 0;
+
+        for (const recordingId of uniqueRecordingIds) {
+            const [existing] = await transaction
+                .select()
+                .from(transcriptionJobs)
+                .where(
+                    and(
+                        eq(transcriptionJobs.userId, userId),
+                        eq(transcriptionJobs.recordingId, recordingId),
+                    ),
+                )
+                .limit(1);
+
+            if (
+                existing &&
+                (ACTIVE_TRANSCRIPTION_JOB_STATUSES.includes(
+                    existing.status as TranscriptionJobStatus,
+                ) ||
+                    options?.force !== true)
+            ) {
+                continue;
+            }
+
+            const reset = {
+                status: "pending" as const,
                 force: options?.force ?? false,
                 attempts: 0,
                 provider: null,
@@ -187,40 +196,85 @@ export async function enqueueTranscriptionJobs(
                 completedAt: null,
                 nextPollAt: null,
                 updatedAt: requestedAt,
-            })
-            .onConflictDoUpdate({
-                target: transcriptionJobs.recordingId,
-                set: {
-                    status: "pending",
-                    force: options?.force ?? false,
-                    attempts: 0,
-                    provider: null,
-                    model: null,
-                    providerJobId: null,
-                    remoteStatus: null,
-                    compressionWarning: null,
-                    lastError: null,
-                    requestedAt,
-                    startedAt: null,
-                    submittedAt: null,
-                    lastPolledAt: null,
-                    completedAt: null,
-                    nextPollAt: null,
-                    updatedAt: requestedAt,
-                },
-            });
-    }
+            };
 
-    return { queued: uniqueRecordingIds.length };
+            if (existing) {
+                await transaction
+                    .update(transcriptionJobs)
+                    .set(reset)
+                    .where(eq(transcriptionJobs.id, existing.id));
+            } else {
+                await transaction.insert(transcriptionJobs).values({
+                    userId,
+                    recordingId,
+                    ...reset,
+                });
+            }
+            queued += 1;
+        }
+
+        return { queued };
+    });
+}
+
+// A claimed job carries its lease in `nextPollAt`; every write-back is fenced
+// on that exact value so a worker whose lease was taken over cannot overwrite
+// the new owner's state.
+function ownedJob(job: Pick<TranscriptionJobRow, "id" | "nextPollAt">) {
+    return and(
+        eq(transcriptionJobs.id, job.id),
+        job.nextPollAt
+            ? eq(transcriptionJobs.nextPollAt, job.nextPollAt)
+            : isNull(transcriptionJobs.nextPollAt),
+    );
+}
+
+async function withClaimHeartbeat<T>(
+    job: TranscriptionJobRow,
+    task: () => Promise<T>,
+): Promise<T> {
+    let renewal = Promise.resolve();
+    const renew = async () => {
+        const leaseUntil = new Date(
+            Date.now() + TRANSCRIPTION_JOB_CLAIM_LEASE_MS,
+        );
+        const [renewed] = await db
+            .update(transcriptionJobs)
+            .set({ nextPollAt: leaseUntil })
+            .where(ownedJob(job))
+            .returning({ id: transcriptionJobs.id });
+        if (renewed) {
+            job.nextPollAt = leaseUntil;
+        } else {
+            console.warn("[transcription] claim lease lost", {
+                jobId: job.id,
+            });
+        }
+    };
+    const intervalId = setInterval(() => {
+        renewal = renewal.then(renew).catch((error) => {
+            console.error("[transcription] claim renewal failed", {
+                jobId: job.id,
+                error,
+            });
+        });
+    }, TRANSCRIPTION_JOB_CLAIM_RENEW_MS);
+
+    try {
+        return await task();
+    } finally {
+        clearInterval(intervalId);
+        await renewal;
+    }
 }
 
 async function markJobFailed(
-    jobId: string,
+    job: TranscriptionJobRow,
     now: Date,
     lastError: string,
 ): Promise<void> {
     console.error("[transcription] job failed", {
-        jobId,
+        jobId: job.id,
         lastError,
     });
 
@@ -233,7 +287,7 @@ async function markJobFailed(
             nextPollAt: null,
             updatedAt: now,
         })
-        .where(eq(transcriptionJobs.id, jobId));
+        .where(ownedJob(job));
 }
 
 function isMissingRemoteVoiceTranscribeJob(error: unknown) {
@@ -277,7 +331,7 @@ function isTransientPrivateTranscriptionNetworkError(error: unknown) {
 }
 
 async function keepPrivateJobRetryable(params: {
-    job: typeof transcriptionJobs.$inferSelect;
+    job: TranscriptionJobRow;
     now: Date;
     lastError: string;
     status?: Extract<
@@ -300,11 +354,11 @@ async function keepPrivateJobRetryable(params: {
             lastError: params.lastError,
             updatedAt: params.now,
         })
-        .where(eq(transcriptionJobs.id, params.job.id));
+        .where(ownedJob(params.job));
 }
 
 async function requeueLostPrivateJob(
-    job: typeof transcriptionJobs.$inferSelect,
+    job: TranscriptionJobRow,
     now: Date,
 ): Promise<void> {
     await db
@@ -322,11 +376,11 @@ async function requeueLostPrivateJob(
             lastError: null,
             updatedAt: now,
         })
-        .where(eq(transcriptionJobs.id, job.id));
+        .where(ownedJob(job));
 }
 
 async function submitPrivateTranscriptionJob(
-    job: typeof transcriptionJobs.$inferSelect,
+    job: TranscriptionJobRow,
     now: Date,
 ): Promise<void> {
     const [recording, settings] = await Promise.all([
@@ -344,14 +398,14 @@ async function submitPrivateTranscriptionJob(
     ]);
 
     if (!recording) {
-        await markJobFailed(job.id, now, "Recording not found");
+        await markJobFailed(job, now, "Recording not found");
         return;
     }
 
     const baseURL = getConfiguredPrivateTranscriptionBaseUrl(settings);
     if (!baseURL) {
         await markJobFailed(
-            job.id,
+            job,
             now,
             "No private transcription service URL configured",
         );
@@ -363,17 +417,21 @@ async function submitPrivateTranscriptionJob(
             job.userId,
             baseURL,
         );
-        const storage = await createUserStorageProvider(job.userId);
-        const audioBuffer = await storage.downloadFile(recording.storagePath);
-        const submission = await submitVoiceTranscribeJob({
-            baseURL,
-            audioBuffer,
-            filename: recording.filename,
-            options: buildPrivateTranscriptionOptions({
-                settings: settings ?? null,
-                model: PRIVATE_TRANSCRIPTION_MODEL,
-            }),
-            apiKey,
+        const submission = await withClaimHeartbeat(job, async () => {
+            const storage = await createUserStorageProvider(job.userId);
+            const audioBuffer = await storage.downloadFile(
+                recording.storagePath,
+            );
+            return await submitVoiceTranscribeJob({
+                baseURL,
+                audioBuffer,
+                filename: recording.filename,
+                options: buildPrivateTranscriptionOptions({
+                    settings: settings ?? null,
+                    model: PRIVATE_TRANSCRIPTION_MODEL,
+                }),
+                apiKey,
+            });
         });
 
         await db
@@ -392,7 +450,7 @@ async function submitPrivateTranscriptionJob(
                 lastError: null,
                 updatedAt: now,
             })
-            .where(eq(transcriptionJobs.id, job.id));
+            .where(ownedJob(job));
     } catch (error) {
         if (
             isTransientPrivateTranscriptionNetworkError(error) &&
@@ -408,19 +466,19 @@ async function submitPrivateTranscriptionJob(
             return;
         }
 
-        await markJobFailed(job.id, now, normalizeTranscriptionError(error));
+        await markJobFailed(job, now, normalizeTranscriptionError(error));
     }
 }
 
 async function pollPrivateTranscriptionJob(
-    job: typeof transcriptionJobs.$inferSelect,
+    job: TranscriptionJobRow,
     now: Date,
 ): Promise<void> {
     const settings = await getTranscriptionRuntimeSettingsForUser(job.userId);
     const baseURL = getConfiguredPrivateTranscriptionBaseUrl(settings);
     if (!baseURL || !job.providerJobId) {
         await markJobFailed(
-            job.id,
+            job,
             now,
             "Private transcription job is missing its remote job id or base URL",
         );
@@ -440,7 +498,7 @@ async function pollPrivateTranscriptionJob(
 
         if (remoteJob.status === "failed") {
             await markJobFailed(
-                job.id,
+                job,
                 now,
                 normalizeVoiceTranscribeJobError(remoteJob),
             );
@@ -458,7 +516,7 @@ async function pollPrivateTranscriptionJob(
                     lastError: null,
                     updatedAt: now,
                 })
-                .where(eq(transcriptionJobs.id, job.id));
+                .where(ownedJob(job));
             return;
         }
 
@@ -486,7 +544,7 @@ async function pollPrivateTranscriptionJob(
                 lastError: null,
                 updatedAt: now,
             })
-            .where(eq(transcriptionJobs.id, job.id));
+            .where(ownedJob(job));
     } catch (error) {
         if (isMissingRemoteVoiceTranscribeJob(error)) {
             if (job.attempts < MAX_PRIVATE_JOB_SUBMIT_ATTEMPTS) {
@@ -495,7 +553,7 @@ async function pollPrivateTranscriptionJob(
             }
 
             await markJobFailed(
-                job.id,
+                job,
                 now,
                 `Remote queue lost the transcription job after ${job.attempts} submission attempts`,
             );
@@ -513,12 +571,12 @@ async function pollPrivateTranscriptionJob(
             return;
         }
 
-        await markJobFailed(job.id, now, normalizeTranscriptionError(error));
+        await markJobFailed(job, now, normalizeTranscriptionError(error));
     }
 }
 
 async function executeFallbackTranscriptionJob(
-    job: typeof transcriptionJobs.$inferSelect,
+    job: TranscriptionJobRow,
     now: Date,
 ): Promise<void> {
     await db
@@ -532,19 +590,21 @@ async function executeFallbackTranscriptionJob(
             startedAt: job.startedAt ?? now,
             submittedAt: job.submittedAt ?? now,
             lastPolledAt: now,
-            nextPollAt: null,
+            nextPollAt: job.nextPollAt,
             lastError: null,
             updatedAt: now,
         })
-        .where(eq(transcriptionJobs.id, job.id));
+        .where(ownedJob(job));
 
-    const result = await transcribeRecording(job.userId, job.recordingId, {
-        force: job.force,
-    });
+    const result = await withClaimHeartbeat(job, () =>
+        transcribeRecording(job.userId, job.recordingId, {
+            force: job.force,
+        }),
+    );
 
     if (!result.success) {
         await markJobFailed(
-            job.id,
+            job,
             new Date(),
             result.error || "Transcription failed",
         );
@@ -578,14 +638,17 @@ async function executeFallbackTranscriptionJob(
             lastError: null,
             updatedAt: completedAt,
         })
-        .where(eq(transcriptionJobs.id, job.id));
+        .where(ownedJob(job));
 }
 
 async function processTranscriptionJob(
-    job: typeof transcriptionJobs.$inferSelect,
+    job: TranscriptionJobRow,
     now: Date,
 ): Promise<boolean> {
-    if (job.status === "pending") {
+    if (
+        job.status === "pending" ||
+        (job.status === "processing" && !job.provider && !job.providerJobId)
+    ) {
         const settings = await getTranscriptionRuntimeSettingsForUser(
             job.userId,
         );
@@ -609,14 +672,14 @@ async function processTranscriptionJob(
 }
 
 async function processTranscriptionJobSafely(
-    job: typeof transcriptionJobs.$inferSelect,
+    job: TranscriptionJobRow,
     now: Date,
 ) {
     try {
         return await processTranscriptionJob(job, now);
     } catch (error) {
         await markJobFailed(
-            job.id,
+            job,
             new Date(),
             normalizeTranscriptionError(error),
         );
@@ -625,7 +688,7 @@ async function processTranscriptionJobSafely(
 }
 
 async function selectPendingJobsForProcessing(
-    pendingJobs: (typeof transcriptionJobs.$inferSelect)[],
+    pendingJobs: TranscriptionJobRow[],
     limit: number,
 ) {
     if (pendingJobs.length === 0 || limit === 0) {
@@ -663,7 +726,7 @@ async function selectPendingJobsForProcessing(
         );
     }
 
-    const selected: (typeof transcriptionJobs.$inferSelect)[] = [];
+    const selected: TranscriptionJobRow[] = [];
     for (const job of pendingJobs) {
         if (selected.length >= limit) {
             break;
@@ -694,6 +757,39 @@ async function selectPendingJobsForProcessing(
     return selected;
 }
 
+async function claimTranscriptionJob(job: TranscriptionJobRow, now: Date) {
+    const leaseUntil = new Date(
+        now.getTime() + TRANSCRIPTION_JOB_CLAIM_LEASE_MS,
+    );
+    const [claimed] = await db
+        .update(transcriptionJobs)
+        .set({
+            status: job.status === "pending" ? "processing" : job.status,
+            startedAt: job.startedAt ?? now,
+            nextPollAt: leaseUntil,
+            updatedAt: now,
+        })
+        .where(
+            and(
+                eq(transcriptionJobs.id, job.id),
+                eq(transcriptionJobs.status, job.status),
+                or(
+                    isNull(transcriptionJobs.nextPollAt),
+                    lte(transcriptionJobs.nextPollAt, now),
+                ),
+            ),
+        )
+        .returning();
+
+    if (!claimed) {
+        return null;
+    }
+
+    return job.status === "pending"
+        ? { ...job, ...claimed, status: "pending" as const }
+        : { ...job, ...claimed };
+}
+
 export async function processDueTranscriptionJobs(
     limit = 5,
 ): Promise<TranscriptionWorkerSummary> {
@@ -719,7 +815,15 @@ export async function processDueTranscriptionJobs(
             ? await db
                   .select()
                   .from(transcriptionJobs)
-                  .where(eq(transcriptionJobs.status, "pending"))
+                  .where(
+                      and(
+                          eq(transcriptionJobs.status, "pending"),
+                          or(
+                              isNull(transcriptionJobs.nextPollAt),
+                              lte(transcriptionJobs.nextPollAt, now),
+                          ),
+                      ),
+                  )
                   .orderBy(asc(transcriptionJobs.requestedAt))
                   .limit(Math.max(remainingSlots * 4, remainingSlots))
             : [];
@@ -729,6 +833,9 @@ export async function processDueTranscriptionJobs(
         remainingSlots,
     );
     const dueJobs = [...dueRemoteJobs, ...pendingJobs];
+    const claimedJobs = (
+        await Promise.all(dueJobs.map((job) => claimTranscriptionJob(job, now)))
+    ).filter((job): job is NonNullable<typeof job> => Boolean(job));
 
     const summary: TranscriptionWorkerSummary = {
         processed: 0,
@@ -737,7 +844,7 @@ export async function processDueTranscriptionJobs(
     };
 
     const settled = await Promise.all(
-        dueJobs.map(async (job) => ({
+        claimedJobs.map(async (job) => ({
             jobId: job.id,
             processed: await processTranscriptionJobSafely(job, now),
         })),

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
     mkdir,
     mkdtemp,
@@ -18,6 +19,7 @@ import {
     resolveVerifiedSotReference,
     snapshotCanonicalSotReference,
 } from "../../e2e/helpers/canonical-sot-reference";
+import { resolveSotFixtureProjectRoot } from "../../e2e/helpers/sot-fixtures";
 import {
     buildCanonicalSotPlaywrightChildProcessPlan,
     isCanonicalSotDependencyEntrypoint,
@@ -400,5 +402,42 @@ describe("canonical SOT gate runner contract", () => {
             total: 3,
             unproven: 1,
         });
+    });
+});
+
+describe("legacy SOT fixture helper binding", () => {
+    it("defaults to the approved 20260715 handoff project under the repository common root", async () => {
+        const repositoryRoot = await realpath(
+            await mkdtemp(path.join(os.tmpdir(), "betterainote-sot-repo-")),
+        );
+        temporaryRoots.push(repositoryRoot);
+        execFileSync("git", ["init", "--quiet"], { cwd: repositoryRoot });
+
+        expect(resolveSotFixtureProjectRoot({}, repositoryRoot)).toBe(
+            path.join(
+                repositoryRoot,
+                "tmp/betterainote-design-evidence/handoff-20260715-094949/betterainote-design-system/project",
+            ),
+        );
+    });
+
+    it("honors the canonical SOT root override relative to the working directory", () => {
+        expect(
+            resolveSotFixtureProjectRoot(
+                { [CANONICAL_SOT_REFERENCE_ROOT_ENV]: " handoff/project " },
+                "/workspace",
+            ),
+        ).toBe(path.resolve("/workspace", "handoff/project"));
+    });
+
+    it("fails closed outside a git checkout without an explicit root", async () => {
+        const outsideRoot = await mkdtemp(
+            path.join(os.tmpdir(), "betterainote-sot-outside-"),
+        );
+        temporaryRoots.push(outsideRoot);
+
+        expect(() => resolveSotFixtureProjectRoot({}, outsideRoot)).toThrow(
+            "BETTERAINOTE_CANONICAL_SOT_REFERENCE_ROOT is not set and the repository common root could not be resolved",
+        );
     });
 });

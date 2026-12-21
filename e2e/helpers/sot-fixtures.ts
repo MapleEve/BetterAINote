@@ -1,10 +1,38 @@
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+    CANONICAL_SOT_REFERENCE_PROVENANCE,
+    CANONICAL_SOT_REFERENCE_ROOT_ENV,
+} from "./canonical-sot-reference";
 
-export const SOT_FIXTURE_PROJECT_ROOT = path.resolve(
-    process.cwd(),
-    "e2e/fixtures/sot-web/handoff-20260531/project",
-);
+export function resolveSotFixtureProjectRoot(
+    environment: Record<string, string | undefined> = process.env,
+    cwd = process.cwd(),
+) {
+    const configuredRoot = environment[CANONICAL_SOT_REFERENCE_ROOT_ENV]?.trim();
+    if (configuredRoot) {
+        return path.resolve(cwd, configuredRoot);
+    }
+
+    const result = spawnSync(
+        "git",
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        { cwd, encoding: "utf8", stdio: "pipe" },
+    );
+    if (result.status !== 0 || result.error) {
+        throw new Error(
+            `${CANONICAL_SOT_REFERENCE_ROOT_ENV} is not set and the repository common root could not be resolved`,
+        );
+    }
+
+    return path.join(
+        path.dirname(result.stdout.trim()),
+        ...CANONICAL_SOT_REFERENCE_PROVENANCE.handoff.projectRealpathSuffix,
+    );
+}
+
+export const SOT_FIXTURE_PROJECT_ROOT = resolveSotFixtureProjectRoot();
 
 export const SOT_FIXTURE_WEB_ROOT = path.join(
     SOT_FIXTURE_PROJECT_ROOT,

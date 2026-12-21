@@ -10,6 +10,7 @@
 - `recording-tags.ts`
 - `sync-settings.ts`
 - `title-generation-settings.ts`
+- `transcription.ts`
 - `transcription-settings.ts`
 - `voscript-settings.ts`
 

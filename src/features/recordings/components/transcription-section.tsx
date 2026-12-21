@@ -7,11 +7,12 @@ import {
     Languages,
     RefreshCw,
     Sparkles,
+    X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useLanguage } from "@/components/language-provider";
-import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,20 +35,20 @@ import { FieldDescription } from "@/components/ui/field";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { SpeakerLabelEditor } from "@/features/recordings/components/speaker-label-editor";
-import {
-    startBrowserInterval,
-    stopBrowserInterval,
-} from "@/lib/platform/browser-shell";
 import { writeBrowserClipboardText } from "@/lib/platform/clipboard";
 import {
     getTranscriptionJobDisplayState,
     isActiveTranscriptionJob,
 } from "@/lib/transcription/job-display";
+import type { TranscriptionStateResponse } from "@/lib/transcription/job-state";
 
 interface TranscriptionSectionProps {
     recordingId: string;
     canTranscribe?: boolean;
     transcribeUnavailableReason?: string | null;
+    snapshot?: TranscriptionStateResponse;
+    isSubmitting?: boolean;
+    onTranscribe?: (force: boolean) => void | Promise<void>;
     initialTranscription?: string;
     initialLanguage?: string;
     initialType?: string;
@@ -87,120 +88,54 @@ export function TranscriptionSection({
     recordingId,
     canTranscribe = true,
     transcribeUnavailableReason,
+    snapshot,
+    isSubmitting = false,
+    onTranscribe,
     initialTranscription,
     initialLanguage,
     initialType,
     initialSpeakerMap,
     initialJobStatus,
     initialJobRemoteStatus,
-    initialJobError,
     showSpeakerReview = true,
 }: TranscriptionSectionProps) {
     const { language: uiLanguage, t } = useLanguage();
     const confirm = useConfirmDialog();
-    const [transcription, setTranscription] = useState(
-        initialTranscription ?? "",
-    );
-    const [language, setLanguage] = useState(initialLanguage);
-    const [transcriptionType, setTranscriptionType] = useState(initialType);
-    const [isTranscribing, setIsTranscribing] = useState(false);
-    const [jobStatus, setJobStatus] = useState(initialJobStatus ?? null);
-    const [jobRemoteStatus, setJobRemoteStatus] = useState(
-        initialJobRemoteStatus ?? null,
-    );
-    const [jobError, setJobError] = useState(initialJobError ?? null);
+    const transcription =
+        snapshot?.transcript?.text ?? initialTranscription ?? "";
+    const language =
+        snapshot?.transcript?.detectedLanguage ?? initialLanguage ?? undefined;
+    const transcriptionType =
+        snapshot?.transcript?.transcriptionType ?? initialType ?? undefined;
+    const jobStatus = snapshot?.job?.status ?? initialJobStatus ?? null;
+    const jobRemoteStatus =
+        snapshot?.job?.remoteStatus ?? initialJobRemoteStatus ?? null;
+    const [dismissedFailedJob, setDismissedFailedJob] = useState(false);
+    const jobError =
+        jobStatus === "failed" && !dismissedFailedJob
+            ? t("recordingDetail.retx.failedDescription")
+            : null;
+    const isTranscribing =
+        isSubmitting ||
+        isActiveTranscriptionJob({
+            status: jobStatus,
+            remoteStatus: jobRemoteStatus,
+        });
     const [liveSpeakerMap, setLiveSpeakerMap] = useState(
-        initialSpeakerMap ?? null,
+        snapshot?.transcript?.speakerMap ?? initialSpeakerMap ?? null,
     );
     const [isCopyingTranscript, setIsCopyingTranscript] = useState(false);
 
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a dismissed failure must not hide another recording's failure.
     useEffect(() => {
-        setTranscription(initialTranscription ?? "");
-        setLanguage(initialLanguage);
-        setTranscriptionType(initialType);
-        setLiveSpeakerMap(initialSpeakerMap ?? null);
-        setJobStatus(initialJobStatus ?? null);
-        setJobRemoteStatus(initialJobRemoteStatus ?? null);
-        setJobError(initialJobError ?? null);
-    }, [
-        initialJobError,
-        initialJobRemoteStatus,
-        initialJobStatus,
-        initialLanguage,
-        initialSpeakerMap,
-        initialTranscription,
-        initialType,
-    ]);
+        setDismissedFailedJob(false);
+    }, [jobStatus, recordingId]);
 
     useEffect(() => {
-        setIsTranscribing(
-            isActiveTranscriptionJob({
-                status: jobStatus,
-                remoteStatus: jobRemoteStatus,
-            }),
+        setLiveSpeakerMap(
+            snapshot?.transcript?.speakerMap ?? initialSpeakerMap ?? null,
         );
-    }, [jobRemoteStatus, jobStatus]);
-
-    useEffect(() => {
-        if (
-            !isActiveTranscriptionJob({
-                status: jobStatus,
-                remoteStatus: jobRemoteStatus,
-            })
-        ) {
-            return;
-        }
-
-        let cancelled = false;
-        const poll = async () => {
-            try {
-                const response = await fetch(
-                    `/api/recordings/${recordingId}/transcribe`,
-                    {
-                        cache: "no-store",
-                    },
-                );
-                if (!response.ok) {
-                    return;
-                }
-
-                const data = await response.json();
-                if (cancelled) {
-                    return;
-                }
-
-                if (data?.transcript) {
-                    setTranscription(data.transcript.text || "");
-                    setLanguage(data.transcript.detectedLanguage || undefined);
-                    setTranscriptionType(
-                        data.transcript.transcriptionType || "private",
-                    );
-                    setLiveSpeakerMap(data.transcript.speakerMap ?? null);
-                    setJobStatus(data.job?.status ?? "succeeded");
-                    setJobError(null);
-                    return;
-                }
-
-                if (data?.job) {
-                    setJobStatus(data.job.status ?? null);
-                    setJobRemoteStatus(data.job.remoteStatus ?? null);
-                    setJobError(data.job.lastError ?? null);
-                }
-            } catch {
-                // Ignore polling errors and retry on the next interval.
-            }
-        };
-
-        void poll();
-        const intervalId = startBrowserInterval(() => {
-            void poll();
-        }, 3000);
-
-        return () => {
-            cancelled = true;
-            stopBrowserInterval(intervalId);
-        };
-    }, [jobRemoteStatus, jobStatus, recordingId]);
+    }, [initialSpeakerMap, snapshot?.transcript?.speakerMap]);
 
     const handleTranscribe = useCallback(
         async (force = false) => {
@@ -212,38 +147,13 @@ export function TranscriptionSection({
                 return;
             }
 
-            setIsTranscribing(true);
             try {
-                const response = await fetch(
-                    `/api/recordings/${recordingId}/transcribe`,
-                    {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(force ? { force: true } : {}),
-                    },
-                );
-
-                const data = await response.json();
-                if (!response.ok) {
-                    toast.error(data.error || t("dashboard.transcribeFailed"));
-                    return;
-                }
-
-                setJobStatus(data.job?.status ?? "pending");
-                setJobRemoteStatus(data.job?.remoteStatus ?? null);
-                setJobError(null);
-                toast.success(
-                    force
-                        ? t("transcription.requeuedSuccess")
-                        : t("transcription.queuedSuccess"),
-                );
+                await onTranscribe?.(force);
             } catch {
                 toast.error(t("transcription.failedToLoad"));
-            } finally {
-                setIsTranscribing(false);
             }
         },
-        [canTranscribe, recordingId, t, transcribeUnavailableReason],
+        [canTranscribe, onTranscribe, t, transcribeUnavailableReason],
     );
 
     const handleConfirmRetranscribe = useCallback(async () => {
@@ -368,6 +278,48 @@ export function TranscriptionSection({
                                 <AlertTitle className="line-clamp-none overflow-visible">
                                     {jobError}
                                 </AlertTitle>
+                                <AlertDescription className="mt-2 flex flex-row flex-wrap items-center gap-2">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        data-control="recording-transcript-retry"
+                                        onClick={() =>
+                                            void handleTranscribe(true)
+                                        }
+                                        disabled={
+                                            !canTranscribe || isTranscribing
+                                        }
+                                        title={
+                                            !canTranscribe
+                                                ? (transcribeUnavailableReason ??
+                                                  undefined)
+                                                : undefined
+                                        }
+                                    >
+                                        <RefreshCw
+                                            aria-hidden="true"
+                                            data-icon="inline-start"
+                                        />
+                                        {t("common.retry")}
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="icon-sm"
+                                        variant="ghost"
+                                        data-control="recording-transcript-dismiss-error"
+                                        aria-label={
+                                            uiLanguage === "zh-CN"
+                                                ? "收起转写错误"
+                                                : "Dismiss transcription error"
+                                        }
+                                        onClick={() =>
+                                            setDismissedFailedJob(true)
+                                        }
+                                    >
+                                        <X aria-hidden="true" />
+                                    </Button>
+                                </AlertDescription>
                             </div>
                         </Alert>
                     )}
@@ -518,7 +470,9 @@ export function TranscriptionSection({
                         </EmptyHeader>
                         <EmptyContent>
                             <Button
-                                onClick={() => handleTranscribe(false)}
+                                onClick={() =>
+                                    handleTranscribe(jobStatus === "failed")
+                                }
                                 size="sm"
                                 variant="default"
                                 data-control="recording-transcript-transcribe"
