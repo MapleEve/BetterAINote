@@ -1,3 +1,4 @@
+import type { RecordingTag } from "@/lib/recording-tags";
 import type { RecordingListSortOrder } from "@/services/display-settings";
 import type { Recording } from "@/types/recording";
 
@@ -212,4 +213,75 @@ export function reconcileRecordingSelection({
     if (requestedId && recordingIds.includes(requestedId)) return requestedId;
     if (currentId && recordingIds.includes(currentId)) return currentId;
     return recordingIds[0] ?? null;
+}
+
+/** Keeps tag facet counts in step with a single recording's saved tag change. */
+export function applyRecordingTagAssignmentToFacets(
+    facets: RecordingListFacets | null,
+    previousTags: readonly RecordingTag[],
+    nextTags: readonly RecordingTag[],
+): RecordingListFacets | null {
+    if (!facets) return facets;
+    const previousIds = new Set(previousTags.map((tag) => tag.id));
+    const nextIds = new Set(nextTags.map((tag) => tag.id));
+    const items = facets.tags.items
+        .map((item) => {
+            const delta =
+                (nextIds.has(item.id) ? 1 : 0) -
+                (previousIds.has(item.id) ? 1 : 0);
+            return delta === 0
+                ? item
+                : { ...item, count: Math.max(0, item.count + delta) };
+        })
+        .filter((item) => item.count > 0);
+    const known = new Set(items.map((item) => item.id));
+    for (const tag of nextTags) {
+        if (!previousIds.has(tag.id) && !known.has(tag.id)) {
+            items.push({
+                color: tag.color,
+                count: 1,
+                icon: tag.icon,
+                id: tag.id,
+                name: tag.name,
+            });
+        }
+    }
+    const untaggedDelta =
+        (nextTags.length === 0 ? 1 : 0) - (previousTags.length === 0 ? 1 : 0);
+    return {
+        ...facets,
+        tags: {
+            ...facets.tags,
+            items,
+            untagged: Math.max(0, facets.tags.untagged + untaggedDelta),
+        },
+    };
+}
+
+/** Re-labels tag facets after a catalog rename, recolor or icon change. */
+export function applyRecordingTagCatalogToFacets(
+    facets: RecordingListFacets | null,
+    catalog: readonly RecordingTag[],
+): RecordingListFacets | null {
+    if (!facets) return facets;
+    const catalogById = new Map(catalog.map((tag) => [tag.id, tag]));
+    return {
+        ...facets,
+        tags: {
+            ...facets.tags,
+            items: facets.tags.items.flatMap((item) => {
+                const tag = catalogById.get(item.id);
+                return tag
+                    ? [
+                          {
+                              ...item,
+                              color: tag.color,
+                              icon: tag.icon,
+                              name: tag.name,
+                          },
+                      ]
+                    : [];
+            }),
+        },
+    };
 }

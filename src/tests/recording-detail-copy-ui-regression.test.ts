@@ -72,7 +72,9 @@ async function installRenderedControlCapture() {
                 alignOffset: _alignOffset,
                 avoidCollisions: _avoidCollisions,
                 children,
+                collisionPadding: _collisionPadding,
                 onEscapeKeyDown: _onEscapeKeyDown,
+                onInteractOutside: _onInteractOutside,
                 onOpenAutoFocus: _onOpenAutoFocus,
                 side: _side,
                 sideOffset: _sideOffset,
@@ -3415,18 +3417,20 @@ describe("recording detail copy and title action UI regressions", () => {
         );
 
         expect(html).toMatch(
-            /<div(?=[^>]*data-slot="card")(?=[^>]*data-control="recording-tag-manager")(?=[^>]*data-state="ready")[^>]*>/,
+            /<div(?=[^>]*data-panel="recording-tag-manager")(?=[^>]*data-state="empty")[^>]*>/,
         );
-        expect(html).toContain("尚未创建标签");
+        expect(html).toContain("还没有任何标签");
         expect(html).toMatch(
-            /<button(?=[^>]*data-control="recording-tag-create")(?=[^>]*aria-haspopup="dialog")[^>]*>[\s\S]*新建标签[\s\S]*<[/]button>/,
+            /<input(?=[^>]*data-control="recording-tag-create-name")(?=[^>]*maxLength="12")[^>]*>/,
         );
-        expect(html).not.toContain('id="recording-tag-create-name"');
+        expect(html).toMatch(
+            /<button(?=[^>]*data-control="recording-tag-create")(?=[^>]*aria-label="添加标签")[^>]*>[\s\S]*添加[\s\S]*<[/]button>/,
+        );
 
         const createButton = capturedButtons.find(
             (button) => button["data-control"] === "recording-tag-create",
         );
-        expect(createButton?.disabled).not.toBe(true);
+        expect(createButton?.disabled).toBe(true);
         expect(createButton?.type).toBe("button");
     });
 
@@ -3449,6 +3453,10 @@ describe("recording detail copy and title action UI regressions", () => {
             }),
         );
         vi.stubGlobal("fetch", fetchMock);
+        vi.stubGlobal("requestAnimationFrame", (callback: () => void) => {
+            callback();
+            return 0;
+        });
 
         const html = renderToStaticMarkup(
             React.createElement(RecordingTagManager, {
@@ -3467,17 +3475,17 @@ describe("recording detail copy and title action UI regressions", () => {
         );
 
         expect(html).toMatch(
-            /<div(?=[^>]*data-control="recording-tag-manager")(?=[^>]*data-state="error")[^>]*>/,
+            /<div(?=[^>]*data-panel="recording-tag-manager")(?=[^>]*data-state="error")[^>]*>/,
         );
         expect(html).toMatch(
-            /<div[^>]*role="alert"[^>]*>[\s\S]*标签操作失败[\s\S]*标签目录暂时不可用/,
+            /<div[^>]*role="alert"[^>]*>[\s\S]*标签目录暂时不可用/,
         );
         expect(html).toMatch(
             /<button(?=[^>]*data-control="recording-tag-toggle")(?=[^>]*data-tag-id="tag-review")(?=[^>]*aria-pressed="true")[^>]*>[\s\S]*Review[\s\S]*<[/]button>/,
         );
-        expect(html).toContain('aria-label="编辑 Review"');
-        expect(html).toContain('aria-label="删除 Review"');
+        expect(html).toContain('aria-label="移除 Review"');
         expect(html).toContain('aria-label="关闭标签管理"');
+        expect(html).not.toMatch(/style="[^"]*(?:oklch|color-mix|rgb|#)/);
 
         const closeButton = capturedButtons.find(
             (button) => button["aria-label"] === "关闭标签管理",
@@ -3506,7 +3514,9 @@ describe("recording detail copy and title action UI regressions", () => {
                 [],
             );
         });
-        expect(onAvailableTagsChange).not.toHaveBeenCalled();
+        expect(onAvailableTagsChange).toHaveBeenCalledWith([
+            { ...tag, recordingCount: 0 },
+        ]);
     });
 
     it("localizes tag management and AI rename review without translating user content", () => {
@@ -3562,9 +3572,9 @@ describe("recording detail copy and title action UI regressions", () => {
 
         const chineseTagHtml = renderTagManager("zh-CN");
         expect(chineseTagHtml).toContain("管理标签");
-        expect(chineseTagHtml).toContain("这条录音的标签");
-        expect(chineseTagHtml).toContain('aria-label="编辑 Review"');
-        expect(chineseTagHtml).toContain('aria-label="删除 Review"');
+        expect(chineseTagHtml).toContain("已选 · 1");
+        expect(chineseTagHtml).toContain("全部标签");
+        expect(chineseTagHtml).toContain('aria-label="移除 Review"');
         expect(chineseTagHtml).toContain('aria-label="关闭标签管理"');
         const chineseAiHtml = renderAiReview("zh-CN");
         expect(chineseAiHtml).toContain("复核确认");
@@ -3573,9 +3583,9 @@ describe("recording detail copy and title action UI regressions", () => {
 
         const englishTagHtml = renderTagManager("en");
         expect(englishTagHtml).toContain("Manage tags");
-        expect(englishTagHtml).toContain("Tags on this recording");
-        expect(englishTagHtml).toContain('aria-label="Edit Review"');
-        expect(englishTagHtml).toContain('aria-label="Delete Review"');
+        expect(englishTagHtml).toContain("Selected · 1");
+        expect(englishTagHtml).toContain("All tags");
+        expect(englishTagHtml).toContain('aria-label="Remove Review"');
         expect(englishTagHtml).toContain('aria-label="Close tag manager"');
         expect(englishTagHtml).toContain("Review");
         expect(englishTagHtml).not.toMatch(/[\p{Script=Han}]/u);
@@ -3601,10 +3611,10 @@ describe("recording detail copy and title action UI regressions", () => {
             "recordingTagManager.createFailed",
             "recordingTagManager.updateFailed",
             "recordingTagManager.deleteFailed",
-            "recordingTagManager.operationFailed",
+            "recordingTagManager.duplicateName",
             "recordingTagManager.color",
             "recordingTagManager.icon",
-            "recordingTagManager.newTagDescription",
+            "recordingTagManager.emptyDescription",
             "recordingTagManager.deleteDescription",
             "recordingTagManager.colors.blue",
             "recordingTagManager.icons.grid",

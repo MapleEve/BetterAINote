@@ -7,6 +7,7 @@
 - `data-sources.ts`
 - `display-settings.ts`
 - `playback-settings.ts`
+- `recording-tags.ts`
 - `sync-settings.ts`
 - `title-generation-settings.ts`
 - `transcription-settings.ts`
