@@ -715,8 +715,12 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             repullSource: "重新拉取来源",
             repullingSource: "重新拉取中...",
             repullComplete: "来源记录已重新拉取",
-            repullFailed: "重新拉取来源失败",
+            repullFailed: "重新拉取来源失败，请稍后重试。",
             repullUnavailable: "这个来源暂时不支持重新拉取。",
+            repullConnectionUnavailable:
+                "这个来源的连接未启用或不可同步，请先在数据源设置中检查连接。",
+            repullRecordingMissing:
+                "来源中已找不到这条录音，可能已在来源侧删除。",
             copySourceTranscript: "复制原始转录",
             copySourceReport: "复制原始报告",
             sourceTranscriptCopied: "原始转录已复制",
@@ -1554,8 +1558,12 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             repullSource: "Re-pull source",
             repullingSource: "Re-pulling...",
             repullComplete: "Source record re-pulled",
-            repullFailed: "Failed to re-pull source",
+            repullFailed: "Failed to re-pull source. Try again later.",
             repullUnavailable: "This source cannot be re-pulled yet.",
+            repullConnectionUnavailable:
+                "This source connection is disabled or cannot sync. Check it in Data sources settings.",
+            repullRecordingMissing:
+                "This recording is no longer available in the source. It may have been deleted there.",
             copySourceTranscript: "Copy raw transcript",
             copySourceReport: "Copy raw report",
             sourceTranscriptCopied: "Raw transcript copied",

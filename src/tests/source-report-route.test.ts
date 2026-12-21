@@ -38,6 +38,13 @@ const WORKER_SOURCE_ACTIONS = {
     },
 };
 
+const IDLE_REPULL = {
+    state: "idle",
+    startedAt: null,
+    finishedAt: null,
+    reason: null,
+};
+
 describe("source-report route", () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -166,6 +173,7 @@ describe("source-report route", () => {
                 language: "zh",
             },
             sourceActions: WORKER_SOURCE_ACTIONS,
+            repull: IDLE_REPULL,
         });
     });
 
@@ -334,6 +342,7 @@ describe("source-report route", () => {
                 sections: ["transcript", "summary", "detail"],
             },
             sourceActions: WORKER_SOURCE_ACTIONS,
+            repull: IDLE_REPULL,
         });
     });
 
@@ -412,6 +421,7 @@ describe("source-report route", () => {
                 sections: ["transcript", "summary", "detail"],
             },
             sourceActions: WORKER_SOURCE_ACTIONS,
+            repull: IDLE_REPULL,
         });
     });
 

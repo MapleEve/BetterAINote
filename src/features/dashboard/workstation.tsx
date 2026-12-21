@@ -62,6 +62,7 @@ import {
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { Spinner } from "@/components/ui/spinner";
 import { DashboardRecordingPlayerControls } from "@/features/dashboard/components/dashboard-recording-player-controls";
 import {
     LibrarySearch,
@@ -149,6 +150,7 @@ import {
     SourceReportMetricCards,
     SourceReportMissingNotice,
     SourceReportPane,
+    SourceReportRepullError,
     SourceReportSection,
     SourceReportSegment,
     SourceReportSegmentSkeleton,
@@ -160,6 +162,10 @@ import {
     SourceReportSummaryLine,
     type SourceReportTone,
 } from "@/features/source-report/primitives";
+import {
+    type SourceRepullSnapshot,
+    useSourceRepull,
+} from "@/features/source-report/use-source-repull";
 import { type SyncWorkerErrorReason, useAutoSync } from "@/hooks/use-auto-sync";
 import { useRecordingPlayback } from "@/hooks/use-recording-playback";
 import {
@@ -185,7 +191,7 @@ import {
     isActiveTranscriptionJob,
 } from "@/lib/transcription/job-display";
 import { cn } from "@/lib/utils";
-import { getDataSources, runDataSourcesSync } from "@/services/data-sources";
+import { getDataSources } from "@/services/data-sources";
 import type { Recording } from "@/types/recording";
 import type { CanonicalSettingsSection } from "@/types/settings";
 
@@ -420,7 +426,6 @@ type DashboardCopyFeedback = {
 } | null;
 type SourceReportViewState = "idle" | "loading" | "loaded" | "error";
 type SourceReportCopyState = "ready" | "missing" | "loading" | "error";
-type SourceRepullState = "idle" | "loading" | "success" | "error";
 type SourceReportSegmentData = {
     speaker?: string | null;
     startMs?: number | null;
@@ -450,6 +455,7 @@ type SourceReportData = {
         openSource?: SourceOpenAction | null;
         repullSource?: SourceActionAvailability | null;
     } | null;
+    repull?: SourceRepullSnapshot | null;
 };
 type SourceReportSnapshot = {
     recordingId: string | null;
@@ -1537,8 +1543,6 @@ export function Workstation({
         data: null,
         error: "",
     });
-    const [sourceRepullState, setSourceRepullState] =
-        useState<SourceRepullState>("idle");
     const [dataSources, setDataSources] = useState<DataSourceDisplayState[]>(
         [],
     );
@@ -2524,6 +2528,28 @@ export function Workstation({
     const selectedRecordingHasSource = Boolean(
         selectedRecording?.sourceProvider,
     );
+    const handleRepulledSourceReport = useCallback(
+        (report: SourceReportData) => {
+            setSourceReport({
+                recordingId: selectedRecordingIdRef.current,
+                state: "loaded",
+                data: report,
+                error: "",
+            });
+            refreshBrowserRoute(router);
+        },
+        [router],
+    );
+    const {
+        state: sourceRepullState,
+        failureReason: sourceRepullFailureReason,
+        failureMessage: sourceRepullFailureMessage,
+        run: runSourceRepull,
+        resume: resumeSourceRepull,
+    } = useSourceRepull<SourceReportData>({
+        recordingId: selectedRecordingHasSource ? selectedRecordingId : null,
+        onReport: handleRepulledSourceReport,
+    });
     const {
         audioRef,
         audioSrc,
@@ -3088,6 +3114,7 @@ export function Workstation({
                 data: report,
                 error: "",
             });
+            resumeSourceRepull(report.repull);
         } catch (error) {
             if (
                 controller.signal.aborted ||
@@ -3112,7 +3139,12 @@ export function Workstation({
                 sourceReportRequestRef.current = null;
             }
         }
-    }, [selectedRecordingHasSource, selectedRecordingId, t]);
+    }, [
+        resumeSourceRepull,
+        selectedRecordingHasSource,
+        selectedRecordingId,
+        t,
+    ]);
 
     const handleCopyLocalTranscript = useCallback(async () => {
         if (!localTranscriptText.trim()) {
@@ -3185,23 +3217,9 @@ export function Workstation({
             return;
         }
 
-        setSourceRepullState("loading");
-        try {
-            await runDataSourcesSync();
-            setSourceRepullState("success");
-            await Promise.all([refreshStatus(), loadDataSources()]);
-            refreshBrowserRoute(router);
-            await loadSourceReport();
-            toast.success(t("sourceReport.repullComplete"));
-        } catch {
-            setSourceRepullState("error");
-            toast.error(t("sourceReport.repullFailed"));
-        }
+        await runSourceRepull();
     }, [
-        loadDataSources,
-        loadSourceReport,
-        refreshStatus,
-        router,
+        runSourceRepull,
         selectedRecordingId,
         sourceRepullAvailable,
         sourceRepullDisabled,
@@ -4092,7 +4110,6 @@ export function Workstation({
         setAiPreviewTitle("");
         setAiError("");
         setAiApplying(false);
-        setSourceRepullState("idle");
     }
 
     const runManualSync = useCallback(async () => {
@@ -7538,14 +7555,33 @@ export function Workstation({
                                                                 }
                                                             >
                                                                 {sourceRepullState ===
-                                                                "loading"
-                                                                    ? t(
-                                                                          "sourceReport.repullingSource",
-                                                                      )
-                                                                    : t(
-                                                                          "sourceReport.repullSource",
-                                                                      )}
+                                                                "loading" ? (
+                                                                    <>
+                                                                        <Spinner
+                                                                            data-icon="inline-start"
+                                                                            aria-hidden="true"
+                                                                        />
+                                                                        {t(
+                                                                            "sourceReport.repullingSource",
+                                                                        )}
+                                                                    </>
+                                                                ) : (
+                                                                    t(
+                                                                        "sourceReport.repullSource",
+                                                                    )
+                                                                )}
                                                             </SourceReportActionButton>
+                                                            {sourceRepullFailureMessage ? (
+                                                                <SourceReportRepullError
+                                                                    reason={
+                                                                        sourceRepullFailureReason
+                                                                    }
+                                                                >
+                                                                    {
+                                                                        sourceRepullFailureMessage
+                                                                    }
+                                                                </SourceReportRepullError>
+                                                            ) : null}
                                                         </SourceReportActionRow>
                                                     </SourceReportSection>
                                                 </DashboardSourceReportState>
