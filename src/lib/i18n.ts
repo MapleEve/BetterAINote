@@ -623,6 +623,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             queuedSuccess: "转录任务已加入队列",
             requeuedSuccess: "重转写任务已加入队列",
             failedToLoad: "录音转录失败",
+            statusUnavailable: "暂时无法获取转写状态，请刷新页面后重试。",
         },
         speakerReview: {
             loadingSpeakerLabels: "加载说话人标签中...",
@@ -1468,6 +1469,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             queuedSuccess: "Transcription queued",
             requeuedSuccess: "Re-transcription queued",
             failedToLoad: "Failed to transcribe recording",
+            statusUnavailable:
+                "Couldn't refresh the transcription status. Reload the page to try again.",
         },
         speakerReview: {
             loadingSpeakerLabels: "Loading speaker labels...",

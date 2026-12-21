@@ -277,8 +277,12 @@ export async function submitVoiceTranscribeJob(params: {
     filename: string;
     options: TranscriptionOptions;
     apiKey?: string | null;
+    submissionKey?: string | null;
+    signal?: AbortSignal;
 }) {
-    const { baseURL, audioBuffer, filename, options, apiKey } = params;
+    const { baseURL, audioBuffer, filename, options, apiKey, submissionKey } =
+        params;
+    const signal = params.signal ?? options.signal;
     const format = detectAudioFormat(audioBuffer);
     const normalizedMinSpeakers =
         typeof options.minSpeakers === "number" &&
@@ -349,7 +353,11 @@ export async function submitVoiceTranscribeJob(params: {
         {
             method: "POST",
             body: formData,
-            headers: buildAuthHeaders(apiKey),
+            headers: {
+                ...buildAuthHeaders(apiKey),
+                ...(submissionKey ? { "Idempotency-Key": submissionKey } : {}),
+            },
+            signal,
         },
     );
 
@@ -369,13 +377,15 @@ export async function pollVoiceTranscribeJob(params: {
     baseURL: string;
     jobId: string;
     apiKey?: string | null;
+    signal?: AbortSignal;
 }) {
-    const { baseURL, jobId, apiKey } = params;
+    const { baseURL, jobId, apiKey, signal } = params;
     const jobResponse = await fetch(
         `${baseURL.replace(/\/$/, "")}/api/jobs/${jobId}`,
         {
             cache: "no-store",
             headers: buildAuthHeaders(apiKey),
+            signal,
         },
     );
 
@@ -399,6 +409,24 @@ export function normalizeVoiceTranscribeJobError(
     return normalizeVoiceTranscribeError(
         job.error || "Voice-transcribe job failed without details",
     );
+}
+
+function waitForNextPoll(signal?: AbortSignal) {
+    return new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) {
+            reject(signal.reason);
+            return;
+        }
+        const timeoutId = setTimeout(() => {
+            signal?.removeEventListener("abort", abort);
+            resolve();
+        }, POLL_INTERVAL_MS);
+        const abort = () => {
+            clearTimeout(timeoutId);
+            reject(signal?.reason);
+        };
+        signal?.addEventListener("abort", abort, { once: true });
+    });
 }
 
 export class VoiceTranscribeProvider implements TranscriptionProvider {
@@ -426,14 +454,13 @@ export class VoiceTranscribeProvider implements TranscriptionProvider {
         const startedAt = Date.now();
 
         while (Date.now() - startedAt < POLL_TIMEOUT_MS) {
-            await new Promise((resolve) =>
-                setTimeout(resolve, POLL_INTERVAL_MS),
-            );
+            await waitForNextPoll(options.signal);
 
             const job = await pollVoiceTranscribeJob({
                 baseURL: this.baseURL,
                 jobId,
                 apiKey: this.apiKey,
+                signal: options.signal,
             });
             if (job.status === "failed") {
                 throw new Error(normalizeVoiceTranscribeJobError(job));

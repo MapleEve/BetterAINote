@@ -540,15 +540,41 @@ async function leaveSelectedRecordingBeforeRetxReseed(page: Page) {
 }
 
 function retranscribeButton(page: Page) {
-    return page.locator('[data-sot-control="retranscribe-recording"]').first();
+    return transcriptionRegion(page).getByRole("button", {
+        name: "重新转写",
+        exact: true,
+    });
 }
 
+function transcriptionRegion(page: Page) {
+    return page.getByRole("region", { name: "转写与说话人" });
+}
+
+const RETRANSCRIPTION_BANNER_TITLES: Record<string, string> = {
+    queued: "转写任务已加入队列",
+    running: "正在重新转写",
+    completed: "重新转写完成",
+    failed: "本次重新转写失败",
+};
+
 function dashboardRetranscriptionBanner(page: Page, state?: string) {
-    return page.locator(
-        state
-            ? `[data-sot-panel="dashboard-retranscription"][data-retx-state="${state}"]`
-            : '[data-sot-panel="dashboard-retranscription"]',
-    );
+    const region = transcriptionRegion(page);
+    if (state === "failed") {
+        return region
+            .getByRole("alert")
+            .filter({ hasText: RETRANSCRIPTION_BANNER_TITLES.failed });
+    }
+    const title = state ? RETRANSCRIPTION_BANNER_TITLES[state] : undefined;
+    return title
+        ? region.getByRole("status").filter({ hasText: title })
+        : region
+              .getByRole("status")
+              .or(region.getByRole("alert"))
+              .filter({ hasText: /转写/ });
+}
+
+function retranscriptionConfirmDialog(page: Page) {
+    return page.getByRole("dialog").filter({ hasText: "重新转写" });
 }
 
 function dashboardTranscriptPane(page: Page) {
@@ -2415,9 +2441,7 @@ async function expectRetxResponsiveGroupPixelsMatch(
 }
 
 async function confirmRetranscription(page: Page) {
-    await page
-        .locator('[data-sot-panel="confirm-dialog"]')
-        .filter({ hasText: "重新转写" })
+    await retranscriptionConfirmDialog(page)
         .getByRole("button", { name: "确认重新转写" })
         .click();
 }
@@ -2783,14 +2807,10 @@ test("dashboard retries retranscription through the visible confirmation flow", 
         );
 
         await retranscribeButton(page).click();
-        const confirmDialog = page
-            .locator('[data-sot-panel="confirm-dialog"]')
-            .filter({ hasText: "重新转写" });
+        const confirmDialog = retranscriptionConfirmDialog(page);
         await expect(confirmDialog).toBeVisible();
         await expect(
-            confirmDialog.locator(
-                '[data-sot-item="confirm-dialog-detail"]',
-            ),
+            confirmDialog.getByRole("listitem"),
         ).toHaveText([
             "逐字稿将重新生成 · 估计 1 ~ 3 分钟",
             "说话人映射会保留，但本次结果可能合并不同的片段",
@@ -2803,9 +2823,7 @@ test("dashboard retries retranscription through the visible confirmation flow", 
         expect(retryPosts).toBe(0);
 
         await retranscribeButton(page).click();
-        const escapeDialog = page
-            .locator('[data-sot-panel="confirm-dialog"]')
-            .filter({ hasText: "重新转写" });
+        const escapeDialog = retranscriptionConfirmDialog(page);
         await expect(escapeDialog).toBeVisible();
         await expect(escapeDialog.getByRole("button", { name: "取消" })).toBeFocused();
         await page.keyboard.press("Escape");
@@ -2814,11 +2832,13 @@ test("dashboard retries retranscription through the visible confirmation flow", 
         expect(retryPosts).toBe(0);
 
         await retranscribeButton(page).click();
-        const backdropDialog = page
-            .locator('[data-sot-panel="confirm-dialog"]')
-            .filter({ hasText: "重新转写" });
+        const backdropDialog = retranscriptionConfirmDialog(page);
         await expect(backdropDialog).toBeVisible();
-        await backdropDialog.click({ position: { x: 8, y: 8 } });
+        await expect(
+            backdropDialog.getByRole("button", { name: "取消" }),
+        ).toBeFocused();
+        // Click the overlay outside the dialog content.
+        await page.mouse.click(8, 8);
         await expect(backdropDialog).not.toBeVisible();
         await expect(retranscribeButton(page)).toBeFocused();
         expect(retryPosts).toBe(0);
@@ -2831,11 +2851,7 @@ test("dashboard retries retranscription through the visible confirmation flow", 
                 response.request().method() === "POST",
         );
         await retranscribeButton(page).click();
-        await expect(
-            page
-                .locator('[data-sot-panel="confirm-dialog"]')
-                .filter({ hasText: "重新转写" }),
-        ).toBeVisible();
+        await expect(retranscriptionConfirmDialog(page)).toBeVisible();
         await confirmRetranscription(page);
         expect((await retryResponse).ok()).toBe(true);
         expect(retryPosts).toBe(1);
@@ -2884,9 +2900,7 @@ test("dashboard shows and dismisses completed retranscription state", async ({
             "completed",
         );
 
-        await completedBanner
-            .locator('[data-sot-control="dismiss-retranscription-complete"]')
-            .click();
+        await completedBanner.getByRole("button", { name: "收起" }).click();
         await expect(
             dashboardRetranscriptionBanner(page, "completed"),
         ).not.toBeVisible();
@@ -2925,11 +2939,11 @@ test("dashboard exposes unavailable retranscription state for sources without lo
             selectedRecordingTitle(page, /E2E retranscription no local audio/),
         ).toBeVisible();
 
-        await expect(
-            dashboardRetranscriptionBanner(page, "unavailable"),
-        ).toBeHidden();
-        const disabledHint = page.locator(
-            '[data-sot-part="dashboard-retranscription-disabled-hint"]',
+        // No retranscription status or alert is announced for this source.
+        await expect(dashboardRetranscriptionBanner(page)).toHaveCount(0);
+        const disabledHint = transcriptionRegion(page).getByText(
+            "当前来源不支持私有重转写",
+            { exact: true },
         );
         await expect(disabledHint).toHaveText("当前来源不支持私有重转写");
         await expect(disabledHint).toBeVisible();
@@ -2946,9 +2960,7 @@ test("dashboard exposes unavailable retranscription state for sources without lo
             "当前来源不支持私有重转写",
         );
         await expect(retranscribeButton(page)).toBeDisabled();
-        await expect(
-            page.locator('[data-sot-panel="confirm-dialog"]'),
-        ).not.toBeVisible();
+        await expect(page.getByRole("dialog")).not.toBeVisible();
     } finally {
         await cleanupRunningRetranscriptionSeed();
         if (userId) {
@@ -3151,9 +3163,8 @@ test("dashboard retranscription primitives match SOT component library styles", 
             hasAudio: false,
         });
         await openSeededRecording("E2E retx style unavailable");
-        await expect(
-            dashboardRetranscriptionBanner(page, "unavailable"),
-        ).toBeHidden();
+        // No retranscription status or alert is announced for this source.
+        await expect(dashboardRetranscriptionBanner(page)).toHaveCount(0);
         await sotPage.goto(SOT_WORKSTATION_URL, { waitUntil: "load" });
         await sotPage.evaluate(() => {
             document.documentElement.dataset.theme = "dark";

@@ -3558,17 +3558,17 @@ export function Workstation({
             })
                 .catch(() => {
                     if (!controller.signal.aborted) {
-                        // Leave the active set so a later retry can
-                        // resubscribe instead of staying silently busy.
+                        // The status request failed, not the job: drop the
+                        // stale snapshot instead of reporting a failed job, so
+                        // a later submission can resubscribe.
                         setLiveJobs((previous) => {
+                            if (!previous.has(recordingId)) return previous;
                             const next = new Map(previous);
-                            next.set(recordingId, {
-                                status: "failed",
-                                remoteStatus: null,
-                            });
+                            next.delete(recordingId);
                             return next;
                         });
-                        setRecordingRetxState(recordingId, "failed");
+                        setRecordingRetxState(recordingId, "idle");
+                        toast.error(t("transcription.statusUnavailable"));
                     }
                 })
                 .finally(() => {
@@ -3579,7 +3579,7 @@ export function Workstation({
                     }
                 });
         }
-    }, [activeTranscriptionRecordingIdsKey, setRecordingRetxState]);
+    }, [activeTranscriptionRecordingIdsKey, setRecordingRetxState, t]);
 
     useEffect(() => {
         const polls = transcriptionPollsRef.current;

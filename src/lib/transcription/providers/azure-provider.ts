@@ -11,7 +11,9 @@ export class AzureTranscriptionProvider implements TranscriptionProvider {
     private readonly openai: OpenAI;
 
     constructor(apiKey: string, baseURL: string) {
-        this.openai = new OpenAI({ apiKey, baseURL });
+        // The SDK must not retry on its own: a resent upload after a dropped
+        // connection could be processed twice by the provider.
+        this.openai = new OpenAI({ apiKey, baseURL, maxRetries: 0 });
     }
 
     async transcribe(
@@ -30,12 +32,15 @@ export class AzureTranscriptionProvider implements TranscriptionProvider {
 
         const { model, language } = options;
 
-        const transcription = await this.openai.audio.transcriptions.create({
-            file: audioFile,
-            model,
-            response_format: "verbose_json",
-            ...(language ? { language } : {}),
-        });
+        const transcription = await this.openai.audio.transcriptions.create(
+            {
+                file: audioFile,
+                model,
+                response_format: "verbose_json",
+                ...(language ? { language } : {}),
+            },
+            { signal: options.signal },
+        );
 
         const verbose = transcription as TranscriptionVerbose;
         return {
