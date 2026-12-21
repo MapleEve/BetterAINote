@@ -17,6 +17,7 @@ import {
     type SourceRecordingData,
     sourceConnectionSupportsWorkerSync,
 } from "@/lib/data-sources";
+import { sourceProviderSupportsCapability } from "@/lib/data-sources/catalog";
 import { PUBLIC_DATA_SOURCE_IMPORT_ERROR } from "@/lib/data-sources/public-errors";
 import {
     buildSourceAudioArchivePlan,
@@ -400,6 +401,7 @@ async function processSourceRecording(
     sourceRecording: SourceRecordingData,
     context: SyncContext,
     storage: Awaited<ReturnType<typeof createUserStorageProvider>>,
+    options?: { force?: boolean },
 ): Promise<{
     status: "new" | "updated" | "skipped" | "error";
     recordingId?: string;
@@ -426,6 +428,7 @@ async function processSourceRecording(
             .limit(1);
 
         if (
+            !options?.force &&
             existingRecording &&
             sourceRecording.version &&
             existingRecording.sourceVersion === sourceRecording.version &&
@@ -1002,4 +1005,94 @@ export async function syncDueUsers(
     }
 
     return results;
+}
+
+export type SourceRepullFailureReason =
+    | "recording-not-found"
+    | "source-repull-unavailable"
+    | "source-connection-unavailable"
+    | "source-recording-not-found"
+    | "source-repull-failed";
+
+export class SourceRepullError extends Error {
+    constructor(public readonly reason: SourceRepullFailureReason) {
+        super(reason);
+        this.name = "SourceRepullError";
+    }
+}
+
+export async function repullSourceRecordingForUser(
+    userId: string,
+    recordingId: string,
+) {
+    const [recording] = await db
+        .select({
+            id: recordings.id,
+            sourceProvider: recordings.sourceProvider,
+            sourceRecordingId: recordings.sourceRecordingId,
+        })
+        .from(recordings)
+        .where(
+            and(eq(recordings.id, recordingId), eq(recordings.userId, userId)),
+        )
+        .limit(1);
+
+    if (!recording) {
+        throw new SourceRepullError("recording-not-found");
+    }
+
+    if (
+        !isSourceProvider(recording.sourceProvider) ||
+        !sourceProviderSupportsCapability(
+            recording.sourceProvider,
+            "workerSync",
+        ) ||
+        !recording.sourceRecordingId.trim()
+    ) {
+        throw new SourceRepullError("source-repull-unavailable");
+    }
+
+    const connection = (await getEnabledSourceConnectionsForUser(userId)).find(
+        (candidate) =>
+            candidate.provider === recording.sourceProvider &&
+            sourceConnectionSupportsWorkerSync(candidate),
+    );
+
+    if (!connection) {
+        throw new SourceRepullError("source-connection-unavailable");
+    }
+
+    let sourceRecordingsList: SourceRecordingData[];
+    try {
+        sourceRecordingsList =
+            await createSourceProviderClient(connection).listRecordings();
+    } catch (error) {
+        console.error("Source repull listing failed:", {
+            provider: connection.provider,
+            error: summarizeSyncError(error),
+        });
+        throw new SourceRepullError("source-repull-failed");
+    }
+
+    const sourceRecording = sourceRecordingsList.find(
+        (candidate) =>
+            candidate.sourceRecordingId === recording.sourceRecordingId,
+    );
+
+    if (!sourceRecording) {
+        throw new SourceRepullError("source-recording-not-found");
+    }
+
+    const result = await processSourceRecording(
+        sourceRecording,
+        { userId, autoTranscribe: false },
+        await createUserStorageProvider(userId),
+        { force: true },
+    );
+
+    if (result.status === "error" || result.recordingId !== recording.id) {
+        throw new SourceRepullError("source-repull-failed");
+    }
+
+    return { recordingId: recording.id };
 }
