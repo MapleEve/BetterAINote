@@ -77,7 +77,8 @@ export function SourceReportPane({
             ? "dashboard-source-report"
             : "recording-source-report";
     const commonClassName = cn(
-        "flex min-w-0 flex-col gap-4",
+        "flex min-w-0 flex-col gap-3.5",
+        surface === "dashboard" && "px-5 pt-4 pb-5",
         variant === "embedded" &&
             "rounded-none border-0 bg-transparent p-0 shadow-none",
         className,
@@ -147,24 +148,24 @@ export function SourceReportStatusBadge({
     className?: string;
     tone: SourceReportTone;
 }) {
-    const variant =
-        tone === "err"
-            ? "destructive"
-            : tone === "ok"
-              ? "default"
-              : tone === "warn"
-                ? "outline"
-                : "secondary";
-
     return (
         <Badge
-            variant={variant}
-            className={cn("max-w-full", className)}
+            variant="outline"
+            className={cn(
+                "h-[1.375rem] max-w-full gap-[0.3125rem] text-[0.6875rem] font-semibold",
+                tone === "ok" && "border-chart-3/30 bg-chart-3/15 text-chart-3",
+                tone === "warn" &&
+                    "border-chart-4/30 bg-chart-4/20 text-chart-4",
+                tone === "err" &&
+                    "border-destructive/30 bg-destructive/15 text-destructive",
+                tone === "neu" && "bg-muted text-muted-foreground",
+                className,
+            )}
             data-testid="source-report-status"
             data-state={tone}
         >
             <span
-                className="size-1.5 shrink-0 rounded-full bg-current"
+                className="size-[0.3125rem] shrink-0 rounded-full bg-current"
                 aria-hidden="true"
             />
             <span className="min-w-0 break-words whitespace-normal">
@@ -289,6 +290,25 @@ export function SourceReportActionRow({
     );
 }
 
+export function SourceReportRepullError({
+    children,
+    reason,
+}: {
+    children: ReactNode;
+    reason: string | null;
+}) {
+    return (
+        <p
+            className="m-0 basis-full break-words text-xs! font-medium text-destructive!"
+            role="alert"
+            data-testid="source-report-repull-error"
+            data-state={reason ?? "source-repull-failed"}
+        >
+            {children}
+        </p>
+    );
+}
+
 export function SourceReportMetricCards({ children }: { children: ReactNode }) {
     return (
         <div
@@ -317,7 +337,7 @@ export function SourceReportMetricCard({
         <Card
             hasNoPadding
             className={cn(
-                "min-w-0 gap-1.5 overflow-hidden rounded-lg bg-muted/40 p-3 shadow-none backdrop-blur-none",
+                "min-w-0 gap-1.5 overflow-hidden rounded-[0.625rem] bg-muted/40 px-3 py-2.5 shadow-none backdrop-blur-none",
                 className,
             )}
             data-testid={`source-report-metric-${metric}`}
@@ -325,7 +345,7 @@ export function SourceReportMetricCard({
             {...props}
         >
             <CardHeader className="p-0">
-                <CardDescription className="text-xs font-semibold text-muted-foreground">
+                <CardDescription className="text-[0.65625rem] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
                     {label}
                 </CardDescription>
             </CardHeader>
@@ -335,7 +355,7 @@ export function SourceReportMetricCard({
                 ) : (
                     <CardTitle
                         className={cn(
-                            "min-w-0 break-words text-sm",
+                            "min-w-0 break-words text-[0.8125rem] font-semibold",
                             value === "source" && "flex items-center gap-1.5",
                             value === "number" && "font-mono text-base",
                         )}
@@ -496,19 +516,19 @@ export function SourceReportSection({
 }) {
     return (
         <section
-            className={cn("min-w-0 space-y-2 pt-2", className)}
+            className={cn("flex min-w-0 flex-col gap-2", className)}
             data-testid={`source-report-section-${section}`}
         >
             <Separator />
             {noticeBefore}
-            <header className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-2.5">
+            <header className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <h4
-                    className="m-0 shrink-0 text-sm font-semibold text-foreground"
+                    className="m-0 shrink-0 text-[0.78125rem]! leading-[normal]! font-semibold text-foreground"
                     data-testid="source-report-section-title"
                 >
                     {title}
                 </h4>
-                <span className="min-w-0 break-words text-xs font-medium text-muted-foreground">
+                <span className="min-w-0 break-words text-[0.71875rem] font-medium text-muted-foreground">
                     {description}
                 </span>
             </header>
@@ -527,7 +547,10 @@ export function SourceReportMissingNotice({
 }) {
     return (
         <Alert
-            className={state === "summary-missing" ? "mb-2" : "mt-2"}
+            className={cn(
+                "rounded-[0.625rem] border-chart-4/30 bg-chart-4/10",
+                state === "summary-missing" ? "mb-2" : "mt-2",
+            )}
             data-testid={`source-report-missing-${state}`}
             data-state={state}
             density="compact"
@@ -552,10 +575,9 @@ export function SourceReportMetaList({
     return (
         <dl
             className={cn(
-                "mt-4 grid min-w-0 grid-cols-1 gap-x-4 gap-y-1 xl:grid-cols-2",
-                spacing === "default" && "mb-3",
-                spacing === "loose" && "mb-4",
-                spacing === "roomy" && "mb-6",
+                "m-0 grid min-w-0 grid-cols-1 gap-x-3.5 gap-y-1.5 sm:grid-cols-2",
+                spacing === "loose" && "mb-1",
+                spacing === "roomy" && "mb-2",
             )}
             data-testid="source-report-meta"
             data-state={subState}
@@ -576,13 +598,15 @@ export function SourceReportMetaRow({
 }) {
     return (
         <div
-            className="grid min-w-0 grid-cols-1 gap-1 border-b border-dashed border-border py-2 sm:grid-cols-3 sm:items-baseline sm:gap-2"
+            className="grid min-w-0 grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-2 border-b border-dashed border-border py-1.5"
             data-testid="source-report-meta-row"
         >
-            <dt className="m-0 font-semibold text-muted-foreground">{label}</dt>
+            <dt className="m-0 text-[0.6875rem] font-semibold text-muted-foreground">
+                {label}
+            </dt>
             <dd
                 className={cn(
-                    "m-0 min-w-0 break-all font-medium text-foreground sm:col-span-2",
+                    "m-0 min-w-0 break-words text-xs font-medium text-foreground",
                     valueFormat === "mono" && "font-mono",
                 )}
             >
@@ -621,16 +645,16 @@ export function SourceReportSegment({
 }) {
     return (
         <li
-            className="grid min-w-0 grid-cols-1 gap-1 rounded-md px-2.5 py-2 hover:bg-muted/50 sm:grid-cols-12 sm:gap-2.5"
+            className="grid min-w-0 grid-cols-[6rem_3.5rem_minmax(0,1fr)] items-start gap-2.5 rounded-md px-2.5 py-2 hover:bg-muted/50"
             data-testid="source-report-segment"
         >
-            <span className="min-w-0 break-words font-mono font-medium text-muted-foreground sm:col-span-3">
+            <span className="min-w-0 break-words font-mono text-[0.71875rem] font-medium text-muted-foreground">
                 {time}
             </span>
-            <span className="min-w-0 break-words font-semibold text-muted-foreground sm:col-span-2">
+            <span className="min-w-0 break-words text-xs font-semibold text-muted-foreground">
                 {speaker}
             </span>
-            <p className="m-0 min-w-0 break-words font-medium text-foreground sm:col-span-7">
+            <p className="m-0 min-w-0 break-words text-pretty text-[0.78125rem]! leading-[1.55]! font-medium text-foreground!">
                 {children}
             </p>
         </li>
@@ -650,7 +674,7 @@ export function SourceReportSummaryBody({ children }: { children: ReactNode }) {
 
 export function SourceReportSummaryLine({ children }: { children: ReactNode }) {
     return (
-        <p className="m-0 min-w-0 whitespace-pre-wrap break-words font-medium text-foreground">
+        <p className="m-0 min-w-0 whitespace-pre-wrap break-words text-[0.78125rem]! leading-[1.55]! font-medium text-foreground!">
             {children}
         </p>
     );

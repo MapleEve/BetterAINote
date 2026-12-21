@@ -39,6 +39,10 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import {
+    type SourceRepullSnapshot,
+    useSourceRepull,
+} from "@/features/source-report/use-source-repull";
+import {
     getSourceProviderLabel,
     getSourceRecordDescription,
     getSourceTabLabel,
@@ -46,7 +50,6 @@ import {
 import type { UiLanguage } from "@/lib/i18n";
 import { writeBrowserClipboardText } from "@/lib/platform/clipboard";
 import { cn } from "@/lib/utils";
-import { runDataSourcesSync } from "@/services/data-sources";
 
 type SourceReportTone = "err" | "neu" | "ok" | "warn";
 
@@ -106,6 +109,7 @@ interface SourceReportData {
         openSource?: SourceOpenAction | null;
         repullSource?: SourceActionAvailability | null;
     } | null;
+    repull?: SourceRepullSnapshot | null;
 }
 
 interface SourceTranscriptSegment {
@@ -299,7 +303,7 @@ function RecordingSourceReportMissingNotice({
     return (
         <Alert
             className={cn(
-                "rounded-lg py-2.5",
+                "rounded-[0.625rem] border-chart-4/30 bg-chart-4/10 py-2.5",
                 state === "summary-missing" ? "mb-4!" : "mt-2",
             )}
             data-testid={`source-report-missing-${state}`}
@@ -692,21 +696,20 @@ function RecordingSourceReportCompactStatusBadge({
     sync?: boolean;
     tone: SourceReportTone;
 }) {
-    const variant =
-        tone === "err"
-            ? "destructive"
-            : tone === "ok"
-              ? "default"
-              : tone === "warn"
-                ? "outline"
-                : "secondary";
-
     return (
         <Badge
-            variant={variant}
+            variant="outline"
             className={cn(
-                "max-w-full gap-1 text-xs",
-                sync && "border-border bg-secondary text-secondary-foreground",
+                "h-[1.375rem] max-w-full gap-[0.3125rem] text-[0.6875rem] font-semibold",
+                tone === "ok" && "border-chart-3/30 bg-chart-3/15 text-chart-3",
+                tone === "warn" &&
+                    "border-chart-4/30 bg-chart-4/20 text-chart-4",
+                tone === "err" &&
+                    "border-destructive/30 bg-destructive/15 text-destructive",
+                tone === "neu" && "bg-muted text-muted-foreground",
+                sync &&
+                    tone === "neu" &&
+                    "bg-secondary text-secondary-foreground",
             )}
             data-testid="source-report-status"
             data-state={tone}
@@ -774,9 +777,20 @@ export function SourceReportPanel({
         action: "source-transcript" | "source-report";
         state: "ok" | "err";
     } | null>(null);
-    const [repullState, setRepullState] = useState<
-        "idle" | "loading" | "success" | "error"
-    >("idle");
+    const handleRepulledReport = useCallback((report: SourceReportData) => {
+        setData(report);
+        setError(null);
+    }, []);
+    const {
+        state: repullState,
+        failureReason: repullFailureReason,
+        failureMessage: repullFailureMessage,
+        run: runRepull,
+        resume: resumeRepull,
+    } = useSourceRepull<SourceReportData>({
+        recordingId: recordingId || null,
+        onReport: handleRepulledReport,
+    });
     const activeReportRequestRef = useRef<{
         controller: AbortController;
         id: number;
@@ -820,6 +834,7 @@ export function SourceReportPanel({
             }
 
             setData(payload);
+            resumeRepull((payload as SourceReportData).repull);
         } catch (fetchError) {
             if (
                 controller.signal.aborted ||
@@ -845,7 +860,7 @@ export function SourceReportPanel({
                 setIsLoading(false);
             }
         }
-    }, [recordingId, sourceProvider, t]);
+    }, [recordingId, resumeRepull, sourceProvider, t]);
 
     useEffect(() => {
         activeReportRequestRef.current?.controller.abort();
@@ -859,7 +874,6 @@ export function SourceReportPanel({
         setData(null);
         setError(null);
         setIsLoading(false);
-        setRepullState("idle");
     }, [recordingId, sourceProvider]);
 
     useEffect(() => {
@@ -1140,17 +1154,8 @@ export function SourceReportPanel({
             return;
         }
 
-        setRepullState("loading");
-        try {
-            await runDataSourcesSync();
-            await loadReport();
-            setRepullState("success");
-            toast.success(t("sourceReport.repullComplete"));
-        } catch {
-            setRepullState("error");
-            toast.error(t("sourceReport.repullFailed"));
-        }
-    }, [loadReport, repullAvailable, repullDisabled, t]);
+        await runRepull();
+    }, [repullAvailable, repullDisabled, runRepull, t]);
 
     const sourceActionControls = data ? (
         <div
@@ -1190,10 +1195,25 @@ export function SourceReportPanel({
                 data-state={repullControlState}
                 onClick={() => void handleRepullSource()}
             >
-                {repullState === "loading"
-                    ? t("sourceReport.repullingSource")
-                    : t("sourceReport.repullSource")}
+                {repullState === "loading" ? (
+                    <>
+                        <Spinner data-icon="inline-start" aria-hidden="true" />
+                        {t("sourceReport.repullingSource")}
+                    </>
+                ) : (
+                    t("sourceReport.repullSource")
+                )}
             </Button>
+            {repullFailureMessage ? (
+                <p
+                    className="m-0 basis-full break-words text-xs! font-medium text-destructive!"
+                    role="alert"
+                    data-testid="source-report-repull-error"
+                    data-state={repullFailureReason ?? "source-repull-failed"}
+                >
+                    {repullFailureMessage}
+                </p>
+            ) : null}
         </div>
     ) : null;
 
