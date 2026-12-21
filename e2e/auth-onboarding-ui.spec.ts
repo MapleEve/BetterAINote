@@ -45,9 +45,9 @@ const ROW_119_EVIDENCE_DIR = path.resolve(
     ROW_119_EVIDENCE_DIR_REL,
 );
 const ROW_119_WEB_KIT_README_REL =
-    "tmp/betterainote-design-evidence/handoff-20260531/betterainote-design-system/project/ui_kits/web/README.md";
+    "tmp/betterainote-design-evidence/handoff-20260715-094949/betterainote-design-system/project/ui_kits/web/README.md";
 const ROW_119_WEB_KIT_INDEX_REL =
-    "tmp/betterainote-design-evidence/handoff-20260531/betterainote-design-system/project/ui_kits/web/index.html";
+    "tmp/betterainote-design-evidence/handoff-20260715-094949/betterainote-design-system/project/ui_kits/web/index.html";
 const ELECTRON_ONBOARDING_REFERENCE_REL =
     "tmp/betterainote-design-evidence/run-20260605-sot-1to1/auth-onboarding-20260611/electron-onboarding-artboard.png";
 
@@ -2026,7 +2026,7 @@ test("row 119 auth/onboarding visual matrix evidence", async ({
             },
             {
                 id: "electron-onboarding-artboard",
-                path: "tmp/betterainote-design-evidence/handoff-20260531/betterainote-design-system/project/ui_kits/electron/app.jsx",
+                path: "tmp/betterainote-design-evidence/handoff-20260715-094949/betterainote-design-system/project/ui_kits/electron/app.jsx",
                 lines: "65-84",
                 parityUse: "reference-only relationship",
             },
