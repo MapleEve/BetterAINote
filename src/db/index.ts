@@ -36,6 +36,7 @@ import {
     recordingTagAssignments,
     recordingTags,
     sourceDevices,
+    transcriptionJobFinalizations,
     transcriptionJobs,
 } from "@/db/schema/library";
 import {
@@ -95,6 +96,7 @@ const libraryTables = new Set([
     recordingTags,
     recordingTagAssignments,
     transcriptionJobs,
+    transcriptionJobFinalizations,
 ]);
 const transcriptTables = new Set([
     transcriptions,

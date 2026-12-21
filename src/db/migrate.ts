@@ -93,6 +93,47 @@ async function ensureCoreCompatibilityColumns(databasePath: string) {
     }
 }
 
+async function ensureLibraryCompatibility(databasePath: string) {
+    const client = createClient({ url: resolveDatabaseUrl(databasePath) });
+
+    try {
+        const jobColumns = await client.execute(
+            "PRAGMA table_info(transcription_jobs)",
+        );
+        const jobColumnNames = new Set(jobColumns.rows.map((row) => row.name));
+        const claimColumns = [
+            ["claim_token", "text"],
+            ["claim_generation", "integer DEFAULT 0 NOT NULL"],
+            ["claim_expires_at", "integer"],
+            ["claim_heartbeat_at", "integer"],
+            ["submission_key", "text"],
+            ["submission_state", "text"],
+        ] as const;
+
+        for (const [name, definition] of claimColumns) {
+            if (!jobColumnNames.has(name)) {
+                await client.execute(
+                    `ALTER TABLE transcription_jobs ADD COLUMN ${name} ${definition}`,
+                );
+            }
+        }
+
+        await client.execute(`
+            CREATE TABLE IF NOT EXISTS transcription_job_finalizations (
+                job_id text PRIMARY KEY NOT NULL,
+                claim_generation integer NOT NULL,
+                provider text NOT NULL,
+                model text NOT NULL,
+                payload text NOT NULL,
+                created_at integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL,
+                FOREIGN KEY (job_id) REFERENCES transcription_jobs(id) ON UPDATE no action ON DELETE cascade
+            )
+        `);
+    } finally {
+        await client.close();
+    }
+}
+
 async function ensureVoiceprintsCompatibility(databasePath: string) {
     const client = createClient({ url: resolveDatabaseUrl(databasePath) });
 
@@ -158,6 +199,7 @@ const runMigrate = async () => {
     await migrateDatabase(layout.core, "./src/db/migrations/core");
     await ensureCoreCompatibilityColumns(layout.core);
     await migrateDatabase(layout.library, "./src/db/migrations/library");
+    await ensureLibraryCompatibility(layout.library);
     await migrateDatabase(
         layout.transcripts,
         "./src/db/migrations/transcripts",

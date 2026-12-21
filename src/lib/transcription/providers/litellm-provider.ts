@@ -22,6 +22,7 @@ export class LiteLLMTranscriptionProvider implements TranscriptionProvider {
             model: options.model,
             language: options.language,
             responseFormat: options.responseFormat,
+            signal: options.signal,
         });
     }
 }

@@ -14,7 +14,9 @@ export class OpenAITranscriptionProvider implements TranscriptionProvider {
     private readonly openai: OpenAI;
 
     constructor(apiKey: string, baseURL?: string) {
-        this.openai = new OpenAI({ apiKey, baseURL });
+        // The SDK must not retry on its own: a resent upload after a dropped
+        // connection could be processed twice by the provider.
+        this.openai = new OpenAI({ apiKey, baseURL, maxRetries: 0 });
     }
 
     async transcribe(
@@ -54,12 +56,15 @@ export class OpenAITranscriptionProvider implements TranscriptionProvider {
                 ? ("verbose_json" as const)
                 : ("json" as const);
 
-        const transcription = await this.openai.audio.transcriptions.create({
-            file: audioFile,
-            model,
-            response_format: responseFormat,
-            ...(language ? { language } : {}),
-        });
+        const transcription = await this.openai.audio.transcriptions.create(
+            {
+                file: audioFile,
+                model,
+                response_format: responseFormat,
+                ...(language ? { language } : {}),
+            },
+            { signal: options.signal },
+        );
 
         return this.parseResponse(transcription, responseFormat, isDiarize);
     }
