@@ -574,9 +574,13 @@ export function ActivityCenter({
                                 aria-label={t("activityOverlay.title")}
                             >
                                 {items.map((item) => {
+                                    // An item still listed after a finished
+                                    // sync failed again and can be retried.
                                     const actionState =
                                         item.action === "sync"
-                                            ? syncActionState
+                                            ? syncActionState === "done"
+                                                ? "idle"
+                                                : syncActionState
                                             : (itemActionStates.get(item.id) ??
                                               "idle");
                                     const actionLabel = activityActionLabel(
