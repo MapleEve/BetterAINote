@@ -221,7 +221,7 @@ describe("library search on real SQLite", () => {
                 tag.tagColor,
             ]),
         );
-        expect(colors).toEqual({ tag: "purple", "plain-tag": undefined });
+        expect(colors).toEqual({ tag: "purple", "plain-tag": "purple" });
 
         await library.execute(
             "UPDATE recording_tags SET color = 'green' WHERE id = 'tag'",

@@ -181,17 +181,19 @@ async function withTagColors(userId: string, results: SearchResult[]) {
                 inArray(recordingTags.id, tagIds),
             ),
         );
-    const colorById = new Map(tags.map((tag) => [tag.id, tag.color]));
+    // Same fallback as the recording list for colours outside the palette.
+    const colorById = new Map(
+        tags.map(({ id, color }) => [
+            id,
+            isRecordingTagColor(color) ? color : "purple",
+        ]),
+    );
 
-    return results.map((result) => {
-        const color =
-            result.entityType === "tag"
-                ? colorById.get(result.entityId)
-                : undefined;
-        return isRecordingTagColor(color)
-            ? { ...result, tagColor: color }
-            : result;
-    });
+    return results.map((result) =>
+        result.entityType === "tag"
+            ? { ...result, tagColor: colorById.get(result.entityId) }
+            : result,
+    );
 }
 
 export async function searchLibrary(params: SearchLibraryParams) {
