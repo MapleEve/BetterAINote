@@ -12,6 +12,7 @@ import {
     searchTombstones,
 } from "@/db/schema/search";
 import {
+    recordingSpeakers,
     speakerProfileRetryAuthorizations,
     speakerProfiles,
     voiceprintsSchema,
@@ -286,6 +287,9 @@ describe("speaker profiles routes with real SQLite shards", () => {
                         primaryUser.id,
                     ),
                 ),
+            voiceprintsDb
+                .delete(recordingSpeakers)
+                .where(eq(recordingSpeakers.userId, primaryUser.id)),
             voiceprintsDb
                 .delete(speakerProfiles)
                 .where(eq(speakerProfiles.userId, primaryUser.id)),
@@ -719,5 +723,81 @@ describe("speaker profiles routes with real SQLite shards", () => {
                 )
             ).status,
         ).toBe(400);
+    });
+
+    it("keeps the voiceprint link when only the name changes", async () => {
+        const send = async (
+            method: "PATCH" | "POST",
+            body: Record<string, unknown>,
+            profileId = "",
+        ) => {
+            const request = apiRequest(
+                primaryUser.headers,
+                method,
+                `/api/speakers/profiles${profileId ? `/${profileId}` : ""}`,
+                body,
+            );
+            const response =
+                method === "POST"
+                    ? await routes.POST(request)
+                    : await routes.PATCH(request, params(profileId));
+            expect(response.status).toBe(200);
+            return (
+                (await response.json()) as {
+                    profile: { id: string; voiceprintRef: string | null };
+                }
+            ).profile;
+        };
+
+        const created = await send("POST", {
+            displayName: "Linked speaker",
+            voiceprintRef: "vp-linked",
+        });
+        expect(created.voiceprintRef).toBe("vp-linked");
+
+        const renamed = await send(
+            "PATCH",
+            { displayName: "Linked speaker renamed" },
+            created.id,
+        );
+        expect(renamed.voiceprintRef).toBe("vp-linked");
+
+        const readded = await send("POST", {
+            displayName: "Linked speaker renamed",
+        });
+        expect(readded).toMatchObject({
+            id: created.id,
+            voiceprintRef: "vp-linked",
+        });
+
+        const unlinked = await send(
+            "PATCH",
+            { displayName: "Linked speaker renamed", voiceprintRef: null },
+            created.id,
+        );
+        expect(unlinked.voiceprintRef).toBeNull();
+    });
+
+    it("counts each recording once per saved speaker", async () => {
+        const profileId = await createProfile("Counted speaker");
+        await voiceprintsDb.insert(recordingSpeakers).values(
+            [
+                ["recording-a", "SPEAKER_00"],
+                ["recording-a", "SPEAKER_01"],
+                ["recording-b", "SPEAKER_00"],
+            ].map(([recordingId, rawLabel]) => ({
+                matchedProfileId: profileId,
+                rawLabel,
+                recordingId,
+                userId: primaryUser.id,
+            })),
+        );
+
+        const response = await routes.GET(
+            apiRequest(primaryUser.headers, "GET", "/api/speakers/profiles"),
+        );
+        await expect(response.json()).resolves.toMatchObject({
+            profiles: [{ assignmentCount: 2, id: profileId }],
+        });
     });
 });

@@ -9,6 +9,7 @@
 - `sync-settings-store.ts`
 - `title-generation-settings-store.ts`
 - `transcription-settings-store.ts`
+- `voscript-messages.ts`
 - `voscript-settings-store.ts`
 
 ## 下级入口

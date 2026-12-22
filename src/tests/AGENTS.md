@@ -89,6 +89,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `voice-transcribe-provider.test.ts`
 - `voice-transcribe-service.test.ts`
 - `voiceprints.test.ts`
+- `voscript-messages.test.ts`
 - `voscript-settings-store.test.ts`
 - `voscript-test-route.test.ts`
 - `word-artifacts.test.ts`
