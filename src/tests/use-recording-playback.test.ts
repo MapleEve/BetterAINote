@@ -390,6 +390,62 @@ describe("useRecordingPlayback", () => {
         __resetPlaybackSettingsStoreForTests();
     });
 
+    it("does not touch state or listeners when only the ended callback changes", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn<typeof fetch>().mockImplementation(async () =>
+                Response.json({
+                    defaultPlaybackSpeed: 1.0,
+                    defaultVolume: 75,
+                    autoPlayNext: true,
+                }),
+            ),
+        );
+        const audio = createAudioElementStub();
+        const addListener = vi.spyOn(audio, "addEventListener");
+        let durationReads = 0;
+        Object.defineProperty(audio, "duration", {
+            get() {
+                durationReads += 1;
+                return 180;
+            },
+        });
+        const ended: number[] = [];
+        let renders = 0;
+        // Like the dashboard, pass a new callback on every render.
+        const render = () =>
+            hookHarness.render(
+                () => {
+                    renders += 1;
+                    const current = renders;
+                    return useRecordingPlayback({
+                        audioUrl: "https://example.com/audio.mp3",
+                        onEnded: () => ended.push(current),
+                    });
+                },
+                {
+                    beforeEffects: (result) => {
+                        result.audioRef.current =
+                            audio as unknown as HTMLAudioElement;
+                    },
+                },
+            );
+
+        render();
+        await ensurePlaybackSettingsLoaded();
+        hookHarness.flush();
+        const listeners = addListener.mock.calls.length;
+        const reads = durationReads;
+        render();
+        render();
+
+        expect(addListener).toHaveBeenCalledTimes(listeners);
+        expect(durationReads).toBe(reads);
+        // The one listener still calls the newest callback, once.
+        audio.dispatch("ended");
+        expect(ended).toEqual([renders]);
+    });
+
     it("updates mounted playback state when shared settings change", async () => {
         const fetchMock = vi
             .fn<typeof fetch>()
