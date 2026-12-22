@@ -9,6 +9,7 @@ import { transcriptions } from "@/db/schema/transcripts";
 import { recordingSpeakers, speakerProfiles } from "@/db/schema/voiceprints";
 import type { TranscriptionSpeakerSegment } from "@/lib/transcription/providers/types";
 import { mergeSpeakerMaps } from "@/lib/transcription/voice-transcribe-metadata";
+import { runWithSqliteBusyRetry } from "@/server/modules/search/indexer";
 
 const SAMPLE_MAX_COUNT = 3;
 const SAMPLE_MAX_MERGE_GAP_MS = 1_500;
@@ -315,76 +316,80 @@ export async function applySpeakerProfileToRecording(input: {
     /** Keep the labels unnamed even though the provider recognized them. */
     dismissSuggestion?: boolean;
 }): Promise<Record<string, string>> {
-    const displayName = await withVoiceprintsWriteTransaction(async (tx) => {
-        const updated = await tx
-            .update(recordingSpeakers)
-            .set({
-                matchedProfileId: input.profileId,
-                updatedAt: new Date(),
-            })
-            .where(
-                and(
-                    eq(recordingSpeakers.recordingId, input.recordingId),
-                    inArray(recordingSpeakers.rawLabel, input.rawLabels),
-                ),
-            )
-            .returning({ rawLabel: recordingSpeakers.rawLabel });
+    const displayName = await runWithSqliteBusyRetry(() =>
+        withVoiceprintsWriteTransaction(async (tx) => {
+            const updated = await tx
+                .update(recordingSpeakers)
+                .set({
+                    matchedProfileId: input.profileId,
+                    updatedAt: new Date(),
+                })
+                .where(
+                    and(
+                        eq(recordingSpeakers.recordingId, input.recordingId),
+                        inArray(recordingSpeakers.rawLabel, input.rawLabels),
+                    ),
+                )
+                .returning({ rawLabel: recordingSpeakers.rawLabel });
 
-        if (updated.length !== input.rawLabels.length) {
-            throw new SpeakerLabelNotFoundError();
-        }
-        if (!input.profileId) {
-            return null;
-        }
-
-        const [profile] = await tx
-            .select({ displayName: speakerProfiles.displayName })
-            .from(speakerProfiles)
-            .where(eq(speakerProfiles.id, input.profileId))
-            .limit(1);
-        return profile?.displayName ?? null;
-    });
-
-    return withShardWriteTransaction("transcripts", async (client) => {
-        const tx = drizzle(client);
-        const [transcription] = await tx
-            .select({
-                id: transcriptions.id,
-                speakerMap: transcriptions.speakerMap,
-                providerPayload: transcriptions.providerPayload,
-            })
-            .from(transcriptions)
-            .where(eq(transcriptions.recordingId, input.recordingId))
-            .limit(1);
-
-        if (!transcription) {
-            return {};
-        }
-
-        // Start from the names the transcript shows today, so editing one
-        // speaker does not drop the names recognized for the others.
-        const nextSpeakerMap = {
-            ...mergeSpeakerMaps(
-                transcription.speakerMap,
-                transcription.providerPayload,
-            ),
-        };
-        for (const rawLabel of input.rawLabels) {
-            if (displayName) {
-                nextSpeakerMap[rawLabel] = displayName;
-            } else if (input.dismissSuggestion) {
-                nextSpeakerMap[rawLabel] = "";
-            } else {
-                delete nextSpeakerMap[rawLabel];
+            if (updated.length !== input.rawLabels.length) {
+                throw new SpeakerLabelNotFoundError();
             }
-        }
+            if (!input.profileId) {
+                return null;
+            }
 
-        await tx
-            .update(transcriptions)
-            .set({ speakerMap: nextSpeakerMap })
-            .where(eq(transcriptions.id, transcription.id));
-        return nextSpeakerMap;
-    });
+            const [profile] = await tx
+                .select({ displayName: speakerProfiles.displayName })
+                .from(speakerProfiles)
+                .where(eq(speakerProfiles.id, input.profileId))
+                .limit(1);
+            return profile?.displayName ?? null;
+        }),
+    );
+
+    return runWithSqliteBusyRetry(() =>
+        withShardWriteTransaction("transcripts", async (client) => {
+            const tx = drizzle(client);
+            const [transcription] = await tx
+                .select({
+                    id: transcriptions.id,
+                    speakerMap: transcriptions.speakerMap,
+                    providerPayload: transcriptions.providerPayload,
+                })
+                .from(transcriptions)
+                .where(eq(transcriptions.recordingId, input.recordingId))
+                .limit(1);
+
+            if (!transcription) {
+                return {};
+            }
+
+            // Start from the names the transcript shows today, so editing one
+            // speaker does not drop the names recognized for the others.
+            const nextSpeakerMap = {
+                ...mergeSpeakerMaps(
+                    transcription.speakerMap,
+                    transcription.providerPayload,
+                ),
+            };
+            for (const rawLabel of input.rawLabels) {
+                if (displayName) {
+                    nextSpeakerMap[rawLabel] = displayName;
+                } else if (input.dismissSuggestion) {
+                    nextSpeakerMap[rawLabel] = "";
+                } else {
+                    delete nextSpeakerMap[rawLabel];
+                }
+            }
+
+            await tx
+                .update(transcriptions)
+                .set({ speakerMap: nextSpeakerMap })
+                .where(eq(transcriptions.id, transcription.id));
+            return nextSpeakerMap;
+        }),
+    );
 }
 
 export async function createSpeakerProfile(

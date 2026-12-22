@@ -192,6 +192,13 @@ function parseRecordingSpeakerUpdateInput(body: unknown) {
         throw new RecordingSpeakersError("rawLabel is required", 400);
     }
 
+    if (profileName.length > 100) {
+        throw new RecordingSpeakersError(
+            "Speaker names must be 100 characters or fewer",
+            400,
+        );
+    }
+
     return {
         rawLabels,
         profileId,
@@ -362,16 +369,16 @@ export async function updateRecordingSpeakerReview(
     }
 
     if (!input.profileId && !input.profileName) {
+        await enqueueSpeakerReviewSearchWrites({
+            userId,
+            recordingId,
+            profileId: null,
+        });
         const speakerMap = await applySpeakerProfile({
             recordingId,
             rawLabels: input.rawLabels,
             profileId: null,
             dismissSuggestion: input.dismissSuggestion,
-        });
-        await enqueueSpeakerReviewSearchWrites({
-            userId,
-            recordingId,
-            profileId: null,
         });
 
         return {
@@ -407,9 +414,25 @@ export async function updateRecordingSpeakerReview(
         throw new RecordingSpeakersError("Speaker profile not found", 404);
     }
 
-    const resolvedDisplayName =
-        existingProfile?.displayName ?? input.profileName;
-    let resolvedVoiceprintRef =
+    let profile = existingProfile;
+    const saveVoiceprintRef = async (voiceprintRef: string | null) => {
+        if (!profile) {
+            profile = await createSpeakerProfile(
+                userId,
+                input.profileName,
+                voiceprintRef,
+            );
+        } else if (profile.voiceprintRef !== voiceprintRef) {
+            await updateSpeakerProfileVoiceprintRef({
+                userId,
+                profileId: profile.id,
+                voiceprintRef,
+            });
+            profile = { ...profile, voiceprintRef };
+        }
+        return profile;
+    };
+    let voiceprintRef =
         existingProfile?.voiceprintRef || input.voiceprintRef || null;
 
     if (input.enrollVoiceprint && canEnrollVoiceprint(transcription)) {
@@ -424,49 +447,35 @@ export async function updateRecordingSpeakerReview(
             );
         }
 
-        try {
-            for (const speakerLabel of input.rawLabels) {
-                const enrollment = await access.client.enrollVoiceprint({
+        for (const speakerLabel of input.rawLabels) {
+            const { speakerId } = await access.client
+                .enrollVoiceprint({
                     transcriptionId: transcription.providerJobId ?? "",
                     speakerLabel,
-                    speakerName: resolvedDisplayName,
-                    speakerId: resolvedVoiceprintRef,
-                });
-                resolvedVoiceprintRef = enrollment.speakerId;
-            }
-        } catch (error) {
-            normalizeVoiceTranscribeError(error);
+                    speakerName:
+                        existingProfile?.displayName ?? input.profileName,
+                    speakerId: voiceprintRef,
+                })
+                .catch(normalizeVoiceTranscribeError);
+            voiceprintRef = speakerId;
+            // Saved after every label, so a retry adds to this voiceprint
+            // instead of registering the same person again.
+            await saveVoiceprintRef(voiceprintRef);
         }
     }
 
-    let resolvedProfileId: string;
-    if (existingProfile) {
-        resolvedProfileId = existingProfile.id;
-        if (existingProfile.voiceprintRef !== resolvedVoiceprintRef) {
-            await updateSpeakerProfileVoiceprintRef({
-                userId,
-                profileId: existingProfile.id,
-                voiceprintRef: resolvedVoiceprintRef,
-            });
-        }
-    } else {
-        const profile = await createSpeakerProfile(
-            userId,
-            input.profileName,
-            resolvedVoiceprintRef,
-        );
-        resolvedProfileId = profile.id;
-        resolvedVoiceprintRef = profile.voiceprintRef;
-    }
+    const { id: resolvedProfileId } = await saveVoiceprintRef(voiceprintRef);
 
-    const speakerMap = await applySpeakerProfile({
-        recordingId,
-        rawLabels: input.rawLabels,
-        profileId: resolvedProfileId,
-    });
+    // Queued before linking: if this fails nothing is linked yet, so saving
+    // again repeats the whole change.
     await enqueueSpeakerReviewSearchWrites({
         userId,
         recordingId,
+        profileId: resolvedProfileId,
+    });
+    const speakerMap = await applySpeakerProfile({
+        recordingId,
+        rawLabels: input.rawLabels,
         profileId: resolvedProfileId,
     });
 
@@ -475,7 +484,7 @@ export async function updateRecordingSpeakerReview(
         rawLabel: input.rawLabels[0],
         rawLabels: input.rawLabels,
         profileId: resolvedProfileId,
-        voiceprintRef: resolvedVoiceprintRef,
+        voiceprintRef,
         speakerMap,
     };
 }

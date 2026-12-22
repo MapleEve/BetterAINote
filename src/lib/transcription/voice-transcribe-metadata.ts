@@ -65,7 +65,12 @@ export function applySpeakerMap(
     // One pass, so a name that looks like another label is not replaced again.
     const labels = [...nameByLabel.keys()]
         .sort((left, right) => right.length - left.length)
-        .map((label) => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        .map(
+            (label) =>
+                label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
+                // "Speaker 1" must not match the start of "Speaker 10".
+                (/\d$/.test(label) ? "(?!\\d)" : ""),
+        );
     return text.replace(
         new RegExp(labels.join("|"), "gi"),
         (label) => nameByLabel.get(label.toLowerCase()) ?? label,

@@ -688,6 +688,7 @@ function CreateProfileForm({
                 </FieldLabel>
                 <Input
                     id="speaker-profile-name"
+                    maxLength={100}
                     value={draft}
                     placeholder={t(
                         "speakerReview.createProfileNamePlaceholder",

@@ -538,6 +538,12 @@ test("renames, saves, and merges speaker labels through the real backend", async
         await expect(mergedRow).toContainText(MERGED_PROFILE_NAME);
         await expect(speakerPanel(page)).toContainText("1 位说话人 · 共 2 段");
 
+        // The transcript tab shows the new names without a reload.
+        await page.getByRole("tab", { name: "本地转录", exact: true }).click();
+        await expect(
+            page.locator('[data-part="recording-source-record-pane"]'),
+        ).toContainText(`${MERGED_PROFILE_NAME}: First local statement.`);
+
         await page.reload();
         await page.getByRole("tab", { name: "说话人标签", exact: true }).click();
         await expect(mergedRow).toContainText(MERGED_PROFILE_NAME);

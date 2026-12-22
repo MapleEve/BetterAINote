@@ -106,6 +106,8 @@ export interface SpeakerGroup {
     rawLabels: string[];
     name: string;
     profileId: string | null;
+    /** False when the transcript still shows another name for a label. */
+    isInTranscript: boolean;
     hasVoiceprint: boolean;
     segmentCount: number;
     totalDurationMs: number | null;
@@ -160,6 +162,10 @@ export function groupSpeakers(speakers: SpeakerReviewSpeaker[]) {
                 (first.suggestion ? null : first.transcriptName) ??
                 first.rawLabel,
             profileId: first.matchedProfileId,
+            isInTranscript: members.every(
+                (speaker) =>
+                    speaker.transcriptName === speaker.matchedProfileName,
+            ),
             hasVoiceprint: first.hasVoiceprint,
             segmentCount: members.reduce(
                 (total, speaker) => total + speaker.segmentCount,
@@ -248,10 +254,7 @@ export function findProfileByName(
     profiles: SpeakerReviewProfile[],
     name: string,
 ) {
-    const normalized = name.trim().toLowerCase();
-    return profiles.find(
-        (profile) => profile.displayName.trim().toLowerCase() === normalized,
-    );
+    return profiles.find((profile) => profile.displayName === name.trim());
 }
 
 export function formatSpeakerDuration(valueMs: number) {

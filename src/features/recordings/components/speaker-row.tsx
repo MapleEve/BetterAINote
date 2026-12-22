@@ -520,14 +520,17 @@ function SpeakerEditRow({
     );
     const hasName =
         group.name !== group.rawLabels[0] || Boolean(group.profileId);
-    const isUnchanged = group.profileId
-        ? existing?.id === group.profileId || name === group.name
-        : name === group.rawLabels[0] || (!name && !hasName);
+    const restoresLabel = !name || group.rawLabels.includes(name);
+    const isUnchanged = restoresLabel
+        ? !hasName
+        : name === group.name &&
+          Boolean(group.profileId) &&
+          group.isInTranscript;
     const submit = () => {
         if (busy) return;
         onClose();
         if (isUnchanged) return;
-        if (!name) {
+        if (restoresLabel) {
             onSave(group.rawLabels[0], { profileId: null });
         } else if (existing) {
             onSave(existing.displayName, { profileId: existing.id });
@@ -548,6 +551,7 @@ function SpeakerEditRow({
                     <Input
                         id={inputId}
                         className="h-8"
+                        maxLength={100}
                         value={value}
                         placeholder={t("speakerReview.namePlaceholder")}
                         autoComplete="off"
@@ -573,7 +577,7 @@ function SpeakerEditRow({
             sub={
                 draft == null ? null : (
                     <output>
-                        {!name
+                        {restoresLabel
                             ? t("speakerReview.willRestoreLabel")
                             : existing
                               ? existing.hasVoiceprint

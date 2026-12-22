@@ -14,6 +14,7 @@ const harness = vi.hoisted(() => {
     let cursor = 0;
     let effects: (() => void)[] = [];
     let seen = new Set<string>();
+    let dirty = false;
 
     const slot = () => {
         if (!current) throw new Error("hook called outside a render");
@@ -31,8 +32,22 @@ const harness = vi.hoisted(() => {
         instances.delete(id);
     };
 
+    const useEffect = (effect: () => unknown, deps?: unknown[]) => {
+        const state = slot();
+        if (!changed(state, deps)) return;
+        state.deps = deps;
+        effects.push(() => {
+            if (typeof state.cleanup === "function") state.cleanup();
+            state.cleanup = effect();
+        });
+    };
+
     return {
+        useEffect,
+        useLayoutEffect: useEffect,
+        isDirty: () => dirty,
         begin() {
+            dirty = false;
             seen = new Set();
             effects = [];
         },
@@ -69,8 +84,10 @@ const harness = vi.hoisted(() => {
             return [
                 state.value,
                 (next: unknown) => {
-                    state.value =
+                    const value =
                         typeof next === "function" ? next(state.value) : next;
+                    if (!Object.is(value, state.value)) dirty = true;
+                    state.value = value;
                 },
             ];
         },
@@ -87,14 +104,9 @@ const harness = vi.hoisted(() => {
             }
             return state.value;
         },
-        useEffect(effect: () => unknown, deps?: unknown[]) {
-            const state = slot();
-            if (!changed(state, deps)) return;
-            state.deps = deps;
-            effects.push(() => {
-                if (typeof state.cleanup === "function") state.cleanup();
-                state.cleanup = effect();
-            });
+        useSyncExternalStore(_: unknown, read: () => unknown) {
+            slot();
+            return read();
         },
     };
 });
@@ -103,7 +115,15 @@ vi.mock("react", async (importOriginal) => {
     const actual = await importOriginal<typeof import("react")>();
     // Outside the harness (static markup) the real hooks run.
     const pick =
-        (name: "useState" | "useRef" | "useCallback" | "useEffect") =>
+        (
+            name:
+                | "useState"
+                | "useRef"
+                | "useCallback"
+                | "useEffect"
+                | "useLayoutEffect"
+                | "useSyncExternalStore",
+        ) =>
         (...args: unknown[]) =>
             (harness.active()
                 ? harness[name]
@@ -115,6 +135,8 @@ vi.mock("react", async (importOriginal) => {
         useRef: pick("useRef"),
         useCallback: pick("useCallback"),
         useEffect: pick("useEffect"),
+        useLayoutEffect: pick("useLayoutEffect"),
+        useSyncExternalStore: pick("useSyncExternalStore"),
     };
     return { ...actual, ...hooks, default: { ...actual, ...hooks } };
 });
@@ -203,12 +225,19 @@ function text(node: unknown): string {
 function mount(initial: Parameters<typeof SpeakerLabelEditor>[0]) {
     let props = initial;
     const render = () => {
-        harness.begin();
-        const tree = expand(
-            React.createElement(SpeakerLabelEditor, props),
-            "root",
-        );
-        harness.commit();
+        let tree: unknown;
+        let passes = 0;
+        // Like React, render again when an effect changed state.
+        do {
+            harness.begin();
+            tree = expand(
+                React.createElement(SpeakerLabelEditor, props),
+                "root",
+            );
+            harness.commit();
+            passes += 1;
+            if (passes > 10) throw new Error("Endless update loop");
+        } while (harness.isDirty());
         return tree;
     };
     const all = (match: Partial<Props>, scope = render()) => {
@@ -301,6 +330,7 @@ const linked = (rawLabel: string, to: SpeakerReviewProfile, more = {}) =>
         matchedProfileId: to.id,
         matchedProfileName: to.displayName,
         hasVoiceprint: to.hasVoiceprint,
+        transcriptName: to.displayName,
         ...more,
     });
 const suggests = (rawLabel: string, to: SpeakerReviewProfile, more = {}) =>
@@ -325,6 +355,9 @@ type Review = {
 const reply = (body: unknown, status = 200) =>
     ({ ok: status < 400, status, json: async () => body }) as Response;
 
+// Saves are remembered per recording, so every test gets its own.
+let REC = "";
+let recordingCount = 0;
 let reviews: Record<string, Review>;
 let onPatch: (body: Record<string, unknown>, url: string) => unknown;
 let patches: { url: string; body: Record<string, unknown> }[];
@@ -337,14 +370,16 @@ async function open(
     review: Review,
     props: Partial<Parameters<typeof SpeakerLabelEditor>[0]> = {},
 ) {
-    reviews["rec-1"] = review;
-    const editor = mount({ recordingId: "rec-1", ...props });
+    reviews[REC] = review;
+    const editor = mount({ recordingId: REC, ...props });
     editor.render();
     await settle();
     return editor;
 }
 
 beforeEach(() => {
+    recordingCount += 1;
+    REC = `rec-${recordingCount}`;
     ui.language = "zh-CN";
     reviews = {};
     patches = [];
@@ -374,14 +409,14 @@ afterEach(() => {
 
 describe("speaker rows", () => {
     it("shows a skeleton first, then who spoke, how much and whether they are linked", async () => {
-        reviews["rec-1"] = {
+        reviews[REC] = {
             speakers: [
                 linked("S0", ADA, { segmentCount: 9, totalDurationMs: 90_000 }),
                 speaker("S1"),
             ],
             profiles: [ADA],
         };
-        const editor = mount({ recordingId: "rec-1" });
+        const editor = mount({ recordingId: REC });
 
         expect(editor.panel().props["data-state"]).toBe("loading");
         await settle();
@@ -416,12 +451,12 @@ describe("speaker rows", () => {
     });
 
     it("explains a failed load and can retry it", async () => {
-        const editor = mount({ recordingId: "rec-1" });
+        const editor = mount({ recordingId: REC });
         editor.render();
         await settle();
         expect(editor.panel().props["data-state"]).toBe("error");
 
-        reviews["rec-1"] = { speakers: [speaker("S0")] };
+        reviews[REC] = { speakers: [speaker("S0")] };
         editor.press("speaker-load-retry");
         expect(editor.panel().props["data-state"]).toBe("loading");
         await settle();
@@ -438,7 +473,7 @@ describe("naming a speaker", () => {
         );
         onPatch = () => {
             const hopper = profile("hopper", "Hopper");
-            reviews["rec-1"] = {
+            reviews[REC] = {
                 speakers: [linked("S0", hopper)],
                 profiles: [hopper],
             };
@@ -460,11 +495,11 @@ describe("naming a speaker", () => {
 
         expect(patches).toEqual([
             {
-                url: "/api/recordings/rec-1/speakers",
+                url: `/api/recordings/${REC}/speakers`,
                 body: { rawLabels: ["S0"], profileName: "Hopper" },
             },
         ]);
-        expect(onSpeakersChanged).toHaveBeenCalledWith("rec-1", {
+        expect(onSpeakersChanged).toHaveBeenCalledWith(REC, {
             S0: "Hopper",
         });
         expect(editor.rowState("S0")).toBe("linked");
@@ -524,6 +559,50 @@ describe("naming a speaker", () => {
 
         expect(patches).toEqual([]);
         expect(editor.rowState("S0")).toBe("linked");
+    });
+
+    it("treats typing the original label as restoring it", async () => {
+        const editor = await open({
+            speakers: [speaker("S0", { transcriptName: "Recognized" })],
+        });
+
+        editor.press("speaker-rename", "S0");
+        editor.type("speaker-name-input", "S0");
+        expect(editor.rowText("S0")).toContain("将恢复原始标签");
+        editor.press("speaker-name-save");
+        await settle();
+
+        expect(patches[0].body).toEqual({ rawLabels: ["S0"], profileId: null });
+    });
+
+    it("does not mistake another spelling for the same saved speaker", async () => {
+        const editor = await open({
+            speakers: [linked("S0", ADA)],
+            profiles: [ADA],
+        });
+
+        editor.press("speaker-rename", "S0");
+        editor.type("speaker-name-input", "ADA");
+        editor.press("speaker-name-save");
+        await settle();
+
+        expect(patches[0].body).toMatchObject({ profileName: "ADA" });
+    });
+
+    it("can save the same name again while the transcript lacks it", async () => {
+        const editor = await open({
+            speakers: [linked("S0", ADA, { transcriptName: null })],
+            profiles: [ADA],
+        });
+
+        editor.press("speaker-rename", "S0");
+        editor.press("speaker-name-save");
+        await settle();
+
+        expect(patches[0].body).toEqual({
+            rawLabels: ["S0"],
+            profileId: "ada",
+        });
     });
 
     it("sends a double click only once and blocks other rows meanwhile", async () => {
@@ -814,7 +893,7 @@ describe("comparing with the original result", () => {
 
         editor.press("speaker-play-sample", "S0");
         const [audio] = audios;
-        expect(audio.src).toBe("/api/recordings/rec-1/audio");
+        expect(audio.src).toBe(`/api/recordings/${REC}/audio`);
         const stopWindow = audio.ontimeupdate as () => void;
         (audio.onloadedmetadata as () => void)();
         expect(audio.currentTime).toBe(1);
@@ -848,7 +927,7 @@ describe("comparing with the original result", () => {
 describe("switching recordings", () => {
     it("ignores late replies and saves to the recording that was edited", async () => {
         const onSpeakersChanged = vi.fn();
-        reviews["rec-2"] = { speakers: [speaker("OTHER")] };
+        reviews.other = { speakers: [speaker("OTHER")] };
         let finish: (value: Response) => void = () => undefined;
         const editor = await open(
             { speakers: [suggests("S0", ADA)], profiles: [ADA] },
@@ -860,7 +939,7 @@ describe("switching recordings", () => {
             });
 
         editor.press("speaker-suggestion-link");
-        editor.update({ recordingId: "rec-2" });
+        editor.update({ recordingId: "other" });
         await settle();
         expect(editor.rowState("OTHER")).toBe("no-match");
 
@@ -868,9 +947,9 @@ describe("switching recordings", () => {
         await settle();
 
         expect(patches.map((patch) => patch.url)).toEqual([
-            "/api/recordings/rec-1/speakers",
+            `/api/recordings/${REC}/speakers`,
         ]);
-        expect(onSpeakersChanged).toHaveBeenCalledWith("rec-1", { S0: "Ada" });
+        expect(onSpeakersChanged).toHaveBeenCalledWith(REC, { S0: "Ada" });
         expect(editor.count("speaker-row")).toBe(1);
         expect(editor.rowState("OTHER")).toBe("no-match");
         // The other recording is not locked by the pending save.
@@ -880,20 +959,63 @@ describe("switching recordings", () => {
         ).toBe(false);
     });
 
+    it("finds a running save again after leaving and coming back", async () => {
+        let finish: (value: Response) => void = () => undefined;
+        const editor = await open({
+            speakers: [suggests("S0", ADA)],
+            profiles: [ADA],
+        });
+        onPatch = () =>
+            new Promise((resolve) => {
+                finish = resolve;
+            });
+        editor.press("speaker-suggestion-link");
+        harness.reset();
+
+        // The panel opens again while the save is still running.
+        const reopened = mount({ recordingId: REC });
+        reopened.render();
+        await settle();
+        expect(reopened.rowState("S0")).toBe("saving");
+
+        reviews[REC] = { speakers: [linked("S0", ADA)], profiles: [ADA] };
+        finish(reply({ speakerMap: { S0: "Ada" } }));
+        await settle();
+        expect(reopened.rowState("S0")).toBe("linked");
+        expect(patches).toHaveLength(1);
+    });
+
+    it("still offers the retry after leaving and coming back", async () => {
+        const editor = await open({ speakers: [suggests("S0", ADA)] });
+        onPatch = () => reply({}, 500);
+        editor.press("speaker-suggestion-link");
+        harness.reset();
+        await settle();
+
+        const reopened = mount({ recordingId: REC });
+        reopened.render();
+        await settle();
+        expect(reopened.rowState("S0")).toBe("error");
+        onPatch = () => reply({ speakerMap: {} });
+        reopened.press("speaker-save-retry");
+        await settle();
+        expect(patches[1]).toEqual(patches[0]);
+    });
+
     it("drops a slow first load of the previous recording", async () => {
-        reviews["rec-2"] = { speakers: [speaker("OTHER")] };
+        reviews.other = { speakers: [speaker("OTHER")] };
         let finish: (value: Response) => void = () => undefined;
         const realFetch = fetch;
         vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
-            url.includes("rec-1")
+            url.includes(REC)
                 ? new Promise((resolve) => {
                       finish = resolve;
                   })
                 : realFetch(url, init),
         );
-        const editor = mount({ recordingId: "rec-1" });
+        const editor = mount({ recordingId: REC });
         editor.render();
-        editor.update({ recordingId: "rec-2" });
+        editor.update({ recordingId: "other" });
         await settle();
         finish(reply({ speakers: [speaker("S0")], profiles: [] }));
         await settle();
@@ -907,7 +1029,7 @@ describe("switching recordings", () => {
             { speakers: [speaker("S0")] },
             { refreshKey: "processing" },
         );
-        reviews["rec-1"] = { speakers: [speaker("NEW")] };
+        reviews[REC] = { speakers: [speaker("NEW")] };
 
         editor.update({ refreshKey: "succeeded" });
         await settle();

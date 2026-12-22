@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react";
 import { toast } from "sonner";
 import { useLanguage } from "@/components/language-provider";
 import {
@@ -19,12 +26,6 @@ export interface SpeakerSaveRequest {
     update: SpeakerReviewUpdate;
 }
 
-export type SpeakerSaveResult =
-    | "saved"
-    | "failed"
-    | "voiceprint-unavailable"
-    | "busy";
-
 interface UseSpeakerReviewOptions {
     recordingId: string;
     /** Reload when this changes, e.g. after a retranscription. */
@@ -33,6 +34,44 @@ interface UseSpeakerReviewOptions {
         recordingId: string,
         speakerMap: Record<string, string>,
     ) => void;
+}
+
+/**
+ * Saves outlive the panel: it unmounts when the user opens another tab or
+ * recording, and has to find a running or failed save again on return.
+ */
+interface SaveState {
+    saving: SpeakerSaveRequest | null;
+    failed: SpeakerSaveRequest | null;
+    voiceprintUnavailable: boolean;
+    /** Speakers read back after the last save; null if that read failed. */
+    result: { review: SpeakerReview | null } | null;
+}
+
+const IDLE: SaveState = {
+    saving: null,
+    failed: null,
+    voiceprintUnavailable: false,
+    result: null,
+};
+const saveStates = new Map<string, SaveState>();
+const saveListeners = new Set<() => void>();
+
+function subscribeToSaves(listener: () => void) {
+    saveListeners.add(listener);
+    return () => {
+        saveListeners.delete(listener);
+    };
+}
+
+function getSaveState(recordingId: string) {
+    return saveStates.get(recordingId) ?? IDLE;
+}
+
+function setSaveState(recordingId: string, next: SaveState) {
+    if (next === IDLE) saveStates.delete(recordingId);
+    else saveStates.set(recordingId, next);
+    for (const listener of saveListeners) listener();
 }
 
 /**
@@ -47,12 +86,15 @@ export function useSpeakerReview({
     const { t } = useLanguage();
     const [review, setReview] = useState<SpeakerReview | null>(null);
     const [loadFailed, setLoadFailed] = useState(false);
-    const [saving, setSaving] = useState<SpeakerSaveRequest | null>(null);
-    const [failed, setFailed] = useState<SpeakerSaveRequest | null>(null);
-    const [voiceprintUnavailable, setVoiceprintUnavailable] = useState(false);
     const [manualMode, setManualMode] = useState(false);
     const loadRef = useRef<AbortController | null>(null);
-    const savingRef = useRef(false);
+    const { saving, failed, voiceprintUnavailable, result } =
+        useSyncExternalStore(
+            subscribeToSaves,
+            () => getSaveState(recordingId),
+            () => IDLE,
+        );
+    const seenResultRef = useRef(result);
 
     const load = useCallback(async () => {
         loadRef.current?.abort();
@@ -75,6 +117,16 @@ export function useSpeakerReview({
         return () => loadRef.current?.abort();
     }, [load, refreshKey]);
 
+    // Before paint, so the row never flashes its old state in between.
+    useLayoutEffect(() => {
+        if (!result || seenResultRef.current === result) return;
+        seenResultRef.current = result;
+        // A load that started before the save would bring the old names back.
+        loadRef.current?.abort();
+        setLoadFailed(!result.review);
+        if (result.review) setReview(result.review);
+    }, [result]);
+
     const retryLoad = useCallback(() => {
         setLoadFailed(false);
         void load();
@@ -84,46 +136,45 @@ export function useSpeakerReview({
         async (
             request: SpeakerSaveRequest,
             { manual = manualMode }: { manual?: boolean } = {},
-        ): Promise<SpeakerSaveResult> => {
-            // State updates are too late to stop a double click.
-            if (savingRef.current) return "busy";
-            savingRef.current = true;
-            setSaving(request);
-            setFailed(null);
+        ): Promise<void> => {
+            // Checked here because a disabled button is too late for a double
+            // click.
+            if (getSaveState(recordingId).saving) return;
+            setSaveState(recordingId, { ...IDLE, saving: request });
 
             try {
                 const speakerMap = await updateSpeakerReview(recordingId, {
                     ...request.update,
                     ...(manual ? { enrollVoiceprint: false } : {}),
                 });
-                setVoiceprintUnavailable(false);
                 onSpeakersChanged?.(recordingId, speakerMap);
-                await load();
-                toast.success(t("speakerReview.speakerUpdated"));
-                return "saved";
             } catch (error) {
                 const unavailable =
                     error instanceof SpeakerReviewError &&
                     error.voiceprintUnavailable;
-                setFailed(request);
-                setVoiceprintUnavailable(unavailable);
+                setSaveState(recordingId, {
+                    ...IDLE,
+                    failed: request,
+                    voiceprintUnavailable: unavailable,
+                });
                 toast.error(
                     unavailable
                         ? t("speakerReview.serviceUnavailable")
                         : t("speakerReview.failedToUpdateSpeaker"),
                 );
-                return unavailable ? "voiceprint-unavailable" : "failed";
-            } finally {
-                savingRef.current = false;
-                setSaving(null);
+                return;
             }
+
+            const saved = await getSpeakerReview(recordingId).catch(() => null);
+            setSaveState(recordingId, { ...IDLE, result: { review: saved } });
+            toast.success(t("speakerReview.speakerUpdated"));
         },
-        [load, manualMode, onSpeakersChanged, recordingId, t],
+        [manualMode, onSpeakersChanged, recordingId, t],
     );
 
     const switchToManualMode = useCallback(async () => {
         setManualMode(true);
-        return failed ? save(failed, { manual: true }) : "saved";
+        if (failed) await save(failed, { manual: true });
     }, [failed, save]);
 
     return {
@@ -140,10 +191,15 @@ export function useSpeakerReview({
         retryLoad,
         save,
         switchToManualMode,
-        dismissServiceError: () => setVoiceprintUnavailable(false),
+        dismissServiceError: () =>
+            setSaveState(recordingId, {
+                ...getSaveState(recordingId),
+                voiceprintUnavailable: false,
+            }),
         dismissFailure: () => {
-            setFailed(null);
-            setVoiceprintUnavailable(false);
+            if (getSaveState(recordingId).failed) {
+                setSaveState(recordingId, IDLE);
+            }
         },
     };
 }

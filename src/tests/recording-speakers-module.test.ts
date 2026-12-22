@@ -48,6 +48,7 @@ vi.mock("@/server/modules/voice-transcribe/access", async () => {
 });
 
 import { getDatabaseLayout } from "@/db/paths";
+import { applySpeakerMap } from "@/lib/transcription/voice-transcribe-metadata";
 import { deleteRecordingForUser } from "@/server/modules/recordings/delete-recording";
 import { queryRecordingsForUser } from "@/server/modules/recordings/read-model";
 import {
@@ -80,6 +81,7 @@ const [A, B, C] = ["SPEAKER_00", "SPEAKER_01", "SPEAKER_02"];
 let server: Server;
 let enrollments: Record<string, string>[] = [];
 let voiceServiceStatus = 200;
+let failEnrollmentFor: string | null = null;
 
 beforeAll(async () => {
     mkdirSync(path.join(fixture.root, "db"), { recursive: true });
@@ -116,6 +118,11 @@ beforeAll(async () => {
                     (match) => [match[1], match[2]],
                 ),
             );
+            if (fields.speaker_label === failEnrollmentFor) {
+                response.statusCode = 500;
+                response.end("{}");
+                return;
+            }
             response.statusCode = voiceServiceStatus;
             response.setHeader("Content-Type", "application/json");
             if (voiceServiceStatus !== 200) {
@@ -141,6 +148,7 @@ beforeEach(async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     enrollments = [];
     voiceServiceStatus = 200;
+    failEnrollmentFor = null;
     fixture.voiceServiceUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     for (const [shard, tables] of [
         ["library", ["recordings", "recording_deletions"]],
@@ -462,26 +470,66 @@ describe("changing a speaker", () => {
         expect(await profiles()).toEqual([["Ada", "voice-ada"]]);
     });
 
-    it("keeps a link that was made while a retranscription was running", async () => {
+    it("keeps a link that was made while a retranscription was saved", async () => {
         await addProfile("p-ada", "Ada", null);
         await seed();
-        const { syncRecordingSpeakers } = await import(
-            "@/server/modules/speakers/speaker-review"
-        );
-
-        await Promise.all([
-            syncRecordingSpeakers({
-                userId: USER,
-                recordingId: REC,
-                transcriptText: `${A}: Hi`,
-            }),
-            clients.voiceprints.execute({
-                sql: "UPDATE recording_speakers SET matched_profile_id = 'p-ada' WHERE raw_label = ?",
-                args: [A],
-            }),
-        ]);
+        // Links the label after the existing rows were read and right before
+        // they are written back.
+        await clients.voiceprints.execute(`
+            CREATE TRIGGER link_meanwhile BEFORE INSERT ON recording_speakers
+            BEGIN UPDATE recording_speakers SET matched_profile_id = 'p-ada'
+            WHERE raw_label = '${A}'; END
+        `);
+        try {
+            await persistTranscriptionResult(transcript());
+        } finally {
+            await clients.voiceprints.execute("DROP TRIGGER link_meanwhile");
+        }
 
         expect((await speaker(A))?.matchedProfileId).toBe("p-ada");
+    });
+
+    it("continues the same voiceprint when registering a second label fails", async () => {
+        await seed();
+        failEnrollmentFor = B;
+        await expect(
+            update({ rawLabels: [A, B], profileName: "Ada" }),
+        ).rejects.toMatchObject({ code: "VOICEPRINT_UNAVAILABLE" });
+
+        failEnrollmentFor = null;
+        await update({ rawLabels: [A, B], profileName: "Ada" });
+
+        // One person, one voiceprint: only the very first call had no id.
+        expect(enrollments.map((item) => item.speaker_id)).toEqual([
+            undefined,
+            "voice-1",
+            "voice-1",
+        ]);
+        expect(await profiles()).toEqual([["Ada", "voice-1"]]);
+    });
+
+    it("repairs a transcript that missed a saved link", async () => {
+        await addProfile("p-ada", "Ada", null);
+        await seed();
+        const lock = createClient({
+            url: pathToFileURL(layout.transcripts).href,
+        });
+        await lock.execute("BEGIN IMMEDIATE");
+        try {
+            await expect(
+                update({ rawLabel: A, profileId: "p-ada" }),
+            ).rejects.toThrow();
+        } finally {
+            await lock.execute("ROLLBACK");
+            lock.close();
+        }
+        expect(await speaker(A)).toMatchObject({
+            matchedProfileName: "Ada",
+            transcriptName: null,
+        });
+
+        await update({ rawLabel: A, profileId: "p-ada" });
+        expect((await spokenBy()).names[0]).toBe("Ada");
     });
 
     it("rejects requests that name no known label", async () => {
@@ -494,6 +542,9 @@ describe("changing a speaker", () => {
         await expect(
             update({ rawLabels: [A, "SPEAKER_99"], profileName: "Ada" }),
         ).rejects.toMatchObject({ status: 404 });
+        await expect(
+            update({ rawLabel: A, profileName: "x".repeat(101) }),
+        ).rejects.toMatchObject({ status: 400 });
         await expect(
             update({ rawLabel: A, profileId: "missing" }),
         ).rejects.toMatchObject({
@@ -558,6 +609,24 @@ describe("when the voice service fails", () => {
         });
         expect(await profiles()).toEqual([["Ada", null]]);
         expect((await spokenBy()).names[0]).toBe("Ada");
+    });
+});
+
+describe("names in the transcript text", () => {
+    it("replaces whole labels once", () => {
+        const text = "Speaker 1: a\nSpeaker 10: b\nSpeaker 2: c";
+
+        expect(applySpeakerMap(text, { "Speaker 1": "Ada" })).toBe(
+            "Ada: a\nSpeaker 10: b\nSpeaker 2: c",
+        );
+        // A name may itself look like a label, or like a replacement pattern.
+        expect(
+            applySpeakerMap(text, {
+                "Speaker 1": "Speaker 2",
+                "Speaker 2": "$& Grace",
+                "Speaker 10": "",
+            }),
+        ).toBe("Speaker 2: a\nSpeaker 10: b\n$& Grace: c");
     });
 });
 
