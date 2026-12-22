@@ -148,6 +148,12 @@ export class Services {
         const log = this.openLog(name);
         child.stdout?.pipe(log, { end: false });
         child.stderr?.pipe(log, { end: false });
+        // A failed log stops reading; keep the pipes empty so the child does
+        // not block on its own output.
+        log.once("error", () => {
+            child.stdout?.resume();
+            child.stderr?.resume();
+        });
         return child;
     }
 
