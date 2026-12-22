@@ -2,11 +2,17 @@
 
 import { useTheme } from "next-themes";
 import type * as React from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { LanguageProvider } from "@/components/language-provider";
 import { ThemeProvider } from "@/components/theme-provider";
-import { UI_LANGUAGE_STORAGE_KEY, type UiLanguage } from "@/lib/i18n";
 import {
+    DEFAULT_UI_LANGUAGE,
+    UI_LANGUAGE_COOKIE,
+    UI_LANGUAGE_STORAGE_KEY,
+    type UiLanguage,
+} from "@/lib/i18n";
+import {
+    writeBrowserCookie,
     writeBrowserDocumentLanguage,
     writeBrowserStorage,
 } from "@/lib/platform/browser-shell";
@@ -36,15 +42,25 @@ function DisplayThemeSync() {
         hasLoaded,
     } = useDisplaySettingsStore();
 
+    // next-themes replaces setTheme whenever another tab changes the theme.
+    // Re-running on that would write this tab's older value back over it.
+    const setThemeRef = useRef(setTheme);
+    setThemeRef.current = setTheme;
+
     useEffect(() => {
-        synchronizeDisplayTheme(hasLoaded, theme, setTheme);
-    }, [hasLoaded, setTheme, theme]);
+        synchronizeDisplayTheme(hasLoaded, theme, setThemeRef.current);
+    }, [hasLoaded, theme]);
 
     return null;
 }
 
-function DisplayLanguageSync({ children }: { children: React.ReactNode }) {
-    const [hasHydrated, setHasHydrated] = useState(false);
+function DisplayLanguageSync({
+    children,
+    initialLanguage,
+}: {
+    children: React.ReactNode;
+    initialLanguage: UiLanguage;
+}) {
     const {
         settings: { uiLanguage },
         hasLoaded,
@@ -52,15 +68,12 @@ function DisplayLanguageSync({ children }: { children: React.ReactNode }) {
     } = useDisplaySettingsStore();
 
     useEffect(() => {
-        setHasHydrated(true);
-    }, []);
-
-    useEffect(() => {
         if (!hasLoaded) {
             return;
         }
 
         writeBrowserStorage(UI_LANGUAGE_STORAGE_KEY, uiLanguage);
+        writeBrowserCookie(UI_LANGUAGE_COOKIE, uiLanguage);
         writeBrowserDocumentLanguage(uiLanguage);
     }, [hasLoaded, uiLanguage]);
 
@@ -75,7 +88,7 @@ function DisplayLanguageSync({ children }: { children: React.ReactNode }) {
 
     return (
         <LanguageProvider
-            language={hasHydrated ? uiLanguage : "zh-CN"}
+            language={hasLoaded ? uiLanguage : initialLanguage}
             onLanguageChange={handleLanguageChange}
         >
             {children}
@@ -85,8 +98,11 @@ function DisplayLanguageSync({ children }: { children: React.ReactNode }) {
 
 export function DisplayPreferencesProvider({
     children,
+    initialLanguage = DEFAULT_UI_LANGUAGE,
     ...themeProps
-}: React.ComponentProps<typeof ThemeProvider>) {
+}: React.ComponentProps<typeof ThemeProvider> & {
+    initialLanguage?: UiLanguage;
+}) {
     return (
         <ThemeProvider
             {...themeProps}
@@ -94,7 +110,9 @@ export function DisplayPreferencesProvider({
             storageKey={DISPLAY_PREFERENCES_THEME_STORAGE_KEY}
         >
             <DisplayThemeSync />
-            <DisplayLanguageSync>{children}</DisplayLanguageSync>
+            <DisplayLanguageSync initialLanguage={initialLanguage}>
+                {children}
+            </DisplayLanguageSync>
         </ThemeProvider>
     );
 }

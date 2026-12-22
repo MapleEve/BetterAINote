@@ -3,6 +3,7 @@
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
+import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { useDisplaySettingsStore } from "../display-settings-store";
 
@@ -13,6 +14,8 @@ export function AppThemeToggle() {
     const { ensureDisplaySettingsLoaded, isSaving, updateDisplaySettings } =
         useDisplaySettingsStore();
     const isDark = mounted && resolvedTheme === "dark";
+    const { t } = useLanguage();
+    const label = t(isDark ? "appShell.toLightTheme" : "appShell.toDarkTheme");
 
     useEffect(() => {
         setMounted(true);
@@ -36,7 +39,7 @@ export function AppThemeToggle() {
 
     return (
         <Button
-            aria-label={isDark ? "切换到浅色主题" : "切换到深色主题"}
+            aria-label={label}
             aria-pressed={isDark}
             aria-invalid={saveError || undefined}
             data-control="app-theme-toggle"
@@ -52,7 +55,7 @@ export function AppThemeToggle() {
             disabled={!mounted || isSaving}
             onClick={() => void toggleTheme()}
             size="icon"
-            title={isDark ? "切换到浅色主题" : "切换到深色主题"}
+            title={saveError ? t("appShell.themeSaveFailed") : label}
             variant="ghost"
         >
             {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}

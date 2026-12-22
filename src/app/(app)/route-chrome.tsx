@@ -1,5 +1,8 @@
+"use client";
+
 import Image from "next/image";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { useLanguage } from "@/components/language-provider";
 import { Card } from "@/components/ui/card";
 import {
     Empty,
@@ -73,6 +76,7 @@ function RouteFallbackChrome({
     workspaceClassName,
     workspaceVariant = "split",
 }: RouteFallbackChromeProps) {
+    const { t } = useLanguage();
     return (
         <div
             aria-busy={ariaBusy}
@@ -94,7 +98,7 @@ function RouteFallbackChrome({
                             BetterAINote
                         </div>
                         <div className={routeFallbackBrandSubtitleClassName}>
-                            私人工作空间
+                            {t("appShell.privateWorkspace")}
                         </div>
                     </div>
                 </div>

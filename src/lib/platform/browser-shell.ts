@@ -61,6 +61,15 @@ export function writeBrowserDocumentLanguage(language: string) {
     document.documentElement.lang = language;
 }
 
+export function writeBrowserCookie(name: string, value: string) {
+    if (!hasBrowserWindow()) {
+        return;
+    }
+
+    // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is not available in every supported browser
+    document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`;
+}
+
 export type BrowserIntervalHandle = number | null;
 export type BrowserTimeoutHandle = number | null;
 

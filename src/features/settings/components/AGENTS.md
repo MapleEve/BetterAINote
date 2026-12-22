@@ -8,6 +8,7 @@
 - `settings-content.tsx`
 - `settings-dialog.tsx`
 - `settings-page-content.tsx`
+- `settings-section-primitives.tsx`
 - `settings-skeletons.tsx`
 
 ## 下级入口

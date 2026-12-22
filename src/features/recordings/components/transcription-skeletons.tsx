@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "@/components/language-provider";
 import {
     Card,
     CardAction,
@@ -111,10 +112,12 @@ function TranscriptTurnSkeleton() {
 }
 
 export function TranscriptOutputSkeleton() {
+    const { t } = useLanguage();
+
     return (
         <Card
             aria-busy={true}
-            aria-label="正在加载转写结果"
+            aria-label={t("recordingDetail.page.loadingTranscript")}
             aria-live="polite"
             className="min-h-0 flex-1 gap-0"
             hasNoPadding
@@ -142,10 +145,12 @@ export function TranscriptOutputSkeleton() {
 }
 
 export function TranscriptReviewSkeleton() {
+    const { t } = useLanguage();
+
     return (
         <section
             aria-busy={true}
-            aria-label="正在加载转写复核"
+            aria-label={t("recordingDetail.page.loadingReview")}
             aria-live="polite"
             className="flex flex-col gap-2.5 border-t pt-3 pb-1"
         >
@@ -186,10 +191,12 @@ function SpeakerCardSkeleton() {
 }
 
 export function SpeakerReviewSkeleton() {
+    const { t } = useLanguage();
+
     return (
         <Card
             aria-busy={true}
-            aria-label="正在加载说话人复核"
+            aria-label={t("recordingDetail.page.loadingSpeakers")}
             aria-live="polite"
             className="min-h-0 flex-1 gap-0"
             hasNoPadding

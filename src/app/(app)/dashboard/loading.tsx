@@ -1,12 +1,16 @@
+"use client";
+
 import Image from "next/image";
+import { useLanguage } from "@/components/language-provider";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function DashboardLoading() {
+    const { t } = useLanguage();
     return (
         <section
             aria-live="polite"
-            aria-label="正在加载仪表盘"
+            aria-label={t("appShell.loadingDashboard")}
             aria-busy={true}
             className="contents"
         >
@@ -15,7 +19,7 @@ export default function DashboardLoading() {
                 className="flex h-screen min-h-screen bg-background text-foreground transition-all duration-300 ease-out"
             >
                 <aside
-                    aria-label="应用导航"
+                    aria-label={t("appShell.appNavigation")}
                     className="relative flex w-64 shrink-0 min-w-0 flex-col overflow-hidden rounded-none border-r border-border bg-card px-3 pb-3 pt-4 text-card-foreground shadow-sm max-lg:pointer-events-none max-lg:w-0 max-lg:border-r-0 max-lg:px-0 max-lg:opacity-0"
                 >
                     <Image
@@ -28,10 +32,13 @@ export default function DashboardLoading() {
                     />
                 </aside>
                 <main className="flex h-screen min-w-0 flex-1 flex-col bg-background">
-                    <section aria-label="当前页面" className="contents">
+                    <section
+                        aria-label={t("appShell.currentPage")}
+                        className="contents"
+                    >
                         <header className="relative flex h-14 flex-none items-center gap-3.5 border-b border-border bg-background/80 px-5 py-3 shadow-none backdrop-blur-xl backdrop-saturate-150 max-lg:box-border max-lg:min-w-0 max-lg:max-w-full">
                             <span className="truncate text-sm font-semibold text-foreground">
-                                加载中
+                                {t("common.loading")}
                             </span>
                         </header>
                     </section>

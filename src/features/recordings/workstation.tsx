@@ -1052,12 +1052,12 @@ export function RecordingWorkstation({
         setMoreOpen(false);
         moreTriggerRef.current?.focus({ preventScroll: true });
         const confirmed = await confirm({
-            title: "删除本地副本？",
+            title: t("recordingDetail.delete.title"),
             description: recording.upstreamDeleted
-                ? "这条录音在来源系统中已被删除，本地仅留存缓存副本。"
-                : "这条录音只保存在本地。",
-            warning: "删除后转写、标签与 AI 标题都会一并清除，且无法恢复。",
-            confirmLabel: "永久删除",
+                ? t("recordingDetail.delete.description")
+                : t("recordingDetail.delete.localOnlyDescription"),
+            warning: t("recordingDetail.delete.warning"),
+            confirmLabel: t("recordingDetail.delete.confirm"),
             cancelLabel: t("common.cancel"),
         });
         if (!confirmed) {
@@ -1299,20 +1299,20 @@ export function RecordingWorkstation({
                             }
                             data-part="workstation-brand-subtitle"
                         >
-                            私人工作空间
+                            {t("appShell.privateWorkspace")}
                         </div>
                     </div>
                 </div>
                 <nav
                     className={recordingWorkstationNavClassNames.list}
                     data-list="recording-detail-nav"
-                    aria-label="录音详情导航"
+                    aria-label={t("recordingDetail.page.navigation")}
                 >
                     <div
                         className={recordingWorkstationNavClassNames.label}
                         data-part="recording-detail-nav-label"
                     >
-                        录音
+                        {t("recordingDetail.page.recordings")}
                     </div>
                     <Button
                         variant="secondary"
@@ -1352,7 +1352,7 @@ export function RecordingWorkstation({
                             }
                             data-part="workstation-crumb"
                         >
-                            录音
+                            {t("recordingDetail.page.recordings")}
                         </span>
                         <span
                             className={
@@ -1380,7 +1380,7 @@ export function RecordingWorkstation({
                         hasNoPadding
                         className={RECORDING_DETAIL_LIST_CARD_CLASS_NAME}
                         data-panel="recording-detail-list"
-                        aria-label="当前录音"
+                        aria-label={t("recordingDetail.page.current")}
                         role="region"
                     >
                         <CardHeader
@@ -1393,7 +1393,7 @@ export function RecordingWorkstation({
                                 }
                                 data-part="recording-detail-list-title"
                             >
-                                当前录音
+                                {t("recordingDetail.page.current")}
                             </CardTitle>
                         </CardHeader>
                         <CardContent
@@ -1447,7 +1447,11 @@ export function RecordingWorkstation({
                                                     recording.sourceProvider
                                                 }
                                             />
-                                            <PlayerStatusBadge label="已打开" />
+                                            <PlayerStatusBadge
+                                                label={t(
+                                                    "recordingDetail.page.opened",
+                                                )}
+                                            />
                                         </div>
                                     </div>
                                 </div>
@@ -1520,7 +1524,9 @@ export function RecordingWorkstation({
                                     data-rh-input
                                     data-part="detail-header-title-input"
                                     data-state="editing"
-                                    aria-label="录音标题"
+                                    aria-label={t(
+                                        "recordingDetail.page.titleField",
+                                    )}
                                     maxLength={120}
                                     autoFocus={isRenaming}
                                 />
@@ -1538,7 +1544,7 @@ export function RecordingWorkstation({
                                     aria-busy={isSavingRename}
                                     aria-live="polite"
                                 >
-                                    正在保存…
+                                    {t("recordingDetail.rename.saving")}
                                 </Badge>
                             ) : null}
 
@@ -1551,8 +1557,10 @@ export function RecordingWorkstation({
                                         recordingWorkstationButtonClassNames.headerIconButton
                                     }
                                     onClick={handleRenameStart}
-                                    aria-label="重命名"
-                                    title="重命名"
+                                    aria-label={t(
+                                        "recordingDetail.page.rename",
+                                    )}
+                                    title={t("recordingDetail.page.rename")}
                                     data-rh-edit-start
                                     data-control="rename-recording-title"
                                     data-part="detail-header-action"
@@ -1626,8 +1634,12 @@ export function RecordingWorkstation({
                                             recordingWorkstationButtonClassNames.headerIconButton
                                         }
                                         onClick={handleRenameSave}
-                                        aria-label="保存新标题"
-                                        title="保存（Enter）"
+                                        aria-label={t(
+                                            "recordingDetail.page.saveTitle",
+                                        )}
+                                        title={t(
+                                            "recordingDetail.page.saveTitleHint",
+                                        )}
                                         data-rh-edit-save
                                         data-control="save-recording-title"
                                         data-part="detail-header-action"
@@ -1647,7 +1659,9 @@ export function RecordingWorkstation({
                                         }
                                         onClick={handleRenameCancel}
                                         aria-label={t("recording.cancelRename")}
-                                        title="取消（Esc）"
+                                        title={t(
+                                            "recordingDetail.page.cancelTitleHint",
+                                        )}
                                         data-rh-edit-cancel
                                         data-control="cancel-recording-title"
                                         data-part="detail-header-action"
@@ -1732,7 +1746,9 @@ export function RecordingWorkstation({
                                                             focusable="false"
                                                         />
                                                     ) : null}
-                                                    重命名
+                                                    {t(
+                                                        "recordingDetail.page.rename",
+                                                    )}
                                                 </DropdownMenuItem>
                                                 <DropdownMenuItem
                                                     density="compact"
@@ -1809,15 +1825,21 @@ export function RecordingWorkstation({
                                                             />
                                                         )
                                                     ) : null}
-                                                    删除本地副本
+                                                    {t(
+                                                        "recordingDetail.page.deleteLocal",
+                                                    )}
                                                     {recording.sourceProvider ? (
                                                         <DropdownMenuShortcut
                                                             variant="hint"
                                                             data-menu-hint=""
                                                         >
                                                             {recording.upstreamDeleted
-                                                                ? "上游已删除"
-                                                                : "来源持有正本"}
+                                                                ? t(
+                                                                      "recordingDetail.page.upstreamDeleted",
+                                                                  )
+                                                                : t(
+                                                                      "recordingDetail.page.sourceOwned",
+                                                                  )}
                                                         </DropdownMenuShortcut>
                                                     ) : null}
                                                 </DropdownMenuItem>
