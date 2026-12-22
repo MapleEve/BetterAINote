@@ -168,7 +168,7 @@ test("VoScript settings shows settings load failure and retries", async ({
                 contentType: "application/json",
                 status: 503,
                 body: JSON.stringify({
-                    error: "VoScript settings temporarily unavailable",
+                    error: "Failed to fetch VoScript settings",
                 }),
             });
             return;
@@ -186,9 +186,9 @@ test("VoScript settings shows settings load failure and retries", async ({
 
     const section = settingsSection(page, "voscript");
     await expect(section).toHaveAttribute("aria-busy", "false");
-    await expect(section.getByText("加载失败")).toBeVisible();
+    await expect(section.getByText("加载失败", { exact: true })).toBeVisible();
     await expect(
-        section.getByText("VoScript settings temporarily unavailable"),
+        section.getByText("VoScript 设置加载失败，请重试。"),
     ).toBeVisible();
     await expect(sectionSaveButton(section)).toHaveCount(0);
     const retryButton = section.getByRole("button", {
@@ -277,13 +277,21 @@ test("VoScript settings saves runtime params without connection payload", async 
     await expect(saveButton).toBeDisabled();
     await expect(saveButton).toHaveAttribute("aria-busy", "true");
     await expectSaveButtonState(saveButton, "saving");
-    await expect(saveButton).toContainText("保存中");
+    await expect(
+        sectionSavePanel(section, "voscript-params").getByText("保存中", {
+            exact: true,
+        }),
+    ).toBeVisible();
 
     releaseSettingsSave();
     await saveResponse;
     await expect(section).toHaveAttribute("aria-busy", "false");
     await expectSaveButtonState(saveButton, "saved");
-    await expect(saveButton).toContainText("已保存");
+    await expect(
+        sectionSavePanel(section, "voscript-params").getByText("已保存", {
+            exact: true,
+        }),
+    ).toBeVisible();
     await expect(section.locator("#voscript-base-url")).toHaveValue(
         "https://voscript-updated.e2e.example",
     );
@@ -1212,10 +1220,10 @@ test("VoScript settings loads remote voiceprint state from the SOT settings surf
     const section = settingsSection(page, "voscript");
     await expect(section.getByText("声纹库", { exact: true })).toBeVisible();
     await expect(
-        section.getByRole("textbox", {
-            name: /^(声纹名称：|Voiceprint name: )/,
-        }),
-    ).toHaveValue("Remote Voiceprint Should Stay Remote");
+        section
+            .getByRole("list", { name: "远端声纹" })
+            .getByText("Remote Voiceprint Should Stay Remote", { exact: true }),
+    ).toBeVisible();
     await expect(
         page.getByRole("dialog", { name: "确认操作", exact: true }),
     ).toHaveCount(0);

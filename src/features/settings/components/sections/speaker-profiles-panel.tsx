@@ -1,8 +1,8 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, RefreshCw } from "lucide-react";
+import { AlertCircle, RefreshCw, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLanguage } from "@/components/language-provider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -14,19 +14,21 @@ import {
     Empty,
     EmptyDescription,
     EmptyHeader,
+    EmptyMedia,
     EmptyTitle,
 } from "@/components/ui/empty";
-import {
-    Field,
-    FieldContent,
-    FieldControl,
-    FieldDescription,
-    FieldLabel,
-    FieldTitle,
-} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { SettingsListSkeleton } from "@/features/settings/components/settings-skeletons";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import {
+    SettingsActionButton,
+    SettingsGroup,
+    SettingsRow,
+} from "@/features/settings/components/settings-section-primitives";
+import { localizeVoScriptMessage } from "@/features/settings/voscript-messages";
 import { formatDateTime } from "@/lib/format-date";
+import { cn } from "@/lib/utils";
 
 interface SpeakerProfile {
     id: string;
@@ -40,6 +42,7 @@ interface SpeakerProfile {
 interface RemoteVoiceprint {
     id: string;
     displayName: string;
+    sampleCount?: number | null;
     createdAt: string | null;
     updatedAt: string | null;
 }
@@ -118,61 +121,18 @@ function readCommittedWriteFollowupFailure(
     }
 }
 
-function formatTimestamp(value: string | null, locale: string) {
+function formatTimestamp(value: string | null, isZh: boolean) {
     if (!value) {
         return null;
     }
 
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) {
-        return value;
-    }
-
-    return formatDateTime(
-        date,
-        "absolute",
-        locale === "zh-CN" ? "zh-CN" : "en",
-    );
+    return Number.isNaN(date.getTime())
+        ? value
+        : formatDateTime(date, "absolute", isZh ? "zh-CN" : "en");
 }
 
-const speakerAvatarFallbackClassName =
-    "bg-accent text-[11px] font-bold text-primary";
-
-const speakerStateBadgeVariantByTone = {
-    danger: "destructive",
-    neutral: "secondary",
-    success: "default",
-    warning: "outline",
-} as const;
-
-const speakerSettingsRowClassName = "border-b border-border py-3";
-
-const speakerProfilesPanelClassName = "relative flex flex-col gap-2";
-
-const speakerSectionGroupClassName = "relative mb-[22px]";
-
-const speakerRowsListClassName = "m-0 flex list-none flex-col gap-1.5 p-0";
-
-const speakerRowItemClassName =
-    "grid min-w-0 grid-cols-[36px_minmax(0,1fr)_auto_auto] items-center gap-2.5 px-3 py-2.5";
-
-const speakerRowMetaClassName = "flex min-w-0 flex-col gap-0.5";
-
-const speakerRowSubClassName = "flex min-w-0 flex-wrap items-center gap-1.5";
-
-function StatePill({
-    children,
-    tone = "neutral",
-}: {
-    children: ReactNode;
-    tone?: "success" | "neutral" | "warning" | "danger";
-}) {
-    return (
-        <Badge variant={speakerStateBadgeVariantByTone[tone]}>{children}</Badge>
-    );
-}
-
-function PanelNotice({
+function RegistryNotice({
     action,
     children,
     tone = "neutral",
@@ -181,31 +141,288 @@ function PanelNotice({
     children: ReactNode;
     tone?: "danger" | "neutral";
 }) {
-    const Icon = tone === "danger" ? AlertCircle : CheckCircle2;
-
     return (
         <Alert
-            className="mb-4"
+            className={cn("mb-2", tone === "neutral" && "bg-muted")}
             density="comfortable"
-            layout="default"
             variant={tone === "danger" ? "destructiveSoft" : "default"}
         >
-            <Icon aria-hidden="true" />
-            <AlertDescription density="comfortable">
+            <AlertCircle aria-hidden="true" />
+            <AlertDescription density="comfortable" className="[&_p]:text-xs">
                 <p>{children}</p>
-                {action ? (
-                    <div className="mt-2 flex items-center gap-2">{action}</div>
-                ) : null}
+                {action ? <div className="mt-2">{action}</div> : null}
             </AlertDescription>
         </Alert>
     );
 }
 
-export function SpeakerProfilesPanel() {
+function RegistrySkeleton({ label }: { label: string }) {
+    return (
+        <div className="flex flex-col gap-2">
+            <output className="sr-only">{label}</output>
+            {["first", "second", "third"].map((row) => (
+                <div
+                    key={row}
+                    aria-hidden="true"
+                    className="grid grid-cols-[32px_minmax(0,1fr)_72px] items-center gap-3 rounded-[9px] border border-border bg-muted px-2.5 py-2"
+                >
+                    <Skeleton className="size-[30px] rounded-full bg-foreground/10" />
+                    <Skeleton className="h-3 w-1/2 bg-foreground/10" />
+                    <Skeleton className="h-3 w-full bg-foreground/10" />
+                </div>
+            ))}
+        </div>
+    );
+}
+
+function RegistryEmpty({ hint, title }: { hint: string; title: string }) {
+    return (
+        <Empty role="status" variant="subtle" className="border-border">
+            <EmptyMedia variant="subtleIcon">
+                <UserRound aria-hidden="true" className="size-4" />
+            </EmptyMedia>
+            <EmptyHeader>
+                <EmptyTitle className="text-[13px] font-semibold tracking-normal">
+                    {title}
+                </EmptyTitle>
+                <EmptyDescription variant="popover">{hint}</EmptyDescription>
+            </EmptyHeader>
+        </Empty>
+    );
+}
+
+function RegistryError({
+    message,
+    onRetry,
+    retryLabel,
+    title,
+}: {
+    message: string;
+    onRetry: () => void;
+    retryLabel: string;
+    title: string;
+}) {
+    return (
+        <Empty role="alert" variant="subtle" className="border-border">
+            <EmptyMedia variant="dangerIcon">
+                <AlertCircle aria-hidden="true" className="size-4" />
+            </EmptyMedia>
+            <EmptyHeader>
+                <EmptyTitle className="text-[13px] font-semibold tracking-normal">
+                    {title}
+                </EmptyTitle>
+                <EmptyDescription variant="popover">{message}</EmptyDescription>
+            </EmptyHeader>
+            <SettingsActionButton className="mt-1.5" onClick={onRetry}>
+                {retryLabel}
+            </SettingsActionButton>
+        </Empty>
+    );
+}
+
+/** One saved speaker or voiceprint; the name turns into a field on rename. */
+function RegistryRow({
+    busy,
+    detail,
+    disabled,
+    inputId,
+    labels,
+    linked,
+    name,
+    onDelete,
+    onRename,
+    pill,
+}: {
+    busy: boolean;
+    detail: string;
+    /** Another row of the same list is being saved. */
+    disabled: boolean;
+    inputId: string;
+    labels: {
+        cancel: string;
+        delete: string;
+        deleteName: string;
+        name: string;
+        rename: string;
+        renameName: string;
+        save: string;
+    };
+    linked: boolean;
+    name: string;
+    onDelete: () => void;
+    /** Resolves to whether the new name was stored. */
+    onRename: (name: string) => Promise<boolean>;
+    pill: string;
+}) {
+    const [draft, setDraft] = useState<string | null>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
+    const rowRef = useRef<HTMLLIElement>(null);
+    const renameRef = useRef<HTMLButtonElement>(null);
+    const wasEditingRef = useRef(false);
+    const isEditing = draft !== null;
+
+    useEffect(() => {
+        if (isEditing) {
+            // Saving disables the field, so a failed save hands focus back.
+            if (busy) return;
+            inputRef.current?.focus();
+            if (!wasEditingRef.current) inputRef.current?.select();
+        } else if (wasEditingRef.current) {
+            renameRef.current?.focus();
+        }
+        wasEditingRef.current = isEditing;
+    }, [busy, isEditing]);
+
+    // The settings dialog closes on Escape, which would drop every draft.
+    useEffect(() => {
+        if (!isEditing) return;
+        const cancelOnEscape = (event: KeyboardEvent) => {
+            if (
+                event.key !== "Escape" ||
+                !(event.target instanceof Node) ||
+                !rowRef.current?.contains(event.target)
+            ) {
+                return;
+            }
+            event.stopImmediatePropagation();
+            // Escape first dismisses the candidates of an input method.
+            if (event.isComposing || busy) return;
+            event.preventDefault();
+            setDraft(null);
+        };
+        window.addEventListener("keydown", cancelOnEscape, true);
+        return () =>
+            window.removeEventListener("keydown", cancelOnEscape, true);
+    }, [busy, isEditing]);
+
+    const save = async () => {
+        if (draft === null || disabled || busy) return;
+        if (await onRename(draft)) setDraft(null);
+    };
+
+    return (
+        <li
+            ref={rowRef}
+            aria-busy={busy}
+            className="grid min-w-0 grid-cols-[32px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 rounded-[9px] border border-border bg-muted px-2.5 py-2 sm:grid-cols-[32px_minmax(0,1fr)_auto_auto]"
+        >
+            <Avatar aria-hidden="true" className="size-[30px]">
+                <AvatarFallback
+                    className={cn(
+                        "text-[11px] font-bold",
+                        linked
+                            ? "bg-primary/15 text-primary"
+                            : "bg-[color-mix(in_srgb,var(--signal-warning)_18%,transparent)] text-foreground",
+                    )}
+                >
+                    {name.trim().slice(0, 1).toUpperCase() || "#"}
+                </AvatarFallback>
+            </Avatar>
+            <div className="flex min-w-0 flex-col gap-0.5">
+                {isEditing ? (
+                    <>
+                        <Label className="sr-only" htmlFor={inputId}>
+                            {labels.name}
+                        </Label>
+                        <Input
+                            ref={inputRef}
+                            id={inputId}
+                            aria-describedby={`${inputId}-description`}
+                            className="h-[30px] px-2.5 text-xs md:text-xs"
+                            disabled={busy}
+                            value={draft}
+                            onChange={(event) => setDraft(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (
+                                    event.key === "Enter" &&
+                                    !event.nativeEvent.isComposing
+                                ) {
+                                    void save();
+                                }
+                            }}
+                        />
+                    </>
+                ) : (
+                    <span
+                        className="truncate text-[12.5px] leading-normal font-semibold text-foreground"
+                        title={name}
+                    >
+                        {name}
+                    </span>
+                )}
+                <span
+                    id={`${inputId}-description`}
+                    className="truncate font-mono text-[11px] leading-normal font-medium text-muted-foreground"
+                    title={detail}
+                >
+                    {detail}
+                </span>
+            </div>
+            <Badge
+                variant="outline"
+                className={cn(
+                    "col-span-2 h-5 justify-self-start px-2 py-0 text-[10.5px] font-semibold before:size-[5px] before:rounded-full before:bg-current sm:col-span-1",
+                    linked
+                        ? "border-[color-mix(in_srgb,var(--signal-success)_30%,transparent)] bg-[color-mix(in_srgb,var(--signal-success)_14%,transparent)] text-[var(--signal-success)]"
+                        : "border-[color-mix(in_srgb,var(--signal-warning)_32%,transparent)] bg-[color-mix(in_srgb,var(--signal-warning)_18%,transparent)] text-[color-mix(in_srgb,var(--signal-warning)_65%,var(--fg-primary))]",
+                )}
+            >
+                {pill}
+            </Badge>
+            <div className="col-span-2 flex items-center gap-1.5 justify-self-end sm:col-span-1">
+                {isEditing ? (
+                    <>
+                        <SettingsActionButton
+                            aria-busy={busy}
+                            disabled={disabled || busy || !draft.trim()}
+                            onClick={() => void save()}
+                            variant="default"
+                        >
+                            {labels.save}
+                            {busy ? (
+                                <Spinner size="2xs" aria-hidden="true" />
+                            ) : null}
+                        </SettingsActionButton>
+                        <SettingsActionButton
+                            disabled={busy}
+                            onClick={() => setDraft(null)}
+                        >
+                            {labels.cancel}
+                        </SettingsActionButton>
+                    </>
+                ) : (
+                    <>
+                        <SettingsActionButton
+                            ref={renameRef}
+                            aria-label={labels.renameName}
+                            disabled={disabled || busy}
+                            onClick={() => setDraft(name)}
+                        >
+                            {labels.rename}
+                        </SettingsActionButton>
+                        <SettingsActionButton
+                            aria-label={labels.deleteName}
+                            disabled={disabled || busy}
+                            onClick={onDelete}
+                        >
+                            {labels.delete}
+                        </SettingsActionButton>
+                    </>
+                )}
+            </div>
+        </li>
+    );
+}
+
+export function SpeakerProfilesPanel({
+    connectionRevision = 0,
+}: {
+    /** Changes after the service connection is saved, to reload voiceprints. */
+    connectionRevision?: number;
+}) {
     const { language } = useLanguage();
     const isZh = language === "zh-CN";
     const confirm = useConfirmDialog();
-    const locale = isZh ? "zh-CN" : "en";
 
     const [profiles, setProfiles] = useState<SpeakerProfile[]>([]);
     const [voiceprints, setVoiceprints] = useState<RemoteVoiceprint[]>([]);
@@ -231,7 +448,13 @@ export function SpeakerProfilesPanel() {
         setIsRetryingSpeakerProfileOperation,
     ] = useState(false);
 
+    const latestProfilesLoadRef = useRef(0);
+    const latestVoiceprintsLoadRef = useRef(0);
+
     const refreshProfiles = useCallback(async () => {
+        latestProfilesLoadRef.current += 1;
+        const loadId = latestProfilesLoadRef.current;
+        const isStale = () => latestProfilesLoadRef.current !== loadId;
         setIsProfilesLoading(true);
         setProfilesError(null);
         try {
@@ -239,30 +462,42 @@ export function SpeakerProfilesPanel() {
                 cache: "no-store",
             });
             const data = await response.json();
+            if (isStale()) return;
             if (!response.ok) {
-                const message =
-                    data.error ||
-                    (isZh
-                        ? "加载说话人档案失败"
-                        : "Failed to load speaker profiles");
+                const message = localizeVoScriptMessage(
+                    data.error || "Failed to fetch speaker profiles",
+                    isZh,
+                );
                 setProfilesError(message);
                 toast.error(message);
                 return;
             }
             setProfiles(data.profiles ?? []);
         } catch {
-            setProfilesError(
-                isZh ? "加载说话人档案失败" : "Failed to load speaker profiles",
+            if (isStale()) return;
+            const message = localizeVoScriptMessage(
+                "Failed to fetch speaker profiles",
+                isZh,
             );
-            toast.error(
-                isZh ? "加载说话人档案失败" : "Failed to load speaker profiles",
-            );
+            setProfilesError(message);
+            toast.error(message);
         } finally {
-            setIsProfilesLoading(false);
+            if (!isStale()) setIsProfilesLoading(false);
         }
     }, [isZh]);
 
     const refreshVoiceprints = useCallback(async () => {
+        latestVoiceprintsLoadRef.current += 1;
+        const loadId = latestVoiceprintsLoadRef.current;
+        const isStale = () => latestVoiceprintsLoadRef.current !== loadId;
+        const showError = (message: string) => {
+            const localized = localizeVoScriptMessage(message, isZh);
+            setVoiceprints([]);
+            setVoiceprintsAvailable(false);
+            setVoiceprintsReason(null);
+            setVoiceprintsError(localized);
+            toast.error(localized);
+        };
         setIsVoiceprintsLoading(true);
         setVoiceprintsError(null);
 
@@ -271,23 +506,10 @@ export function SpeakerProfilesPanel() {
                 cache: "no-store",
             });
             const data = await response.json();
+            if (isStale()) return;
 
             if (!response.ok) {
-                setVoiceprints([]);
-                setVoiceprintsAvailable(false);
-                setVoiceprintsReason(null);
-                setVoiceprintsError(
-                    data.error ||
-                        (isZh
-                            ? "加载远端声纹失败"
-                            : "Failed to load remote voiceprints"),
-                );
-                toast.error(
-                    data.error ||
-                        (isZh
-                            ? "加载远端声纹失败"
-                            : "Failed to load remote voiceprints"),
-                );
+                showError(data.error || "Failed to fetch remote voiceprints");
                 return;
             }
 
@@ -297,23 +519,21 @@ export function SpeakerProfilesPanel() {
                 typeof data.reason === "string" ? data.reason : null,
             );
         } catch {
-            setVoiceprints([]);
-            setVoiceprintsAvailable(false);
-            setVoiceprintsReason(null);
-            setVoiceprintsError(
-                isZh ? "加载远端声纹失败" : "Failed to load remote voiceprints",
-            );
-            toast.error(
-                isZh ? "加载远端声纹失败" : "Failed to load remote voiceprints",
-            );
+            if (!isStale()) showError("Failed to fetch remote voiceprints");
         } finally {
-            setIsVoiceprintsLoading(false);
+            if (!isStale()) setIsVoiceprintsLoading(false);
         }
     }, [isZh]);
 
     useEffect(() => {
-        void Promise.all([refreshProfiles(), refreshVoiceprints()]);
-    }, [refreshProfiles, refreshVoiceprints]);
+        void refreshProfiles();
+    }, [refreshProfiles]);
+
+    // biome-ignore lint/correctness/useExhaustiveDependencies: A saved connection changes which service answers, so its voiceprints are read again.
+    useEffect(() => {
+        setVoiceprints([]);
+        void refreshVoiceprints();
+    }, [connectionRevision, refreshVoiceprints]);
 
     const handleRetrySpeakerProfileOperation = useCallback(async () => {
         if (
@@ -432,13 +652,13 @@ export function SpeakerProfilesPanel() {
     }, [isZh, newName, refreshProfiles]);
 
     const handleUpdate = useCallback(
-        async (profile: SpeakerProfile) => {
-            const displayName = profile.displayName.trim();
+        async (profile: SpeakerProfile, name: string) => {
+            const displayName = name.trim();
             if (!displayName) {
                 toast.error(
                     isZh ? "必须填写说话人名称" : "Speaker name is required",
                 );
-                return;
+                return false;
             }
 
             setLocalSavingId(profile.id);
@@ -463,7 +683,7 @@ export function SpeakerProfilesPanel() {
                                 ? "说话人档案已更新，但更新尚未完成"
                                 : "Speaker profile was updated, but its update is incomplete",
                         );
-                        return;
+                        return true;
                     }
                     toast.error(
                         data.error ||
@@ -471,18 +691,20 @@ export function SpeakerProfilesPanel() {
                                 ? "更新说话人档案失败"
                                 : "Failed to update speaker profile"),
                     );
-                    return;
+                    return false;
                 }
                 await refreshProfiles();
                 toast.success(
                     isZh ? "说话人档案已更新" : "Speaker profile updated",
                 );
+                return true;
             } catch {
                 toast.error(
                     isZh
                         ? "更新说话人档案失败"
                         : "Failed to update speaker profile",
                 );
+                return false;
             } finally {
                 setLocalSavingId(null);
             }
@@ -552,13 +774,13 @@ export function SpeakerProfilesPanel() {
     );
 
     const handleRenameVoiceprint = useCallback(
-        async (voiceprint: RemoteVoiceprint) => {
-            const displayName = voiceprint.displayName.trim();
+        async (voiceprint: RemoteVoiceprint, name: string) => {
+            const displayName = name.trim();
             if (!displayName) {
                 toast.error(
                     isZh ? "必须填写声纹名称" : "Voiceprint name is required",
                 );
-                return;
+                return false;
             }
 
             setVoiceprintSavingId(voiceprint.id);
@@ -574,24 +796,26 @@ export function SpeakerProfilesPanel() {
                 const data = await response.json();
                 if (!response.ok) {
                     toast.error(
-                        data.error ||
+                        localizeVoScriptMessage(data.error || "", isZh) ||
                             (isZh
                                 ? "重命名远端声纹失败"
                                 : "Failed to rename remote voiceprint"),
                     );
-                    return;
+                    return false;
                 }
 
                 await refreshVoiceprints();
                 toast.success(
                     isZh ? "远端声纹已重命名" : "Remote voiceprint renamed",
                 );
+                return true;
             } catch {
                 toast.error(
                     isZh
                         ? "重命名远端声纹失败"
                         : "Failed to rename remote voiceprint",
                 );
+                return false;
             } finally {
                 setVoiceprintSavingId(null);
             }
@@ -624,7 +848,7 @@ export function SpeakerProfilesPanel() {
                 const data = await response.json();
                 if (!response.ok) {
                     toast.error(
-                        data.error ||
+                        localizeVoScriptMessage(data.error || "", isZh) ||
                             (isZh
                                 ? "删除远端声纹失败"
                                 : "Failed to delete remote voiceprint"),
@@ -650,92 +874,142 @@ export function SpeakerProfilesPanel() {
     );
 
     const isCreatingSpeakerProfile = localSavingId === "new";
-    const isNewSpeakerNameBlank = newName.trim().length === 0;
     const isCreateSpeakerDisabled =
-        isCreatingSpeakerProfile || isNewSpeakerNameBlank;
+        isCreatingSpeakerProfile || newName.trim().length === 0;
+    const retryLabel = isZh ? "重试" : "Retry";
+    const rowLabels = {
+        cancel: isZh ? "取消" : "Cancel",
+        delete: isZh ? "删除" : "Delete",
+        rename: isZh ? "重命名" : "Rename",
+        save: isZh ? "保存" : "Save",
+    };
+
+    const describeProfile = (profile: SpeakerProfile) => {
+        const sampleCount = voiceprints.find(
+            (voiceprint) => voiceprint.id === profile.voiceprintRef,
+        )?.sampleCount;
+        const updatedAt = formatTimestamp(profile.updatedAt, isZh);
+        const count = profile.assignmentCount;
+
+        return [
+            profile.voiceprintRef
+                ? isZh
+                    ? "声纹已就绪"
+                    : "Voiceprint ready"
+                : isZh
+                  ? "仅显示名 · 还没有声纹样本"
+                  : "Name only · no voiceprint sample yet",
+            sampleCount
+                ? isZh
+                    ? `${sampleCount} 个样本`
+                    : `${sampleCount} sample${sampleCount === 1 ? "" : "s"}`
+                : null,
+            isZh
+                ? `出现在 ${count} 条录音`
+                : `Used in ${count} recording${count === 1 ? "" : "s"}`,
+            updatedAt
+                ? isZh
+                    ? `更新于 ${updatedAt}`
+                    : `Updated ${updatedAt}`
+                : null,
+        ]
+            .filter(Boolean)
+            .join(" · ");
+    };
+
+    const describeVoiceprint = (voiceprint: RemoteVoiceprint) => {
+        const updatedAt = formatTimestamp(voiceprint.updatedAt, isZh);
+        const createdAt = formatTimestamp(voiceprint.createdAt, isZh);
+        const samples = voiceprint.sampleCount;
+
+        return [
+            voiceprint.id,
+            samples
+                ? isZh
+                    ? `${samples} 个样本`
+                    : `${samples} sample${samples === 1 ? "" : "s"}`
+                : null,
+            updatedAt
+                ? isZh
+                    ? `更新于 ${updatedAt}`
+                    : `Updated ${updatedAt}`
+                : createdAt
+                  ? isZh
+                      ? `创建于 ${createdAt}`
+                      : `Created ${createdAt}`
+                  : null,
+        ]
+            .filter(Boolean)
+            .join(" · ");
+    };
+
+    const refreshButton = (loading: boolean, onRefresh: () => void) => (
+        <SettingsActionButton
+            className="flex-none [&_svg]:size-3.5"
+            aria-busy={loading}
+            disabled={loading}
+            onClick={onRefresh}
+        >
+            <RefreshCw
+                aria-hidden="true"
+                data-icon="inline-start"
+                data-icon-state={loading ? "loading" : undefined}
+            />
+            {isZh ? "刷新" : "Refresh"}
+        </SettingsActionButton>
+    );
 
     return (
-        <section
-            className={speakerProfilesPanelClassName}
-            aria-label={isZh ? "说话人设置" : "Speaker settings"}
-        >
-            <section
-                className={speakerSectionGroupClassName}
-                aria-busy={isProfilesLoading}
-                aria-labelledby="saved-speakers-heading"
+        <section aria-label={isZh ? "说话人设置" : "Speaker settings"}>
+            <SettingsGroup
+                busy={isProfilesLoading}
+                description={
+                    isZh
+                        ? "VoScript 会用这里的声纹做跨录音的说话人比对。删除档案不会影响已存在的转写，但下一次转写时它就不会被自动识别了。"
+                        : "VoScript compares these voiceprints across recordings. Deleting a profile keeps existing transcripts, but the speaker is no longer recognized in the next transcription."
+                }
+                headingId="saved-speakers-heading"
+                title={isZh ? "说话人档案" : "Speaker Profiles"}
+                trailing={refreshButton(
+                    isProfilesLoading,
+                    () => void refreshProfiles(),
+                )}
             >
-                <Field
-                    orientation="horizontal"
-                    className={speakerSettingsRowClassName}
-                >
-                    <FieldContent>
-                        <FieldTitle id="saved-speakers-heading">
-                            {isZh ? "已保存的说话人" : "Saved Speakers"}
-                        </FieldTitle>
-                        <FieldDescription>
-                            {isZh
-                                ? "维护可复用的说话人名称；远端声纹会在实际转录绑定时自动处理。"
-                                : "Maintain reusable speaker names. Remote voiceprints are handled automatically during transcript binding."}
-                        </FieldDescription>
-                    </FieldContent>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void refreshProfiles()}
-                        disabled={isProfilesLoading}
-                        aria-busy={isProfilesLoading}
-                    >
-                        <RefreshCw
-                            aria-hidden="true"
-                            data-icon="inline-start"
-                            data-icon-state={
-                                isProfilesLoading ? "loading" : undefined
-                            }
-                        />
-                        {isZh ? "刷新" : "Refresh"}
-                    </Button>
-                </Field>
-
-                <Field
-                    orientation="horizontal"
-                    className={speakerSettingsRowClassName}
-                >
-                    <FieldContent className="min-w-0">
-                        <FieldLabel htmlFor="new-speaker-name">
-                            {isZh ? "说话人名称" : "Speaker name"}
-                        </FieldLabel>
-                        <Input
-                            id="new-speaker-name"
-                            value={newName}
-                            onChange={(event) => setNewName(event.target.value)}
-                            placeholder={isZh ? "例如：Alex" : "e.g. Alex"}
-                            disabled={isCreatingSpeakerProfile}
-                        />
-                    </FieldContent>
-                    <span
-                        id="new-speaker-create-description"
-                        className="sr-only"
-                    >
-                        {isZh
+                <SettingsRow
+                    wide
+                    controlId="new-speaker-name"
+                    description={
+                        isZh
                             ? "输入说话人名称后即可添加。"
-                            : "Enter a speaker name to add a speaker."}
-                    </span>
+                            : "Enter a speaker name to add a speaker."
+                    }
+                    label={isZh ? "说话人名称" : "Speaker name"}
+                >
+                    <Input
+                        id="new-speaker-name"
+                        aria-describedby="new-speaker-name-description"
+                        className="h-[30px] px-2.5 text-xs sm:w-60 md:text-xs"
+                        disabled={isCreatingSpeakerProfile}
+                        placeholder={isZh ? "例如：Alex" : "e.g. Alex"}
+                        value={newName}
+                        onChange={(event) => setNewName(event.target.value)}
+                    />
                     <Button
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={handleCreate}
-                        disabled={isCreateSpeakerDisabled}
+                        className="h-[30px] rounded-[7px] px-2.5 text-xs"
                         aria-busy={isCreatingSpeakerProfile}
-                        aria-describedby="new-speaker-create-description"
+                        aria-describedby="new-speaker-name-description"
+                        disabled={isCreateSpeakerDisabled}
+                        onClick={handleCreate}
                     >
                         {isZh ? "添加说话人" : "Add Speaker"}
                     </Button>
-                </Field>
+                </SettingsRow>
 
                 {failedSpeakerProfileOperation ? (
-                    <PanelNotice
+                    <RegistryNotice
                         tone="danger"
                         action={
                             <Button
@@ -753,411 +1027,185 @@ export function SpeakerProfilesPanel() {
                                         : "Retry speaker profile update"
                                 }
                             >
-                                {isZh ? "重试" : "Retry"}
+                                {retryLabel}
                             </Button>
                         }
                     >
                         {isZh
                             ? "说话人档案已保存，但仍需完成更新。"
                             : "The speaker profile was saved, but it still needs to finish updating."}
-                    </PanelNotice>
+                    </RegistryNotice>
                 ) : null}
 
-                {isProfilesLoading ? (
-                    <SettingsListSkeleton rows={2} />
-                ) : profilesError ? (
-                    <PanelNotice
-                        tone="danger"
-                        action={
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => void refreshProfiles()}
-                            >
-                                {isZh ? "重试" : "Retry"}
-                            </Button>
+                {isProfilesLoading && profiles.length === 0 ? (
+                    <RegistrySkeleton
+                        label={
+                            isZh
+                                ? "正在加载说话人档案"
+                                : "Loading speaker profiles"
                         }
-                    >
-                        {profilesError}
-                    </PanelNotice>
+                    />
+                ) : profilesError ? (
+                    <RegistryError
+                        message={profilesError}
+                        onRetry={() => void refreshProfiles()}
+                        retryLabel={retryLabel}
+                        title={
+                            isZh
+                                ? "未能读取说话人档案"
+                                : "Speaker profiles could not be read"
+                        }
+                    />
                 ) : profiles.length === 0 ? (
-                    <Empty role="status">
-                        <EmptyHeader>
-                            <EmptyTitle>
-                                {isZh
-                                    ? "还没有已保存的说话人"
-                                    : "No saved speakers yet"}
-                            </EmptyTitle>
-                            <EmptyDescription>
-                                {isZh
-                                    ? "添加常用说话人后，可在录音整理时复用这些名称。"
-                                    : "Add reusable speakers to keep names consistent while organizing recordings."}
-                            </EmptyDescription>
-                        </EmptyHeader>
-                    </Empty>
+                    <RegistryEmpty
+                        hint={
+                            isZh
+                                ? "在「说话人审阅」里给一段语音命名，或在上面直接添加，就会出现在这里。"
+                                : "Name a speaker while reviewing a recording, or add one above, and it appears here."
+                        }
+                        title={
+                            isZh
+                                ? "还没有保存的说话人"
+                                : "No saved speakers yet"
+                        }
+                    />
                 ) : (
                     <ul
-                        className={speakerRowsListClassName}
+                        className="flex list-none flex-col gap-2 p-0"
                         aria-label={isZh ? "已保存的说话人" : "Saved speakers"}
                     >
-                        {profiles.map((profile) => {
-                            const isProfileSaving =
-                                localSavingId === profile.id;
-                            const profileNameInputId = `speaker-profile-${profile.id}-name`;
-                            const profileNameDescriptionId = `speaker-profile-${profile.id}-description`;
-
-                            return (
-                                <li
-                                    className={speakerRowItemClassName}
-                                    key={profile.id}
-                                    aria-busy={isProfileSaving}
-                                >
-                                    <Avatar aria-hidden="true">
-                                        <AvatarFallback
-                                            className={
-                                                speakerAvatarFallbackClassName
-                                            }
-                                        >
-                                            {profile.displayName
-                                                .trim()
-                                                .slice(0, 1)
-                                                .toUpperCase() || "#"}
-                                        </AvatarFallback>
-                                    </Avatar>
-                                    <Field
-                                        className={speakerRowMetaClassName}
-                                        data-disabled={
-                                            isProfileSaving ? "true" : undefined
-                                        }
-                                    >
-                                        <FieldLabel
-                                            className="sr-only"
-                                            htmlFor={profileNameInputId}
-                                        >
-                                            {isZh
-                                                ? `说话人名称：${profile.displayName || profile.id}`
-                                                : `Speaker profile name: ${profile.displayName || profile.id}`}
-                                        </FieldLabel>
-                                        <FieldControl className="w-full">
-                                            <Input
-                                                id={profileNameInputId}
-                                                value={profile.displayName}
-                                                onChange={(event) =>
-                                                    setProfiles((prev) =>
-                                                        prev.map((item) =>
-                                                            item.id ===
-                                                            profile.id
-                                                                ? {
-                                                                      ...item,
-                                                                      displayName:
-                                                                          event
-                                                                              .target
-                                                                              .value,
-                                                                  }
-                                                                : item,
-                                                        ),
-                                                    )
-                                                }
-                                                disabled={isProfileSaving}
-                                                aria-describedby={
-                                                    profileNameDescriptionId
-                                                }
-                                            />
-                                        </FieldControl>
-                                        <FieldDescription
-                                            className={speakerRowSubClassName}
-                                            id={profileNameDescriptionId}
-                                        >
-                                            <span>
-                                                {isZh
-                                                    ? `已用于 ${profile.assignmentCount} 条录音`
-                                                    : `Used in ${profile.assignmentCount} recording${profile.assignmentCount === 1 ? "" : "s"}`}
-                                            </span>
-                                            <StatePill
-                                                tone={
-                                                    profile.voiceprintRef
-                                                        ? "success"
-                                                        : "neutral"
-                                                }
-                                            >
-                                                {profile.voiceprintRef
-                                                    ? isZh
-                                                        ? "已关联声纹"
-                                                        : "Voiceprint linked"
-                                                    : isZh
-                                                      ? "未关联声纹"
-                                                      : "No voiceprint"}
-                                            </StatePill>
-                                            {formatTimestamp(
-                                                profile.updatedAt,
-                                                locale,
-                                            ) ? (
-                                                <span>
-                                                    {isZh
-                                                        ? "更新于 "
-                                                        : "Updated "}
-                                                    {formatTimestamp(
-                                                        profile.updatedAt,
-                                                        locale,
-                                                    )}
-                                                </span>
-                                            ) : null}
-                                        </FieldDescription>
-                                    </Field>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        onClick={() => handleUpdate(profile)}
-                                        disabled={isProfileSaving}
-                                        aria-busy={isProfileSaving}
-                                    >
-                                        {isZh ? "保存" : "Save"}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="destructive"
-                                        onClick={() => handleDelete(profile)}
-                                        disabled={isProfileSaving}
-                                    >
-                                        {isZh ? "删除" : "Delete"}
-                                    </Button>
-                                </li>
-                            );
-                        })}
+                        {profiles.map((profile) => (
+                            <RegistryRow
+                                key={profile.id}
+                                busy={localSavingId === profile.id}
+                                detail={describeProfile(profile)}
+                                disabled={localSavingId !== null}
+                                inputId={`speaker-profile-${profile.id}-name`}
+                                labels={{
+                                    ...rowLabels,
+                                    deleteName: isZh
+                                        ? `删除说话人 ${profile.displayName}`
+                                        : `Delete speaker ${profile.displayName}`,
+                                    name: isZh
+                                        ? `说话人名称：${profile.displayName}`
+                                        : `Speaker profile name: ${profile.displayName}`,
+                                    renameName: isZh
+                                        ? `重命名说话人 ${profile.displayName}`
+                                        : `Rename speaker ${profile.displayName}`,
+                                }}
+                                linked={Boolean(profile.voiceprintRef)}
+                                name={profile.displayName}
+                                onDelete={() => void handleDelete(profile)}
+                                onRename={(name) => handleUpdate(profile, name)}
+                                pill={
+                                    profile.voiceprintRef
+                                        ? isZh
+                                            ? "声纹已就绪"
+                                            : "Voiceprint ready"
+                                        : isZh
+                                          ? "无声纹"
+                                          : "No voiceprint"
+                                }
+                            />
+                        ))}
                     </ul>
                 )}
-            </section>
+            </SettingsGroup>
 
-            <section
-                className={speakerSectionGroupClassName}
-                aria-busy={isVoiceprintsLoading}
-                aria-labelledby="voiceprints-heading"
+            <SettingsGroup
+                busy={isVoiceprintsLoading}
+                description={
+                    isZh
+                        ? "查看已连接服务中的声纹。重命名和删除只影响声纹库，不会修改本地录音。"
+                        : "View voiceprints from the connected service. Rename and delete actions affect the voiceprint library only and do not change local recordings."
+                }
+                headingId="voiceprints-heading"
+                title={isZh ? "声纹库" : "Voiceprints"}
+                trailing={refreshButton(
+                    isVoiceprintsLoading,
+                    () => void refreshVoiceprints(),
+                )}
             >
-                <Field
-                    orientation="horizontal"
-                    className={speakerSettingsRowClassName}
-                >
-                    <FieldContent>
-                        <FieldTitle id="voiceprints-heading">
-                            {isZh ? "声纹库" : "Voiceprints"}
-                        </FieldTitle>
-                        <FieldDescription>
-                            {isZh
-                                ? "查看已连接服务中的声纹。重命名和删除只影响声纹库，不会修改本地录音。"
-                                : "View voiceprints from the connected service. Rename and delete actions affect the voiceprint library only and do not change local recordings."}
-                        </FieldDescription>
-                    </FieldContent>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void refreshVoiceprints()}
-                        disabled={isVoiceprintsLoading}
-                        aria-busy={isVoiceprintsLoading}
-                    >
-                        <RefreshCw
-                            aria-hidden="true"
-                            data-icon="inline-start"
-                            data-icon-state={
-                                isVoiceprintsLoading ? "loading" : undefined
+                <div className="pt-3">
+                    {isVoiceprintsLoading && voiceprints.length === 0 ? (
+                        <RegistrySkeleton
+                            label={
+                                isZh ? "正在加载声纹库" : "Loading voiceprints"
                             }
                         />
-                        {isZh ? "刷新" : "Refresh"}
-                    </Button>
-                </Field>
-
-                {isVoiceprintsLoading ? (
-                    <SettingsListSkeleton rows={2} />
-                ) : voiceprintsError ? (
-                    <PanelNotice
-                        tone="danger"
-                        action={
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => void refreshVoiceprints()}
-                            >
-                                {isZh ? "重试" : "Retry"}
-                            </Button>
-                        }
-                    >
-                        {voiceprintsError}
-                    </PanelNotice>
-                ) : !voiceprintsAvailable ? (
-                    <PanelNotice>
-                        {voiceprintsReason ||
-                            (isZh
-                                ? "请先在 VoScript 保存可用的服务连接。"
-                                : "Save a working VoScript connection first.")}
-                    </PanelNotice>
-                ) : voiceprints.length === 0 ? (
-                    <Empty role="status">
-                        <EmptyHeader>
-                            <EmptyTitle>
-                                {isZh
-                                    ? "没有找到远端声纹"
-                                    : "No remote voiceprints found"}
-                            </EmptyTitle>
-                            <EmptyDescription>
-                                {isZh
+                    ) : voiceprintsError ? (
+                        <RegistryError
+                            message={voiceprintsError}
+                            onRetry={() => void refreshVoiceprints()}
+                            retryLabel={retryLabel}
+                            title={
+                                isZh
+                                    ? "未能读取声纹库"
+                                    : "Voiceprints could not be read"
+                            }
+                        />
+                    ) : !voiceprintsAvailable ? (
+                        <RegistryNotice>
+                            {localizeVoScriptMessage(
+                                voiceprintsReason ||
+                                    "Configure a private transcription service URL to browse remote voiceprints.",
+                                isZh,
+                            )}
+                        </RegistryNotice>
+                    ) : voiceprints.length === 0 ? (
+                        <RegistryEmpty
+                            hint={
+                                isZh
                                     ? "完成一次带声纹的转录后，远端声纹会显示在这里。"
-                                    : "Remote voiceprints will appear here after a voiceprint-enabled transcription."}
-                            </EmptyDescription>
-                        </EmptyHeader>
-                    </Empty>
-                ) : (
-                    <ul
-                        className={speakerRowsListClassName}
-                        aria-label={isZh ? "远端声纹" : "Remote voiceprints"}
-                    >
-                        {voiceprints.map((voiceprint) => {
-                            const isVoiceprintSaving =
-                                voiceprintSavingId === voiceprint.id;
-                            const voiceprintNameInputId = `voiceprint-${voiceprint.id}`;
-                            const voiceprintNameDescriptionId = `voiceprint-${voiceprint.id}-description`;
-
-                            return (
-                                <li
-                                    className={speakerRowItemClassName}
+                                    : "Remote voiceprints will appear here after a voiceprint-enabled transcription."
+                            }
+                            title={
+                                isZh
+                                    ? "没有找到远端声纹"
+                                    : "No remote voiceprints found"
+                            }
+                        />
+                    ) : (
+                        <ul
+                            className="flex list-none flex-col gap-2 p-0"
+                            aria-label={
+                                isZh ? "远端声纹" : "Remote voiceprints"
+                            }
+                        >
+                            {voiceprints.map((voiceprint) => (
+                                <RegistryRow
                                     key={voiceprint.id}
-                                    aria-busy={isVoiceprintSaving}
-                                >
-                                    <Avatar aria-hidden="true">
-                                        <AvatarFallback
-                                            className={
-                                                speakerAvatarFallbackClassName
-                                            }
-                                        >
-                                            {voiceprint.displayName
-                                                .trim()
-                                                .slice(0, 1)
-                                                .toUpperCase() || "V"}
-                                        </AvatarFallback>
-                                    </Avatar>
-
-                                    <Field
-                                        className={speakerRowMetaClassName}
-                                        data-disabled={
-                                            isVoiceprintSaving
-                                                ? "true"
-                                                : undefined
-                                        }
-                                    >
-                                        <FieldLabel
-                                            className="sr-only"
-                                            htmlFor={voiceprintNameInputId}
-                                        >
-                                            {isZh
-                                                ? `声纹名称：${voiceprint.displayName || voiceprint.id}`
-                                                : `Voiceprint name: ${voiceprint.displayName || voiceprint.id}`}
-                                        </FieldLabel>
-                                        <FieldControl className="w-full">
-                                            <Input
-                                                id={voiceprintNameInputId}
-                                                value={voiceprint.displayName}
-                                                onChange={(event) =>
-                                                    setVoiceprints((prev) =>
-                                                        prev.map((item) =>
-                                                            item.id ===
-                                                            voiceprint.id
-                                                                ? {
-                                                                      ...item,
-                                                                      displayName:
-                                                                          event
-                                                                              .target
-                                                                              .value,
-                                                                  }
-                                                                : item,
-                                                        ),
-                                                    )
-                                                }
-                                                disabled={isVoiceprintSaving}
-                                                aria-describedby={
-                                                    voiceprintNameDescriptionId
-                                                }
-                                            />
-                                        </FieldControl>
-                                        <FieldDescription
-                                            className={speakerRowSubClassName}
-                                            id={voiceprintNameDescriptionId}
-                                        >
-                                            <StatePill tone="success">
-                                                {isZh ? "远端声纹" : "Remote"}
-                                            </StatePill>
-                                            <span>{voiceprint.id}</span>
-                                            {formatTimestamp(
-                                                voiceprint.updatedAt,
-                                                locale,
-                                            ) ? (
-                                                <span>
-                                                    {isZh
-                                                        ? "更新于 "
-                                                        : "Updated "}
-                                                    {formatTimestamp(
-                                                        voiceprint.updatedAt,
-                                                        locale,
-                                                    )}
-                                                </span>
-                                            ) : formatTimestamp(
-                                                  voiceprint.createdAt,
-                                                  locale,
-                                              ) ? (
-                                                <span>
-                                                    {isZh
-                                                        ? "创建于 "
-                                                        : "Created "}
-                                                    {formatTimestamp(
-                                                        voiceprint.createdAt,
-                                                        locale,
-                                                    )}
-                                                </span>
-                                            ) : null}
-                                        </FieldDescription>
-                                    </Field>
-
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        onClick={() =>
-                                            handleRenameVoiceprint(voiceprint)
-                                        }
-                                        disabled={isVoiceprintSaving}
-                                        aria-busy={isVoiceprintSaving}
-                                        aria-label={
-                                            isZh
-                                                ? `重命名声纹 ${voiceprint.displayName || voiceprint.id}`
-                                                : `Rename voiceprint ${voiceprint.displayName || voiceprint.id}`
-                                        }
-                                    >
-                                        {isZh ? "重命名" : "Rename"}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="destructive"
-                                        onClick={() =>
-                                            handleDeleteVoiceprint(voiceprint)
-                                        }
-                                        disabled={isVoiceprintSaving}
-                                        aria-label={
-                                            isZh
-                                                ? `删除声纹 ${voiceprint.displayName || voiceprint.id}`
-                                                : `Delete voiceprint ${voiceprint.displayName || voiceprint.id}`
-                                        }
-                                    >
-                                        {isZh ? "删除" : "Delete"}
-                                    </Button>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
-            </section>
+                                    busy={voiceprintSavingId === voiceprint.id}
+                                    detail={describeVoiceprint(voiceprint)}
+                                    disabled={voiceprintSavingId !== null}
+                                    inputId={`voiceprint-${voiceprint.id}`}
+                                    labels={{
+                                        ...rowLabels,
+                                        deleteName: isZh
+                                            ? `删除声纹 ${voiceprint.displayName}`
+                                            : `Delete voiceprint ${voiceprint.displayName}`,
+                                        name: isZh
+                                            ? `声纹名称：${voiceprint.displayName}`
+                                            : `Voiceprint name: ${voiceprint.displayName}`,
+                                        renameName: isZh
+                                            ? `重命名声纹 ${voiceprint.displayName}`
+                                            : `Rename voiceprint ${voiceprint.displayName}`,
+                                    }}
+                                    linked
+                                    name={voiceprint.displayName}
+                                    onDelete={() =>
+                                        void handleDeleteVoiceprint(voiceprint)
+                                    }
+                                    onRename={(name) =>
+                                        handleRenameVoiceprint(voiceprint, name)
+                                    }
+                                    pill={isZh ? "远端声纹" : "Remote"}
+                                />
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            </SettingsGroup>
         </section>
     );
 }

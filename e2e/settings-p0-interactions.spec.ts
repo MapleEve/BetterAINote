@@ -138,12 +138,6 @@ function control(scope: Locator, id: string) {
     return scope.locator("#" + id);
 }
 
-function actionRow(input: Locator) {
-    return input.locator(
-        'xpath=ancestor::div[.//button[@type="button"]][1]',
-    );
-}
-
 async function expectSwitchState(locator: Locator, checked: boolean) {
     await expect(locator).toBeVisible();
     await expect(locator).toHaveAttribute("role", "switch");
@@ -890,6 +884,14 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
         const profileId = url.pathname.split("/").pop();
         if (profileId && method === "PATCH") {
             const payload = request.postDataJSON();
+            if (payload.displayName === "E2E Speaker Rejected") {
+                await route.fulfill({
+                    contentType: "application/json",
+                    status: 409,
+                    body: JSON.stringify({ error: "名称已被使用" }),
+                });
+                return;
+            }
             if (payload.displayName === "E2E Speaker Renamed") {
                 await profilePatchBlocked;
             }
@@ -1014,7 +1016,7 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
     const voiceprintsRefresh = refreshButtons.last();
 
     await expect(
-        section.getByText("已保存的说话人", { exact: true }),
+        section.getByRole("heading", { name: "说话人档案", exact: true }),
     ).toBeVisible();
     await expect(profilesRefresh).toBeDisabled();
     await expect(profilesRefresh).toHaveAttribute("aria-busy", "true");
@@ -1039,7 +1041,7 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
     });
     await profilesRetry.click();
     await expect(
-        section.getByText("还没有已保存的说话人", { exact: true }),
+        section.getByText("还没有保存的说话人", { exact: true }),
     ).toBeVisible();
 
     const createName = section.getByLabel("说话人名称", { exact: true });
@@ -1060,34 +1062,53 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
         createButton.click(),
     ]);
 
-    let speakerNameInput = section.getByLabel(
+    const speakerRows = section
+        .getByRole("list", { name: "已保存的说话人" })
+        .getByRole("listitem");
+    await speakerRows
+        .getByRole("button", { name: "重命名说话人 E2E Speaker Alpha" })
+        .click();
+    const speakerNameInput = section.getByLabel(
         "说话人名称：E2E Speaker Alpha",
         { exact: true },
     );
-    await expect(speakerNameInput).toBeEnabled();
-    await speakerNameInput.fill("E2E Speaker Renamed");
-    speakerNameInput = section.getByLabel("说话人名称：E2E Speaker Renamed", {
-        exact: true,
+    await expect(speakerNameInput).toBeFocused();
+    await speakerRows.getByRole("button", { name: "取消" }).click();
+    await expect(speakerNameInput).toHaveCount(0);
+    const speakerRenameButton = speakerRows.getByRole("button", {
+        name: "重命名说话人 E2E Speaker Alpha",
     });
-    const speakerRow = actionRow(speakerNameInput);
-    const speakerSaveButton = speakerRow.getByRole("button", {
+    await expect(speakerRenameButton).toBeFocused();
+    await speakerRenameButton.click();
+    await page.keyboard.press("Escape");
+    await expect(speakerNameInput).toHaveCount(0);
+    await expect(section).toBeVisible();
+    await expect(speakerRenameButton).toBeFocused();
+    await speakerRenameButton.click();
+    await speakerNameInput.fill("E2E Speaker Rejected");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("名称已被使用")).toBeVisible();
+    await expect(speakerNameInput).toHaveValue("E2E Speaker Rejected");
+    await expect(speakerNameInput).toBeFocused();
+    await speakerNameInput.fill("E2E Speaker Renamed");
+    const speakerSaveButton = speakerRows.getByRole("button", {
         name: "保存",
         exact: true,
     });
-    const speakerDeleteButton = speakerRow.getByRole("button", {
-        name: "删除",
-        exact: true,
-    });
     await expect(speakerSaveButton).toBeEnabled();
-    await expect(speakerDeleteButton).toBeEnabled();
     await speakerSaveButton.click();
     await expect(speakerNameInput).toBeDisabled();
     await expect(speakerSaveButton).toBeDisabled();
     await expect(speakerSaveButton).toHaveAttribute("aria-busy", "true");
     profilePatchRelease?.();
-    await expect(speakerNameInput).toHaveValue("E2E Speaker Renamed");
-    await expect(speakerNameInput).toBeEnabled();
-    await expect(speakerSaveButton).toBeEnabled();
+    const speakerDeleteButton = speakerRows.getByRole("button", {
+        name: "删除说话人 E2E Speaker Renamed",
+        exact: true,
+    });
+    await expect(speakerNameInput).toHaveCount(0);
+    await expect(
+        speakerRows.getByText("E2E Speaker Renamed", { exact: true }),
+    ).toBeVisible();
 
     await speakerDeleteButton.click();
     const speakerCancelDialog = page.getByRole("dialog", {
@@ -1103,7 +1124,7 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
     await expect(speakerCancelDialog).not.toBeVisible();
     await expect(speakerDeleteButton).toBeFocused();
     expect(profileDeleteAttempts).toBe(0);
-    await expect(speakerNameInput).toHaveCount(1);
+    await expect(speakerRows).toHaveCount(1);
 
     await speakerDeleteButton.click();
     const speakerEscapeDialog = page.getByRole("dialog", {
@@ -1115,7 +1136,7 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
     await expect(speakerEscapeDialog).not.toBeVisible();
     await expect(speakerDeleteButton).toBeFocused();
     expect(profileDeleteAttempts).toBe(0);
-    await expect(speakerNameInput).toHaveCount(1);
+    await expect(speakerRows).toHaveCount(1);
 
     await speakerDeleteButton.click();
     const speakerBackdropDialog = page.getByRole("dialog", {
@@ -1127,17 +1148,17 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
     await expect(speakerBackdropDialog).not.toBeVisible();
     await expect(speakerDeleteButton).toBeFocused();
     expect(profileDeleteAttempts).toBe(0);
-    await expect(speakerNameInput).toHaveCount(1);
+    await expect(speakerRows).toHaveCount(1);
 
     await speakerDeleteButton.click();
     await page
         .getByRole("dialog", { name: "确认操作", exact: true })
         .getByRole("button", { name: "确认", exact: true })
         .click();
+    await expect(speakerRows).toHaveCount(0);
     expect(profileDeleteAttempts).toBe(1);
-    await expect(speakerNameInput).toHaveCount(0);
     await expect(
-        section.getByText("还没有已保存的说话人", { exact: true }),
+        section.getByText("还没有保存的说话人", { exact: true }),
     ).toBeVisible();
 
     voiceprintMode = "empty";
@@ -1160,32 +1181,30 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
     await voiceprintLoadError
         .getByRole("button", { name: "重试", exact: true })
         .click();
-    let voiceprintNameInput = section.getByLabel(
+    const voiceprintRows = section
+        .getByRole("list", { name: "远端声纹" })
+        .getByRole("listitem");
+    await voiceprintRows
+        .getByRole("button", { name: "重命名声纹 Remote Voiceprint Alpha" })
+        .click();
+    const voiceprintNameInput = section.getByLabel(
         "声纹名称：Remote Voiceprint Alpha",
         { exact: true },
     );
     await expect(voiceprintNameInput).toBeEnabled();
     await voiceprintNameInput.fill("Remote Voiceprint Renamed");
-    voiceprintNameInput = section.getByLabel(
-        "声纹名称：Remote Voiceprint Renamed",
-        { exact: true },
-    );
-    const voiceprintRow = actionRow(voiceprintNameInput);
-    const voiceprintRenameButton = voiceprintRow.getByRole("button", {
-        name: "重命名声纹 Remote Voiceprint Renamed",
+    const voiceprintSaveButton = voiceprintRows.getByRole("button", {
+        name: "保存",
         exact: true,
     });
-    await expect(voiceprintRenameButton).toBeEnabled();
-    await voiceprintRenameButton.click();
+    await voiceprintSaveButton.click();
     await expect(voiceprintNameInput).toBeDisabled();
-    await expect(voiceprintRenameButton).toBeDisabled();
-    await expect(voiceprintRenameButton).toHaveAttribute("aria-busy", "true");
+    await expect(voiceprintSaveButton).toBeDisabled();
+    await expect(voiceprintSaveButton).toHaveAttribute("aria-busy", "true");
     voiceprintPatchRelease?.();
-    await expect(voiceprintNameInput).toHaveValue("Remote Voiceprint Renamed");
-    await expect(voiceprintNameInput).toBeEnabled();
-    await expect(voiceprintRenameButton).toBeEnabled();
+    await expect(voiceprintNameInput).toHaveCount(0);
 
-    const voiceprintDeleteButton = voiceprintRow.getByRole("button", {
+    const voiceprintDeleteButton = voiceprintRows.getByRole("button", {
         name: "删除声纹 Remote Voiceprint Renamed",
         exact: true,
     });
@@ -1199,7 +1218,7 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
     await expect(voiceprintEscapeDialog).not.toBeVisible();
     await expect(voiceprintDeleteButton).toBeFocused();
     expect(voiceprintDeleteAttempts).toBe(0);
-    await expect(voiceprintNameInput).toHaveCount(1);
+    await expect(voiceprintRows).toHaveCount(1);
 
     await voiceprintDeleteButton.click();
     const voiceprintBackdropDialog = page.getByRole("dialog", {
@@ -1211,15 +1230,15 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
     await expect(voiceprintBackdropDialog).not.toBeVisible();
     await expect(voiceprintDeleteButton).toBeFocused();
     expect(voiceprintDeleteAttempts).toBe(0);
-    await expect(voiceprintNameInput).toHaveCount(1);
+    await expect(voiceprintRows).toHaveCount(1);
 
     await voiceprintDeleteButton.click();
     await page
         .getByRole("dialog", { name: "确认操作", exact: true })
         .getByRole("button", { name: "确认", exact: true })
         .click();
+    await expect(voiceprintRows).toHaveCount(0);
     expect(voiceprintDeleteAttempts).toBe(1);
-    await expect(voiceprintNameInput).toHaveCount(0);
     await expect(
         section.getByText("没有找到远端声纹", { exact: true }),
     ).toBeVisible();
