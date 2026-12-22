@@ -401,16 +401,15 @@ function expectLabeledHeadingSection(
     const labelIndex = html.indexOf(`aria-labelledby="${headingId}"`);
     const sectionStart = html.lastIndexOf("<section", labelIndex);
     const sectionEnd = html.indexOf("</section>", labelIndex);
-    const headingIndex = html.indexOf(
-        `<h4 id="${headingId}">${headingText}</h4>`,
-        labelIndex,
-    );
+    const headingIndex = html
+        .slice(labelIndex)
+        .search(new RegExp(`<h4 id="${headingId}"[^>]*>${headingText}</h4>`));
 
     expect(labelIndex).toBeGreaterThanOrEqual(0);
     expect(sectionStart).toBeGreaterThanOrEqual(0);
     expect(sectionEnd).toBeGreaterThan(labelIndex);
-    expect(headingIndex).toBeGreaterThan(labelIndex);
-    expect(headingIndex).toBeLessThan(sectionEnd);
+    expect(headingIndex).toBeGreaterThan(0);
+    expect(labelIndex + headingIndex).toBeLessThan(sectionEnd);
 }
 
 function nodeText(node: React.ReactNode): string {
@@ -1163,7 +1162,7 @@ describe("settings replacement runtime regressions", () => {
         );
         invoke(
             findById(harness.captures.sliders, "playback-volume"),
-            "onValueChange",
+            "onValueCommit",
             [45],
         );
         expect(harness.sync.updateSyncSettings).toHaveBeenCalledWith({

@@ -973,7 +973,10 @@ export function SourceReportPanel({
         sourceReportDetailText(sourceReportDetail, [
             "providerSentenceName",
             "sourceSentenceName",
-        ]) ?? sourceProviderLabel.replace(/\s+/g, "");
+        ]) ??
+        (isZh(language)
+            ? sourceProviderLabel.replace(/\s+/g, "")
+            : sourceProviderLabel);
     const sourceProviderVisual =
         SOURCE_REPORT_PROVIDER_VISUALS[sourceProviderForReport];
     const sourceProviderIcon = sourceProviderVisual?.icon ?? null;
@@ -1392,7 +1395,9 @@ export function SourceReportPanel({
                             className="min-h-0 text-sm font-semibold"
                             data-testid="source-report-empty-title"
                         >
-                            无法读取来源详情
+                            {isZh(language)
+                                ? "无法读取来源详情"
+                                : "Source details could not be read"}
                         </AlertTitle>
                         <AlertDescription
                             density="comfortable"
@@ -1400,7 +1405,9 @@ export function SourceReportPanel({
                             data-testid="source-report-empty-description"
                         >
                             {sourceProviderSentenceName}
-                            返回了一个错误，可能是网络抖动或来源临时不可用。
+                            {isZh(language)
+                                ? "返回了一个错误，可能是网络抖动或来源临时不可用。"
+                                : "returned an error. The network may be unstable or the source temporarily unavailable."}
                         </AlertDescription>
                         <div
                             className="mt-2 flex flex-wrap items-center justify-center gap-1.5"
@@ -1417,7 +1424,7 @@ export function SourceReportPanel({
                                 data-testid="source-report-refresh"
                                 data-state="error"
                             >
-                                重试
+                                {isZh(language) ? "重试" : "Retry"}
                             </Button>
                             <Button
                                 variant="ghost"
@@ -1431,7 +1438,9 @@ export function SourceReportPanel({
                                     );
                                 }}
                             >
-                                查看同步日志
+                                {isZh(language)
+                                    ? "查看同步日志"
+                                    : "View sync log"}
                             </Button>
                         </div>
                     </Alert>
@@ -1446,28 +1455,36 @@ export function SourceReportPanel({
                             data-testid="source-report-metrics"
                         >
                             <RecordingSourceReportMetricCard
-                                label="来源"
+                                label={isZh(language) ? "来源" : "Source"}
                                 metric="source"
                                 value="skeleton"
                             >
                                 <RecordingSourceReportCardSkeleton size="source" />
                             </RecordingSourceReportMetricCard>
                             <RecordingSourceReportMetricCard
-                                label="转写状态"
+                                label={
+                                    isZh(language)
+                                        ? "转写状态"
+                                        : "Transcript status"
+                                }
                                 metric="transcript-status"
                                 value="skeleton"
                             >
                                 <RecordingSourceReportCardSkeleton size="status" />
                             </RecordingSourceReportMetricCard>
                             <RecordingSourceReportMetricCard
-                                label="摘要状态"
+                                label={
+                                    isZh(language)
+                                        ? "摘要状态"
+                                        : "Summary status"
+                                }
                                 metric="summary-status"
                                 value="skeleton"
                             >
                                 <RecordingSourceReportCardSkeleton size="status" />
                             </RecordingSourceReportMetricCard>
                             <RecordingSourceReportMetricCard
-                                label="分段数"
+                                label={isZh(language) ? "分段数" : "Segments"}
                                 metric="segment-count"
                                 value="skeleton"
                             >
@@ -1477,9 +1494,20 @@ export function SourceReportPanel({
                         <RecordingSourceReportSection
                             loading
                             section="transcript"
-                            title="来源转写"
+                            title={
+                                isZh(language)
+                                    ? "来源转写"
+                                    : "Source transcript"
+                            }
                             description={
-                                <>正在从{sourceProviderSentenceName}读取…</>
+                                isZh(language) ? (
+                                    <>正在从{sourceProviderSentenceName}读取…</>
+                                ) : (
+                                    <>
+                                        Reading from{" "}
+                                        {sourceProviderSentenceName}…
+                                    </>
+                                )
                             }
                         >
                             <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted/30 p-3">
@@ -1520,7 +1548,7 @@ export function SourceReportPanel({
                         data-testid="source-report-metrics"
                     >
                         <RecordingSourceReportMetricCard
-                            label="来源"
+                            label={isZh(language) ? "来源" : "Source"}
                             metric="source"
                             value="source"
                         >
@@ -1547,7 +1575,11 @@ export function SourceReportPanel({
                             </span>
                         </RecordingSourceReportMetricCard>
                         <RecordingSourceReportMetricCard
-                            label="转写状态"
+                            label={
+                                isZh(language)
+                                    ? "转写状态"
+                                    : "Transcript status"
+                            }
                             metric="transcript-status"
                         >
                             <RecordingSourceReportCompactStatusBadge
@@ -1559,7 +1591,9 @@ export function SourceReportPanel({
                             </RecordingSourceReportCompactStatusBadge>
                         </RecordingSourceReportMetricCard>
                         <RecordingSourceReportMetricCard
-                            label="摘要状态"
+                            label={
+                                isZh(language) ? "摘要状态" : "Summary status"
+                            }
                             metric="summary-status"
                         >
                             <RecordingSourceReportCompactStatusBadge
@@ -1571,7 +1605,7 @@ export function SourceReportPanel({
                             </RecordingSourceReportCompactStatusBadge>
                         </RecordingSourceReportMetricCard>
                         <RecordingSourceReportMetricCard
-                            label="分段数"
+                            label={isZh(language) ? "分段数" : "Segments"}
                             metric="segment-count"
                             value="number"
                         >
@@ -1581,18 +1615,30 @@ export function SourceReportPanel({
 
                     <RecordingSourceReportSection
                         section="transcript"
-                        title="来源转写"
+                        title={
+                            isZh(language) ? "来源转写" : "Source transcript"
+                        }
                         description={
-                            <>
-                                来自{sourceProviderSentenceName} ·{" "}
-                                {sourceReportSegmentCount} 段 ·{" "}
-                                {sourceReportDurationLabel} 总时长
-                            </>
+                            isZh(language) ? (
+                                <>
+                                    来自{sourceProviderSentenceName} ·{" "}
+                                    {sourceReportSegmentCount} 段 ·{" "}
+                                    {sourceReportDurationLabel} 总时长
+                                </>
+                            ) : (
+                                <>
+                                    From {sourceProviderSentenceName} ·{" "}
+                                    {sourceReportSegmentCount} segments ·{" "}
+                                    {sourceReportDurationLabel} total
+                                </>
+                            )
                         }
                     >
                         {!transcriptAvailable ? (
                             <RecordingSourceReportMissingNotice state="transcript-missing">
-                                来源未提供逐字稿。可以稍后再来，或运行私有转写。
+                                {isZh(language)
+                                    ? "来源未提供逐字稿。可以稍后再来，或运行私有转写。"
+                                    : "The source has not provided a transcript. Check back later or run a private transcription."}
                             </RecordingSourceReportMissingNotice>
                         ) : null}
                         <ol
@@ -1620,7 +1666,10 @@ export function SourceReportPanel({
                                                 {formatTranscriptSpeaker(
                                                     segment.speaker,
                                                     language,
-                                                ) || `说话人 ${index + 1}`}
+                                                ) ||
+                                                    (isZh(language)
+                                                        ? `说话人 ${index + 1}`
+                                                        : `Speaker ${index + 1}`)}
                                             </span>
                                             <p className="m-0 min-w-0 break-words text-pretty text-[0.78125rem]! leading-[1.55]! font-medium text-foreground!">
                                                 {segment.text}
@@ -1634,14 +1683,25 @@ export function SourceReportPanel({
 
                     <RecordingSourceReportSection
                         section="metadata"
-                        title="来源信息"
+                        title={
+                            isZh(language) ? "来源信息" : "Source information"
+                        }
                         description={
-                            <>由{sourceProviderLabel}返回的公开元数据</>
+                            isZh(language) ? (
+                                <>由{sourceProviderLabel}返回的公开元数据</>
+                            ) : (
+                                <>
+                                    Public metadata returned by{" "}
+                                    {sourceProviderLabel}
+                                </>
+                            )
                         }
                         noticeBefore={
                             !reportAvailable ? (
                                 <RecordingSourceReportMissingNotice state="summary-missing">
-                                    来源未提供官方摘要。
+                                    {isZh(language)
+                                        ? "来源未提供官方摘要。"
+                                        : "The source has not provided an official summary."}
                                 </RecordingSourceReportMissingNotice>
                             ) : null
                         }
@@ -1651,13 +1711,13 @@ export function SourceReportPanel({
                         >
                             <RecordingSourceReportMetaRow
                                 index={0}
-                                label="来源"
+                                label={isZh(language) ? "来源" : "Source"}
                             >
                                 {sourceProviderLabel}
                             </RecordingSourceReportMetaRow>
                             <RecordingSourceReportMetaRow
                                 index={1}
-                                label="状态"
+                                label={isZh(language) ? "状态" : "Status"}
                             >
                                 <RecordingSourceReportCompactStatusBadge
                                     sync
@@ -1670,39 +1730,49 @@ export function SourceReportPanel({
                             </RecordingSourceReportMetaRow>
                             <RecordingSourceReportMetaRow
                                 index={2}
-                                label="录制于"
+                                label={
+                                    isZh(language) ? "录制于" : "Recorded at"
+                                }
                                 valueFormat="mono"
                             >
                                 {formatSourceReportDate(sourceReportRecordedAt)}
                             </RecordingSourceReportMetaRow>
                             <RecordingSourceReportMetaRow
                                 index={3}
-                                label="最近更新"
+                                label={
+                                    isZh(language) ? "最近更新" : "Last updated"
+                                }
                                 valueFormat="mono"
                             >
                                 {formatSourceReportDate(sourceReportUpdatedAt)}
                             </RecordingSourceReportMetaRow>
                             <RecordingSourceReportMetaRow
                                 index={4}
-                                label="可读内容"
+                                label={
+                                    isZh(language)
+                                        ? "可读内容"
+                                        : "Readable content"
+                                }
                             >
                                 {sourceReportReadable}
                             </RecordingSourceReportMetaRow>
                             <RecordingSourceReportMetaRow
                                 index={5}
-                                label="来源标题"
+                                label={
+                                    isZh(language) ? "来源标题" : "Source title"
+                                }
                             >
                                 {sourceReportTitle}
                             </RecordingSourceReportMetaRow>
                             <RecordingSourceReportMetaRow
                                 index={6}
-                                label="语种"
+                                label={isZh(language) ? "语种" : "Language"}
                             >
                                 {sourceReportLanguage}
                             </RecordingSourceReportMetaRow>
                             <RecordingSourceReportMetaRow
                                 index={7}
-                                label="时长"
+                                label={isZh(language) ? "时长" : "Duration"}
                                 valueFormat="mono"
                             >
                                 {sourceReportDurationLabel}
@@ -1740,14 +1810,18 @@ export function SourceReportPanel({
                                 className="mb-0 text-sm font-semibold"
                                 data-testid="source-report-empty-title"
                             >
-                                这条录音没有关联来源
+                                {isZh(language)
+                                    ? "这条录音没有关联来源"
+                                    : "This recording has no linked source"}
                             </EmptyTitle>
                             <EmptyDescription
                                 variant="compact"
                                 className="text-xs font-medium"
                                 data-testid="source-report-empty-description"
                             >
-                                本地导入或离线录制的录音不会有来源详情。
+                                {isZh(language)
+                                    ? "本地导入或离线录制的录音不会有来源详情。"
+                                    : "Locally imported or offline recordings have no source details."}
                             </EmptyDescription>
                         </EmptyHeader>
                     </Empty>

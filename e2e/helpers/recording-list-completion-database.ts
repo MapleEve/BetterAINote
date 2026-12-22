@@ -536,7 +536,8 @@ export async function createRecordingListCompletionFixture(): Promise<RecordingL
                     1_024 + index,
                     id,
                     "local",
-                    "",
+                    // Only recordings with local audio can have an active job.
+                    index === 1 ? `e2e/${id}.m4a` : "",
                     toMilliseconds(now),
                     0,
                     index === 4 ? 1 : 0,

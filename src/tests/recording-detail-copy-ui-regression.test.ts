@@ -1757,7 +1757,7 @@ describe("recording detail copy and title action UI regressions", () => {
             ),
         ).toHaveLength(1);
         expect(dashboardWorkstation).toMatch(
-            /const payload =[\s\S]{0,2500}const requestedIdFound = Boolean\([\s\S]{0,300}if \(requestedId && requestedIdFound\) \{\s*updateRequestedRecordingId\(null\);\s*\} else if \(requestedId && payload\.anchorPage === null\) \{\s*settleMissingRequestedRecordingId\(requestedId\);/,
+            /const payload =[\s\S]{0,2500}const requestedIdFound = Boolean\([\s\S]{0,300}if \(requestedId && requestedIdFound\) \{\s*updateRequestedRecordingId\(null\);\s*\} else if \(requestedId && payload\.anchorPage === null\) \{[\s\S]{0,700}settleMissingRequestedRecordingId\(requestedId\);/,
         );
         expect(dashboardWorkstation).toContain(
             "anchorRecordingId: requestedRecordingId",
@@ -3263,13 +3263,19 @@ describe("recording detail copy and title action UI regressions", () => {
         expect(detailWorkstation).toContain('state="unavailable"');
         expect(detailWorkstation).toContain("aria-busy={isAutoRenaming}");
         expect(detailWorkstation).toContain("aria-busy={isSavingRename}");
-        expect(detailWorkstation).toContain('aria-label="保存新标题"');
-        expect(detailWorkstation).toContain('title="保存（Enter）"');
+        expect(detailWorkstation).toContain('"recordingDetail.page.saveTitle"');
+        expect(detailWorkstation).toContain(
+            '"recordingDetail.page.saveTitleHint"',
+        );
         expect(detailWorkstation).toContain(
             'aria-label={t("recording.cancelRename")}',
         );
-        expect(detailWorkstation).toContain('aria-label="重命名"');
-        expect(detailWorkstation).toContain('title="重命名"');
+        expect(detailWorkstation).toMatch(
+            /aria-label=\{t\(\s*"recordingDetail\.page\.rename",?\s*\)\}/,
+        );
+        expect(detailWorkstation).toMatch(
+            /title=\{t\(\s*"recordingDetail\.page\.rename",?\s*\)\}/,
+        );
 
         expect(dashboardWorkstation).toContain("previewAutoRename");
         expect(dashboardWorkstation).toContain("applyAiRename");

@@ -15,7 +15,7 @@ describe("app route shell", () => {
         expect(shell).toContain(
             'import * as Dialog from "@radix-ui/react-dialog";',
         );
-        expect(shell).toContain('aria-label="主导航"');
+        expect(shell).toContain('aria-label={t("appShell.navigation")}');
         expect(shell).toContain('aria-current={active ? "page" : undefined}');
         expect(shell).toContain(
             '"min-h-svh bg-background text-foreground lg:grid"',

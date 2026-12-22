@@ -20,6 +20,7 @@ import {
     InputGroupButton,
     InputGroupInput,
 } from "@/components/ui/input-group";
+import { Progress } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
     type LibrarySearchOutcome,
@@ -28,6 +29,7 @@ import {
     type SearchScope,
     startLibrarySearch,
 } from "@/features/dashboard/components/library-search-request";
+import { cn } from "@/lib/utils";
 
 type Translator = (
     key: string,
@@ -478,9 +480,12 @@ export function LibrarySearch({
                                 data-state="indexing"
                                 aria-live="polite"
                             >
-                                <div
-                                    className="inline-flex min-w-0 flex-1 items-center gap-2 font-mono text-xs font-medium leading-none text-muted-foreground"
-                                    role="progressbar"
+                                <Progress
+                                    aria-label={t("librarySearch.indexing", {
+                                        completed:
+                                            searchIndexing?.completedJobs ?? 0,
+                                        total: searchIndexing?.totalJobs ?? 0,
+                                    })}
                                     aria-valuetext={t(
                                         "librarySearch.indexing",
                                         {
@@ -491,11 +496,22 @@ export function LibrarySearch({
                                                 searchIndexing?.totalJobs ?? 0,
                                         },
                                     )}
-                                >
-                                    <div className="relative h-1 w-full overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--signal-info)_16%,transparent)]">
-                                        <div className="absolute inset-y-0 left-0 w-[36%] animate-[sbn-sweep_1.4s_linear_infinite] rounded-[inherit] bg-linear-to-r from-transparent via-[var(--signal-info)] to-transparent" />
-                                    </div>
-                                </div>
+                                    className="h-1 min-w-0 flex-1 bg-[color-mix(in_srgb,var(--signal-info)_16%,transparent)]"
+                                    indicatorClassName={cn(
+                                        "bg-[var(--signal-info)]",
+                                        !searchIndexing?.totalJobs &&
+                                            "animate-pulse",
+                                    )}
+                                    {...(searchIndexing?.totalJobs
+                                        ? {}
+                                        : { "aria-valuenow": undefined })}
+                                    max={searchIndexing?.totalJobs || 100}
+                                    value={
+                                        searchIndexing?.totalJobs
+                                            ? searchIndexing.completedJobs
+                                            : 100
+                                    }
+                                />
                                 <div className="px-4 py-[22px] text-center text-[12.5px] leading-[1.55] font-medium text-muted-foreground">
                                     {t("librarySearch.indexing", {
                                         completed:

@@ -6,6 +6,12 @@ type TranslationTree = {
 
 export const DEFAULT_UI_LANGUAGE: UiLanguage = "zh-CN";
 export const UI_LANGUAGE_STORAGE_KEY = "betterainote-ui-language";
+/** Lets the server render the first paint in the last used language. */
+export const UI_LANGUAGE_COOKIE = "betterainote-ui-language";
+
+export function resolveUiLanguage(value: string | null | undefined) {
+    return value === "en" || value === "zh-CN" ? value : DEFAULT_UI_LANGUAGE;
+}
 
 export const translations: Record<UiLanguage, TranslationTree> = {
     "zh-CN": {
@@ -44,6 +50,36 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             noAccountYet: "还没有账号？",
             goToRegister: "创建首个账号",
             registrationDisabled: "当前为单用户部署，注册入口已关闭。",
+        },
+        appShell: {
+            navigation: "主导航",
+            workspace: "工作空间",
+            privateWorkspace: "私人工作空间",
+            library: "录音库",
+            onboarding: "开始配置",
+            settings: "设置",
+            homeLink: "BetterAINote 录音库",
+            openNavigation: "打开主导航",
+            closeNavigation: "关闭主导航",
+            expandSidebar: "展开侧边栏",
+            collapseSidebar: "折叠侧边栏",
+            toLightTheme: "切换到浅色主题",
+            toDarkTheme: "切换到深色主题",
+            themeSaveFailed: "主题未保存，请重试",
+            appNavigation: "应用导航",
+            currentPage: "当前页面",
+            loadingDashboard: "正在加载仪表盘",
+            loadingRecording: "正在加载录音详情",
+            recordingLoading: "录音加载中",
+            backToWorkspace: "返回工作台",
+            recordingErrorTitle: "录音详情加载失败",
+            recordingErrorDescription:
+                "录音详情暂时无法加载，可以重试或返回工作台。",
+            loadFailed: "加载失败",
+            recordingMissingTitle: "录音不存在或已删除",
+            recordingMissing: "录音不存在",
+            recordingMissingDescription:
+                "这条录音不存在或已经被删除，返回工作台后可以继续查看其他录音。",
         },
         settingsDialog: {
             title: "设置",
@@ -153,6 +189,15 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 tag: "标签",
             },
         },
+        transcriptionJobState: {
+            queuedLocal: "本地排队中",
+            queuedRemote: "远端排队中",
+            converting: "格式转换中",
+            denoising: "降噪处理中",
+            transcribingAudio: "音频转写中",
+            identifying: "说话人识别中",
+            processing: "后处理中",
+        },
         activityOverlay: {
             title: "最近动态",
             open: "通知",
@@ -161,7 +206,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             recentCount: "最近有 {count} 项动态",
             allHandled: "全部已处理",
             emptyTitle: "没有新的动态",
-            emptyBody: "全部已处理，来源更新与转写任务都在正常运行。",
+            emptyBody: "来源同步与转写任务都在正常运行。",
             itemAria: "{title}，{action}",
             dismissItem: "忽略 {title}",
             justNow: "刚刚",
@@ -172,6 +217,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 retryLater: "稍后可重新尝试更新。",
                 autoUpdateUnavailable: "自动更新暂时不可用",
                 workerNotResponding: "本地更新服务未响应。",
+                autoUpdate: "自动更新",
                 autoUpdatePaused: "自动更新已暂停",
                 manualCheckAvailable: "你仍可以手动检查新录音。",
                 lastUpdatedAt: "上次更新于 {time}",
@@ -183,13 +229,20 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 continuesInBackground: "来源更新会在后台继续。",
                 updateRequestFailed: "更新请求失败",
                 retryLaterShort: "请稍后重试。",
+                syncingLine: "正在更新…",
+                syncingSub: "请稍候",
+                workerDownLine: "本地转写服务未响应",
+                workerDownSub: "检查 VoScript 工作器或重启 BetterAINote",
             },
             actions: {
                 view: "查看",
                 viewProgress: "查看进度",
                 retryUpdate: "重试更新",
                 recheck: "重新检查",
-                openDataSources: "前往数据源设置",
+                viewSettings: "查看设置",
+                retryTranscription: "重试转写",
+                retryTranscriptionBusy: "正在加入…",
+                retryTranscriptionDone: "已加入队列",
                 updating: "正在更新...",
                 updatingShort: "更新中",
                 queued: "已加入更新",
@@ -214,16 +267,11 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 untitledRecording: "未命名录音",
                 transcriptionActive: "转写状态：{status}。",
                 transcriptionFailedTitle: "{name} · 转写失败",
-                transcriptionFailedBody: "可重新加入转写队列。",
-            },
-            remoteStatus: {
-                queued: "远端队列中",
-                converting: "正在转换音频",
-                denoising: "正在降噪",
-                transcribing: "正在转写音频",
-                identifying: "正在识别说话人",
-                pending: "本地队列中",
-                processing: "正在处理",
+                transcriptionFailedBody: "服务暂时不可用，可重新加入队列。",
+                transcriptionResolvedBody: "转写已完成，可在右侧查看新版本。",
+                workerDownTitle: "本地转写服务未响应",
+                workerDownBody:
+                    "私有部署的 VoScript 工作器无法连通，新转写任务暂停加入。",
             },
         },
         dashboardFavorites: {
@@ -381,10 +429,28 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 originalTitle: "原标题",
                 newTitle: "新标题",
             },
+            page: {
+                navigation: "录音详情导航",
+                loadingTranscript: "正在加载转写结果",
+                loadingReview: "正在加载转写复核",
+                loadingSpeakers: "正在加载说话人复核",
+                recordings: "录音",
+                current: "当前录音",
+                opened: "已打开",
+                titleField: "录音标题",
+                rename: "重命名",
+                saveTitle: "保存新标题",
+                saveTitleHint: "保存（Enter）",
+                cancelTitleHint: "取消（Esc）",
+                deleteLocal: "删除本地副本",
+                upstreamDeleted: "上游已删除",
+                sourceOwned: "来源持有正本",
+            },
             delete: {
                 title: "删除本地副本？",
                 description:
                     "这条录音在来源系统中已被删除，本地仅留存缓存副本。",
+                localOnlyDescription: "这条录音只保存在本地。",
                 warning: "删除后转写、标签与 AI 标题都会一并清除，且无法恢复。",
                 confirm: "永久删除",
                 failed: "删除失败",
@@ -841,6 +907,36 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             registrationDisabled:
                 "Single-user deployment. Registration is disabled.",
         },
+        appShell: {
+            navigation: "Main navigation",
+            workspace: "Workspace",
+            privateWorkspace: "Private workspace",
+            library: "Library",
+            onboarding: "Setup",
+            settings: "Settings",
+            homeLink: "BetterAINote library",
+            openNavigation: "Open main navigation",
+            closeNavigation: "Close main navigation",
+            expandSidebar: "Expand sidebar",
+            collapseSidebar: "Collapse sidebar",
+            toLightTheme: "Switch to light theme",
+            toDarkTheme: "Switch to dark theme",
+            themeSaveFailed: "Theme was not saved. Try again.",
+            appNavigation: "App navigation",
+            currentPage: "Current page",
+            loadingDashboard: "Loading dashboard",
+            loadingRecording: "Loading recording details",
+            recordingLoading: "Loading recording",
+            backToWorkspace: "Back to workspace",
+            recordingErrorTitle: "Recording could not be loaded",
+            recordingErrorDescription:
+                "Recording details are unavailable right now. Try again or go back to the workspace.",
+            loadFailed: "Load failed",
+            recordingMissingTitle: "Recording not found or deleted",
+            recordingMissing: "Recording not found",
+            recordingMissingDescription:
+                "This recording does not exist or was deleted. Go back to the workspace to view other recordings.",
+        },
         settingsDialog: {
             title: "Settings",
             close: "Close settings",
@@ -955,6 +1051,15 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 tag: "Tags",
             },
         },
+        transcriptionJobState: {
+            queuedLocal: "Queued locally",
+            queuedRemote: "Queued remotely",
+            converting: "Converting",
+            denoising: "Denoising",
+            transcribingAudio: "Transcribing audio",
+            identifying: "Identifying speakers",
+            processing: "Post-processing",
+        },
         activityOverlay: {
             title: "Recent activity",
             open: "Notifications",
@@ -964,7 +1069,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             allHandled: "All handled",
             emptyTitle: "No new activity",
             emptyBody:
-                "Everything is handled. Source updates and transcription jobs are running normally.",
+                "Source updates and transcription jobs are running normally.",
             itemAria: "{title}, {action}",
             dismissItem: "Dismiss {title}",
             justNow: "Just now",
@@ -978,6 +1083,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                     "Automatic updates are temporarily unavailable",
                 workerNotResponding:
                     "The local update service is not responding.",
+                autoUpdate: "Automatic updates",
                 autoUpdatePaused: "Automatic updates are paused",
                 manualCheckAvailable:
                     "You can still check for new recordings manually.",
@@ -993,13 +1099,21 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                     "Source updates will continue in the background.",
                 updateRequestFailed: "Update request failed",
                 retryLaterShort: "Try again later.",
+                syncingLine: "Updating…",
+                syncingSub: "Please wait",
+                workerDownLine: "Local transcription service is not responding",
+                workerDownSub:
+                    "Check the VoScript worker or restart BetterAINote",
             },
             actions: {
                 view: "View",
                 viewProgress: "View progress",
                 retryUpdate: "Retry update",
                 recheck: "Recheck",
-                openDataSources: "Open data source settings",
+                viewSettings: "View settings",
+                retryTranscription: "Retry transcription",
+                retryTranscriptionBusy: "Adding…",
+                retryTranscriptionDone: "Added to queue",
                 updating: "Updating...",
                 updatingShort: "Updating",
                 queued: "Update queued",
@@ -1028,16 +1142,13 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 transcriptionActive: "Transcription status: {status}.",
                 transcriptionFailedTitle: "{name} - transcription failed",
                 transcriptionFailedBody:
-                    "You can add it back to the transcription queue.",
-            },
-            remoteStatus: {
-                queued: "Queued remotely",
-                converting: "Converting audio",
-                denoising: "Denoising",
-                transcribing: "Transcribing audio",
-                identifying: "Identifying speakers",
-                pending: "Queued locally",
-                processing: "Processing",
+                    "The service is temporarily unavailable. You can add it back to the queue.",
+                transcriptionResolvedBody:
+                    "Transcription finished. Open it to see the new version.",
+                workerDownTitle:
+                    "Local transcription service is not responding",
+                workerDownBody:
+                    "The self-hosted VoScript worker cannot be reached. New transcription jobs are paused.",
             },
         },
         dashboardFavorites: {
@@ -1215,10 +1326,29 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 originalTitle: "Original title",
                 newTitle: "New title",
             },
+            page: {
+                navigation: "Recording details navigation",
+                loadingTranscript: "Loading transcript",
+                loadingReview: "Loading transcript review",
+                loadingSpeakers: "Loading speaker review",
+                recordings: "Recordings",
+                current: "Current recording",
+                opened: "Open",
+                titleField: "Recording title",
+                rename: "Rename",
+                saveTitle: "Save new title",
+                saveTitleHint: "Save (Enter)",
+                cancelTitleHint: "Cancel (Esc)",
+                deleteLocal: "Delete local copy",
+                upstreamDeleted: "Deleted at source",
+                sourceOwned: "Source keeps the original",
+            },
             delete: {
                 title: "Delete local copy?",
                 description:
                     "This recording was deleted from its source and only a cached local copy remains.",
+                localOnlyDescription:
+                    "This recording is stored only on this device.",
                 warning:
                     "Deleting it also removes its transcript, tags, and AI title. This cannot be undone.",
                 confirm: "Delete permanently",

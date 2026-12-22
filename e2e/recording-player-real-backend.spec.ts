@@ -237,6 +237,11 @@ test("recording player uses the isolated SQLite audio record through real browse
 
     expect(audioResponse.ok()).toBe(true);
     expect(audioResponse.headers()["content-type"]).toContain("audio/wav");
+    await expect(
+        page.locator('[data-shell="recording-workstation"][data-hydrated="true"]'),
+    ).toBeVisible();
+    // The streamed server copy can linger for a moment after hydration.
+    await expect(player(page)).toHaveCount(1);
     await expect(player(page)).toBeVisible();
 
     const playPause = page.getByRole("button", { name: "播放", exact: true });
@@ -257,8 +262,10 @@ test("recording player uses the isolated SQLite audio record through real browse
     if (!seekBox) {
         throw new Error("Playback seek control has no visible layout box");
     }
+    // Browsers floor click coordinates, so aim at the whole pixel at or after 70%.
+    const seekTargetX = Math.ceil(seekBox.x + seekBox.width * 0.7);
     await seekControl(page).click({
-        position: { x: seekBox.width * 0.7, y: seekBox.height / 2 },
+        position: { x: seekTargetX - seekBox.x, y: seekBox.height / 2 },
     });
     await expect(seekControl(page)).toHaveAttribute("data-pct", "70");
 
@@ -282,6 +289,34 @@ test("recording player uses the isolated SQLite audio record through real browse
     await toggleMute.click();
     await expect(toggleMute).toHaveAttribute("data-state", "audible");
     await expect(volumeThumb(page)).toHaveAttribute("aria-valuenow", "100");
+});
+
+test("Escape in the mobile volume popover keeps the detail sheet open", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await cleanupRecordingPlayerSeed();
+    await seedRecordingPlayer(userId);
+
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+    await expect(page.locator('[data-hydrated="true"]')).toBeVisible();
+    await page.locator(`[data-recording-id="${RECORDING_ID}"]`).click();
+    const volumeButton = page.locator('[data-control="dashboard-player-volume"]');
+    const popover = page.locator('[data-panel="dashboard-player-volume-popover"]');
+    // The streamed server copy can linger for a moment after hydration.
+    await expect(volumeButton).toHaveCount(1);
+    await volumeButton.click();
+    await expect(popover).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+    await expect(volumeButton).toBeFocused();
+    await expect(volumeButton).toBeInViewport();
+
+    await page.keyboard.press("Escape");
+    await expect(volumeButton).toBeHidden();
 });
 
 test("dashboard player follows the saved defaults and keeps its own changes local", async ({

@@ -5,18 +5,19 @@ import { Menu, PanelLeft, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ComponentType, type ReactNode, useEffect, useState } from "react";
+import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type NavigationItem = {
     href: string;
-    label: string;
+    labelKey: string;
 };
 
 const navigationItems: NavigationItem[] = [
-    { href: "/dashboard", label: "录音库" },
-    { href: "/onboarding", label: "开始配置" },
-    { href: "/settings", label: "设置" },
+    { href: "/dashboard", labelKey: "appShell.library" },
+    { href: "/onboarding", labelKey: "appShell.onboarding" },
+    { href: "/settings", labelKey: "appShell.settings" },
 ];
 
 function isActivePath(pathname: string, href: string) {
@@ -33,16 +34,20 @@ function RouteNavigation({
     onNavigate?: () => void;
 }) {
     const pathname = usePathname();
+    const { t } = useLanguage();
 
     return (
-        <nav aria-label="主导航" className="flex min-w-0 flex-1 flex-col gap-1">
+        <nav
+            aria-label={t("appShell.navigation")}
+            className="flex min-w-0 flex-1 flex-col gap-1"
+        >
             <p
                 className={cn(
                     "px-2 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground",
                     collapsed && "sr-only",
                 )}
             >
-                工作空间
+                {t("appShell.workspace")}
             </p>
             {navigationItems.map((item) => {
                 const active = isActivePath(pathname, item.href);
@@ -59,7 +64,7 @@ function RouteNavigation({
                         data-state={active ? "active" : "idle"}
                         key={item.href}
                         size="sm"
-                        title={collapsed ? item.label : undefined}
+                        title={collapsed ? t(item.labelKey) : undefined}
                         variant={active ? "secondary" : "ghost"}
                     >
                         <Link href={item.href} onClick={onNavigate}>
@@ -69,10 +74,12 @@ function RouteNavigation({
                                     collapsed && "sr-only",
                                 )}
                             >
-                                {item.label}
+                                {t(item.labelKey)}
                             </span>
                             {collapsed ? (
-                                <span aria-hidden="true">{item.label[0]}</span>
+                                <span aria-hidden="true">
+                                    {t(item.labelKey)[0]}
+                                </span>
                             ) : null}
                         </Link>
                     </Button>
@@ -83,9 +90,10 @@ function RouteNavigation({
 }
 
 function RouteBrand({ collapsed = false }: { collapsed?: boolean }) {
+    const { t } = useLanguage();
     return (
         <Link
-            aria-label="BetterAINote 录音库"
+            aria-label={t("appShell.homeLink")}
             className={cn(
                 "flex min-w-0 items-center gap-2 px-2 py-1 font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                 collapsed && "justify-center px-0",
@@ -114,15 +122,16 @@ function MobileNavigation({
     onOpenChange: (open: boolean) => void;
     open: boolean;
 }) {
+    const { t } = useLanguage();
     return (
         <Dialog.Root onOpenChange={onOpenChange} open={open}>
             <Dialog.Trigger asChild>
                 <Button
-                    aria-label="打开主导航"
+                    aria-label={t("appShell.openNavigation")}
                     data-control="app-mobile-navigation-trigger"
                     data-state={open ? "open" : "closed"}
                     size="icon"
-                    title="打开主导航"
+                    title={t("appShell.openNavigation")}
                     variant="ghost"
                 >
                     <Menu aria-hidden="true" />
@@ -136,14 +145,16 @@ function MobileNavigation({
                     data-control="app-mobile-navigation-sheet"
                     data-state={open ? "open" : "closed"}
                 >
-                    <Dialog.Title className="sr-only">主导航</Dialog.Title>
+                    <Dialog.Title className="sr-only">
+                        {t("appShell.navigation")}
+                    </Dialog.Title>
                     <div className="flex items-center justify-between gap-3 pb-3">
                         <RouteBrand />
                         <Dialog.Close asChild>
                             <Button
-                                aria-label="关闭主导航"
+                                aria-label={t("appShell.closeNavigation")}
                                 size="icon"
-                                title="关闭主导航"
+                                title={t("appShell.closeNavigation")}
                                 variant="ghost"
                             >
                                 <X aria-hidden="true" />
@@ -172,6 +183,10 @@ export function AppRouteShell({
     ThemeAction: ComponentType;
 }) {
     const pathname = usePathname();
+    const { t } = useLanguage();
+    const activeItem = navigationItems.find((item) =>
+        isActivePath(pathname, item.href),
+    );
     const [collapsed, setCollapsed] = useState(false);
     const [hydrated, setHydrated] = useState(false);
     const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
@@ -232,13 +247,21 @@ export function AppRouteShell({
                         />
                     </div>
                     <Button
-                        aria-label={collapsed ? "展开侧边栏" : "折叠侧边栏"}
+                        aria-label={
+                            collapsed
+                                ? t("appShell.expandSidebar")
+                                : t("appShell.collapseSidebar")
+                        }
                         className="hidden lg:inline-flex"
                         data-control="app-sidebar-collapse"
                         data-state={collapsed ? "collapsed" : "expanded"}
                         onClick={toggleSidebar}
                         size="icon"
-                        title={collapsed ? "展开侧边栏" : "折叠侧边栏"}
+                        title={
+                            collapsed
+                                ? t("appShell.expandSidebar")
+                                : t("appShell.collapseSidebar")
+                        }
                         variant="ghost"
                     >
                         <PanelLeft aria-hidden="true" />
@@ -247,9 +270,7 @@ export function AppRouteShell({
                         className="min-w-0 flex-1 truncate text-sm font-semibold"
                         data-control="app-route-title"
                     >
-                        {navigationItems.find((item) =>
-                            isActivePath(pathname, item.href),
-                        )?.label ?? "BetterAINote"}
+                        {activeItem ? t(activeItem.labelKey) : "BetterAINote"}
                     </p>
                     <ThemeAction />
                 </header>

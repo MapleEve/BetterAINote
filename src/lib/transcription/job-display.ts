@@ -48,3 +48,14 @@ export function getTranscriptionJobDisplayState(
             return "processing";
     }
 }
+
+/**
+ * i18n key of the short state label shared by the recording list row and the
+ * Activity Center, so both name an active job the same way.
+ */
+export function getTranscriptionJobStateLabelKey(
+    job?: TranscriptionJobLike | null,
+) {
+    const state = getTranscriptionJobDisplayState(job);
+    return state ? `transcriptionJobState.${state}` : null;
+}
