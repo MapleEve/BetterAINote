@@ -287,6 +287,32 @@ describe("data sources settings store", () => {
         expect(store.getState().edits.plaud).toBeUndefined();
     });
 
+    it("keeps what was typed after a save whose read-back failed", async () => {
+        let down = false;
+        const server = stubServer({
+            "GET /api/data-sources": () =>
+                down
+                    ? Response.json({ error: "x" }, { status: 500 })
+                    : Response.json({ sources: server.sources }),
+        });
+        const store = createDataSourcesSettingsStore();
+        await store.refreshSources();
+        down = true;
+        await store.saveSourceSettings(makeSource("plaud"));
+        store.updateSource("plaud", (source) => ({
+            ...source,
+            config: { server: "custom", customApiBase: "https://typed.test" },
+        }));
+
+        down = false;
+        await store.loadSources();
+        await store.loadSources();
+        expect(store.getState().edits.plaud?.config).toEqual({
+            customApiBase: "https://typed.test",
+            server: "custom",
+        });
+    });
+
     it("reports a failed load and recovers on retry", async () => {
         let down = true;
         const server = stubServer({

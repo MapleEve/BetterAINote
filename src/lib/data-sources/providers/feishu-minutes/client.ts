@@ -321,8 +321,10 @@ export class FeishuMinutesClient {
 
         const payload = (await response.json()) as FeishuApiEnvelope;
         if (payload.code !== FEISHU_API_OK) {
-            throw new Error(
-                `Feishu API request failed: ${payload.msg ?? payload.code ?? "unknown error"}`,
+            throw new SourceUpstreamError(
+                "Feishu API request failed",
+                response.status,
+                typeof payload.code === "number" ? payload.code : null,
             );
         }
 

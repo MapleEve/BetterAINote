@@ -1,4 +1,4 @@
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { sourceConnections } from "@/db/schema/core";
 import { recordings } from "@/db/schema/library";
@@ -22,10 +22,7 @@ export {
 } from "./connections";
 export { waitForDataSourcesCoreReady } from "./readiness";
 export type { SerializedSourceState } from "./serialize";
-export {
-    buildDataSourcesRouteErrorResponse,
-    summarizeDataSourceError,
-} from "./serialize";
+export { buildDataSourcesRouteErrorResponse } from "./serialize";
 export {
     clearExpiredConnectionStatus,
     DEFAULT_SOURCE_STATE,
@@ -106,15 +103,17 @@ export async function saveDataSourceForUser(
         )
         .limit(1);
 
-    const replacesSecret = Object.values(
-        (body.secrets as Record<string, unknown> | null | undefined) ?? {},
-    ).some((value) => typeof value === "string" && value.trim().length > 0);
+    const enabled = body.enabled === true;
     const wasExpired =
         clearExpiredConnectionStatus(existing?.config ?? null) !==
         (existing?.config ?? null);
-    // Saving drops the expired marker, so the sign-in has to be proven first.
+    // A healthy source saves unchanged details without going online. After a
+    // refusal or a failed sync the sign-in has to be proven again.
     const forceValidate =
-        body.enabled === true && (wasExpired || replacesSecret);
+        enabled && (wasExpired || existing?.syncStatus === "error");
+    const replacesSecret = Object.values(
+        (body.secrets as Record<string, unknown> | null | undefined) ?? {},
+    ).some((value) => typeof value === "string" && value.trim().length > 0);
     const next = await prepareSourceConnectionWrite({
         userId,
         provider: body.provider,
@@ -131,11 +130,18 @@ export async function saveDataSourceForUser(
                 enabled: next.enabled,
                 authMode: next.authMode,
                 baseUrl: next.baseUrl,
-                config: next.config,
+                // Pausing proves nothing, so an expired sign-in stays expired.
+                config:
+                    wasExpired && !enabled
+                        ? { ...next.config, connectionStatus: "expired" }
+                        : next.config,
                 secretConfig: next.secretConfig,
-                // A sync error described the sign-in that was just replaced.
-                ...(forceValidate && existing.syncStatus === "error"
-                    ? { syncStatus: "idle", lastSyncError: null }
+                // An earlier sync error no longer describes this sign-in.
+                ...(forceValidate || (enabled && replacesSecret)
+                    ? {
+                          lastSyncError: null,
+                          syncStatus: sql`case when ${sourceConnections.syncStatus} = 'error' then 'idle' else ${sourceConnections.syncStatus} end`,
+                      }
                     : {}),
                 updatedAt: now,
             })

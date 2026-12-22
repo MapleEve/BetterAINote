@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { summarizeSourceError } from "@/lib/data-sources/error-log";
 import type { DataSourcesRequestBody } from "@/lib/data-sources/types";
 import {
     buildDataSourcesRouteErrorResponse,
-    summarizeDataSourceError,
     testDataSourceForUser,
     waitForDataSourcesCoreReady,
 } from "@/server/modules/data-sources";
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     } catch (error) {
         console.error(
             "Error testing data source settings:",
-            summarizeDataSourceError(error),
+            summarizeSourceError(error),
         );
         return buildDataSourcesRouteErrorResponse(error);
     }

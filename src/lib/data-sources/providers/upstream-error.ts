@@ -1,8 +1,10 @@
-/** An upstream platform answered with a failing HTTP status. */
+/** An upstream platform refused a request, by HTTP status or its own code. */
 export class SourceUpstreamError extends Error {
     constructor(
         message: string,
         readonly status: number,
+        /** The platform's own result code, when it sent one. */
+        readonly upstreamCode: number | null = null,
     ) {
         super(message);
         this.name = "SourceUpstreamError";

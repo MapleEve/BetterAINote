@@ -147,6 +147,8 @@ export function createDataSourcesSettingsStore() {
         );
         if (!saved) return;
 
+        // Typed after the save: a late read-back must not discard it.
+        savedEdits.delete(provider);
         const { authMode, baseUrl, config, enabled } = updater({
             ...saved,
             ...state.edits[provider],

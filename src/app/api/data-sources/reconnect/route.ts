@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { summarizeSourceError } from "@/lib/data-sources/error-log";
 import type { DataSourcesRequestBody } from "@/lib/data-sources/types";
 import {
     buildDataSourcesRouteErrorResponse,
     reconnectDataSourceForUser,
-    summarizeDataSourceError,
     waitForDataSourcesCoreReady,
 } from "@/server/modules/data-sources";
 
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     } catch (error) {
         console.error(
             "Error reconnecting data source:",
-            summarizeDataSourceError(error),
+            summarizeSourceError(error),
         );
         return buildDataSourcesRouteErrorResponse(error);
     }
