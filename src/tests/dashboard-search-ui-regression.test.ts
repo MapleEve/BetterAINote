@@ -63,12 +63,12 @@ describe("dashboard search semantic regression", () => {
         const productGlobals = readSource("app/globals.css");
 
         for (const semanticToken of [
-            "bg-popover",
+            "bg-[var(--card-popover-bg)]",
             "border-border",
             "bg-muted",
             "text-muted-foreground",
             "text-foreground",
-            "bg-primary/10",
+            "bg-primary/22",
             "text-primary",
             'variant="destructive"',
         ]) {

@@ -330,7 +330,9 @@ describe("library search runtime interaction regression", () => {
 
         expect(panel?.props.variant).toBe("default");
         expect(panel?.props.hasNoPadding).toBe(true);
-        expect(panel?.props.className).toContain("bg-popover");
+        // The SOT panel is opaque: nothing behind it may show through.
+        expect(panel?.props.className).toContain("bg-[var(--card-popover-bg)]");
+        expect(panel?.props.className).toContain("rounded-[12px]");
         expect(inputRow?.props.variant).toBe("default");
         expect(inputRow?.props.className).toContain("h-[49px]");
         expect(inputRow?.props.className).toContain("border-border");
@@ -338,7 +340,7 @@ describe("library search runtime interaction regression", () => {
         expect(
             findElement(view.tree, (props) => props.role === "combobox")?.props
                 .className,
-        ).toContain("text-sm");
+        ).toContain("text-[13.5px]");
         expect(scope?.props.className).toContain("gap-[6px]");
         expect(scope?.props.className).toContain("border-border");
         expect(scope?.props.className).toContain("bg-muted");
@@ -349,7 +351,7 @@ describe("library search runtime interaction regression", () => {
                 noQueryState,
                 (props) =>
                     typeof props.className === "string" &&
-                    props.className.includes("px-4 py-5"),
+                    props.className.includes("px-4 py-[22px]"),
             ),
         ).toBeDefined();
     });
@@ -411,7 +413,7 @@ describe("library search runtime interaction regression", () => {
             tag,
             (props) =>
                 typeof props.className === "string" &&
-                props.className.includes("bg-primary/10"),
+                props.className.includes("bg-primary/22"),
         );
 
         expect(group?.props["aria-labelledby"]).toBe(
@@ -420,13 +422,13 @@ describe("library search runtime interaction regression", () => {
         expect(legend?.props.id).toBe(group?.props["aria-labelledby"]);
         expect(group?.props.className).toContain("gap-0.5");
         expect(group?.props.className).toContain("[&+&]:border-border");
-        expect(legend?.props.className).toContain("text-xs");
-        expect(legend?.props.className).toContain("tracking-normal");
+        expect(legend?.props.className).toContain("text-[10.5px]");
+        expect(legend?.props.className).toContain("tracking-[0.08em]");
         expect(option?.props.variant).toBe("ghost");
         expect(option?.props.className).toContain("h-auto");
         expect(option?.props.className).toContain("gap-0.5");
         expect(tag?.props.variant).toBe("secondary");
-        expect(tag?.props.className).toContain("h-6");
+        expect(tag?.props.className).toContain("h-[22px]");
         expect(tag?.props.className).toContain("py-0");
         expect(tag?.props.className).not.toContain("[&_svg]:stroke-2");
         expect(highlight?.props.children).toBe("Alpha");
@@ -587,7 +589,7 @@ describe("library search runtime interaction regression", () => {
         expect(error?.props.density).toBe("default");
         expect(error?.props.className).toContain("gap-2");
         expect(error?.props.className).toContain("rounded-none");
-        expect(error?.props.className).toContain("py-4");
+        expect(error?.props.className).toContain("py-[18px]");
         expect(errorTitle?.props.children).toBe(
             "Search failed. Try again later.",
         );
@@ -771,7 +773,7 @@ describe("library search runtime interaction regression", () => {
             indexingState,
             (props) =>
                 typeof props.className === "string" &&
-                props.className.includes("px-4 py-5"),
+                props.className.includes("px-4 py-[22px]"),
         );
 
         expect(input?.props["aria-disabled"]).toBe(true);
@@ -784,12 +786,12 @@ describe("library search runtime interaction regression", () => {
         expect(progressbar?.props["aria-valuetext"]).toBe(
             "Rebuilding search index",
         );
-        expect(track?.props.className).toContain("bg-primary/10");
-        expect(progress?.props.className).toContain("bg-primary/50");
+        expect(track?.props.className).toContain("var(--signal-info)_16%");
+        expect(progress?.props.className).toContain("via-[var(--signal-info)]");
         expect(progress?.props.className).toContain(
             "animate-[sbn-sweep_1.4s_linear_infinite]",
         );
-        expect(copy?.props.className).toContain("px-4 py-5");
+        expect(copy?.props.className).toContain("px-4 py-[22px]");
         expect(copy?.props.className).toContain("text-muted-foreground");
     });
 });

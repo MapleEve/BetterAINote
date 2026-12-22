@@ -145,7 +145,7 @@ function highlightSearchText(value: string, query: string) {
     return (
         <>
             {value.slice(0, index)}
-            <mark className="rounded-[3px] bg-primary/10 px-0.5 text-primary">
+            <mark className="rounded-[3px] bg-primary/22 px-0.5 text-primary">
                 {value.slice(index, index + needle.length)}
             </mark>
             {value.slice(index + needle.length)}
@@ -359,7 +359,7 @@ export function LibrarySearch({
                 <Card
                     hasNoPadding
                     variant="default"
-                    className="absolute right-0 top-[calc(100%+8px)] z-50 flex max-h-[540px] w-[460px] max-w-[calc(100vw-32px)] flex-col gap-0 bg-popover min-[641px]:max-[860px]:fixed min-[641px]:max-[860px]:left-3 min-[641px]:max-[860px]:right-auto min-[641px]:max-[860px]:top-[72px] min-[641px]:max-[860px]:box-border min-[641px]:max-[860px]:max-h-[calc(100dvh-96px)] min-[641px]:max-[860px]:w-[min(460px,calc(100vw-24px))] min-[641px]:max-[860px]:max-w-[calc(100vw-24px)] max-[640px]:fixed max-[640px]:left-3 max-[640px]:right-3 max-[640px]:top-[72px] max-[640px]:box-border max-[640px]:max-h-[calc(100dvh-96px)] max-[640px]:w-[calc(100vw-24px)] max-[640px]:min-w-0 max-[640px]:max-w-none"
+                    className="absolute right-0 top-[calc(100%+8px)] z-50 flex max-h-[540px] w-[460px] max-w-[calc(100vw-32px)] flex-col gap-0 rounded-[12px] bg-[var(--card-popover-bg)] backdrop-blur-none [box-shadow:var(--card-popover-shadow)] min-[641px]:max-[860px]:fixed min-[641px]:max-[860px]:left-3 min-[641px]:max-[860px]:right-auto min-[641px]:max-[860px]:top-[72px] min-[641px]:max-[860px]:box-border min-[641px]:max-[860px]:max-h-[calc(100dvh-96px)] min-[641px]:max-[860px]:w-[min(460px,calc(100vw-24px))] min-[641px]:max-[860px]:max-w-[calc(100vw-24px)] max-[640px]:fixed max-[640px]:left-3 max-[640px]:right-3 max-[640px]:top-[72px] max-[640px]:box-border max-[640px]:max-h-[calc(100dvh-96px)] max-[640px]:w-[calc(100vw-24px)] max-[640px]:min-w-0 max-[640px]:max-w-none"
                     data-panel="library-search"
                     data-state={searchPanelState}
                     id={LIBRARY_SEARCH_DIALOG_ID}
@@ -368,7 +368,7 @@ export function LibrarySearch({
                 >
                     <InputGroup
                         variant="default"
-                        className="h-[49px] min-h-[49px] gap-2 rounded-none border-x-0 border-t-0 border-b border-border px-3 py-2"
+                        className="h-[49px] min-h-[49px] gap-2 rounded-none border-x-0 border-t-0 border-b border-border bg-transparent px-3 py-2 shadow-none focus-within:border-border focus-within:ring-0"
                     >
                         <InputGroupAddon
                             align="inline-start"
@@ -383,7 +383,7 @@ export function LibrarySearch({
                         </InputGroupAddon>
                         <InputGroupInput
                             variant="default"
-                            className="h-8 min-w-0 px-1 py-0 text-sm md:text-sm"
+                            className="h-8 min-w-0 px-1 py-0 text-[13.5px] leading-[1.35] font-medium md:text-[13.5px]"
                             data-control="library-search-input"
                             data-state={searchPanelState}
                             ref={searchInputRef}
@@ -415,6 +415,7 @@ export function LibrarySearch({
                             <InputGroupButton
                                 variant="ghost"
                                 size="icon-xs"
+                                className="text-muted-foreground"
                                 aria-label={t("librarySearch.clearSearch")}
                                 onClick={() => {
                                     onQueryChange("");
@@ -425,7 +426,11 @@ export function LibrarySearch({
                                     }, 0);
                                 }}
                             >
-                                <X aria-hidden="true" />
+                                <X
+                                    aria-hidden="true"
+                                    className="!size-3"
+                                    size={12}
+                                />
                             </InputGroupButton>
                         ) : null}
                     </InputGroup>
@@ -434,7 +439,7 @@ export function LibrarySearch({
                         layout="default"
                         variant="outline"
                         size="sm"
-                        className="min-h-[39px] w-full flex-wrap gap-[6px] rounded-none border-b border-border bg-muted px-3 py-2"
+                        className="min-h-[39px] w-full flex-wrap gap-[6px] rounded-none border-b border-border bg-muted px-3 py-2 dark:bg-white/2"
                         data-control="library-search-scope"
                         value={searchScope}
                         spacing={1.6}
@@ -455,7 +460,7 @@ export function LibrarySearch({
                                 value={item.value}
                                 data-scope={item.value}
                                 aria-pressed={item.value === searchScope}
-                                className="h-6 rounded-full px-2.5 text-xs"
+                                className="h-[22px] rounded-full border-transparent bg-transparent px-2.5 text-[11.5px] leading-none text-muted-foreground shadow-none hover:bg-card data-[state=on]:border-primary/36 data-[state=on]:bg-primary/12 data-[state=on]:text-primary dark:data-[state=on]:bg-primary/16"
                                 disabled={searchPanelState === "indexing"}
                             >
                                 {item.value === "all"
@@ -467,7 +472,7 @@ export function LibrarySearch({
                     <CardContent className="min-h-0 flex-1 overflow-y-auto px-1.5 pt-1.5 pb-2">
                         {searchPanelState === "indexing" ? (
                             <div
-                                className="flex items-center gap-2.5 px-4 py-3.5 text-sm text-muted-foreground"
+                                className="flex items-center gap-2.5 px-4 py-3.5 text-muted-foreground"
                                 data-part="library-search-indexing"
                                 data-state="indexing"
                                 aria-live="polite"
@@ -486,11 +491,11 @@ export function LibrarySearch({
                                         },
                                     )}
                                 >
-                                    <div className="relative h-1 w-full overflow-hidden rounded-full bg-primary/10">
-                                        <div className="absolute inset-y-0 left-0 w-[36%] animate-[sbn-sweep_1.4s_linear_infinite] rounded-[inherit] bg-primary/50" />
+                                    <div className="relative h-1 w-full overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--signal-info)_16%,transparent)]">
+                                        <div className="absolute inset-y-0 left-0 w-[36%] animate-[sbn-sweep_1.4s_linear_infinite] rounded-[inherit] bg-linear-to-r from-transparent via-[var(--signal-info)] to-transparent" />
                                     </div>
                                 </div>
-                                <div className="px-4 py-5 text-center text-sm text-muted-foreground">
+                                <div className="px-4 py-[22px] text-center text-[12.5px] leading-[1.55] font-medium text-muted-foreground">
                                     {t("librarySearch.indexing", {
                                         completed:
                                             searchIndexing?.completedJobs ?? 0,
@@ -503,7 +508,7 @@ export function LibrarySearch({
                                 className="block text-muted-foreground"
                                 aria-live="polite"
                             >
-                                <div className="px-4 py-5 text-center text-sm text-muted-foreground">
+                                <div className="px-4 py-[22px] text-center text-[12.5px] leading-[1.55] font-medium text-muted-foreground after:ml-1 after:content-['·']">
                                     {t("librarySearch.loading")}
                                 </div>
                             </div>
@@ -512,17 +517,18 @@ export function LibrarySearch({
                                 variant="destructive"
                                 density="default"
                                 layout="centered"
-                                className="gap-2 rounded-none py-4"
+                                className="gap-2 rounded-none border-0 bg-transparent px-4 py-[18px] shadow-none"
                             >
                                 <AlertTitle
                                     density="default"
-                                    className="line-clamp-none min-h-0 text-center tracking-normal"
+                                    className="line-clamp-none min-h-0 text-center text-[12.5px] leading-[1.55] font-medium tracking-normal text-destructive"
                                 >
                                     {t("librarySearch.error")}
                                 </AlertTitle>
                                 <Button
                                     variant="ghost"
                                     size="xs"
+                                    className="h-[26px] rounded-[7px] px-2.5 font-semibold"
                                     type="button"
                                     onClick={() => {
                                         setSearchRetry((value) => value + 1);
@@ -550,7 +556,7 @@ export function LibrarySearch({
                                         aria-labelledby={`library-search-group-${group.type}`}
                                     >
                                         <legend
-                                            className="px-1.5 py-1 font-mono text-xs font-semibold uppercase tracking-normal text-muted-foreground"
+                                            className="float-left w-full px-1.5 py-1 font-mono text-[10.5px] leading-none font-semibold tracking-[0.08em] text-muted-foreground uppercase"
                                             id={`library-search-group-${group.type}`}
                                         >
                                             {t(
@@ -573,7 +579,7 @@ export function LibrarySearch({
                                                     <Button
                                                         variant="ghost"
                                                         size="default"
-                                                        className="h-auto w-full flex-col items-start justify-start gap-0.5 px-2.5 py-2 text-left whitespace-normal"
+                                                        className="h-auto w-full flex-col items-start justify-start gap-0.5 rounded-[8px] px-2.5 py-2 text-left whitespace-normal hover:bg-muted aria-selected:bg-muted"
                                                         type="button"
                                                         key={`${result.entityType}:${result.entityId}`}
                                                         id={librarySearchResultId(
@@ -605,7 +611,7 @@ export function LibrarySearch({
                                                         "tag" ? (
                                                             <Badge
                                                                 variant="secondary"
-                                                                className="h-6 justify-normal overflow-visible py-0 whitespace-normal"
+                                                                className="h-[22px] justify-normal gap-[5px] overflow-visible rounded-[6px] py-0 pr-[9px] pl-[7px] text-[11.5px] font-semibold whitespace-normal"
                                                             >
                                                                 <Columns2
                                                                     className="!size-[11px]"
@@ -621,14 +627,14 @@ export function LibrarySearch({
                                                                 )}
                                                             </Badge>
                                                         ) : (
-                                                            <span className="text-sm font-semibold text-foreground">
+                                                            <span className="text-[13px] leading-[1.4] font-semibold text-foreground">
                                                                 {highlightSearchText(
                                                                     title,
                                                                     query,
                                                                 )}
                                                             </span>
                                                         )}
-                                                        <span className="font-mono text-xs font-medium leading-snug text-muted-foreground">
+                                                        <span className="font-mono text-[11.5px] leading-[1.4] font-medium tracking-[0.02em] text-muted-foreground">
                                                             {meta}
                                                         </span>
                                                     </Button>
@@ -644,7 +650,7 @@ export function LibrarySearch({
                                 aria-live="polite"
                             >
                                 {query.trim() ? (
-                                    <div className="px-4 py-5 text-center text-sm text-muted-foreground">
+                                    <div className="px-4 py-[22px] text-center text-[12.5px] leading-[1.55] font-medium text-muted-foreground">
                                         {language === "en" ? (
                                             <>
                                                 {'No content found for "'}
@@ -664,7 +670,7 @@ export function LibrarySearch({
                                         )}
                                     </div>
                                 ) : (
-                                    <div className="px-4 py-5 text-center text-sm text-muted-foreground">
+                                    <div className="px-4 py-[22px] text-center text-[12.5px] leading-[1.55] font-medium text-muted-foreground">
                                         {t("librarySearch.noQuery")}
                                     </div>
                                 )}
