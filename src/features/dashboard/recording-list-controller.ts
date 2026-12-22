@@ -178,6 +178,20 @@ export function buildRecordingListQueryParams(input: RecordingListQueryInput) {
     return params;
 }
 
+/** Whether list query params leave out part of the library. */
+export function hasRecordingListFilter(params: URLSearchParams) {
+    return [
+        "source",
+        "query",
+        "favorite",
+        "tagName",
+        "speaker",
+        "untagged",
+        "tagId",
+        "timeline",
+    ].some((name) => params.has(name));
+}
+
 export function getRecordingTimelineFilter(
     value: string,
     now = new Date(),

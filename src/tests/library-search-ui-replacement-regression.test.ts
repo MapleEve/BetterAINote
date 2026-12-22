@@ -658,6 +658,39 @@ describe("library search runtime interaction regression", () => {
         expect(opener.focus).toHaveBeenCalledOnce();
     });
 
+    it.each([
+        ["tag", { title: "Alpha tag" }, "Alpha tag"],
+        ["speaker", { speaker: "Alpha host" }, "Alpha host"],
+    ] as const)("turns a clicked %s result into a list filter", async (type, fields, label) => {
+        vi.stubGlobal("fetch", async () =>
+            Response.json({
+                results: [
+                    {
+                        body: "Alpha",
+                        entityId: "entity-1",
+                        entityType: type,
+                        recordingId: null,
+                        source: null,
+                        speaker: null,
+                        title: null,
+                        ...fields,
+                    },
+                ],
+            }),
+        );
+        const { props, view } = renderOpenable(true, "Alpha");
+        await waitForLibrarySearchRender(view, (tree) =>
+            Boolean(findElement(tree, (item) => item.role === "option")),
+        );
+        const option = findElement(view.tree, (item) => item.role === "option");
+        (option?.props.onClick as () => void)();
+
+        expect(props.onApplyFilter).toHaveBeenCalledWith({ label, type });
+        expect(props.onOpenRecording).not.toHaveBeenCalled();
+        expect(props.onQueryChange).toHaveBeenCalledWith("");
+        expect(props.onOpenChange).toHaveBeenCalledWith(false);
+    });
+
     it("moves the active result with the arrow keys and applies it on Enter", async () => {
         vi.stubGlobal("fetch", async () =>
             Response.json({

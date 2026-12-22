@@ -311,7 +311,8 @@ export function LibrarySearch({
 
     function handleLibrarySearchKeyDown(event: ReactKeyboardEvent) {
         // Enter also confirms text in an input method; that is not a selection.
-        if (event.nativeEvent.isComposing) return;
+        // Safari ends the composition first and only reports key code 229.
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (flatSearchResults.length === 0) return;
         if (event.key === "ArrowDown") {
             event.preventDefault();

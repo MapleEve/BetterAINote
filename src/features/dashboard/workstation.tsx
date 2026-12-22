@@ -102,6 +102,7 @@ import {
     applyRecordingTagCatalogToFacets,
     buildRecordingListQueryParams,
     getRecordingTimelineFilter,
+    hasRecordingListFilter,
     type RecordingListFacets,
     type RecordingListTimelineFilter,
     reconcileRecordingSelection,
@@ -1690,8 +1691,10 @@ export function Workstation({
         [],
     );
 
+    const searchResultRecordingIdRef = useRef<string | null>(null);
     const updateRequestedRecordingId = useCallback(
         (recordingId: string | null) => {
+            searchResultRecordingIdRef.current = null;
             requestedRecordingIdRef.current = recordingId;
             setRequestedRecordingId(recordingId);
             setMissingRequestedRecordingId(null);
@@ -1810,6 +1813,15 @@ export function Workstation({
         },
         [updateDashboardFilterState],
     );
+
+    const clearRecordingListFilters = useCallback(() => {
+        selectFavorite("all");
+        selectSource("all");
+        setQuery("");
+        setLibrarySearchFilter(null);
+        setTimelineFilter("all");
+        selectTagFilter("all");
+    }, [selectFavorite, selectSource, selectTagFilter]);
 
     useEffect(() => {
         const urlState = readRecordingListUrlState(window.location.search);
@@ -2106,7 +2118,17 @@ export function Workstation({
                 if (requestedId && requestedIdFound) {
                     updateRequestedRecordingId(null);
                 } else if (requestedId && payload.anchorPage === null) {
-                    settleMissingRequestedRecordingId(requestedId);
+                    if (
+                        searchResultRecordingIdRef.current === requestedId &&
+                        hasRecordingListFilter(params)
+                    ) {
+                        // Search covers the whole library, so the filters hide
+                        // this result: drop them and look for it again.
+                        searchResultRecordingIdRef.current = null;
+                        clearRecordingListFilters();
+                    } else {
+                        settleMissingRequestedRecordingId(requestedId);
+                    }
                 }
                 setSelectedId((currentId) =>
                     requestedId && !requestedIdFound
@@ -2130,6 +2152,7 @@ export function Workstation({
 
         return () => controller.abort();
     }, [
+        clearRecordingListFilters,
         displaySettingsLoaded,
         favorite,
         hydrated,
@@ -4513,6 +4536,7 @@ export function Workstation({
             setMoreOpen(false);
             setTagOpen(false);
             setAiOpen(false);
+            setDrawerOpen(false);
         }
         setSearchOpen(open);
     }
@@ -4523,23 +4547,11 @@ export function Workstation({
         applyListMode("timeline");
     }
 
-    function clearRecordingListFilters() {
-        selectFavorite("all");
-        selectSource("all");
-        setQuery("");
-        setLibrarySearchFilter(null);
-        setTimelineFilter("all");
-        selectTagFilter("all");
-    }
-
     function openSearchResultRecording(recordingId: string) {
-        // The result may be filtered out of the list or sit on another page:
-        // drop filters that could hide it and load the page that contains it.
-        if (!listEligibleRecordings.some((item) => item.id === recordingId)) {
-            clearRecordingListFilters();
-        }
         selectRecording(recordingId);
+        // The result can sit on another page: load the page that contains it.
         updateRequestedRecordingId(recordingId);
+        searchResultRecordingIdRef.current = recordingId;
     }
 
     async function runActivityAction(item: ActivityItem) {
