@@ -284,6 +284,31 @@ test("recording player uses the isolated SQLite audio record through real browse
     await expect(volumeThumb(page)).toHaveAttribute("aria-valuenow", "100");
 });
 
+test("Escape in the mobile volume popover keeps the detail sheet open", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await cleanupRecordingPlayerSeed();
+    await seedRecordingPlayer(userId);
+
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+    await page.locator(`[data-recording-id="${RECORDING_ID}"]`).click();
+    const volumeButton = page.locator('[data-control="dashboard-player-volume"]');
+    const popover = page.locator('[data-panel="dashboard-player-volume-popover"]');
+    await volumeButton.click();
+    await expect(popover).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+    await expect(volumeButton).toBeFocused();
+    await expect(volumeButton).toBeInViewport();
+
+    await page.keyboard.press("Escape");
+    await expect(volumeButton).toBeHidden();
+});
+
 test("dashboard player follows the saved defaults and keeps its own changes local", async ({
     page,
 }) => {

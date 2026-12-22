@@ -4254,6 +4254,8 @@ export function Workstation({
 
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === "Escape") {
+                // An open popover inside the sheet already consumed this key.
+                if (event.defaultPrevented) return;
                 event.preventDefault();
                 detailBackRef.current?.click();
                 return;
