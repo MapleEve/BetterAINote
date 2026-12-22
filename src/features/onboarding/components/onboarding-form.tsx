@@ -1023,7 +1023,7 @@ export function TranscriptionStep({
                             aria-label={option.statusLabel}
                             aria-disabled={isSaving || !option.connected}
                             aria-pressed={isActive}
-                            className="h-auto w-full justify-start py-2 text-left whitespace-normal"
+                            className="h-auto w-full justify-start py-2 text-left whitespace-normal data-[state=on]:border-primary data-[state=on]:bg-primary/5 data-[state=on]:text-foreground"
                             disabled={isSaving || !option.connected}
                             key={option.id}
                             value={option.id}
