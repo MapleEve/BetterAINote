@@ -1,365 +1,579 @@
-import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { type Client, createClient } from "@libsql/client";
+import {
+    afterAll,
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from "vitest";
 
-vi.mock("@/db", () => ({
-    db: {
-        select: vi.fn(),
-        update: vi.fn(),
-    },
-}));
+// Real SQLite shards in a throwaway directory. The voice service is a local
+// HTTP server reached through the real client; all speakers are made up.
+const fixture = vi.hoisted(() => {
+    const { mkdtempSync, realpathSync } =
+        require("node:fs") as typeof import("node:fs");
+    const { tmpdir } = require("node:os") as typeof import("node:os");
+    const { join } = require("node:path") as typeof import("node:path");
+    const root = realpathSync(
+        mkdtempSync(join(tmpdir(), "betterainote-speakers-")),
+    );
+    process.env.DATABASE_PATH = join(root, "db", "app.db");
+    process.env.LOCAL_STORAGE_PATH = join(root, "storage");
+    return { root, voiceServiceUrl: null as string | null };
+});
 
-vi.mock("@/server/modules/recordings/ownership", () => ({
-    findOwnedRecording: vi.fn(),
-}));
-
-vi.mock("@/server/modules/speakers/speaker-review", async () => {
-    const actual = await vi.importActual<
-        typeof import("@/server/modules/speakers/speaker-review")
-    >("@/server/modules/speakers/speaker-review");
-
+vi.mock("@/server/modules/voice-transcribe/access", async () => {
+    const { VoiceTranscribeClient } = await vi.importActual<
+        typeof import("@/lib/voice-transcribe/client")
+    >("@/lib/voice-transcribe/client");
     return {
-        ...actual,
-        applySpeakerProfileToRecording: vi.fn(),
-        createSpeakerProfile: vi.fn(),
+        getVoiceTranscribeAccessForUser: async () => ({
+            client: fixture.voiceServiceUrl
+                ? new VoiceTranscribeClient({
+                      baseUrl: fixture.voiceServiceUrl,
+                      apiKey: null,
+                  } as ConstructorParameters<typeof VoiceTranscribeClient>[0])
+                : null,
+            reason: null,
+        }),
     };
 });
 
-vi.mock("@/server/modules/voice-transcribe/access", () => ({
-    getVoiceTranscribeAccessForUser: vi.fn(),
-}));
-
-vi.mock("@/lib/voice-transcribe/client", () => ({
-    VoiceTranscribeHttpError: class VoiceTranscribeHttpError extends Error {
-        status: number;
-
-        constructor(message: string, status: number) {
-            super(message);
-            this.name = "VoiceTranscribeHttpError";
-            this.status = status;
-        }
-    },
-}));
-
-vi.mock("@/server/modules/search/indexer", () => ({
-    enqueueSearchDeleteJob: vi.fn(),
-    enqueueSearchIndexJob: vi.fn(),
-}));
-
-import { db } from "@/db";
-import { VoiceTranscribeHttpError } from "@/lib/voice-transcribe/client";
-import { findOwnedRecording } from "@/server/modules/recordings/ownership";
+import { getDatabaseLayout } from "@/db/paths";
+import { deleteRecordingForUser } from "@/server/modules/recordings/delete-recording";
 import {
     getRecordingSpeakersReview,
-    RecordingSpeakersError,
     updateRecordingSpeakerReview,
 } from "@/server/modules/recordings/speakers-review";
-import { enqueueSearchIndexJob } from "@/server/modules/search/indexer";
 import {
-    applySpeakerProfileToRecording,
-    createSpeakerProfile,
-} from "@/server/modules/speakers/speaker-review";
-import { getVoiceTranscribeAccessForUser } from "@/server/modules/voice-transcribe/access";
+    getRecordingRawTranscriptReadResponse,
+    getRecordingSpeakerTranscriptReadResponse,
+} from "@/server/modules/recordings/transcript-read";
+import { searchLibrary } from "@/server/modules/search";
+import { processPendingSearchIndexJobs } from "@/server/modules/search/job-processor";
+import { persistTranscriptionResult } from "@/server/modules/transcription/transcribe-recording";
 
-function mockSelectLimitResult(result: unknown[]) {
-    (db.select as Mock).mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-            where: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue(result),
-            }),
-        }),
-    });
-}
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
-function mockSelectWhereResult(result: unknown[]) {
-    (db.select as Mock).mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue(result),
-        }),
-    });
-}
+const layout = getDatabaseLayout(process.env.DATABASE_PATH ?? "");
+const SHARDS = [
+    "core",
+    "library",
+    "transcripts",
+    "voiceprints",
+    "search",
+] as const;
+const clients = {} as Record<(typeof SHARDS)[number], Client>;
+const USER = "user-a";
+const REC = "rec-1";
+const [A, B, C] = ["SPEAKER_00", "SPEAKER_01", "SPEAKER_02"];
 
-describe("recording speakers module", () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        (findOwnedRecording as Mock).mockResolvedValue({ id: "rec-1" });
-    });
+let server: Server;
+let enrollments: Record<string, string>[] = [];
+let voiceServiceStatus = 200;
 
-    describe("getRecordingSpeakersReview", () => {
-        it("throws 404 when the recording is not owned by the user", async () => {
-            (findOwnedRecording as Mock).mockResolvedValueOnce(null);
+beforeAll(async () => {
+    mkdirSync(path.join(fixture.root, "db"), { recursive: true });
+    for (const shard of SHARDS) {
+        const client = createClient({ url: pathToFileURL(layout[shard]).href });
+        const baseline = readFileSync(
+            path.join(
+                process.cwd(),
+                `src/db/migrations/${shard}/0000_${shard}_baseline.sql`,
+            ),
+            "utf8",
+        );
+        for (const statement of baseline.split("--> statement-breakpoint")) {
+            await client.execute(statement);
+        }
+        clients[shard] = client;
+    }
+    await clients.core.execute(
+        "INSERT INTO users (id, email) VALUES ('user-a', 'a@example.test')",
+    );
+    await clients.core.execute(
+        "INSERT INTO user_settings (id, user_id, auto_generate_title) VALUES ('user-a', 'user-a', 0)",
+    );
 
-            await expect(
-                getRecordingSpeakersReview("user-1", "rec-1"),
-            ).rejects.toEqual(
-                expect.objectContaining({
-                    message: "Recording not found",
-                    status: 404,
+    server = createServer((request, response) => {
+        let body = "";
+        request.on("data", (chunk) => {
+            body += chunk;
+        });
+        request.on("end", () => {
+            const fields = Object.fromEntries(
+                Array.from(
+                    body.matchAll(/name="([^"]+)"\r\n\r\n([^\r]*)\r\n/g),
+                    (match) => [match[1], match[2]],
+                ),
+            );
+            response.statusCode = voiceServiceStatus;
+            response.setHeader("Content-Type", "application/json");
+            if (voiceServiceStatus !== 200) {
+                response.end(JSON.stringify({ detail: "internal details" }));
+                return;
+            }
+            enrollments.push(fields);
+            response.end(
+                JSON.stringify({
+                    action: fields.speaker_id ? "updated" : "created",
+                    speaker_id:
+                        fields.speaker_id ?? `voice-${enrollments.length}`,
                 }),
             );
-
-            expect(db.select).not.toHaveBeenCalled();
         });
+    });
+    await new Promise<void>((resolve) =>
+        server.listen(0, "127.0.0.1", resolve),
+    );
+});
 
-        it("builds a stable speakers review payload", async () => {
-            mockSelectWhereResult([
-                {
-                    rawLabel: "Speaker 2",
-                    matchedProfileId: null,
-                    sampleSegments: null,
-                    segmentCount: 1,
-                    updatedAt: new Date("2026-04-18T10:06:00.000Z"),
-                },
-                {
-                    rawLabel: "Speaker 1",
-                    matchedProfileId: "profile-1",
-                    sampleSegments: [
-                        {
-                            startMs: 1000,
-                            endMs: 3500,
-                            text: "Hello there",
-                        },
-                    ],
-                    segmentCount: 3,
-                    updatedAt: new Date("2026-04-18T10:05:00.000Z"),
-                },
-            ]);
-            mockSelectWhereResult([
-                {
-                    id: "profile-2",
-                    displayName: "Blake",
-                    voiceprintRef: null,
-                },
-                {
-                    id: "profile-1",
-                    displayName: "Alex",
-                    voiceprintRef: "vp-1",
-                },
-            ]);
+beforeEach(async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    enrollments = [];
+    voiceServiceStatus = 200;
+    fixture.voiceServiceUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    for (const [shard, tables] of [
+        ["library", ["recordings", "recording_deletions"]],
+        [
+            "transcripts",
+            ["transcriptions", "transcript_segments", "deleted_recordings"],
+        ],
+        [
+            "voiceprints",
+            ["recording_speakers", "speaker_profiles", "deleted_recordings"],
+        ],
+        [
+            "search",
+            [
+                "search_documents",
+                "search_chunks",
+                "search_index_jobs",
+                "search_tombstones",
+            ],
+        ],
+    ] as const) {
+        for (const table of tables) {
+            await clients[shard].execute(`DELETE FROM ${table}`);
+        }
+    }
+});
 
-            await expect(
-                getRecordingSpeakersReview("user-1", "rec-1"),
-            ).resolves.toEqual({
-                recordingId: "rec-1",
-                reviewBasis: "private-transcript",
-                rawTranscriptUrl: "/api/recordings/rec-1/transcript/raw",
-                speakerTranscriptUrl:
-                    "/api/recordings/rec-1/transcript/speakers",
-                speakers: [
-                    {
-                        rawLabel: "Speaker 1",
-                        matchedProfileId: "profile-1",
-                        matchedProfileName: "Alex",
-                        hasVoiceprint: true,
-                        sampleSegments: [
-                            {
-                                startMs: 1000,
-                                endMs: 3500,
-                                text: "Hello there",
-                            },
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+afterAll(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    for (const client of Object.values(clients)) client.close();
+    rmSync(fixture.root, { force: true, recursive: true });
+});
+
+async function addProfile(id: string, name: string, voiceprint: string | null) {
+    await clients.voiceprints.execute({
+        sql: "INSERT INTO speaker_profiles (id, user_id, display_name, voiceprint_ref) VALUES (?, ?, ?, ?)",
+        args: [id, USER, name, voiceprint],
+    });
+}
+
+function transcript(matches: Record<string, [string, string, number]> = {}) {
+    const segments = [
+        [A, 0, 6, "First topic is the quarterly plan."],
+        [B, 6, 8, "I agree with that."],
+        [C, 8, 10, "Let us move on."],
+        [A, 10, 12, "Second topic."],
+    ] as const;
+    return {
+        userId: USER,
+        recordingId: REC,
+        providerName: "voice-transcribe",
+        model: "m",
+        generateTitle: false,
+        result: {
+            text: segments
+                .map(([label, , , text]) => `${label}: ${text}`)
+                .join("\n\n"),
+            detectedLanguage: "en",
+            providerJobId: "job-1",
+            speakerSegments: segments.map(([speaker, start, end, text]) => ({
+                speaker,
+                startMs: start * 1000,
+                endMs: end * 1000,
+                text,
+            })),
+            providerPayload: {
+                id: "job-1",
+                language: "en",
+                segments: segments.map(([label, start, end, text], id) => ({
+                    id,
+                    speakerLabel: label,
+                    speakerId: matches[label]?.[0] ?? null,
+                    speakerName: matches[label]?.[1] ?? null,
+                    start,
+                    end,
+                    text,
+                })),
+                speakerMap: Object.fromEntries(
+                    Object.entries(matches).map(
+                        ([label, [matchedId, matchedName, similarity]]) => [
+                            label,
+                            { matchedId, matchedName, similarity },
                         ],
-                        sampleCount: 1,
-                        hasPlayableSample: true,
-                        segmentCount: 3,
-                        updatedAt: "2026-04-18T10:05:00.000Z",
-                    },
-                    {
-                        rawLabel: "Speaker 2",
-                        matchedProfileId: null,
-                        matchedProfileName: null,
-                        hasVoiceprint: false,
-                        sampleSegments: [],
-                        sampleCount: 0,
-                        hasPlayableSample: false,
-                        segmentCount: 1,
-                        updatedAt: "2026-04-18T10:06:00.000Z",
-                    },
-                ],
-                profiles: [
-                    {
-                        id: "profile-1",
-                        displayName: "Alex",
-                        voiceprintRef: "vp-1",
-                        hasVoiceprint: true,
-                    },
-                    {
-                        id: "profile-2",
-                        displayName: "Blake",
-                        voiceprintRef: null,
-                        hasVoiceprint: false,
-                    },
-                ],
-            });
+                    ),
+                ),
+            },
+        },
+    } as unknown as Parameters<typeof persistTranscriptionResult>[0];
+}
+
+async function seed(
+    matches?: Record<string, [string, string, number]>,
+    storagePath = `${USER}/ticnote/audio.mp3`,
+) {
+    await clients.library.execute({
+        sql: `INSERT INTO recordings (id, user_id, source_provider, source_recording_id,
+            provider_device_id, filename, duration, start_time, end_time, storage_path, upstream_deleted)
+            VALUES (?, ?, 'ticnote', 'source-1', '', 'Weekly', 12000, 1, 12001, ?, 1)`,
+        args: [REC, USER, storagePath],
+    });
+    await persistTranscriptionResult(transcript(matches));
+}
+
+const update = (body: Record<string, unknown>) =>
+    updateRecordingSpeakerReview(USER, REC, body);
+
+async function speaker(rawLabel: string) {
+    const review = await getRecordingSpeakersReview(USER, REC);
+    return review.speakers.find((item) => item.rawLabel === rawLabel);
+}
+
+async function profiles() {
+    const rows = await clients.voiceprints.execute(
+        "SELECT id, display_name, voiceprint_ref FROM speaker_profiles ORDER BY display_name",
+    );
+    return rows.rows.map((row) => [row.display_name, row.voiceprint_ref]);
+}
+
+async function spokenBy() {
+    const { body } = await getRecordingSpeakerTranscriptReadResponse(USER, REC);
+    const { segments, displayText } = body.transcript as {
+        segments: { speakerLabel: string; displaySpeaker: string }[];
+        displayText: string;
+    };
+    return { names: segments.map((item) => item.displaySpeaker), displayText };
+}
+
+async function findsRecording(query: string) {
+    await processPendingSearchIndexJobs({ limit: 50 });
+    const hits = await searchLibrary({ userId: USER, query });
+    return hits.some(
+        (hit) => hit.entityType === "recording" && hit.recordingId === REC,
+    );
+}
+
+describe("reviewing the speakers of a recording", () => {
+    it("reports talk time, playable samples and the recognized speaker", async () => {
+        await addProfile("p-ada", "Ada", "voice-ada");
+        await seed({
+            [A]: ["voice-ada", "Ada (old name)", 1.42],
+            [B]: ["voice-new", "Grace", 0.8],
         });
+
+        const review = await getRecordingSpeakersReview(USER, REC);
+
+        expect(review.canEnrollVoiceprint).toBe(true);
+        expect(review.speakers).toHaveLength(3);
+        expect(await speaker(A)).toMatchObject({
+            segmentCount: 2,
+            totalDurationMs: 8000,
+            hasPlayableSample: true,
+            suggestion: {
+                profileId: "p-ada",
+                name: "Ada",
+                voiceprintRef: "voice-ada",
+                similarity: 1.42,
+            },
+        });
+        // Known to the voice service only.
+        expect(await speaker(B)).toMatchObject({
+            suggestion: { profileId: null, name: "Grace" },
+        });
+        expect((await speaker(C))?.suggestion).toBeNull();
     });
 
-    describe("updateRecordingSpeakerReview", () => {
-        it("rejects blank raw labels", async () => {
-            await expect(
-                updateRecordingSpeakerReview("user-1", "rec-1", {
-                    rawLabel: "   ",
-                }),
-            ).rejects.toEqual(
-                expect.objectContaining({
-                    message: "rawLabel is required",
-                    status: 400,
-                }),
-            );
+    it("offers no sample when the recording has no audio", async () => {
+        await seed({}, "");
 
-            expect(findOwnedRecording).not.toHaveBeenCalled();
-        });
-
-        it("clears a matched profile when neither profileId nor profileName is provided", async () => {
-            mockSelectLimitResult([
-                {
-                    provider: "voice-transcribe",
-                    providerJobId: "job-1",
-                },
-            ]);
-
-            await expect(
-                updateRecordingSpeakerReview("user-1", "rec-1", {
-                    rawLabel: "SPEAKER_01",
-                }),
-            ).resolves.toEqual({
-                success: true,
-                rawLabel: "SPEAKER_01",
-                profileId: null,
-                voiceprintRef: null,
-            });
-
-            expect(applySpeakerProfileToRecording).toHaveBeenCalledWith({
-                recordingId: "rec-1",
-                rawLabel: "SPEAKER_01",
-                profileId: null,
-            });
-            expect(enqueueSearchIndexJob).toHaveBeenCalledWith({
-                userId: "user-1",
-                entityType: "recording",
-                entityId: "rec-1",
-            });
-            expect(getVoiceTranscribeAccessForUser).not.toHaveBeenCalled();
-        });
-
-        it("throws 404 when an existing profile does not belong to the user", async () => {
-            mockSelectLimitResult([]);
-            mockSelectLimitResult([]);
-
-            await expect(
-                updateRecordingSpeakerReview("user-1", "rec-1", {
-                    rawLabel: "SPEAKER_01",
-                    profileId: "profile-1",
-                }),
-            ).rejects.toEqual(
-                expect.objectContaining({
-                    message: "Speaker profile not found",
-                    status: 404,
-                }),
-            );
-        });
-
-        it("creates a new speaker profile and enrolls the remote voiceprint", async () => {
-            const enrollVoiceprint = vi.fn().mockResolvedValue({
-                action: "created",
-                speakerId: "vp-2",
-            });
-
-            mockSelectLimitResult([
-                {
-                    provider: "voice-transcribe",
-                    providerJobId: "job-1",
-                },
-            ]);
-            (
-                getVoiceTranscribeAccessForUser as unknown as Mock
-            ).mockResolvedValue({
-                client: { enrollVoiceprint },
-            });
-            (createSpeakerProfile as unknown as Mock).mockResolvedValue({
-                id: "profile-2",
-                displayName: "Taylor",
-                voiceprintRef: "vp-2",
-            });
-
-            await expect(
-                updateRecordingSpeakerReview("user-1", "rec-1", {
-                    rawLabel: "SPEAKER_01",
-                    profileName: "Taylor",
-                }),
-            ).resolves.toEqual({
-                success: true,
-                rawLabel: "SPEAKER_01",
-                profileId: "profile-2",
-                voiceprintRef: "vp-2",
-            });
-
-            expect(enrollVoiceprint).toHaveBeenCalledWith({
-                transcriptionId: "job-1",
-                speakerLabel: "SPEAKER_01",
-                speakerName: "Taylor",
-                speakerId: null,
-            });
-            expect(createSpeakerProfile).toHaveBeenCalledWith(
-                "user-1",
-                "Taylor",
-                "vp-2",
-            );
-            expect(applySpeakerProfileToRecording).toHaveBeenCalledWith({
-                recordingId: "rec-1",
-                rawLabel: "SPEAKER_01",
-                profileId: "profile-2",
-            });
-            expect(enqueueSearchIndexJob).toHaveBeenCalledWith({
-                userId: "user-1",
-                entityType: "speaker",
-                entityId: "profile-2",
-            });
-            expect(enqueueSearchIndexJob).toHaveBeenCalledWith({
-                userId: "user-1",
-                entityType: "recording",
-                entityId: "rec-1",
-            });
-        });
-
-        it("maps remote voiceprint errors to stable route statuses", async () => {
-            mockSelectLimitResult([
-                {
-                    provider: "voice-transcribe",
-                    providerJobId: "job-1",
-                },
-            ]);
-            (
-                getVoiceTranscribeAccessForUser as unknown as Mock
-            ).mockResolvedValue({
-                client: {
-                    enrollVoiceprint: vi
-                        .fn()
-                        .mockRejectedValue(
-                            new VoiceTranscribeHttpError(
-                                "upstream failed",
-                                500,
-                            ),
-                        ),
-                },
-            });
-
-            await expect(
-                updateRecordingSpeakerReview("user-1", "rec-1", {
-                    rawLabel: "SPEAKER_01",
-                    profileName: "Taylor",
-                }),
-            ).rejects.toEqual(
-                expect.objectContaining({
-                    message: "声纹服务暂时不可用，请稍后重试",
-                    status: 502,
-                }),
-            );
-        });
+        expect((await speaker(A))?.hasPlayableSample).toBe(false);
     });
 
-    it("keeps the exported error type stable", () => {
-        const error = new RecordingSpeakersError("boom", 500);
+    it("hides recordings of other users", async () => {
+        await seed();
 
-        expect(error).toBeInstanceOf(Error);
-        expect(error.status).toBe(500);
-        expect(error.name).toBe("RecordingSpeakersError");
+        await expect(
+            getRecordingSpeakersReview("user-b", REC),
+        ).rejects.toMatchObject({ status: 404 });
+        await expect(
+            updateRecordingSpeakerReview("user-b", REC, {
+                rawLabel: A,
+                profileName: "Mallory",
+            }),
+        ).rejects.toMatchObject({ status: 404 });
+        expect(await profiles()).toEqual([]);
+    });
+});
+
+describe("changing a speaker", () => {
+    it("renames in the review, the transcript and the search results", async () => {
+        await seed({ [B]: ["voice-new", "Grace", 0.8] });
+        expect(await findsRecording("Hopper")).toBe(false);
+
+        const result = await update({ rawLabel: A, profileName: "Hopper" });
+
+        expect(enrollments).toEqual([
+            {
+                tr_id: "job-1",
+                speaker_label: A,
+                speaker_name: "Hopper",
+            },
+        ]);
+        expect(result.speakerMap).toEqual({ [A]: "Hopper", [B]: "Grace" });
+        expect(await speaker(A)).toMatchObject({
+            matchedProfileName: "Hopper",
+            hasVoiceprint: true,
+        });
+        expect((await spokenBy()).names).toEqual([
+            "Hopper",
+            "Grace",
+            C,
+            "Hopper",
+        ]);
+        expect((await spokenBy()).displayText).toContain("Hopper: First topic");
+        expect(await findsRecording("Hopper")).toBe(true);
+
+        await update({ rawLabel: A, profileName: "Lovelace" });
+        expect(await findsRecording("Lovelace")).toBe(true);
+        expect(await findsRecording("Hopper")).toBe(false);
+    });
+
+    it("keeps the other recognized names when no names were saved yet", async () => {
+        await seed({
+            [A]: ["voice-a", "Ada", 1],
+            [B]: ["voice-b", "Grace", 1],
+        });
+        await clients.transcripts.execute(
+            "UPDATE transcriptions SET speaker_map = NULL",
+        );
+
+        await update({ rawLabel: A, profileName: "Hopper" });
+
+        expect((await spokenBy()).names).toEqual([
+            "Hopper",
+            "Grace",
+            C,
+            "Hopper",
+        ]);
+    });
+
+    it("merges several labels into one saved speaker", async () => {
+        await addProfile("p-ada", "Ada", "voice-ada");
+        await seed();
+
+        await update({ rawLabels: [A, B], profileId: "p-ada" });
+
+        expect(enrollments.map((item) => item.speaker_label)).toEqual([A, B]);
+        expect(
+            enrollments.every((item) => item.speaker_id === "voice-ada"),
+        ).toBe(true);
+        expect((await speaker(A))?.matchedProfileId).toBe("p-ada");
+        expect((await speaker(B))?.matchedProfileId).toBe("p-ada");
+        expect((await spokenBy()).names).toEqual(["Ada", "Ada", C, "Ada"]);
+        expect(await findsRecording("Ada")).toBe(true);
+    });
+
+    it("unlinks without falling back to the recognized name, even after a retranscription", async () => {
+        const matches: Record<string, [string, string, number]> = {
+            [A]: ["voice-ada", "Ada", 1],
+        };
+        await addProfile("p-ada", "Ada", "voice-ada");
+        await seed(matches);
+        await update({ rawLabel: A, profileId: "p-ada" });
+        expect(await findsRecording("Ada")).toBe(true);
+
+        await update({ rawLabel: A, profileId: null });
+
+        expect((await spokenBy()).names).toEqual([A, B, C, A]);
+        expect(await findsRecording("Ada")).toBe(false);
+
+        await persistTranscriptionResult(transcript(matches));
+        expect((await spokenBy()).names).toEqual([A, B, C, A]);
+        // The saved speaker itself is untouched.
+        expect(await profiles()).toEqual([["Ada", "voice-ada"]]);
+    });
+
+    it("remembers that a suggestion was turned down", async () => {
+        await addProfile("p-ada", "Ada", "voice-ada");
+        await seed({ [A]: ["voice-ada", "Ada", 1] });
+        expect((await spokenBy()).names[0]).toBe("Ada");
+
+        await update({ rawLabel: A, profileId: null, dismissSuggestion: true });
+
+        expect((await speaker(A))?.suggestion).toBeNull();
+        expect((await spokenBy()).names[0]).toBe(A);
+        const raw = await getRecordingRawTranscriptReadResponse(USER, REC);
+        expect(raw.body.transcript).toMatchObject({ mappedSpeakerCount: 0 });
+    });
+
+    it("reuses a saved speaker, and its voiceprint, when its name is typed", async () => {
+        await addProfile("p-ada", "Ada", "voice-ada");
+        await seed();
+
+        const result = await update({ rawLabel: A, profileName: "Ada" });
+
+        expect(result.profileId).toBe("p-ada");
+        expect(enrollments[0].speaker_id).toBe("voice-ada");
+        expect(await profiles()).toEqual([["Ada", "voice-ada"]]);
+
+        await update({
+            rawLabel: B,
+            profileName: "Ada",
+            enrollVoiceprint: false,
+        });
+        expect(await profiles()).toEqual([["Ada", "voice-ada"]]);
+    });
+
+    it("keeps a link that was made while a retranscription was running", async () => {
+        await addProfile("p-ada", "Ada", null);
+        await seed();
+        const { syncRecordingSpeakers } = await import(
+            "@/server/modules/speakers/speaker-review"
+        );
+
+        await Promise.all([
+            syncRecordingSpeakers({
+                userId: USER,
+                recordingId: REC,
+                transcriptText: `${A}: Hi`,
+            }),
+            clients.voiceprints.execute({
+                sql: "UPDATE recording_speakers SET matched_profile_id = 'p-ada' WHERE raw_label = ?",
+                args: [A],
+            }),
+        ]);
+
+        expect((await speaker(A))?.matchedProfileId).toBe("p-ada");
+    });
+
+    it("rejects requests that name no known label", async () => {
+        await seed();
+
+        await expect(update({ rawLabel: "  " })).rejects.toMatchObject({
+            message: "rawLabel is required",
+            status: 400,
+        });
+        await expect(
+            update({ rawLabels: [A, "SPEAKER_99"], profileName: "Ada" }),
+        ).rejects.toMatchObject({ status: 404 });
+        await expect(
+            update({ rawLabel: A, profileId: "missing" }),
+        ).rejects.toMatchObject({
+            message: "Speaker profile not found",
+            status: 404,
+        });
+        expect(enrollments).toEqual([]);
+        expect(await profiles()).toEqual([]);
+    });
+});
+
+describe("when the voice service fails", () => {
+    it.each([
+        [
+            "answers with an error",
+            () => {
+                voiceServiceStatus = 500;
+            },
+            502,
+        ],
+        [
+            "no longer has the transcription",
+            () => {
+                voiceServiceStatus = 404;
+            },
+            404,
+        ],
+        [
+            "cannot be reached",
+            () => {
+                fixture.voiceServiceUrl = "http://127.0.0.1:1";
+            },
+            502,
+        ],
+        [
+            "is not configured",
+            () => {
+                fixture.voiceServiceUrl = null;
+            },
+            409,
+        ],
+    ])("changes nothing and allows a manual edit when it %s", async (_, breakIt, status) => {
+        await seed();
+        breakIt();
+
+        const failure = await update({
+            rawLabel: A,
+            profileName: "Ada",
+        }).catch((error: unknown) => error);
+
+        expect(failure).toMatchObject({
+            status,
+            code: "VOICEPRINT_UNAVAILABLE",
+        });
+        expect((failure as Error).message).not.toContain("internal details");
+        expect(await profiles()).toEqual([]);
+
+        await update({
+            rawLabel: A,
+            profileName: "Ada",
+            enrollVoiceprint: false,
+        });
+        expect(await profiles()).toEqual([["Ada", null]]);
+        expect((await spokenBy()).names[0]).toBe("Ada");
+    });
+});
+
+describe("deleting the recording", () => {
+    it("is not undone by a late speaker change", async () => {
+        await seed();
+        await deleteRecordingForUser(USER, REC);
+
+        await expect(
+            update({ rawLabel: A, profileName: "Ada" }),
+        ).rejects.toMatchObject({ status: 404 });
+
+        const { applySpeakerProfileToRecording } = await import(
+            "@/server/modules/speakers/speaker-review"
+        );
+        await expect(
+            applySpeakerProfileToRecording({
+                recordingId: REC,
+                rawLabels: [A],
+                profileId: null,
+            }),
+        ).rejects.toThrow("Speaker label not found");
+        for (const [shard, table] of [
+            ["voiceprints", "recording_speakers"],
+            ["transcripts", "transcriptions"],
+        ] as const) {
+            const rows = await clients[shard].execute(`SELECT * FROM ${table}`);
+            expect(rows.rows).toHaveLength(0);
+        }
     });
 });

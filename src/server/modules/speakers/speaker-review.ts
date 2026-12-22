@@ -1,8 +1,14 @@
-import { and, eq, notInArray } from "drizzle-orm";
-import { db } from "@/db";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/libsql";
+import {
+    db,
+    withShardWriteTransaction,
+    withVoiceprintsWriteTransaction,
+} from "@/db";
 import { transcriptions } from "@/db/schema/transcripts";
 import { recordingSpeakers, speakerProfiles } from "@/db/schema/voiceprints";
 import type { TranscriptionSpeakerSegment } from "@/lib/transcription/providers/types";
+import { mergeSpeakerMaps } from "@/lib/transcription/voice-transcribe-metadata";
 
 const SAMPLE_MAX_COUNT = 3;
 const SAMPLE_MAX_MERGE_GAP_MS = 1_500;
@@ -260,10 +266,9 @@ export async function syncRecordingSpeakers(input: {
                         recordingSpeakers.recordingId,
                         recordingSpeakers.rawLabel,
                     ],
+                    // The link is left alone: it may have been edited since
+                    // `existing` was read.
                     set: {
-                        matchedProfileId:
-                            existingByLabel.get(label)?.matchedProfileId ??
-                            null,
                         sampleSegments: buildSampleSegments(
                             label,
                             input.speakerSegments ?? [],
@@ -289,63 +294,97 @@ export async function syncRecordingSpeakers(input: {
     }
 }
 
+export class SpeakerLabelNotFoundError extends Error {
+    constructor() {
+        super("Speaker label not found in this recording");
+        this.name = "SpeakerLabelNotFoundError";
+    }
+}
+
+/**
+ * Links the given labels to one profile, or clears their names when no profile
+ * is given. Returns the speaker map the transcript now uses.
+ *
+ * Only existing rows are updated, so a recording that is being deleted is
+ * never written back.
+ */
 export async function applySpeakerProfileToRecording(input: {
     recordingId: string;
-    rawLabel: string;
+    rawLabels: string[];
     profileId: string | null;
-}) {
-    await db
-        .update(recordingSpeakers)
-        .set({
-            matchedProfileId: input.profileId,
-            updatedAt: new Date(),
-        })
-        .where(
-            and(
-                eq(recordingSpeakers.recordingId, input.recordingId),
-                eq(recordingSpeakers.rawLabel, input.rawLabel),
-            ),
-        );
-
-    const [transcription] = await db
-        .select({
-            id: transcriptions.id,
-            speakerMap: transcriptions.speakerMap,
-        })
-        .from(transcriptions)
-        .where(eq(transcriptions.recordingId, input.recordingId))
-        .limit(1);
-
-    if (!transcription) {
-        return;
-    }
-
-    const nextSpeakerMap = {
-        ...(transcription.speakerMap ?? {}),
-    };
-
-    if (!input.profileId) {
-        delete nextSpeakerMap[input.rawLabel];
-    } else {
-        const [profile] = await db
-            .select({
-                displayName: speakerProfiles.displayName,
+    /** Keep the labels unnamed even though the provider recognized them. */
+    dismissSuggestion?: boolean;
+}): Promise<Record<string, string>> {
+    const displayName = await withVoiceprintsWriteTransaction(async (tx) => {
+        const updated = await tx
+            .update(recordingSpeakers)
+            .set({
+                matchedProfileId: input.profileId,
+                updatedAt: new Date(),
             })
+            .where(
+                and(
+                    eq(recordingSpeakers.recordingId, input.recordingId),
+                    inArray(recordingSpeakers.rawLabel, input.rawLabels),
+                ),
+            )
+            .returning({ rawLabel: recordingSpeakers.rawLabel });
+
+        if (updated.length !== input.rawLabels.length) {
+            throw new SpeakerLabelNotFoundError();
+        }
+        if (!input.profileId) {
+            return null;
+        }
+
+        const [profile] = await tx
+            .select({ displayName: speakerProfiles.displayName })
             .from(speakerProfiles)
             .where(eq(speakerProfiles.id, input.profileId))
             .limit(1);
+        return profile?.displayName ?? null;
+    });
 
-        if (profile) {
-            nextSpeakerMap[input.rawLabel] = profile.displayName;
+    return withShardWriteTransaction("transcripts", async (client) => {
+        const tx = drizzle(client);
+        const [transcription] = await tx
+            .select({
+                id: transcriptions.id,
+                speakerMap: transcriptions.speakerMap,
+                providerPayload: transcriptions.providerPayload,
+            })
+            .from(transcriptions)
+            .where(eq(transcriptions.recordingId, input.recordingId))
+            .limit(1);
+
+        if (!transcription) {
+            return {};
         }
-    }
 
-    await db
-        .update(transcriptions)
-        .set({
-            speakerMap: nextSpeakerMap,
-        })
-        .where(eq(transcriptions.id, transcription.id));
+        // Start from the names the transcript shows today, so editing one
+        // speaker does not drop the names recognized for the others.
+        const nextSpeakerMap = {
+            ...mergeSpeakerMaps(
+                transcription.speakerMap,
+                transcription.providerPayload,
+            ),
+        };
+        for (const rawLabel of input.rawLabels) {
+            if (displayName) {
+                nextSpeakerMap[rawLabel] = displayName;
+            } else if (input.dismissSuggestion) {
+                nextSpeakerMap[rawLabel] = "";
+            } else {
+                delete nextSpeakerMap[rawLabel];
+            }
+        }
+
+        await tx
+            .update(transcriptions)
+            .set({ speakerMap: nextSpeakerMap })
+            .where(eq(transcriptions.id, transcription.id));
+        return nextSpeakerMap;
+    });
 }
 
 export async function createSpeakerProfile(
@@ -354,17 +393,21 @@ export async function createSpeakerProfile(
     voiceprintRef?: string | null,
 ) {
     const normalizedName = displayName.trim();
+    const normalizedVoiceprintRef = voiceprintRef?.trim() || null;
     const [profile] = await db
         .insert(speakerProfiles)
         .values({
             userId,
             displayName: normalizedName,
-            voiceprintRef: voiceprintRef?.trim() || null,
+            voiceprintRef: normalizedVoiceprintRef,
         })
         .onConflictDoUpdate({
             target: [speakerProfiles.userId, speakerProfiles.displayName],
+            // Reusing a name must not drop the voiceprint it already has.
             set: {
-                voiceprintRef: voiceprintRef?.trim() || null,
+                ...(normalizedVoiceprintRef
+                    ? { voiceprintRef: normalizedVoiceprintRef }
+                    : {}),
                 updatedAt: new Date(),
             },
         })

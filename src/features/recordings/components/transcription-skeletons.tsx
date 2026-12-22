@@ -9,19 +9,16 @@ import {
     CardHeader,
     CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldContent, FieldTitle } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 type TranscriptionPlaceholderSize =
     | "action"
     | "description"
-    | "field-control"
-    | "field-label"
     | "line-long"
     | "line-medium"
     | "line-short"
     | "speaker"
-    | "status"
     | "time"
     | "title";
 
@@ -39,12 +36,6 @@ function SkeletonLine({
         case "description":
             className = "h-[13px] w-full max-w-[220px]";
             break;
-        case "field-control":
-            className = "h-[13px] w-[132px]";
-            break;
-        case "field-label":
-            className = "h-[13px] w-24";
-            break;
         case "line-long":
             className = "h-[13px] w-[92%]";
             break;
@@ -56,9 +47,6 @@ function SkeletonLine({
             break;
         case "speaker":
             className = "h-[13px] w-24";
-            break;
-        case "status":
-            className = "h-[13px] w-[76px]";
             break;
         case "time":
             className = "h-[13px] w-16";
@@ -144,83 +132,38 @@ export function TranscriptOutputSkeleton() {
     );
 }
 
-export function TranscriptReviewSkeleton() {
-    const { t } = useLanguage();
-
-    return (
-        <section
-            aria-busy={true}
-            aria-label={t("recordingDetail.page.loadingReview")}
-            aria-live="polite"
-            className="flex flex-col gap-2.5 border-t pt-3 pb-1"
-        >
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <SkeletonLine size="speaker" />
-                <SkeletonLine size="time" />
-                <SkeletonLine size="status" />
-            </div>
-            <SkeletonLineGroup lines={6} />
-        </section>
-    );
-}
-
-function SpeakerCardSkeleton() {
-    return (
-        <section className="flex flex-col gap-[11px] p-3.5">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <SkeletonLine size="speaker" />
-            </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <SkeletonLine size="status" />
-                <SkeletonLine size="time" />
-            </div>
-            <div className="flex flex-col gap-[7px]">
-                <TranscriptTurnSkeleton />
-                <TranscriptTurnSkeleton />
-            </div>
-            <Field className="gap-2">
-                <FieldContent>
-                    <FieldTitle>
-                        <SkeletonLine size="field-label" />
-                    </FieldTitle>
-                    <SkeletonLine size="field-control" />
-                </FieldContent>
-            </Field>
-        </section>
-    );
-}
-
 export function SpeakerReviewSkeleton() {
     const { t } = useLanguage();
 
     return (
-        <Card
+        <ul
             aria-busy={true}
             aria-label={t("recordingDetail.page.loadingSpeakers")}
             aria-live="polite"
-            className="min-h-0 flex-1 gap-0"
-            hasNoPadding
+            className="m-0 flex list-none flex-col gap-1.5 p-0"
         >
-            <CardHeader className="grid-cols-[minmax(0,1fr)_auto] items-start gap-3 max-[860px]:grid-cols-1">
-                <div className="flex min-w-0 flex-col gap-1.5">
-                    <CardTitle>
-                        <SkeletonLine size="title" />
-                    </CardTitle>
-                    <CardDescription>
-                        <SkeletonLine size="description" />
-                    </CardDescription>
-                </div>
-                <CardAction className="flex min-w-0 items-center justify-end max-[860px]:justify-start">
-                    <SkeletonLine size="action" />
-                </CardAction>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2.5">
-                <TranscriptReviewSkeleton />
-            </CardContent>
-            <CardContent className="flex flex-col gap-2.5">
-                <SpeakerCardSkeleton />
-                <SpeakerCardSkeleton />
-            </CardContent>
-        </Card>
+            {["w-2/5", "w-[30%]", "w-1/5"].map((width) => (
+                <li
+                    key={width}
+                    className="flex items-center gap-2.5 rounded-md border bg-card px-3 py-2.5"
+                >
+                    <Skeleton
+                        aria-hidden="true"
+                        className="size-8 flex-none rounded-full"
+                    />
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                        <Skeleton
+                            aria-hidden="true"
+                            className={cn("h-4", width)}
+                        />
+                        <Skeleton aria-hidden="true" className="h-2.5 w-1/4" />
+                    </div>
+                    <Skeleton
+                        aria-hidden="true"
+                        className="h-2 w-20 flex-none"
+                    />
+                </li>
+            ))}
+        </ul>
     );
 }

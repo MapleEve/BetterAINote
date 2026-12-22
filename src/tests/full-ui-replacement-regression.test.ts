@@ -338,12 +338,6 @@ function renderTranscriptionPanelRuntime(
                 onRetry: vi.fn(),
                 onDismiss: vi.fn(),
             },
-            speakers: [],
-            speakerMerge: {
-                state: "idle",
-                onMerge: vi.fn(),
-                onRetry: vi.fn(),
-            },
             sourceActions: null,
             sourcePane: React.createElement("p", null, "Runtime source report"),
         }),

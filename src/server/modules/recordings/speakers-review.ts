@@ -1,23 +1,33 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { recordings } from "@/db/schema/library";
 import { transcriptions } from "@/db/schema/transcripts";
 import { recordingSpeakers, speakerProfiles } from "@/db/schema/voiceprints";
+import type { VoiceTranscribePayload } from "@/lib/transcription/providers/types";
+import { mergeSpeakerMaps } from "@/lib/transcription/voice-transcribe-metadata";
 import { VoiceTranscribeHttpError } from "@/lib/voice-transcribe/client";
-import { getPublicVoiceTranscribeErrorMessage } from "@/lib/voice-transcribe/public-errors";
+import {
+    getPublicVoiceTranscribeErrorMessage,
+    PUBLIC_VOICEPRINT_SERVICE_ERROR,
+} from "@/lib/voice-transcribe/public-errors";
 import { enqueueSearchIndexJob } from "@/server/modules/search/indexer";
 import {
     applySpeakerProfileToRecording,
     buildSpeakerReviewSnapshot,
     createSpeakerProfile,
+    SpeakerLabelNotFoundError,
 } from "@/server/modules/speakers/speaker-review";
 import { getVoiceTranscribeAccessForUser } from "@/server/modules/voice-transcribe/access";
 import { findOwnedRecording } from "./ownership";
+
+/** The name could still be saved without registering a voiceprint. */
+export const VOICEPRINT_UNAVAILABLE_CODE = "VOICEPRINT_UNAVAILABLE";
 
 export class RecordingSpeakersError extends Error {
     constructor(
         message: string,
         public readonly status: number,
+        public readonly code?: typeof VOICEPRINT_UNAVAILABLE_CODE,
     ) {
         super(message);
         this.name = "RecordingSpeakersError";
@@ -70,11 +80,85 @@ async function enqueueSpeakerReviewSearchWrites(input: {
 async function assertOwnedRecording(userId: string, recordingId: string) {
     const recording = await findOwnedRecording(userId, recordingId, {
         id: recordings.id,
+        storagePath: recordings.storagePath,
     });
 
     if (!recording) {
         throw new RecordingSpeakersError("Recording not found", 404);
     }
+
+    return recording;
+}
+
+function canEnrollVoiceprint(
+    transcription:
+        | { provider: string; providerJobId: string | null }
+        | undefined,
+) {
+    return (
+        transcription?.provider === "voice-transcribe" &&
+        Boolean(transcription.providerJobId?.trim())
+    );
+}
+
+function sumSpeakerDurations(
+    payload: VoiceTranscribePayload | null | undefined,
+) {
+    const durations = new Map<string, number>();
+    for (const segment of payload?.segments ?? []) {
+        if (
+            typeof segment.start !== "number" ||
+            typeof segment.end !== "number" ||
+            segment.end < segment.start
+        ) {
+            continue;
+        }
+        durations.set(
+            segment.speakerLabel,
+            (durations.get(segment.speakerLabel) ?? 0) +
+                Math.round((segment.end - segment.start) * 1000),
+        );
+    }
+    return durations;
+}
+
+/** The saved speaker the voice service recognized for this label, if any. */
+function buildSpeakerSuggestion(input: {
+    rawLabel: string;
+    payload: VoiceTranscribePayload | null | undefined;
+    savedSpeakerMap: Record<string, string> | null | undefined;
+    profiles: Array<{
+        id: string;
+        displayName: string;
+        voiceprintRef: string | null;
+    }>;
+}) {
+    const match = input.payload?.speakerMap?.[input.rawLabel];
+    // A blank saved name records that the user turned this suggestion down.
+    if (!match?.matchedId || input.savedSpeakerMap?.[input.rawLabel] === "") {
+        return null;
+    }
+
+    const matchedName = match.matchedName?.trim() ?? "";
+    const profile =
+        input.profiles.find(
+            (candidate) => candidate.voiceprintRef === match.matchedId,
+        ) ??
+        input.profiles.find(
+            (candidate) =>
+                !candidate.voiceprintRef &&
+                candidate.displayName === matchedName,
+        );
+    const name = profile?.displayName ?? matchedName;
+
+    return name
+        ? {
+              profileId: profile?.id ?? null,
+              name,
+              voiceprintRef: match.matchedId,
+              similarity: match.similarity ?? null,
+          }
+        : null;
 }
 
 function parseRecordingSpeakerUpdateInput(body: unknown) {
@@ -83,8 +167,16 @@ function parseRecordingSpeakerUpdateInput(body: unknown) {
             ? (body as Record<string, unknown>)
             : {};
 
-    const rawLabel =
-        typeof payload.rawLabel === "string" ? payload.rawLabel.trim() : "";
+    const rawLabels = [
+        ...new Set(
+            (Array.isArray(payload.rawLabels)
+                ? payload.rawLabels
+                : [payload.rawLabel]
+            )
+                .map((label) => (typeof label === "string" ? label.trim() : ""))
+                .filter(Boolean),
+        ),
+    ];
     const profileId =
         typeof payload.profileId === "string" ? payload.profileId : null;
     const profileName =
@@ -96,15 +188,17 @@ function parseRecordingSpeakerUpdateInput(body: unknown) {
             ? payload.voiceprintRef.trim()
             : null;
 
-    if (!rawLabel) {
+    if (rawLabels.length === 0) {
         throw new RecordingSpeakersError("rawLabel is required", 400);
     }
 
     return {
-        rawLabel,
+        rawLabels,
         profileId,
         profileName,
         voiceprintRef,
+        enrollVoiceprint: payload.enrollVoiceprint !== false,
+        dismissSuggestion: payload.dismissSuggestion === true,
     };
 }
 
@@ -128,24 +222,44 @@ async function updateSpeakerProfileVoiceprintRef(input: {
 }
 
 function normalizeVoiceTranscribeError(error: unknown): never {
+    console.error("Voiceprint enrollment provider request failed:", error);
+
     if (error instanceof VoiceTranscribeHttpError) {
-        console.error("Voiceprint enrollment provider request failed:", error);
         throw new RecordingSpeakersError(
             getPublicVoiceTranscribeErrorMessage(error),
             error.status === 404 ? 404 : 502,
+            VOICEPRINT_UNAVAILABLE_CODE,
         );
     }
 
-    throw error;
+    // Unreachable host, timeout or a reply that is not VoScript's.
+    throw new RecordingSpeakersError(
+        PUBLIC_VOICEPRINT_SERVICE_ERROR,
+        502,
+        VOICEPRINT_UNAVAILABLE_CODE,
+    );
+}
+
+async function applySpeakerProfile(
+    input: Parameters<typeof applySpeakerProfileToRecording>[0],
+) {
+    try {
+        return await applySpeakerProfileToRecording(input);
+    } catch (error) {
+        if (error instanceof SpeakerLabelNotFoundError) {
+            throw new RecordingSpeakersError(error.message, 404);
+        }
+        throw error;
+    }
 }
 
 export async function getRecordingSpeakersReview(
     userId: string,
     recordingId: string,
 ) {
-    await assertOwnedRecording(userId, recordingId);
+    const recording = await assertOwnedRecording(userId, recordingId);
 
-    const [speakers, profiles] = await Promise.all([
+    const [speakers, profiles, [transcription]] = await Promise.all([
         db
             .select({
                 rawLabel: recordingSpeakers.rawLabel,
@@ -164,19 +278,49 @@ export async function getRecordingSpeakersReview(
             })
             .from(speakerProfiles)
             .where(eq(speakerProfiles.userId, userId)),
+        db
+            .select({
+                provider: transcriptions.provider,
+                providerJobId: transcriptions.providerJobId,
+                speakerMap: transcriptions.speakerMap,
+                providerPayload: transcriptions.providerPayload,
+            })
+            .from(transcriptions)
+            .where(eq(transcriptions.recordingId, recordingId))
+            .limit(1),
     ]);
 
     const snapshot = buildSpeakerReviewSnapshot({
         speakers,
         profiles,
     });
+    const hasAudio = Boolean(recording.storagePath?.trim());
+    const shownNames = mergeSpeakerMaps(
+        transcription?.speakerMap,
+        transcription?.providerPayload,
+    );
+    const durations = sumSpeakerDurations(transcription?.providerPayload);
 
     return {
         recordingId,
         reviewBasis: snapshot.reviewBasis,
         rawTranscriptUrl: `/api/recordings/${recordingId}/transcript/raw`,
         speakerTranscriptUrl: `/api/recordings/${recordingId}/transcript/speakers`,
-        speakers: snapshot.speakers,
+        canEnrollVoiceprint: canEnrollVoiceprint(transcription),
+        speakers: snapshot.speakers.map((speaker) => ({
+            ...speaker,
+            hasPlayableSample: hasAudio && speaker.hasPlayableSample,
+            transcriptName: shownNames?.[speaker.rawLabel]?.trim() || null,
+            totalDurationMs: durations.get(speaker.rawLabel) ?? null,
+            suggestion: speaker.matchedProfileId
+                ? null
+                : buildSpeakerSuggestion({
+                      rawLabel: speaker.rawLabel,
+                      payload: transcription?.providerPayload,
+                      savedSpeakerMap: transcription?.speakerMap,
+                      profiles,
+                  }),
+        })),
         profiles: snapshot.profiles.map(serializeSpeakerProfile),
     };
 }
@@ -189,20 +333,40 @@ export async function updateRecordingSpeakerReview(
     const input = parseRecordingSpeakerUpdateInput(body);
     await assertOwnedRecording(userId, recordingId);
 
-    const [transcription] = await db
-        .select({
-            provider: transcriptions.provider,
-            providerJobId: transcriptions.providerJobId,
-        })
-        .from(transcriptions)
-        .where(eq(transcriptions.recordingId, recordingId))
-        .limit(1);
+    const [[transcription], knownLabels] = await Promise.all([
+        db
+            .select({
+                provider: transcriptions.provider,
+                providerJobId: transcriptions.providerJobId,
+            })
+            .from(transcriptions)
+            .where(eq(transcriptions.recordingId, recordingId))
+            .limit(1),
+        db
+            .select({ rawLabel: recordingSpeakers.rawLabel })
+            .from(recordingSpeakers)
+            .where(
+                and(
+                    eq(recordingSpeakers.recordingId, recordingId),
+                    inArray(recordingSpeakers.rawLabel, input.rawLabels),
+                ),
+            ),
+    ]);
+
+    // Checked before anything is created locally or on the voice service.
+    if (knownLabels.length !== input.rawLabels.length) {
+        throw new RecordingSpeakersError(
+            "Speaker label not found in this recording",
+            404,
+        );
+    }
 
     if (!input.profileId && !input.profileName) {
-        await applySpeakerProfileToRecording({
+        const speakerMap = await applySpeakerProfile({
             recordingId,
-            rawLabel: input.rawLabel,
+            rawLabels: input.rawLabels,
             profileId: null,
+            dismissSuggestion: input.dismissSuggestion,
         });
         await enqueueSpeakerReviewSearchWrites({
             userId,
@@ -212,70 +376,43 @@ export async function updateRecordingSpeakerReview(
 
         return {
             success: true as const,
-            rawLabel: input.rawLabel,
+            rawLabel: input.rawLabels[0],
+            rawLabels: input.rawLabels,
             profileId: null,
             voiceprintRef: null,
+            speakerMap,
         };
     }
 
-    let existingProfile:
-        | {
-              id: string;
-              displayName: string;
-              voiceprintRef: string | null;
-          }
-        | undefined;
+    // Typing the name of a saved speaker means that speaker, so its voiceprint
+    // is reused rather than replaced.
+    const [existingProfile] = await db
+        .select({
+            id: speakerProfiles.id,
+            displayName: speakerProfiles.displayName,
+            voiceprintRef: speakerProfiles.voiceprintRef,
+        })
+        .from(speakerProfiles)
+        .where(
+            and(
+                input.profileId
+                    ? eq(speakerProfiles.id, input.profileId)
+                    : eq(speakerProfiles.displayName, input.profileName),
+                eq(speakerProfiles.userId, userId),
+            ),
+        )
+        .limit(1);
 
-    if (input.profileId) {
-        [existingProfile] = await db
-            .select({
-                id: speakerProfiles.id,
-                displayName: speakerProfiles.displayName,
-                voiceprintRef: speakerProfiles.voiceprintRef,
-            })
-            .from(speakerProfiles)
-            .where(
-                and(
-                    eq(speakerProfiles.id, input.profileId),
-                    eq(speakerProfiles.userId, userId),
-                ),
-            )
-            .limit(1);
-
-        if (!existingProfile) {
-            throw new RecordingSpeakersError("Speaker profile not found", 404);
-        }
+    if (input.profileId && !existingProfile) {
+        throw new RecordingSpeakersError("Speaker profile not found", 404);
     }
 
-    const resolvedDisplayName = (
-        existingProfile?.displayName || input.profileName
-    ).trim();
-
-    if (!resolvedDisplayName) {
-        throw new RecordingSpeakersError("profileName is required", 400);
-    }
-
+    const resolvedDisplayName =
+        existingProfile?.displayName ?? input.profileName;
     let resolvedVoiceprintRef =
         existingProfile?.voiceprintRef || input.voiceprintRef || null;
 
-    const shouldEnrollRemote =
-        transcription?.provider === "voice-transcribe" &&
-        typeof transcription.providerJobId === "string" &&
-        transcription.providerJobId.trim().length > 0;
-
-    if (shouldEnrollRemote) {
-        const providerJobId = transcription.providerJobId;
-
-        if (
-            typeof providerJobId !== "string" ||
-            providerJobId.trim().length < 1
-        ) {
-            throw new RecordingSpeakersError(
-                "Private transcription result is missing a job ID",
-                409,
-            );
-        }
-
+    if (input.enrollVoiceprint && canEnrollVoiceprint(transcription)) {
         const access = await getVoiceTranscribeAccessForUser(userId);
 
         if (!access.client) {
@@ -283,26 +420,36 @@ export async function updateRecordingSpeakerReview(
                 access.reason ||
                     "Private transcription service is not configured",
                 409,
+                VOICEPRINT_UNAVAILABLE_CODE,
             );
         }
 
         try {
-            const enrollment = await access.client.enrollVoiceprint({
-                transcriptionId: providerJobId,
-                speakerLabel: input.rawLabel,
-                speakerName: resolvedDisplayName,
-                speakerId: resolvedVoiceprintRef,
-            });
-
-            resolvedVoiceprintRef = enrollment.speakerId;
+            for (const speakerLabel of input.rawLabels) {
+                const enrollment = await access.client.enrollVoiceprint({
+                    transcriptionId: transcription.providerJobId ?? "",
+                    speakerLabel,
+                    speakerName: resolvedDisplayName,
+                    speakerId: resolvedVoiceprintRef,
+                });
+                resolvedVoiceprintRef = enrollment.speakerId;
+            }
         } catch (error) {
             normalizeVoiceTranscribeError(error);
         }
     }
 
-    let resolvedProfileId = input.profileId;
-
-    if (!resolvedProfileId && input.profileName) {
+    let resolvedProfileId: string;
+    if (existingProfile) {
+        resolvedProfileId = existingProfile.id;
+        if (existingProfile.voiceprintRef !== resolvedVoiceprintRef) {
+            await updateSpeakerProfileVoiceprintRef({
+                userId,
+                profileId: existingProfile.id,
+                voiceprintRef: resolvedVoiceprintRef,
+            });
+        }
+    } else {
         const profile = await createSpeakerProfile(
             userId,
             input.profileName,
@@ -310,20 +457,11 @@ export async function updateRecordingSpeakerReview(
         );
         resolvedProfileId = profile.id;
         resolvedVoiceprintRef = profile.voiceprintRef;
-    } else if (
-        resolvedProfileId &&
-        (existingProfile?.voiceprintRef ?? null) !== resolvedVoiceprintRef
-    ) {
-        await updateSpeakerProfileVoiceprintRef({
-            userId,
-            profileId: resolvedProfileId,
-            voiceprintRef: resolvedVoiceprintRef,
-        });
     }
 
-    await applySpeakerProfileToRecording({
+    const speakerMap = await applySpeakerProfile({
         recordingId,
-        rawLabel: input.rawLabel,
+        rawLabels: input.rawLabels,
         profileId: resolvedProfileId,
     });
     await enqueueSpeakerReviewSearchWrites({
@@ -334,8 +472,10 @@ export async function updateRecordingSpeakerReview(
 
     return {
         success: true as const,
-        rawLabel: input.rawLabel,
+        rawLabel: input.rawLabels[0],
+        rawLabels: input.rawLabels,
         profileId: resolvedProfileId,
         voiceprintRef: resolvedVoiceprintRef,
+        speakerMap,
     };
 }

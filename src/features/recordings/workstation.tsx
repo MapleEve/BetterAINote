@@ -99,6 +99,7 @@ import {
     normalizePublicTranscriptionJob,
     type TranscriptionStateResponse,
 } from "@/lib/transcription/job-state";
+import { applySpeakerMap } from "@/lib/transcription/voice-transcribe-metadata";
 import { cn } from "@/lib/utils";
 import {
     pollRecordingTranscription,
@@ -263,28 +264,6 @@ function createSourceReportAvailability(
         transcriptAvailable: false,
         reportAvailable: false,
     };
-}
-
-function applySpeakerMap(
-    text: string,
-    speakerMap: Record<string, string> | null | undefined,
-) {
-    if (!speakerMap || Object.keys(speakerMap).length === 0) {
-        return text;
-    }
-
-    let result = text;
-    const entries = Object.entries(speakerMap).sort(
-        ([a], [b]) => b.length - a.length,
-    );
-
-    for (const [label, name] of entries) {
-        if (!name.trim()) continue;
-        const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        result = result.replace(new RegExp(escaped, "gi"), name);
-    }
-
-    return result;
 }
 
 function createTranscriptionSnapshot(
@@ -580,6 +559,16 @@ export function RecordingWorkstation({
     useEffect(() => {
         setLiveSpeakerMap(transcriptionSnapshot.transcript?.speakerMap ?? null);
     }, [transcriptionSnapshot.transcript?.speakerMap]);
+
+    const handleSpeakersChanged = useCallback(
+        (changedId: string, speakerMap: Record<string, string>) => {
+            // A save can finish after the user has moved to another recording.
+            if (changedId === recording.id) {
+                setLiveSpeakerMap(speakerMap);
+            }
+        },
+        [recording.id],
+    );
 
     useEffect(() => {
         setSourceReportAvailability(
@@ -2170,9 +2159,12 @@ export function RecordingWorkstation({
                                         <div data-part="recording-source-record-speakers-pane">
                                             <SpeakerLabelEditor
                                                 recordingId={recording.id}
-                                                speakerMap={liveSpeakerMap}
-                                                onSpeakerMapChanged={
-                                                    setLiveSpeakerMap
+                                                refreshKey={
+                                                    transcriptionSnapshot.job
+                                                        ?.status
+                                                }
+                                                onSpeakersChanged={
+                                                    handleSpeakersChanged
                                                 }
                                             />
                                         </div>

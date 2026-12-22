@@ -1,1990 +1,773 @@
 "use client";
 
 import {
+    ArrowLeft,
     Check,
-    Copy,
-    FileText,
-    Play,
-    RefreshCw,
-    Volume2,
+    CircleAlert,
+    UserRoundPlus,
+    VolumeX,
     X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+    type ReactNode,
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+} from "react";
 import { toast } from "sonner";
 import { useLanguage } from "@/components/language-provider";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-    Card,
-    CardAction,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from "@/components/ui/card";
-import {
     Empty,
+    EmptyContent,
     EmptyDescription,
     EmptyHeader,
     EmptyMedia,
     EmptyTitle,
 } from "@/components/ui/empty";
-import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-    InputGroup,
-    InputGroupAddon,
-    InputGroupButton,
-    InputGroupInput,
-} from "@/components/ui/input-group";
 import {
     Popover,
     PopoverContent,
     PopoverTrigger,
 } from "@/components/ui/popover";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
-    SpeakerReviewSkeleton,
-    TranscriptReviewSkeleton,
-} from "@/features/recordings/components/transcription-skeletons";
-import { formatDateTime } from "@/lib/format-date";
-import { startBrowserTimeout } from "@/lib/platform/browser-shell";
-import { writeBrowserClipboardText } from "@/lib/platform/clipboard";
+    SpeakerRawRow,
+    SpeakerRow,
+    VoiceprintBadge,
+} from "@/features/recordings/components/speaker-row";
+import { SpeakerReviewSkeleton } from "@/features/recordings/components/transcription-skeletons";
+import {
+    type SpeakerSaveRequest,
+    useSpeakerReview,
+} from "@/hooks/use-speaker-review";
+import {
+    findMergeCandidates,
+    findProfileByName,
+    formatSpeakerDuration,
+    getSpeakerShare,
+    groupSpeakers,
+    type SpeakerGroup,
+    type SpeakerMergeCandidate,
+    type SpeakerReviewProfile,
+    type SpeakerReviewSpeaker,
+} from "@/services/speaker-review";
 
-interface SpeakerProfile {
-    id: string;
-    displayName: string;
-    voiceprintRef?: string | null;
-    hasVoiceprint?: boolean;
-}
+type SpeakerView =
+    | { kind: "rows" }
+    | { kind: "raw-review"; textOnly: boolean }
+    | { kind: "create-profile"; groupId: string };
 
-interface RecordingSpeaker {
-    rawLabel: string;
-    matchedProfileId: string | null;
-    matchedProfileName: string | null;
-    hasVoiceprint: boolean;
-    sampleSegments: Array<{
-        startMs: number | null;
-        endMs: number | null;
-        text?: string | null;
-    }>;
-    sampleCount: number;
-    hasPlayableSample: boolean;
-    segmentCount: number;
-    updatedAt: string;
-}
-
-interface TranscriptReview {
-    text: string;
-    detectedLanguage?: string | null;
-    transcriptionType?: string | null;
-    provider?: string | null;
-    model?: string | null;
-    createdAt?: string | null;
-    wordCount: number;
-    characterCount: number;
-    mappedSpeakerCount: number;
-}
-
-type TranscriptReviewMode = "speaker" | "raw";
-
-interface SpeakerSaveError {
-    rawLabel: string;
-    profileId: string | null;
-    profileName: string | undefined;
-}
-
-function formatSegmentWindow(startMs: number | null, endMs: number | null) {
-    if (startMs == null || endMs == null) {
-        return null;
-    }
-
-    const showSubSecond =
-        Math.floor(startMs / 1000) === Math.floor(endMs / 1000) ||
-        endMs - startMs < 1_000;
-
-    const formatPoint = (value: number) => {
-        const totalSeconds = Math.max(
-            0,
-            showSubSecond ? value / 1000 : Math.floor(value / 1000),
-        );
-        const minutes = Math.floor(totalSeconds / 60);
-        const seconds = totalSeconds - minutes * 60;
-
-        if (showSubSecond) {
-            return `${minutes}:${seconds.toFixed(1).padStart(4, "0")}`;
-        }
-
-        return `${minutes}:${Math.floor(seconds).toString().padStart(2, "0")}`;
-    };
-
-    return `${formatPoint(startMs)} - ${formatPoint(endMs)}`;
-}
-
-function formatReviewTimestamp(
-    value: string | null | undefined,
-    language: string,
-) {
-    if (!value) {
-        return null;
-    }
-
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) {
-        return value;
-    }
-
-    return formatDateTime(
-        parsed,
-        "absolute",
-        language === "zh-CN" ? "zh-CN" : "en",
-    );
-}
-
-function formatTranscriptionType(
-    value: string | null | undefined,
-    t: (key: string, replacements?: Record<string, string | number>) => string,
-) {
-    switch (value) {
-        case "server":
-            return t("speakerReview.transcriptionSourceServer");
-        case "private":
-            return t("speakerReview.transcriptionSourcePrivate");
-        default:
-            return value;
-    }
-}
-
-function formatProviderName(value: string | null | undefined) {
-    if (value === "voice-transcribe") {
-        return "voscript";
-    }
-
-    return value;
-}
-
-function getSpeakerMappingInputId(recordingId: string, rawLabel: string) {
-    return `speaker-mapping-${encodeURIComponent(recordingId)}-${encodeURIComponent(rawLabel)}`;
-}
-
-interface SpeakerLabelEditorProps {
+export interface SpeakerLabelEditorProps {
     recordingId: string;
-    speakerMap?: Record<string, string> | null;
-    onSpeakerMapChanged?: (map: Record<string, string>) => void;
+    /** Reloads the speakers when it changes, e.g. after a retranscription. */
+    refreshKey?: string | null;
+    /** Called with the recording the change was saved to. */
+    onSpeakersChanged?: (
+        recordingId: string,
+        speakerMap: Record<string, string>,
+    ) => void;
 }
 
-export function SpeakerLabelEditor({
-    recordingId,
-    speakerMap,
-    onSpeakerMapChanged,
-}: SpeakerLabelEditorProps) {
-    const { language, t } = useLanguage();
-    const [isLoading, setIsLoading] = useState(true);
-    const [isSaving, setIsSaving] = useState<string | null>(null);
-    const [speakerLoadError, setSpeakerLoadError] = useState<string | null>(
-        null,
-    );
-    const [speakers, setSpeakers] = useState<RecordingSpeaker[]>([]);
-    const [profiles, setProfiles] = useState<SpeakerProfile[]>([]);
-    const [searchQueries, setSearchQueries] = useState<Record<string, string>>(
-        {},
-    );
-    const searchQueryRevisionRef = useRef(0);
-    const [openPickerFor, setOpenPickerFor] = useState<string | null>(null);
-    const [confirmUnlinkFor, setConfirmUnlinkFor] = useState<string | null>(
-        null,
-    );
-    const [speakerSaveErrors, setSpeakerSaveErrors] = useState<
-        Record<string, SpeakerSaveError>
-    >({});
-    const [editingSpeakerFor, setEditingSpeakerFor] = useState<string | null>(
-        null,
-    );
-    const [speakerNameDrafts, setSpeakerNameDrafts] = useState<
-        Record<string, string>
-    >({});
-    const [playingKey, setPlayingKey] = useState<string | null>(null);
-    const [reviewMode, setReviewMode] =
-        useState<TranscriptReviewMode>("speaker");
-    const [isMergePopoverOpen, setIsMergePopoverOpen] = useState(false);
-    const [isReviewLoading, setIsReviewLoading] = useState(true);
-    const [reviewError, setReviewError] = useState<string | null>(null);
-    const [rawTranscript, setRawTranscript] = useState<TranscriptReview | null>(
-        null,
-    );
-    const [speakerTranscript, setSpeakerTranscript] =
-        useState<TranscriptReview | null>(null);
-    const [isCopyingRawTranscript, setIsCopyingRawTranscript] = useState(false);
+/** Speakers of a recording: rename, link, merge, unlink and review. */
+export function SpeakerLabelEditor(props: SpeakerLabelEditorProps) {
+    // A new recording gets a new panel: drafts, dialogs and pending replies of
+    // the previous one stay behind.
+    return <SpeakerPanel key={props.recordingId} {...props} />;
+}
+
+function useSamplePlayback(recordingId: string) {
+    const { t } = useLanguage();
     const audioRef = useRef<HTMLAudioElement | null>(null);
-    const speakerMapRef = useRef<Record<string, string>>(speakerMap ?? {});
+    const [playingLabel, setPlayingLabel] = useState<string | null>(null);
 
-    const profileNameById = useMemo(
-        () =>
-            Object.fromEntries(
-                profiles.map((profile) => [profile.id, profile.displayName]),
-            ),
-        [profiles],
-    );
-    const activeReview =
-        reviewMode === "speaker" ? speakerTranscript : rawTranscript;
-
-    const canCopyRawTranscript = Boolean(rawTranscript?.text.trim());
-    const mergePopoverId = `speaker-review-merge-popover-${recordingId}`;
-
-    useEffect(() => {
-        speakerMapRef.current = speakerMap ?? {};
-    }, [speakerMap]);
-
-    const clearSpeakerSaveError = useCallback((rawLabel: string) => {
-        setSpeakerSaveErrors((prev) => {
-            if (!prev[rawLabel]) {
-                return prev;
-            }
-
-            const next = { ...prev };
-            delete next[rawLabel];
-            return next;
-        });
-    }, []);
-
-    const closeInlineRename = useCallback((rawLabel: string) => {
-        setEditingSpeakerFor((current) =>
-            current === rawLabel ? null : current,
-        );
-        setSpeakerNameDrafts((prev) => {
-            if (!(rawLabel in prev)) {
-                return prev;
-            }
-
-            const next = { ...prev };
-            delete next[rawLabel];
-            return next;
-        });
-    }, []);
-
-    const openInlineRename = useCallback(
-        (speaker: RecordingSpeaker) => {
-            const initialName = speaker.matchedProfileName ?? speaker.rawLabel;
-            setOpenPickerFor(null);
-            setConfirmUnlinkFor(null);
-            clearSpeakerSaveError(speaker.rawLabel);
-            setSpeakerNameDrafts((prev) => ({
-                ...prev,
-                [speaker.rawLabel]: initialName,
-            }));
-            setEditingSpeakerFor(speaker.rawLabel);
-        },
-        [clearSpeakerSaveError],
-    );
-
-    const stopPlayback = useCallback(() => {
+    const stop = useCallback(() => {
         const audio = audioRef.current;
+        audioRef.current = null;
         if (audio) {
-            audio.pause();
-            audio.currentTime = 0;
-            audio.ontimeupdate = null;
             audio.onloadedmetadata = null;
+            audio.ontimeupdate = null;
+            audio.onended = null;
+            audio.onerror = null;
+            audio.pause();
         }
-        setPlayingKey(null);
+        setPlayingLabel(null);
     }, []);
 
-    const refreshSpeakers = useCallback(async () => {
-        const queryRevisionAtStart = searchQueryRevisionRef.current;
-        setIsLoading(true);
-        setSpeakerLoadError(null);
-        setSpeakerSaveErrors({});
-        try {
-            const response = await fetch(
-                `/api/recordings/${recordingId}/speakers`,
-                {
-                    cache: "no-store",
-                },
+    useEffect(() => stop, [stop]);
+
+    const toggle = useCallback(
+        (speaker: SpeakerReviewSpeaker) => {
+            const wasPlaying = playingLabel === speaker.rawLabel;
+            stop();
+            const sample = speaker.sampleSegments.find(
+                (segment) => segment.startMs != null && segment.endMs != null,
             );
-            const data = await response.json();
-            if (!response.ok) {
-                const message =
-                    data.error || t("speakerReview.failedToLoadSpeakers");
-                setSpeakers([]);
-                setProfiles([]);
-                if (searchQueryRevisionRef.current === queryRevisionAtStart) {
-                    setSearchQueries({});
-                }
-                setSpeakerLoadError(message);
-                toast.error(message);
+            if (wasPlaying || sample?.startMs == null || sample.endMs == null) {
                 return;
             }
 
-            setSpeakerLoadError(null);
-            setSpeakers(data.speakers ?? []);
-            setProfiles(data.profiles ?? []);
-            const nextSpeakers = data.speakers ?? [];
-            if (searchQueryRevisionRef.current === queryRevisionAtStart) {
-                setSearchQueries(
-                    Object.fromEntries(
-                        nextSpeakers.map((speaker: RecordingSpeaker) => [
-                            speaker.rawLabel,
-                            speaker.matchedProfileName ?? "",
-                        ]),
-                    ),
-                );
-            }
-        } catch {
-            const message = t("speakerReview.failedToLoadSpeakers");
-            setSpeakers([]);
-            setProfiles([]);
-            if (searchQueryRevisionRef.current === queryRevisionAtStart) {
-                setSearchQueries({});
-            }
-            setSpeakerLoadError(message);
-            toast.error(message);
-        } finally {
-            setIsLoading(false);
-        }
-    }, [recordingId, t]);
-
-    const refreshTranscriptReview = useCallback(async () => {
-        setIsReviewLoading(true);
-        setReviewError(null);
-        setSpeakerSaveErrors({});
-        setConfirmUnlinkFor(null);
-        setRawTranscript(null);
-        setSpeakerTranscript(null);
-
-        try {
-            const [rawResponse, speakerResponse] = await Promise.all([
-                fetch(`/api/recordings/${recordingId}/transcript/raw`, {
-                    cache: "no-store",
-                }),
-                fetch(`/api/recordings/${recordingId}/transcript/speakers`, {
-                    cache: "no-store",
-                }),
-            ]);
-            const [rawData, speakerData] = await Promise.all([
-                rawResponse.json(),
-                speakerResponse.json(),
-            ]);
-
-            if (!rawResponse.ok || !speakerResponse.ok) {
-                setReviewError(
-                    rawData.error ||
-                        speakerData.error ||
-                        t("speakerReview.failedToLoadTranscriptReview"),
-                );
-                return;
-            }
-
-            setRawTranscript({
-                text: rawData.transcript?.text ?? "",
-                detectedLanguage: rawData.transcript?.detectedLanguage ?? null,
-                transcriptionType:
-                    rawData.transcript?.transcriptionType ?? null,
-                provider: rawData.transcript?.provider ?? null,
-                model: rawData.transcript?.model ?? null,
-                createdAt: rawData.transcript?.createdAt ?? null,
-                wordCount: rawData.transcript?.wordCount ?? 0,
-                characterCount: rawData.transcript?.characterCount ?? 0,
-                mappedSpeakerCount: rawData.transcript?.mappedSpeakerCount ?? 0,
-            });
-            setSpeakerTranscript({
-                text: speakerData.transcript?.displayText ?? "",
-                detectedLanguage:
-                    speakerData.transcript?.detectedLanguage ?? null,
-                transcriptionType:
-                    speakerData.transcript?.transcriptionType ?? null,
-                provider: speakerData.transcript?.provider ?? null,
-                model: speakerData.transcript?.model ?? null,
-                createdAt: speakerData.transcript?.createdAt ?? null,
-                wordCount: speakerData.transcript?.wordCount ?? 0,
-                characterCount: speakerData.transcript?.characterCount ?? 0,
-                mappedSpeakerCount:
-                    speakerData.transcript?.mappedSpeakerCount ?? 0,
-            });
-        } catch {
-            setReviewError(t("speakerReview.failedToLoadTranscriptReview"));
-        } finally {
-            setIsReviewLoading(false);
-        }
-    }, [recordingId, t]);
-
-    useEffect(() => {
-        void Promise.all([refreshSpeakers(), refreshTranscriptReview()]);
-        return () => stopPlayback();
-    }, [refreshSpeakers, refreshTranscriptReview, stopPlayback]);
-
-    const handlePlaySample = useCallback(
-        (rawLabel: string, index: number) => {
-            const speaker = speakers.find((item) => item.rawLabel === rawLabel);
-            const segment = speaker?.sampleSegments?.[index];
-            if (segment?.startMs == null || segment.endMs == null) {
-                toast.error(t("speakerReview.noPlayableSample"));
-                return;
-            }
-            const startMs = segment.startMs;
-            const endMs = segment.endMs;
-
-            let audio = audioRef.current;
-            if (!audio) {
-                audio = new Audio(`/api/recordings/${recordingId}/audio`);
-                audioRef.current = audio;
-            }
-
-            stopPlayback();
-            setPlayingKey(`${rawLabel}:${index}`);
-
-            audio.src = `/api/recordings/${recordingId}/audio`;
-            audio.load();
+            const startSeconds = sample.startMs / 1000;
+            const endSeconds = sample.endMs / 1000;
+            const audio = new Audio(`/api/recordings/${recordingId}/audio`);
+            const fail = () => {
+                if (audioRef.current !== audio) return;
+                stop();
+                toast.error(t("speakerReview.failedToPlaySample"));
+            };
+            audioRef.current = audio;
+            setPlayingLabel(speaker.rawLabel);
             audio.onloadedmetadata = () => {
-                audio.currentTime = startMs / 1000;
-                void audio.play().catch(() => {
-                    toast.error(t("speakerReview.failedToPlaySample"));
-                    stopPlayback();
-                });
+                audio.currentTime = startSeconds;
+                void audio.play().catch(fail);
             };
             audio.ontimeupdate = () => {
-                if (audio.currentTime >= endMs / 1000) {
-                    stopPlayback();
-                }
+                if (audio.currentTime >= endSeconds) stop();
             };
+            audio.onended = stop;
+            audio.onerror = fail;
         },
-        [recordingId, speakers, stopPlayback, t],
+        [playingLabel, recordingId, stop, t],
     );
 
-    const applyLocalMap = useCallback(
-        (rawLabel: string, displayName: string | null) => {
-            if (!onSpeakerMapChanged) {
-                return;
-            }
+    return { playingLabel, toggle, stop };
+}
 
-            const nextMap = {
-                ...speakerMapRef.current,
-            };
-
-            if (displayName) {
-                nextMap[rawLabel] = displayName;
-            } else {
-                delete nextMap[rawLabel];
-            }
-
-            speakerMapRef.current = nextMap;
-            onSpeakerMapChanged(nextMap);
-        },
-        [onSpeakerMapChanged],
+function SpeakerPanel({
+    recordingId,
+    refreshKey,
+    onSpeakersChanged,
+}: SpeakerLabelEditorProps) {
+    const { t } = useLanguage();
+    const {
+        status,
+        review,
+        saving,
+        failed,
+        voiceprintUnavailable,
+        manualMode,
+        retryLoad,
+        save,
+        switchToManualMode,
+        dismissServiceError,
+        dismissFailure,
+    } = useSpeakerReview({ recordingId, refreshKey, onSpeakersChanged });
+    const [view, setView] = useState<SpeakerView>({ kind: "rows" });
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const playback = useSamplePlayback(recordingId);
+    const showRows = () => {
+        playback.stop();
+        setView({ kind: "rows" });
+    };
+    const backToRows = (
+        <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-control="speaker-view-back"
+            onClick={showRows}
+        >
+            <ArrowLeft aria-hidden="true" />
+            {t("speakerReview.back")}
+        </Button>
     );
 
-    const handleAssignProfile = useCallback(
-        async (
-            rawLabel: string,
-            profileId: string | null,
-            profileName?: string,
-        ) => {
-            const failedPayload: SpeakerSaveError = {
-                rawLabel,
-                profileId,
-                profileName,
-            };
-            const markSaveError = () => {
-                setSpeakerSaveErrors((prev) => ({
-                    ...prev,
-                    [rawLabel]: failedPayload,
-                }));
-                setOpenPickerFor((current) =>
-                    current === rawLabel ? null : current,
-                );
-                setConfirmUnlinkFor((current) =>
-                    current === rawLabel ? null : current,
-                );
-            };
-
-            setIsSaving(rawLabel);
-            clearSpeakerSaveError(rawLabel);
-            try {
-                const response = await fetch(
-                    `/api/recordings/${recordingId}/speakers`,
-                    {
-                        method: "PATCH",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                            rawLabel,
-                            profileId,
-                            profileName,
-                        }),
-                    },
-                );
-                let data: { error?: string; profileId?: string | null } = {};
-                try {
-                    data = await response.json();
-                } catch {
-                    data = {};
-                }
-
-                if (!response.ok) {
-                    markSaveError();
-                    toast.error(
-                        data.error || t("speakerReview.failedToUpdateSpeaker"),
-                    );
-                    return;
-                }
-
-                clearSpeakerSaveError(rawLabel);
-                const resolvedName =
-                    profileName ||
-                    (data.profileId ? profileNameById[data.profileId] : null) ||
-                    null;
-                applyLocalMap(rawLabel, resolvedName);
-                await Promise.all([
-                    refreshSpeakers(),
-                    refreshTranscriptReview(),
-                ]);
-                setConfirmUnlinkFor((current) =>
-                    current === rawLabel ? null : current,
-                );
-                setOpenPickerFor((current) =>
-                    current === rawLabel ? null : current,
-                );
-                setEditingSpeakerFor((current) =>
-                    current === rawLabel ? null : current,
-                );
-                toast.success(t("speakerReview.speakerUpdated"));
-            } catch {
-                markSaveError();
-                toast.error(t("speakerReview.failedToUpdateSpeaker"));
-            } finally {
-                setIsSaving(null);
-            }
-        },
-        [
-            applyLocalMap,
-            clearSpeakerSaveError,
-            profileNameById,
-            recordingId,
-            refreshSpeakers,
-            refreshTranscriptReview,
-            t,
-        ],
-    );
-
-    const handleSaveInlineRename = useCallback(
-        async (speaker: RecordingSpeaker) => {
-            const draft =
-                speakerNameDrafts[speaker.rawLabel]?.trim() ??
-                speaker.matchedProfileName ??
-                speaker.rawLabel;
-            const nextName = draft || speaker.rawLabel;
-            const exactProfile = profiles.find(
-                (profile) =>
-                    profile.displayName.toLocaleLowerCase(language) ===
-                    nextName.toLocaleLowerCase(language),
-            );
-            const nextProfileId =
-                exactProfile?.id ??
-                (nextName === speaker.matchedProfileName
-                    ? speaker.matchedProfileId
-                    : null);
-
-            await handleAssignProfile(
-                speaker.rawLabel,
-                nextProfileId,
-                nextName,
-            );
-            closeInlineRename(speaker.rawLabel);
-        },
-        [
-            closeInlineRename,
-            handleAssignProfile,
-            language,
-            profiles,
-            speakerNameDrafts,
-        ],
-    );
-
-    const handleCopyRawTranscript = useCallback(async () => {
-        const copyText = rawTranscript?.text ?? "";
-        if (!copyText.trim()) {
-            toast.error(t("speakerReview.failedToLoadTranscriptReview"));
-            return;
-        }
-
-        setIsCopyingRawTranscript(true);
-        try {
-            await writeBrowserClipboardText(copyText);
-            toast.success(t("speakerReview.rawTranscriptCopied"));
-        } catch {
-            toast.error(t("speakerReview.copyRawTranscriptFailed"));
-        } finally {
-            setIsCopyingRawTranscript(false);
-        }
-    }, [rawTranscript?.text, t]);
-
-    const panelLabel = t("speakerReview.title");
-    const getSpeakerRowState = useCallback(
-        (speaker: RecordingSpeaker) => {
-            if (speakerSaveErrors[speaker.rawLabel]) {
-                return "error";
-            }
-
-            if (isSaving === speaker.rawLabel) {
-                return "saving";
-            }
-
-            if (editingSpeakerFor === speaker.rawLabel) {
-                return "editing";
-            }
-
-            if (confirmUnlinkFor === speaker.rawLabel) {
-                return "confirm-unlink";
-            }
-
-            const normalizedQuery = (
-                searchQueries[speaker.rawLabel] ?? ""
-            ).trim();
-            const normalizedQueryForMatch =
-                normalizedQuery.toLocaleLowerCase(language);
-            const hasLiveNoMatch =
-                openPickerFor === speaker.rawLabel &&
-                !speaker.matchedProfileId &&
-                normalizedQuery.length > 0 &&
-                profiles.length > 0 &&
-                !profiles.some((profile) =>
-                    profile.displayName
-                        .toLocaleLowerCase(language)
-                        .includes(normalizedQueryForMatch),
-                );
-
-            return hasLiveNoMatch ? "no-match" : undefined;
-        },
-        [
-            confirmUnlinkFor,
-            editingSpeakerFor,
-            isSaving,
-            language,
-            openPickerFor,
-            profiles,
-            searchQueries,
-            speakerSaveErrors,
-        ],
-    );
-
-    if (isLoading) {
+    if (status === "loading") {
         return (
-            <section
-                aria-label={panelLabel}
-                aria-busy="true"
-                data-speaker-review-panel="speaker-review"
-                data-speaker-review-state="loading"
+            <PanelShell
+                state="loading"
+                title={t("speakerReview.loading")}
+                hint={t("speakerReview.loadingHint")}
             >
                 <SpeakerReviewSkeleton />
-            </section>
+            </PanelShell>
         );
     }
 
-    return (
-        <section
-            aria-label={panelLabel}
-            aria-busy={isReviewLoading}
-            data-tab-pane="speakers"
-            data-speaker-review-panel="speaker-review"
-            data-speaker-review-state={
-                isReviewLoading
-                    ? "refreshing"
-                    : reviewError
-                      ? "error"
-                      : activeReview
-                        ? speakers.length === 0
-                            ? "empty"
-                            : "ready"
-                        : "empty"
-            }
-        >
-            <Card
-                hasNoPadding
-                className="gap-0"
-                data-speaker-review-part="speaker-review-transcript-card"
-            >
-                <CardHeader
-                    className="flex items-center justify-between gap-2.5 px-4 pt-3 pb-2 max-[860px]:flex-col max-[860px]:items-stretch"
-                    data-speaker-review-part="speaker-review-header"
+    if (status === "error" || !review) {
+        return (
+            <PanelShell state="error" title={t("speakerReview.reviewFailed")}>
+                <StateBlock
+                    tone="danger"
+                    icon={<CircleAlert />}
+                    title={t("speakerReview.failedToLoadSpeakers")}
+                    description={t("speakerReview.failedToLoadSpeakersHint")}
                 >
-                    <div
-                        className="flex min-w-0 items-center gap-2.5"
-                        data-speaker-review-part="speaker-review-header-copy"
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        data-control="speaker-load-retry"
+                        onClick={retryLoad}
                     >
-                        <FileText
-                            className="size-6 shrink-0"
-                            strokeWidth={2}
-                            aria-hidden="true"
-                            focusable="false"
-                        />
-                        <div className="min-w-0">
-                            <CardTitle data-speaker-review-part="speaker-review-title">
-                                {t("speakerReview.transcriptReviewTitle")}
-                            </CardTitle>
-                            <CardDescription data-speaker-review-part="speaker-review-description">
-                                {t("speakerReview.transcriptReviewDescription")}
-                            </CardDescription>
-                        </div>
-                    </div>
-                    <CardAction
-                        className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 max-[860px]:justify-start"
-                        data-speaker-review-part="speaker-review-actions"
+                        {t("common.retry")}
+                    </Button>
+                </StateBlock>
+            </PanelShell>
+        );
+    }
+
+    if (voiceprintUnavailable && failed) {
+        return (
+            <PanelShell
+                state="service-error"
+                title={t("speakerReview.reviewFailed")}
+                hint={t("speakerReview.serviceUnavailable")}
+                actions={
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        data-control="speaker-view-back"
+                        disabled={Boolean(saving)}
+                        onClick={dismissServiceError}
                     >
-                        <ToggleGroup
-                            type="single"
-                            value={reviewMode}
-                            variant="default"
-                            size="sm"
-                            className="flex-nowrap"
-                            spacing={1}
-                            aria-label={t("speakerReview.title")}
-                            data-speaker-review-control="speaker-review-mode"
-                            onValueChange={(value) => {
-                                if (value === "speaker" || value === "raw") {
-                                    setReviewMode(value);
-                                }
-                            }}
-                        >
-                            <ToggleGroupItem
-                                value="speaker"
-                                className="px-2.5"
-                                data-speaker-review-control="speaker-review-mode-option"
-                            >
-                                {t("speakerReview.speakerNamesMode")}
-                            </ToggleGroupItem>
-                            <ToggleGroupItem
-                                value="raw"
-                                className="px-2.5"
-                                data-speaker-review-control="speaker-review-mode-option"
-                            >
-                                {t("speakerReview.rawLabelsMode")}
-                            </ToggleGroupItem>
-                        </ToggleGroup>
+                        <ArrowLeft aria-hidden="true" />
+                        {t("speakerReview.back")}
+                    </Button>
+                }
+            >
+                <StateBlock
+                    tone="danger"
+                    icon={<CircleAlert />}
+                    title={t("speakerReview.serviceUnavailable")}
+                    description={t("speakerReview.serviceUnavailableHint")}
+                >
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        data-control="speaker-service-retry"
+                        onClick={() => void save(failed)}
+                    >
+                        {t("common.retry")}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        data-control="speaker-manual-mode"
+                        onClick={() => void switchToManualMode()}
+                    >
+                        {t("speakerReview.manualMode")}
+                    </Button>
+                </StateBlock>
+            </PanelShell>
+        );
+    }
+
+    const { speakers, profiles } = review;
+    const canEnrollVoiceprint = review.canEnrollVoiceprint && !manualMode;
+    const groups = groupSpeakers(speakers);
+    const submit = (request: SpeakerSaveRequest) => {
+        setEditingId(null);
+        void save(request);
+    };
+
+    if (groups.length === 0) {
+        return (
+            <PanelShell state="empty">
+                <Empty variant="compact">
+                    <EmptyHeader>
+                        <EmptyTitle variant="compact">
+                            {t("speakerReview.noDetectedSpeakers")}
+                        </EmptyTitle>
+                    </EmptyHeader>
+                </Empty>
+            </PanelShell>
+        );
+    }
+
+    if (view.kind === "raw-review") {
+        if (
+            !view.textOnly &&
+            speakers.every((speaker) => !speaker.hasPlayableSample)
+        ) {
+            return (
+                <PanelShell
+                    state="no-sample"
+                    title={t("speakerReview.noSampleTitle")}
+                    hint={t("speakerReview.noSampleHint")}
+                    actions={backToRows}
+                >
+                    <StateBlock
+                        icon={<VolumeX />}
+                        title={t("speakerReview.noSampleMessage")}
+                        description={t("speakerReview.noSampleDescription")}
+                    >
                         <Button
                             type="button"
-                            variant="default"
+                            variant="ghost"
                             size="sm"
-                            onClick={handleCopyRawTranscript}
-                            disabled={
-                                isCopyingRawTranscript ||
-                                isReviewLoading ||
-                                !canCopyRawTranscript
-                            }
-                            aria-busy={isCopyingRawTranscript}
-                            data-speaker-review-control="speaker-review-copy-raw"
+                            disabled
                         >
-                            <Copy
-                                className="size-6 shrink-0"
-                                strokeWidth={2}
-                                data-icon="inline-start"
-                                aria-hidden="true"
-                                focusable="false"
-                            />
-                            {isCopyingRawTranscript
-                                ? t("common.copying")
-                                : t("speakerReview.copyRawTranscript")}
+                            {t("speakerReview.playSample")}
                         </Button>
                         <Button
                             type="button"
                             variant="ghost"
                             size="sm"
-                            onClick={() => void refreshTranscriptReview()}
-                            disabled={isReviewLoading}
-                            data-speaker-review-control="speaker-review-refresh"
+                            data-control="speaker-review-text"
+                            onClick={() =>
+                                setView({ kind: "raw-review", textOnly: true })
+                            }
                         >
-                            <RefreshCw
-                                className="size-6 shrink-0"
-                                strokeWidth={2}
-                                data-icon="inline-start"
-                                aria-hidden="true"
-                                focusable="false"
-                            />
-                            {t("speakerReview.refresh")}
+                            {t("speakerReview.reviewByText")}
                         </Button>
-                        <Popover
-                            open={isMergePopoverOpen}
-                            onOpenChange={setIsMergePopoverOpen}
-                            modal={false}
-                        >
-                            <PopoverTrigger asChild>
+                    </StateBlock>
+                </PanelShell>
+            );
+        }
+
+        return (
+            <PanelShell
+                state="raw-review"
+                title={t("speakerReview.rawReview")}
+                hint={t("speakerReview.rawReviewHint")}
+                actions={backToRows}
+            >
+                <SpeakerList>
+                    {speakers.map((speaker) => (
+                        <SpeakerRawRow
+                            key={speaker.rawLabel}
+                            speaker={speaker}
+                            name={
+                                speaker.matchedProfileName ??
+                                speaker.transcriptName ??
+                                speaker.rawLabel
+                            }
+                            share={getSpeakerShare([speaker], speakers)}
+                            busy={Boolean(saving)}
+                            saving={
+                                saving?.groupId === `raw:${speaker.rawLabel}`
+                            }
+                            isPlaying={
+                                playback.playingLabel === speaker.rawLabel
+                            }
+                            onPlay={() => playback.toggle(speaker)}
+                            onRestore={() =>
+                                void save({
+                                    groupId: `raw:${speaker.rawLabel}`,
+                                    name: speaker.rawLabel,
+                                    update: {
+                                        rawLabels: [speaker.rawLabel],
+                                        profileId: null,
+                                    },
+                                })
+                            }
+                        />
+                    ))}
+                </SpeakerList>
+            </PanelShell>
+        );
+    }
+
+    const createGroup =
+        view.kind === "create-profile"
+            ? groups.find((group) => group.id === view.groupId)
+            : undefined;
+    if (createGroup) {
+        return (
+            <PanelShell
+                state="create-profile"
+                title={t("speakerReview.createProfile")}
+                hint={t("speakerReview.createProfileHint")}
+                actions={backToRows}
+            >
+                <CreateProfileForm
+                    group={createGroup}
+                    profiles={profiles}
+                    canEnrollVoiceprint={canEnrollVoiceprint}
+                    onCancel={showRows}
+                    onSave={(request) => {
+                        showRows();
+                        submit(request);
+                    }}
+                />
+            </PanelShell>
+        );
+    }
+
+    const showVoiceprints = groups.some(
+        (group) => group.profileId && !group.hasVoiceprint,
+    );
+    return (
+        <PanelShell
+            state="ready"
+            title={t("speakerReview.summary", {
+                speakers: groups.length,
+                segments: groups.reduce(
+                    (total, group) => total + group.segmentCount,
+                    0,
+                ),
+            })}
+            actions={
+                <>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        data-control="speaker-raw-review"
+                        onClick={() => {
+                            setEditingId(null);
+                            setView({ kind: "raw-review", textOnly: false });
+                        }}
+                    >
+                        {t("speakerReview.rawReview")}
+                    </Button>
+                    <MergeSimilar
+                        candidates={findMergeCandidates(groups, profiles)}
+                        busy={Boolean(saving)}
+                        onMerge={(candidate) =>
+                            submit({
+                                groupId: candidate.source.id,
+                                name: candidate.name,
+                                update: candidate.update,
+                            })
+                        }
+                    />
+                </>
+            }
+        >
+            <SpeakerList>
+                {groups.map((group) => (
+                    <SpeakerRow
+                        key={group.id}
+                        group={group}
+                        profiles={profiles}
+                        canEnrollVoiceprint={canEnrollVoiceprint}
+                        showVoiceprints={showVoiceprints}
+                        saving={saving}
+                        failed={failed}
+                        editing={editingId === group.id}
+                        onEdit={() => {
+                            dismissFailure();
+                            setEditingId(group.id);
+                        }}
+                        onCloseEdit={() => setEditingId(null)}
+                        onSave={submit}
+                        onCreateProfile={() => {
+                            dismissFailure();
+                            setEditingId(null);
+                            setView({
+                                kind: "create-profile",
+                                groupId: group.id,
+                            });
+                        }}
+                    />
+                ))}
+            </SpeakerList>
+        </PanelShell>
+    );
+}
+
+function PanelShell({
+    state,
+    title,
+    hint,
+    actions,
+    children,
+}: {
+    state: string;
+    title?: string;
+    hint?: string;
+    actions?: ReactNode;
+    children: ReactNode;
+}) {
+    const { t } = useLanguage();
+    return (
+        <section
+            aria-label={t("speakerReview.title")}
+            aria-busy={state === "loading"}
+            className="flex flex-col gap-2 p-3"
+            data-panel="speaker-review"
+            data-state={state}
+        >
+            {title ? (
+                <header className="flex min-h-8 flex-wrap items-center gap-2.5 px-1">
+                    <h3 className="m-0 min-w-40 flex-1 text-sm font-semibold text-foreground">
+                        {title}
+                        {hint ? (
+                            <span className="font-medium text-muted-foreground">
+                                {" · "}
+                                {hint}
+                            </span>
+                        ) : null}
+                    </h3>
+                    {actions ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {actions}
+                        </div>
+                    ) : null}
+                </header>
+            ) : null}
+            {children}
+        </section>
+    );
+}
+
+function SpeakerList({ children }: { children: ReactNode }) {
+    return (
+        <ul
+            className="m-0 flex list-none flex-col gap-1.5 p-0"
+            data-list="speaker-rows"
+        >
+            {children}
+        </ul>
+    );
+}
+
+function StateBlock({
+    tone = "default",
+    icon,
+    title,
+    description,
+    children,
+}: {
+    tone?: "default" | "danger";
+    icon: ReactNode;
+    title: string;
+    description: string;
+    children: ReactNode;
+}) {
+    return (
+        <Empty
+            variant="compact"
+            className="border border-solid bg-card"
+            role={tone === "danger" ? "alert" : undefined}
+        >
+            <EmptyHeader>
+                <EmptyMedia
+                    variant="icon"
+                    aria-hidden="true"
+                    className={
+                        tone === "danger"
+                            ? "bg-destructive/10 text-destructive"
+                            : undefined
+                    }
+                >
+                    {icon}
+                </EmptyMedia>
+                <EmptyTitle variant="compact">{title}</EmptyTitle>
+                <EmptyDescription variant="compact">
+                    {description}
+                </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent className="flex-row flex-wrap justify-center gap-2">
+                {children}
+            </EmptyContent>
+        </Empty>
+    );
+}
+
+function MergeSimilar({
+    candidates,
+    busy,
+    onMerge,
+}: {
+    candidates: SpeakerMergeCandidate[];
+    busy: boolean;
+    onMerge: (candidate: SpeakerMergeCandidate) => void;
+}) {
+    const { t } = useLanguage();
+    const [open, setOpen] = useState(false);
+
+    return (
+        <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-control="speaker-merge"
+                >
+                    {t("speakerReview.merge")}
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent
+                align="end"
+                className="w-80 max-w-[calc(100vw-2rem)] p-0"
+                aria-label={t("speakerReview.mergeTitle")}
+                data-panel="speaker-merge"
+            >
+                <header className="flex items-center justify-between gap-2 border-b px-3 py-2">
+                    <h4 className="m-0 text-xs font-semibold">
+                        {t("speakerReview.mergeTitle")}
+                    </h4>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={t("speakerReview.close")}
+                        data-control="speaker-merge-close"
+                        onClick={() => setOpen(false)}
+                    >
+                        <X aria-hidden="true" />
+                    </Button>
+                </header>
+                {candidates.length > 0 ? (
+                    <ul className="m-0 max-h-70 list-none overflow-y-auto p-1.5">
+                        {candidates.map((candidate) => (
+                            <li
+                                key={candidate.id}
+                                className="flex items-center gap-2 rounded-md p-2 hover:bg-accent"
+                                data-item="speaker-merge-candidate"
+                            >
+                                <div className="min-w-0 flex-1">
+                                    <p className="m-0 text-xs font-semibold break-words">
+                                        {t("speakerReview.mergePair", {
+                                            source: candidate.source.name,
+                                            target:
+                                                candidate.target.name ===
+                                                candidate.name
+                                                    ? candidate.name
+                                                    : `${candidate.target.name} · ${candidate.name}`,
+                                        })}
+                                    </p>
+                                    <p className="m-0 font-mono text-xs text-muted-foreground">
+                                        {t("speakerReview.mergeReason", {
+                                            source: candidate.source
+                                                .segmentCount,
+                                            target: candidate.target
+                                                .segmentCount,
+                                        })}
+                                    </p>
+                                </div>
                                 <Button
                                     type="button"
-                                    variant="ghost"
                                     size="sm"
-                                    data-spk-merge
-                                    data-speaker-review-control="speaker-review-merge"
-                                    aria-controls={mergePopoverId}
-                                    aria-expanded={isMergePopoverOpen}
+                                    data-control="speaker-merge-confirm"
+                                    disabled={busy}
+                                    onClick={() => {
+                                        setOpen(false);
+                                        onMerge(candidate);
+                                    }}
                                 >
-                                    合并相似…
+                                    {t("speakerReview.mergeConfirm")}
                                 </Button>
-                            </PopoverTrigger>
-                            <PopoverContent
-                                align="end"
-                                side="bottom"
-                                sideOffset={8}
-                                avoidCollisions={false}
-                                onOpenAutoFocus={(event) =>
-                                    event.preventDefault()
-                                }
-                                className="w-80 min-w-72 overflow-hidden p-0"
-                                id={mergePopoverId}
-                                data-speaker-review-panel="speaker-review-merge"
-                                data-spk-merge-pop
-                                data-open={String(isMergePopoverOpen)}
-                                aria-label="合并相似说话人"
-                            >
-                                <CardHeader
-                                    className="flex flex-row items-center justify-between gap-2.5 border-b border-border px-3 py-2.5 [.border-b]:pb-2.5"
-                                    data-speaker-review-part="speaker-review-merge-header"
-                                >
-                                    <CardTitle
-                                        className="relative top-px text-xs leading-normal"
-                                        data-speaker-review-part="speaker-review-merge-title"
-                                    >
-                                        合并相似说话人
-                                    </CardTitle>
-                                    <CardAction className="self-auto justify-self-auto">
-                                        <Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            data-spk-merge-close
-                                            type="button"
-                                            aria-label="关闭"
-                                            onClick={() =>
-                                                setIsMergePopoverOpen(false)
-                                            }
-                                        >
-                                            <X
-                                                className="size-4 shrink-0"
-                                                strokeWidth={1.8}
-                                                data-icon="inline-start"
-                                                aria-hidden="true"
-                                                focusable="false"
-                                            />
-                                        </Button>
-                                    </CardAction>
-                                </CardHeader>
-                                <CardContent className="p-0">
-                                    <Empty
-                                        variant="compact"
-                                        className="px-4 py-[22px] text-pretty md:px-4 md:py-[22px]"
-                                        data-speaker-review-part="speaker-review-merge-empty"
-                                    >
-                                        <EmptyHeader variant="popover">
-                                            <EmptyMedia
-                                                variant="subtleIcon"
-                                                data-speaker-review-part="speaker-review-merge-empty-icon"
-                                            >
-                                                <Check
-                                                    className="size-3.5 shrink-0"
-                                                    strokeWidth={1.8}
-                                                    aria-hidden="true"
-                                                    focusable="false"
-                                                />
-                                            </EmptyMedia>
-                                            <EmptyTitle
-                                                variant="compact"
-                                                data-speaker-review-part="speaker-review-merge-empty-title"
-                                            >
-                                                当前没有可合并的相似说话人
-                                            </EmptyTitle>
-                                            <EmptyDescription
-                                                variant="compact"
-                                                data-speaker-review-part="speaker-review-merge-empty-description"
-                                            >
-                                                如果两位说话人声纹接近，会出现在这里供你确认。
-                                            </EmptyDescription>
-                                        </EmptyHeader>
-                                    </Empty>
-                                </CardContent>
-                            </PopoverContent>
-                        </Popover>
-                    </CardAction>
-                </CardHeader>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <Empty variant="compact" className="border-0">
+                        <EmptyHeader variant="popover">
+                            <EmptyMedia variant="subtleIcon">
+                                <Check
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                />
+                            </EmptyMedia>
+                            <EmptyTitle variant="compact">
+                                {t("speakerReview.mergeEmptyTitle")}
+                            </EmptyTitle>
+                            <EmptyDescription variant="compact">
+                                {t("speakerReview.mergeEmptyDescription")}
+                            </EmptyDescription>
+                        </EmptyHeader>
+                    </Empty>
+                )}
+            </PopoverContent>
+        </Popover>
+    );
+}
 
-                {isReviewLoading ? (
-                    <TranscriptReviewSkeleton />
-                ) : reviewError ? (
-                    <Alert
-                        variant="statusError"
-                        density="comfortable"
-                        data-speaker-review-part="speaker-review-state"
-                        data-speaker-review-state="error"
-                    >
-                        <AlertTitle>{reviewError}</AlertTitle>
-                    </Alert>
-                ) : activeReview ? (
-                    <CardContent
-                        className="px-4 pb-4"
-                        data-speaker-review-part="speaker-review-transcript-content"
-                    >
-                        <div
-                            className="my-4 grid grid-cols-2 gap-x-3.5 gap-y-1.5 max-[640px]:grid-cols-1"
-                            data-speaker-review-list="speaker-review-meta"
-                        >
-                            {activeReview.detectedLanguage ? (
-                                <span className="min-w-0 truncate text-xs font-medium leading-normal text-muted-foreground">
-                                    {t("speakerReview.languageLabel")}:{" "}
-                                    {activeReview.detectedLanguage}
-                                </span>
-                            ) : null}
-                            {activeReview.transcriptionType ? (
-                                <span className="min-w-0 truncate text-xs font-medium leading-normal text-muted-foreground">
-                                    {t("speakerReview.sourceLabel")}:{" "}
-                                    {formatTranscriptionType(
-                                        activeReview.transcriptionType,
-                                        t,
-                                    )}
-                                </span>
-                            ) : null}
-                            {activeReview.provider ? (
-                                <span className="min-w-0 truncate text-xs font-medium leading-normal text-muted-foreground">
-                                    {t("speakerReview.providerLabel")}:{" "}
-                                    {formatProviderName(activeReview.provider)}
-                                </span>
-                            ) : null}
-                            {activeReview.model ? (
-                                <span className="min-w-0 truncate text-xs font-medium leading-normal text-muted-foreground">
-                                    {t("speakerReview.modelLabel")}:{" "}
-                                    {activeReview.model}
-                                </span>
-                            ) : null}
-                            {formatReviewTimestamp(
-                                activeReview.createdAt,
-                                language,
-                            ) ? (
-                                <span className="min-w-0 truncate text-xs font-medium leading-normal text-muted-foreground">
-                                    {t("speakerReview.capturedAt", {
-                                        time:
-                                            formatReviewTimestamp(
-                                                activeReview.createdAt,
-                                                language,
-                                            ) ?? "",
-                                    })}
-                                </span>
-                            ) : null}
-                            <span className="min-w-0 truncate text-xs font-medium leading-normal text-muted-foreground">
-                                {t("speakerReview.wordCount", {
-                                    count: activeReview.wordCount,
-                                })}
-                            </span>
-                            <span className="min-w-0 truncate text-xs font-medium leading-normal text-muted-foreground">
-                                {t("speakerReview.characterCount", {
-                                    count: activeReview.characterCount,
-                                })}
-                            </span>
-                            <span className="min-w-0 truncate text-xs font-medium leading-normal text-muted-foreground">
-                                {t("speakerReview.mappedNamesCount", {
-                                    count: activeReview.mappedSpeakerCount,
-                                })}
-                            </span>
-                        </div>
-                        <div
-                            className="flex flex-col gap-2 border-t border-border pt-2"
-                            data-speaker-review-part="speaker-review-transcript-section"
-                        >
-                            <p
-                                className="m-0 text-sm font-medium leading-relaxed text-pretty text-foreground max-[860px]:whitespace-normal max-[860px]:break-words"
-                                data-speaker-review-part="speaker-review-segment-text"
-                            >
-                                {activeReview.text}
-                            </p>
-                        </div>
-                    </CardContent>
-                ) : null}
-            </Card>
+function CreateProfileForm({
+    group,
+    profiles,
+    canEnrollVoiceprint,
+    onCancel,
+    onSave,
+}: {
+    group: SpeakerGroup;
+    profiles: SpeakerReviewProfile[];
+    canEnrollVoiceprint: boolean;
+    onCancel: () => void;
+    onSave: (request: SpeakerSaveRequest) => void;
+}) {
+    const { t } = useLanguage();
+    const [draft, setDraft] = useState("");
+    const name = draft.trim();
+    const existing = name ? findProfileByName(profiles, name) : undefined;
 
-            {speakerLoadError ? (
-                <Alert
-                    variant="statusError"
-                    density="comfortable"
-                    data-speaker-review-part="speaker-review-state"
-                    data-speaker-review-state="speaker-load-error"
+    return (
+        <form
+            className="mx-auto flex w-full max-w-sm flex-col gap-3 py-4"
+            data-panel="speaker-create-profile"
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (!name) return;
+                onSave({
+                    groupId: group.id,
+                    name: existing?.displayName ?? name,
+                    update: {
+                        rawLabels: group.rawLabels,
+                        ...(existing
+                            ? { profileId: existing.id }
+                            : { profileName: name }),
+                    },
+                });
+            }}
+        >
+            <Field>
+                <FieldLabel htmlFor="speaker-profile-name">
+                    {t("speakerReview.createProfileName")}
+                </FieldLabel>
+                <Input
+                    id="speaker-profile-name"
+                    value={draft}
+                    placeholder={t(
+                        "speakerReview.createProfileNamePlaceholder",
+                    )}
+                    autoComplete="off"
+                    autoFocus
+                    data-control="speaker-profile-name"
+                    onChange={(event) => setDraft(event.target.value)}
+                />
+            </Field>
+            <div className="flex items-center justify-between gap-2 text-sm font-medium">
+                {t("speakerReview.createProfileVoiceprint")}
+                <VoiceprintBadge
+                    ready={canEnrollVoiceprint}
+                    label={
+                        !canEnrollVoiceprint
+                            ? t("speakerReview.voiceprintMissing")
+                            : t("speakerReview.voiceprintCollected", {
+                                  duration: formatSpeakerDuration(
+                                      group.totalDurationMs ?? 0,
+                                  ),
+                              })
+                    }
+                />
+            </div>
+            <p className="m-0 font-mono text-xs text-muted-foreground">
+                {t(
+                    existing
+                        ? "speakerReview.createProfileReuses"
+                        : "speakerReview.createProfileLinks",
+                    { count: group.segmentCount },
+                )}
+            </p>
+            <div className="flex justify-end gap-2">
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onCancel}
                 >
-                    <AlertTitle>{speakerLoadError}</AlertTitle>
-                    <AlertDescription density="compact">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void refreshSpeakers()}
-                            disabled={isLoading}
-                            data-speaker-review-control="speaker-review-refresh-speakers"
-                        >
-                            <RefreshCw
-                                className="size-6 shrink-0"
-                                strokeWidth={2}
-                                data-icon="inline-start"
-                                aria-hidden="true"
-                                focusable="false"
-                            />
-                            {t("speakerReview.refresh")}
-                        </Button>
-                    </AlertDescription>
-                </Alert>
-            ) : speakers.length === 0 ? (
-                <Empty
-                    variant="default"
-                    data-speaker-review-part="speaker-review-empty"
-                    data-speaker-review-state="no-detected-speakers"
+                    {t("common.cancel")}
+                </Button>
+                <Button
+                    type="submit"
+                    size="sm"
+                    disabled={!name}
+                    data-control="speaker-profile-save"
                 >
-                    <EmptyHeader variant="default">
-                        <EmptyTitle variant="default">
-                            {t("speakerReview.noDetectedSpeakers")}
-                        </EmptyTitle>
-                    </EmptyHeader>
-                </Empty>
-            ) : (
-                <div
-                    className="flex flex-col gap-[6px]"
-                    data-speaker-review-list="speaker-review-rows"
-                    data-speaker-review-variant="review"
-                >
-                    {speakers.map((speaker) => (
-                        <Card
-                            key={speaker.rawLabel}
-                            hasNoPadding
-                            className="grid items-center gap-2.5 overflow-visible rounded-md px-3 py-2.5"
-                            data-speaker-review-item="speaker-review-row"
-                            data-speaker-has-playable-sample={String(
-                                speaker.hasPlayableSample,
-                            )}
-                            data-speaker-has-voiceprint={String(
-                                speaker.hasVoiceprint,
-                            )}
-                            data-speaker-label={speaker.rawLabel}
-                            data-speaker-mapped={String(
-                                Boolean(speaker.matchedProfileId),
-                            )}
-                            data-state={getSpeakerRowState(speaker)}
-                        >
-                            {(() => {
-                                const searchQuery =
-                                    searchQueries[speaker.rawLabel] ?? "";
-                                const isPickerOpen =
-                                    openPickerFor === speaker.rawLabel;
-                                const filteredProfiles = profiles.filter(
-                                    (profile) =>
-                                        profile.displayName
-                                            .toLocaleLowerCase(language)
-                                            .includes(
-                                                searchQuery
-                                                    .trim()
-                                                    .toLocaleLowerCase(
-                                                        language,
-                                                    ),
-                                            ),
-                                );
-                                const normalizedQuery = searchQuery.trim();
-                                const matchedName =
-                                    speaker.matchedProfileName ??
-                                    t("speakerReview.savedSpeaker");
-                                const inlineRenameDraft =
-                                    speakerNameDrafts[speaker.rawLabel] ??
-                                    speaker.matchedProfileName ??
-                                    speaker.rawLabel;
-                                const hasExactMatch = profiles.some(
-                                    (profile) =>
-                                        profile.displayName.toLocaleLowerCase(
-                                            language,
-                                        ) ===
-                                        normalizedQuery.toLocaleLowerCase(
-                                            language,
-                                        ),
-                                );
-                                const canCreateSpeaker =
-                                    normalizedQuery.length > 0 &&
-                                    !hasExactMatch;
-                                const isSpeakerSaving =
-                                    isSaving === speaker.rawLabel;
-                                const isInlineEditing =
-                                    editingSpeakerFor === speaker.rawLabel;
-                                const saveError =
-                                    speakerSaveErrors[speaker.rawLabel];
-                                const isConfirmingUnlink =
-                                    confirmUnlinkFor === speaker.rawLabel;
-                                const hasLiveNoMatch =
-                                    isPickerOpen &&
-                                    !speaker.matchedProfileId &&
-                                    normalizedQuery.length > 0 &&
-                                    profiles.length > 0 &&
-                                    filteredProfiles.length === 0;
-                                const mappingInputId = getSpeakerMappingInputId(
-                                    recordingId,
-                                    speaker.rawLabel,
-                                );
-                                const inlineRenameInputId = `${mappingInputId}-inline-name`;
-
-                                if (isInlineEditing) {
-                                    return (
-                                        <>
-                                            <Field
-                                                className="min-w-0"
-                                                data-speaker-review-part="speaker-review-row-meta"
-                                                data-disabled={
-                                                    isSpeakerSaving
-                                                        ? true
-                                                        : undefined
-                                                }
-                                            >
-                                                <FieldLabel
-                                                    className="sr-only"
-                                                    htmlFor={
-                                                        inlineRenameInputId
-                                                    }
-                                                >
-                                                    {`${speaker.rawLabel} 重命名`}
-                                                </FieldLabel>
-                                                <FieldContent>
-                                                    <Input
-                                                        id={inlineRenameInputId}
-                                                        className="h-8 min-w-60"
-                                                        value={
-                                                            inlineRenameDraft
-                                                        }
-                                                        data-spk-input
-                                                        data-speaker-review-control="speaker-review-inline-name"
-                                                        autoComplete="off"
-                                                        autoFocus
-                                                        aria-label={`${speaker.rawLabel} 重命名`}
-                                                        aria-busy={
-                                                            isSpeakerSaving
-                                                        }
-                                                        disabled={
-                                                            isSpeakerSaving
-                                                        }
-                                                        onChange={(event) => {
-                                                            const value =
-                                                                event.target
-                                                                    .value;
-                                                            setSpeakerNameDrafts(
-                                                                (prev) => ({
-                                                                    ...prev,
-                                                                    [speaker.rawLabel]:
-                                                                        value,
-                                                                }),
-                                                            );
-                                                        }}
-                                                        onKeyDown={(event) => {
-                                                            if (
-                                                                event.key ===
-                                                                "Escape"
-                                                            ) {
-                                                                event.preventDefault();
-                                                                closeInlineRename(
-                                                                    speaker.rawLabel,
-                                                                );
-                                                                return;
-                                                            }
-
-                                                            if (
-                                                                event.key ===
-                                                                "Enter"
-                                                            ) {
-                                                                event.preventDefault();
-                                                                if (
-                                                                    !inlineRenameDraft.trim() ||
-                                                                    isSpeakerSaving
-                                                                ) {
-                                                                    return;
-                                                                }
-
-                                                                void handleSaveInlineRename(
-                                                                    speaker,
-                                                                );
-                                                            }
-                                                        }}
-                                                    />
-                                                </FieldContent>
-                                            </Field>
-                                            <div
-                                                className="inline-flex min-w-0 flex-wrap items-center justify-end gap-1.5 max-[860px]:justify-start"
-                                                data-speaker-review-part="speaker-review-actions"
-                                            >
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    data-spk-cancel
-                                                    data-speaker-review-control="speaker-review-inline-cancel"
-                                                    disabled={isSpeakerSaving}
-                                                    onClick={() =>
-                                                        closeInlineRename(
-                                                            speaker.rawLabel,
-                                                        )
-                                                    }
-                                                >
-                                                    {t("common.cancel")}
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    variant="default"
-                                                    size="sm"
-                                                    data-spk-save
-                                                    data-speaker-review-control="speaker-review-inline-save"
-                                                    disabled={
-                                                        isSpeakerSaving ||
-                                                        !inlineRenameDraft.trim()
-                                                    }
-                                                    aria-busy={isSpeakerSaving}
-                                                    onClick={() =>
-                                                        void handleSaveInlineRename(
-                                                            speaker,
-                                                        )
-                                                    }
-                                                >
-                                                    {isSpeakerSaving
-                                                        ? t("common.saving")
-                                                        : t("common.save")}
-                                                </Button>
-                                            </div>
-                                        </>
-                                    );
-                                }
-
-                                return (
-                                    <>
-                                        <div
-                                            className="flex min-w-0 flex-col gap-[2px]"
-                                            data-speaker-review-part="speaker-review-row-meta"
-                                        >
-                                            <div>
-                                                <p
-                                                    className="m-0 text-sm font-semibold leading-snug text-foreground"
-                                                    data-speaker-review-part="speaker-review-row-name"
-                                                >
-                                                    {speaker.rawLabel}
-                                                </p>
-                                                {saveError ? (
-                                                    <div
-                                                        className="m-0 font-mono text-xs font-medium leading-normal tracking-[0.02em] text-destructive max-[860px]:whitespace-normal max-[860px]:break-words"
-                                                        data-speaker-review-part="speaker-review-row-sub"
-                                                        data-speaker-review-tone="danger"
-                                                    >
-                                                        {t(
-                                                            "speakerReview.saveFailedRetry",
-                                                        )}
-                                                    </div>
-                                                ) : (
-                                                    <div
-                                                        className="m-0 font-mono text-xs font-medium leading-normal tracking-[0.02em] text-muted-foreground max-[860px]:whitespace-normal max-[860px]:break-words"
-                                                        data-speaker-review-part="speaker-review-row-sub"
-                                                    >
-                                                        <span>
-                                                            {hasLiveNoMatch
-                                                                ? t(
-                                                                      "speakerReview.noMatchingSpeakers",
-                                                                  )
-                                                                : speaker.matchedProfileId
-                                                                  ? t(
-                                                                        "speakerReview.mappedTo",
-                                                                        {
-                                                                            name:
-                                                                                speaker.matchedProfileName ??
-                                                                                t(
-                                                                                    "speakerReview.savedSpeaker",
-                                                                                ),
-                                                                        },
-                                                                    )
-                                                                  : t(
-                                                                        "speakerReview.notMappedYet",
-                                                                    )}
-                                                        </span>
-                                                        {speaker.segmentCount >
-                                                        0 ? (
-                                                            <span>
-                                                                {t(
-                                                                    "speakerReview.detectedTurns",
-                                                                    {
-                                                                        count: speaker.segmentCount,
-                                                                    },
-                                                                )}
-                                                            </span>
-                                                        ) : null}
-                                                        {speaker.matchedProfileId ? (
-                                                            <span>
-                                                                {speaker.hasVoiceprint
-                                                                    ? t(
-                                                                          "speakerReview.voiceprintReady",
-                                                                      )
-                                                                    : t(
-                                                                          "speakerReview.voiceprintMissing",
-                                                                      )}
-                                                            </span>
-                                                        ) : null}
-                                                    </div>
-                                                )}
-                                            </div>
-                                            {saveError ? (
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    data-speaker-review-control="speaker-review-save-retry"
-                                                    disabled={isSpeakerSaving}
-                                                    onClick={() =>
-                                                        void handleAssignProfile(
-                                                            saveError.rawLabel,
-                                                            saveError.profileId,
-                                                            saveError.profileName,
-                                                        )
-                                                    }
-                                                >
-                                                    {t("common.retry")}
-                                                </Button>
-                                            ) : (
-                                                <div
-                                                    className="inline-flex min-w-0 flex-wrap items-center justify-end gap-1.5 max-[860px]:justify-start"
-                                                    data-speaker-review-part="speaker-review-actions"
-                                                >
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        data-spk-rename
-                                                        data-speaker-review-control="speaker-review-rename"
-                                                        disabled={
-                                                            isSpeakerSaving ||
-                                                            isConfirmingUnlink
-                                                        }
-                                                        onClick={() =>
-                                                            openInlineRename(
-                                                                speaker,
-                                                            )
-                                                        }
-                                                    >
-                                                        重命名
-                                                    </Button>
-                                                    {speaker.hasPlayableSample ? null : (
-                                                        <Badge
-                                                            variant="secondary"
-                                                            data-speaker-review-part="speaker-review-voiceprint-pill"
-                                                            data-speaker-review-tone="missing"
-                                                        >
-                                                            <Volume2
-                                                                className="size-3 shrink-0"
-                                                                strokeWidth={2}
-                                                                data-icon="inline-start"
-                                                                aria-hidden="true"
-                                                                focusable="false"
-                                                            />
-                                                            {t(
-                                                                "speakerReview.noTimedSamples",
-                                                            )}
-                                                        </Badge>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        <div
-                                            className="flex flex-col gap-2 border-t border-border pt-2"
-                                            data-speaker-review-part="speaker-review-samples"
-                                        >
-                                            <div
-                                                className="flex items-baseline gap-2.5"
-                                                data-speaker-review-part="speaker-review-section-head"
-                                            >
-                                                <p
-                                                    className="m-0 text-sm font-semibold leading-snug text-foreground"
-                                                    data-speaker-review-part="speaker-review-section-title"
-                                                >
-                                                    {t(
-                                                        "speakerReview.samplesTitle",
-                                                    )}
-                                                </p>
-                                                <p
-                                                    className="m-0 text-xs font-medium leading-normal text-muted-foreground max-[860px]:whitespace-normal max-[860px]:break-words"
-                                                    data-speaker-review-part="speaker-review-section-description"
-                                                >
-                                                    {t(
-                                                        "speakerReview.samplesDescription",
-                                                    )}
-                                                </p>
-                                            </div>
-                                            {speaker.sampleCount > 0 ? (
-                                                <div
-                                                    className="flex flex-col gap-0.5"
-                                                    data-speaker-review-list="speaker-review-sample-segments"
-                                                >
-                                                    {speaker.sampleSegments.map(
-                                                        (segment, index) => (
-                                                            <div
-                                                                key={`${speaker.rawLabel}-preview-${segment.startMs ?? index}`}
-                                                                className="grid grid-cols-[96px_56px_minmax(0,1fr)] items-start gap-2.5 rounded-md p-2.5 max-[860px]:grid-cols-1"
-                                                                data-speaker-review-item="speaker-review-sample-segment"
-                                                            >
-                                                                <div
-                                                                    className="flex min-w-0 flex-col gap-0.5"
-                                                                    data-speaker-review-part="speaker-review-segment-meta"
-                                                                >
-                                                                    <p
-                                                                        className="m-0 text-xs font-semibold leading-normal text-muted-foreground"
-                                                                        data-speaker-review-part="speaker-review-segment-title"
-                                                                    >
-                                                                        {t(
-                                                                            "speakerReview.sample",
-                                                                            {
-                                                                                index:
-                                                                                    index +
-                                                                                    1,
-                                                                            },
-                                                                        )}
-                                                                        {formatSegmentWindow(
-                                                                            segment.startMs,
-                                                                            segment.endMs,
-                                                                        )
-                                                                            ? ` · ${formatSegmentWindow(
-                                                                                  segment.startMs,
-                                                                                  segment.endMs,
-                                                                              )}`
-                                                                            : ""}
-                                                                    </p>
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="outline"
-                                                                        size="sm"
-                                                                        data-speaker-review-control="speaker-review-play-sample"
-                                                                        onClick={() =>
-                                                                            handlePlaySample(
-                                                                                speaker.rawLabel,
-                                                                                index,
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        <Play
-                                                                            className="size-6 shrink-0"
-                                                                            strokeWidth={
-                                                                                2
-                                                                            }
-                                                                            data-icon="inline-start"
-                                                                            aria-hidden="true"
-                                                                            focusable="false"
-                                                                        />
-                                                                        {playingKey ===
-                                                                        `${speaker.rawLabel}:${index}`
-                                                                            ? t(
-                                                                                  "speakerReview.playing",
-                                                                              )
-                                                                            : t(
-                                                                                  "speakerReview.playSample",
-                                                                              )}
-                                                                    </Button>
-                                                                </div>
-                                                                <p
-                                                                    className="m-0 text-sm font-medium leading-relaxed text-pretty text-foreground max-[860px]:whitespace-normal max-[860px]:break-words"
-                                                                    data-speaker-review-part="speaker-review-segment-text"
-                                                                >
-                                                                    {segment.text?.trim() ||
-                                                                        t(
-                                                                            "speakerReview.noSampleSnippet",
-                                                                        )}
-                                                                </p>
-                                                            </div>
-                                                        ),
-                                                    )}
-                                                </div>
-                                            ) : (
-                                                <Empty
-                                                    variant="default"
-                                                    className="px-6 py-4 md:p-4"
-                                                    data-speaker-review-part="speaker-review-empty"
-                                                    data-speaker-review-state="no-samples"
-                                                >
-                                                    <EmptyHeader variant="default">
-                                                        <EmptyTitle variant="default">
-                                                            {t(
-                                                                "speakerReview.noTimedSamples",
-                                                            )}
-                                                        </EmptyTitle>
-                                                    </EmptyHeader>
-                                                </Empty>
-                                            )}
-                                        </div>
-
-                                        <Field
-                                            className="gap-2"
-                                            data-speaker-review-part="speaker-review-mapping-field"
-                                            data-disabled={
-                                                isSpeakerSaving
-                                                    ? true
-                                                    : undefined
-                                            }
-                                        >
-                                            <FieldLabel
-                                                htmlFor={mappingInputId}
-                                            >
-                                                {t(
-                                                    "speakerReview.mappingTitle",
-                                                )}
-                                            </FieldLabel>
-                                            <FieldContent>
-                                                <InputGroup
-                                                    className="h-9 min-w-0"
-                                                    data-disabled={
-                                                        isSpeakerSaving
-                                                            ? true
-                                                            : undefined
-                                                    }
-                                                >
-                                                    <InputGroupInput
-                                                        id={mappingInputId}
-                                                        value={searchQuery}
-                                                        data-speaker-review-control="speaker-review-mapping-input"
-                                                        aria-busy={
-                                                            isSpeakerSaving
-                                                        }
-                                                        onFocus={() => {
-                                                            if (
-                                                                isSpeakerSaving ||
-                                                                isConfirmingUnlink
-                                                            ) {
-                                                                return;
-                                                            }
-
-                                                            setConfirmUnlinkFor(
-                                                                null,
-                                                            );
-                                                            clearSpeakerSaveError(
-                                                                speaker.rawLabel,
-                                                            );
-                                                            setOpenPickerFor(
-                                                                speaker.rawLabel,
-                                                            );
-                                                        }}
-                                                        onBlur={() => {
-                                                            startBrowserTimeout(
-                                                                () => {
-                                                                    setOpenPickerFor(
-                                                                        (
-                                                                            current,
-                                                                        ) =>
-                                                                            current ===
-                                                                            speaker.rawLabel
-                                                                                ? null
-                                                                                : current,
-                                                                    );
-                                                                },
-                                                                120,
-                                                            );
-                                                        }}
-                                                        onChange={(event) => {
-                                                            if (
-                                                                isSpeakerSaving
-                                                            ) {
-                                                                return;
-                                                            }
-
-                                                            const value =
-                                                                event.target
-                                                                    .value;
-                                                            searchQueryRevisionRef.current += 1;
-                                                            setSearchQueries(
-                                                                (prev) => ({
-                                                                    ...prev,
-                                                                    [speaker.rawLabel]:
-                                                                        value,
-                                                                }),
-                                                            );
-                                                            setConfirmUnlinkFor(
-                                                                null,
-                                                            );
-                                                            clearSpeakerSaveError(
-                                                                speaker.rawLabel,
-                                                            );
-                                                            setOpenPickerFor(
-                                                                speaker.rawLabel,
-                                                            );
-                                                        }}
-                                                        placeholder={t(
-                                                            "speakerReview.searchOrCreateSpeakerPlaceholder",
-                                                        )}
-                                                        disabled={
-                                                            isSpeakerSaving
-                                                        }
-                                                    />
-                                                    {searchQuery.trim() ? (
-                                                        <InputGroupAddon align="inline-end">
-                                                            <InputGroupButton
-                                                                type="button"
-                                                                size="icon-xs"
-                                                                variant="ghost"
-                                                                aria-label={t(
-                                                                    "speakerReview.clearSelectedSpeaker",
-                                                                )}
-                                                                disabled={
-                                                                    isSpeakerSaving
-                                                                }
-                                                                data-speaker-review-control="speaker-review-mapping-clear"
-                                                                onMouseDown={(
-                                                                    event,
-                                                                ) =>
-                                                                    event.preventDefault()
-                                                                }
-                                                                onClick={() => {
-                                                                    if (
-                                                                        isSpeakerSaving
-                                                                    ) {
-                                                                        return;
-                                                                    }
-
-                                                                    searchQueryRevisionRef.current += 1;
-                                                                    setSearchQueries(
-                                                                        (
-                                                                            prev,
-                                                                        ) => ({
-                                                                            ...prev,
-                                                                            [speaker.rawLabel]:
-                                                                                "",
-                                                                        }),
-                                                                    );
-                                                                    setConfirmUnlinkFor(
-                                                                        null,
-                                                                    );
-                                                                    clearSpeakerSaveError(
-                                                                        speaker.rawLabel,
-                                                                    );
-                                                                    setOpenPickerFor(
-                                                                        speaker.rawLabel,
-                                                                    );
-                                                                }}
-                                                            >
-                                                                <X
-                                                                    className="size-6 shrink-0"
-                                                                    strokeWidth={
-                                                                        2
-                                                                    }
-                                                                    data-icon="inline-start"
-                                                                    aria-hidden="true"
-                                                                    focusable="false"
-                                                                />
-                                                            </InputGroupButton>
-                                                        </InputGroupAddon>
-                                                    ) : null}
-                                                </InputGroup>
-                                            </FieldContent>
-                                            {speaker.matchedProfileId ? (
-                                                isConfirmingUnlink ? (
-                                                    <Card
-                                                        hasNoPadding
-                                                        className="flex-row items-center gap-2.5 overflow-visible border-destructive/30 bg-destructive/5 p-3 text-sm"
-                                                        data-speaker-review-confirm="speaker-unlink"
-                                                        data-speaker-review-confirm-state={
-                                                            isSpeakerSaving
-                                                                ? "saving"
-                                                                : "idle"
-                                                        }
-                                                        aria-busy={
-                                                            isSpeakerSaving
-                                                        }
-                                                    >
-                                                        <p
-                                                            className="min-w-0 flex-1"
-                                                            data-speaker-review-confirm-message
-                                                        >
-                                                            {t(
-                                                                "speakerReview.confirmUnlinkMessagePrefix",
-                                                            )}
-                                                            <em
-                                                                className="font-semibold not-italic"
-                                                                data-speaker-review-confirm-subject
-                                                            >
-                                                                {matchedName}
-                                                            </em>
-                                                            {t(
-                                                                "speakerReview.confirmUnlinkMessageSuffix",
-                                                            )}
-                                                        </p>
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="sm"
-                                                            data-speaker-review-confirm-action="cancel"
-                                                            disabled={
-                                                                isSpeakerSaving
-                                                            }
-                                                            onClick={() =>
-                                                                setConfirmUnlinkFor(
-                                                                    null,
-                                                                )
-                                                            }
-                                                        >
-                                                            {t("common.cancel")}
-                                                        </Button>
-                                                        <Button
-                                                            type="button"
-                                                            variant="destructive"
-                                                            size="sm"
-                                                            data-speaker-review-confirm-action="confirm"
-                                                            disabled={
-                                                                isSpeakerSaving
-                                                            }
-                                                            onClick={() =>
-                                                                void handleAssignProfile(
-                                                                    speaker.rawLabel,
-                                                                    null,
-                                                                )
-                                                            }
-                                                        >
-                                                            {t(
-                                                                "speakerReview.unlink",
-                                                            )}
-                                                        </Button>
-                                                    </Card>
-                                                ) : (
-                                                    <div
-                                                        className="inline-flex min-w-0 flex-wrap items-center gap-1.5"
-                                                        data-speaker-review-part="speaker-review-actions"
-                                                    >
-                                                        <Button
-                                                            type="button"
-                                                            variant="destructive"
-                                                            size="sm"
-                                                            data-speaker-review-control="speaker-review-unlink"
-                                                            disabled={
-                                                                isSpeakerSaving
-                                                            }
-                                                            onClick={() => {
-                                                                if (
-                                                                    isSpeakerSaving
-                                                                ) {
-                                                                    return;
-                                                                }
-                                                                setOpenPickerFor(
-                                                                    null,
-                                                                );
-                                                                clearSpeakerSaveError(
-                                                                    speaker.rawLabel,
-                                                                );
-                                                                setConfirmUnlinkFor(
-                                                                    speaker.rawLabel,
-                                                                );
-                                                            }}
-                                                        >
-                                                            {t(
-                                                                "speakerReview.unlink",
-                                                            )}
-                                                        </Button>
-                                                        <p
-                                                            className="m-0 font-mono text-xs font-medium leading-normal tracking-[0.02em] text-muted-foreground max-[860px]:whitespace-normal max-[860px]:break-words"
-                                                            data-speaker-review-part="speaker-review-row-sub"
-                                                        >
-                                                            {t(
-                                                                "speakerReview.currentAssignment",
-                                                                {
-                                                                    name: matchedName,
-                                                                },
-                                                            )}
-                                                        </p>
-                                                    </div>
-                                                )
-                                            ) : null}
-
-                                            {isPickerOpen ? (
-                                                profiles.length === 0 &&
-                                                !normalizedQuery ? (
-                                                    <Empty
-                                                        variant="default"
-                                                        className="px-6 py-4 md:p-4"
-                                                        data-speaker-review-part="speaker-review-empty"
-                                                        data-speaker-review-state="no-saved-speakers"
-                                                    >
-                                                        <EmptyHeader variant="default">
-                                                            <EmptyTitle variant="default">
-                                                                {t(
-                                                                    "speakerReview.noSavedSpeakers",
-                                                                )}
-                                                            </EmptyTitle>
-                                                        </EmptyHeader>
-                                                    </Empty>
-                                                ) : (
-                                                    <div
-                                                        className="flex flex-col gap-1.5"
-                                                        data-speaker-review-list="speaker-review-suggestions"
-                                                    >
-                                                        {filteredProfiles.map(
-                                                            (profile) => (
-                                                                <Button
-                                                                    key={
-                                                                        profile.id
-                                                                    }
-                                                                    type="button"
-                                                                    variant="outline"
-                                                                    size="default"
-                                                                    className="grid h-auto min-h-8 w-full grid-cols-[minmax(0,1fr)_auto] justify-stretch gap-2 whitespace-normal px-2 py-1.5 text-left has-[>svg]:px-2"
-                                                                    data-speaker-review-control="speaker-review-suggestion"
-                                                                    disabled={
-                                                                        isSpeakerSaving ||
-                                                                        speaker.matchedProfileId ===
-                                                                            profile.id
-                                                                    }
-                                                                    onMouseDown={(
-                                                                        event,
-                                                                    ) =>
-                                                                        event.preventDefault()
-                                                                    }
-                                                                    onClick={() => {
-                                                                        if (
-                                                                            isSpeakerSaving ||
-                                                                            speaker.matchedProfileId ===
-                                                                                profile.id
-                                                                        ) {
-                                                                            return;
-                                                                        }
-
-                                                                        searchQueryRevisionRef.current += 1;
-                                                                        setSearchQueries(
-                                                                            (
-                                                                                prev,
-                                                                            ) => ({
-                                                                                ...prev,
-                                                                                [speaker.rawLabel]:
-                                                                                    profile.displayName,
-                                                                            }),
-                                                                        );
-                                                                        void handleAssignProfile(
-                                                                            speaker.rawLabel,
-                                                                            profile.id,
-                                                                        );
-                                                                    }}
-                                                                >
-                                                                    <span className="truncate text-left">
-                                                                        {
-                                                                            profile.displayName
-                                                                        }
-                                                                    </span>
-                                                                    <Badge
-                                                                        variant={
-                                                                            speaker.matchedProfileId ===
-                                                                            profile.id
-                                                                                ? "default"
-                                                                                : profile.hasVoiceprint
-                                                                                  ? "outline"
-                                                                                  : "secondary"
-                                                                        }
-                                                                        data-speaker-review-part="speaker-review-voiceprint-pill"
-                                                                        data-speaker-review-tone={
-                                                                            speaker.matchedProfileId ===
-                                                                            profile.id
-                                                                                ? "selected"
-                                                                                : profile.hasVoiceprint
-                                                                                  ? "ready"
-                                                                                  : "missing"
-                                                                        }
-                                                                    >
-                                                                        {speaker.matchedProfileId ===
-                                                                        profile.id
-                                                                            ? t(
-                                                                                  "speakerReview.selected",
-                                                                              )
-                                                                            : profile.hasVoiceprint
-                                                                              ? t(
-                                                                                    "speakerReview.voiceprintReady",
-                                                                                )
-                                                                              : t(
-                                                                                    "speakerReview.voiceprintMissing",
-                                                                                )}
-                                                                    </Badge>
-                                                                </Button>
-                                                            ),
-                                                        )}
-                                                        {canCreateSpeaker ? (
-                                                            <Button
-                                                                type="button"
-                                                                variant="outline"
-                                                                size="default"
-                                                                className="h-auto min-h-8 w-full justify-start whitespace-normal px-2 py-1.5 text-left has-[>svg]:px-2"
-                                                                data-speaker-review-control="speaker-review-suggestion"
-                                                                data-speaker-review-state="create"
-                                                                disabled={
-                                                                    isSpeakerSaving
-                                                                }
-                                                                onMouseDown={(
-                                                                    event,
-                                                                ) =>
-                                                                    event.preventDefault()
-                                                                }
-                                                                onClick={() => {
-                                                                    if (
-                                                                        isSpeakerSaving
-                                                                    ) {
-                                                                        return;
-                                                                    }
-
-                                                                    searchQueryRevisionRef.current += 1;
-                                                                    setSearchQueries(
-                                                                        (
-                                                                            prev,
-                                                                        ) => ({
-                                                                            ...prev,
-                                                                            [speaker.rawLabel]:
-                                                                                normalizedQuery,
-                                                                        }),
-                                                                    );
-                                                                    void handleAssignProfile(
-                                                                        speaker.rawLabel,
-                                                                        null,
-                                                                        normalizedQuery,
-                                                                    );
-                                                                }}
-                                                            >
-                                                                <span className="truncate text-left">
-                                                                    {t(
-                                                                        "speakerReview.createSpeakerOption",
-                                                                        {
-                                                                            name: normalizedQuery,
-                                                                        },
-                                                                    )}
-                                                                </span>
-                                                            </Button>
-                                                        ) : null}
-                                                        {filteredProfiles.length ===
-                                                            0 &&
-                                                        normalizedQuery ? (
-                                                            <Empty
-                                                                variant="default"
-                                                                className="px-6 py-4 md:p-4"
-                                                                data-speaker-review-part="speaker-review-empty"
-                                                                data-speaker-review-state="no-matching-speakers"
-                                                            >
-                                                                <EmptyHeader variant="default">
-                                                                    <EmptyTitle variant="default">
-                                                                        {t(
-                                                                            "speakerReview.searchResults",
-                                                                        )}
-                                                                        : 0
-                                                                    </EmptyTitle>
-                                                                </EmptyHeader>
-                                                            </Empty>
-                                                        ) : null}
-                                                        {filteredProfiles.length ===
-                                                            0 &&
-                                                        !normalizedQuery ? (
-                                                            <Empty
-                                                                variant="default"
-                                                                className="px-6 py-4 md:p-4"
-                                                                data-speaker-review-part="speaker-review-empty"
-                                                                data-speaker-review-state="no-saved-speakers"
-                                                            >
-                                                                <EmptyHeader variant="default">
-                                                                    <EmptyTitle variant="default">
-                                                                        {t(
-                                                                            "speakerReview.noSavedSpeakers",
-                                                                        )}
-                                                                    </EmptyTitle>
-                                                                </EmptyHeader>
-                                                            </Empty>
-                                                        ) : null}
-                                                    </div>
-                                                )
-                                            ) : null}
-                                        </Field>
-                                    </>
-                                );
-                            })()}
-                        </Card>
-                    ))}
-                </div>
-            )}
-        </section>
+                    <UserRoundPlus aria-hidden="true" />
+                    {t("speakerReview.saveProfile")}
+                </Button>
+            </div>
+        </form>
     );
 }
