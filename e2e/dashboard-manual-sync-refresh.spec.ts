@@ -542,7 +542,13 @@ test("a background sync keeps the open recording when it moves to the next page"
         }
         await seedSyncWorkerState(userId, "success");
 
+        const initialStatus = page.waitForResponse(
+            (response) =>
+                response.url().includes("/api/data-sources/sync") &&
+                response.request().method() === "GET",
+        );
         await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+        await initialStatus;
         const last = dashboardRecordingRow(
             page,
             `${SYNC_RECORDING_PREFIX}page-9`,

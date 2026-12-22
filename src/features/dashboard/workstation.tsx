@@ -2058,12 +2058,17 @@ export function Workstation({
                 const payload =
                     (await response.json()) as RecordingQueryResponse;
                 if (controller.signal.aborted) return;
+                const openRecordingId = selectedIdRef.current;
                 if (
                     heldRecordingId &&
                     typeof payload.anchorPage === "number" &&
-                    payload.anchorPage !== listPage
+                    (payload.anchorPage !== listPage ||
+                        !payload.recordings.some(
+                            (recording) => recording.id === openRecordingId,
+                        ))
                 ) {
                     // It moved to another page: keep the rows, refresh totals.
+                    setRecordingListError(false);
                     setRecordingPage({ ...payload.pagination, page: listPage });
                     setRecordingFacets(
                         adaptRecordingListFacets(payload.facets),
