@@ -351,22 +351,35 @@ export function PlayerNoAudioAlert({
             variant="default"
             density="comfortable"
             layout="inline"
-            className={cn("mb-3", className)}
+            className={cn(
+                "mb-3 gap-[10px] rounded-[10px] border-[color-mix(in_srgb,var(--signal-warning)_28%,transparent)] bg-[color-mix(in_srgb,var(--signal-warning)_8%,var(--bg-elevated))] px-3 py-2.5 text-[var(--fg-primary)]",
+                className,
+            )}
             data-part={part}
             data-state={playbackDisabled ? "visible" : "hidden"}
             hidden={!playbackDisabled}
             role="status"
         >
-            <VolumeX data-icon="inline-start" data-part={iconPart} />
+            <span
+                aria-hidden="true"
+                className="inline-grid size-[26px] shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--signal-warning)_18%,transparent)] text-[var(--signal-warning)]"
+                data-part={iconPart}
+            >
+                <VolumeX className="size-3.5" />
+            </span>
             <span
                 className={PLAYER_NO_AUDIO_TEXT_CLASS}
                 data-player-no-audio-text=""
                 data-part={textPart}
             >
-                <AlertTitle data-part={titlePart}>
+                <AlertTitle
+                    className="min-h-0 line-clamp-none text-[12.5px] leading-normal font-semibold tracking-normal text-[var(--fg-primary)]"
+                    data-part={titlePart}
+                >
                     {t("recordingDetail.player.noAudioTitle")}
                 </AlertTitle>
                 <AlertDescription
+                    className="text-[11.5px] leading-[17.25px] font-medium text-muted-foreground"
                     density="comfortable"
                     data-part={descriptionPart}
                 >
