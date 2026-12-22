@@ -217,25 +217,39 @@ type SeedSourceOptions = {
 
 async function seedSourceConnection(
     userId: string,
-    provider: "iflyrec" | "ticnote" | "plaud",
+    provider: "iflyrec" | "ticnote" | "plaud" | "dingtalk-a1" | "feishu-minutes",
     options: SeedSourceOptions = {},
 ) {
     const core = createClient({ url: databaseUrl(CORE_DB) });
     const now = Date.now();
-    const bearer = provider === "iflyrec" ? null : "e2e-source-stack-token";
-    const authMode = provider === "iflyrec" ? "session-header" : "bearer";
+    const authMode =
+        provider === "iflyrec"
+            ? "session-header"
+            : provider === "dingtalk-a1"
+              ? "device-signin"
+              : provider === "feishu-minutes"
+                ? "oauth-device-flow"
+                : "bearer";
     const baseUrl =
         options.baseUrl ??
         (provider === "iflyrec"
             ? "https://www.iflyrec.com"
             : provider === "ticnote"
               ? "https://voice-api.ticnote.cn"
-              : "https://api.plaud.ai");
+              : provider === "dingtalk-a1"
+                ? "https://api.dingtalk.com"
+                : provider === "feishu-minutes"
+                  ? "https://open.feishu.cn"
+                  : "https://api.plaud.ai");
     const secretConfig = encryptWithPlaywrightE2EKey(
         JSON.stringify(
             provider === "iflyrec"
                 ? { sessionId: "e2e-source-stack-session" }
-                : { bearerToken: bearer },
+                : provider === "dingtalk-a1"
+                  ? { deviceCredential: "e2e-source-stack-device" }
+                  : provider === "feishu-minutes"
+                    ? { userAccessToken: "e2e-source-stack-user-token" }
+                    : { bearerToken: "e2e-source-stack-token" },
         ),
     );
 
@@ -573,7 +587,11 @@ async function seedAutoNextStackRecordings(userId: string) {
     }
 }
 
-async function openRealDashboard(page: Page) {
+async function openRealDashboard(
+    page: Page,
+    { uiLanguage = "en" }: { uiLanguage?: "en" | "zh-CN" } = {},
+) {
+    displayLanguageOverridden = true;
     const displayResponse = await putJsonWithRetry(
         page,
         "/api/settings/display",
@@ -582,7 +600,7 @@ async function openRealDashboard(page: Page) {
             itemsPerPage: 50,
             recordingListSortOrder: "newest",
             theme: "dark",
-            uiLanguage: "en",
+            uiLanguage,
         },
     );
     expect(displayResponse.ok()).toBe(true);
@@ -590,14 +608,31 @@ async function openRealDashboard(page: Page) {
     await page.goto("about:blank");
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
     await expect(recordingRow(page, STACK_SOURCE_CONNECTION_ID)).toBeVisible();
+    // SOT keeps the detail column beside the list above 860px and hides it on mobile.
+    const detailColumnVisible = (page.viewportSize()?.width ?? 0) > 860;
     await expect(
         page.getByRole("heading", { name: STACK_RECORDING_TITLE }),
-    ).toHaveCount(1);
+    ).toHaveCount(detailColumnVisible ? 1 : 0);
     await expect(page.locator('[data-list="dashboard-sources"]')).toHaveAttribute(
         "data-state",
         "ready",
     );
 }
+
+let displayLanguageOverridden = false;
+
+test.afterEach(async ({ page }) => {
+    if (!displayLanguageOverridden) return;
+    displayLanguageOverridden = false;
+    // English display settings persist in the shared E2E database; restore the
+    // default language so later specs do not inherit this spec's override.
+    const displayResponse = await putJsonWithRetry(
+        page,
+        "/api/settings/display",
+        { uiLanguage: "zh-CN" },
+    );
+    expect(displayResponse.ok()).toBe(true);
+});
 
 function dashboardWorkstation(page: Page) {
     return page.locator('[data-surface="dashboard-workstation"]');
@@ -820,7 +855,18 @@ test("strict dashboard SourceRow needs-setup active state matches SOT source row
         const canonicalCapture = await screenshotRegion(canonicalSourceRow);
 
         await seedStackRecording(userId);
-        await openRealDashboard(page);
+        // Mirror the SOT sidebar: the four rows above iFlyrec are connected
+        // count rows, so the captured row lands on the same subpixel offset.
+        for (const provider of [
+            "dingtalk-a1",
+            "ticnote",
+            "plaud",
+            "feishu-minutes",
+        ] as const) {
+            await seedSourceConnection(userId, provider);
+        }
+        // The Web kit SOT is Chinese-only, so compare the same-language row.
+        await openRealDashboard(page, { uiLanguage: "zh-CN" });
 
         const iflyrecRow = sourceProvider(page, "iflyrec");
         await expect(iflyrecRow).toBeVisible();
@@ -894,9 +940,10 @@ test("dashboard source filter stack clears and resets in English display languag
             stack.getByRole("button", { name: "Clear source filter" }),
         ).toBeVisible();
 
-        const clearSource = page.locator('[data-control="dashboard-source-clear"]');
-        await expect(clearSource).toBeVisible();
-        await clearSource.click();
+        await expect(
+            page.locator('[data-control="dashboard-source-clear"]'),
+        ).toHaveCount(0);
+        await stack.getByRole("button", { name: "Clear source filter" }).click();
         await expect(stack).toBeHidden();
         await expect(iflyrecRow).toHaveAttribute("aria-pressed", "false");
 

@@ -14,8 +14,9 @@ import {
     Music,
     PanelLeft,
     Pencil,
-    Plus,
     RefreshCw,
+    Search,
+    Settings as SettingsGlyph,
     Sparkle,
     Tags,
     Trash2,
@@ -91,6 +92,7 @@ import {
     DEFAULT_DASHBOARD_FILTER_STATE,
     dashboardFilterStateUrl,
     reduceDashboardFilterState,
+    resolveSelectedTagFilterAvailability,
     restoreDashboardFilterState,
     serializeDashboardFilterState,
 } from "@/features/dashboard/filter-state";
@@ -114,7 +116,6 @@ import {
     type DashboardSourceFilter,
     parseDashboardSourceFilter,
     resolveConnectedSourceStatus,
-    toggleDashboardSourceFilter,
 } from "@/features/dashboard/source-filter-state";
 import {
     type AiRenameState,
@@ -508,18 +509,18 @@ const SOURCE_DRAWER_FOCUSABLE_SELECTOR =
 const DETAIL_FOCUSABLE_SELECTOR =
     'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
 const DASHBOARD_WORKSTATION_SHELL_CLASS_NAME =
-    "grid h-screen min-h-[720px] grid-cols-[264px_1fr] bg-background transition-[grid-template-columns] duration-[320ms] ease-[var(--ease-out)] data-[sidebar-collapsed=true]:grid-cols-[56px_1fr] max-[860px]:h-auto max-[860px]:min-h-[100svh] max-[860px]:grid-cols-[minmax(0,1fr)] max-[860px]:overflow-x-clip";
+    "grid h-screen min-h-[720px] grid-cols-[264px_1fr] [background:var(--dashboard-canvas)] transition-[grid-template-columns] duration-[320ms] ease-[var(--ease-out)] data-[sidebar-collapsed=true]:grid-cols-[56px_1fr] max-[860px]:h-auto max-[860px]:min-h-[100svh] max-[860px]:grid-cols-[minmax(0,1fr)] max-[860px]:overflow-x-clip";
 
 const DASHBOARD_MAIN_CLASS_NAME =
     "flex h-screen min-w-0 flex-col max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border";
 const DASHBOARD_WORKSPACE_CLASS_NAME =
-    "grid flex-1 min-h-0 grid-cols-[380px_1fr] gap-4 px-5 pt-4 pb-5 max-[1439px]:grid-cols-[minmax(0,1fr)] min-[1024px]:max-[1439px]:group-data-[detail-state=open]/dashboard-workstation:grid-cols-[320px_minmax(0,1fr)] max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border";
+    "grid flex-1 min-h-0 grid-cols-[380px_1fr] gap-4 px-5 pt-4 pb-5 max-[860px]:grid-cols-[minmax(0,1fr)] max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border";
 const DASHBOARD_RECORDING_LIST_CARD_CLASS_NAME =
     "min-h-0 gap-0 rounded-2xl max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border";
 const DASHBOARD_DETAIL_PANEL_CLASS_NAME =
-    "flex min-h-0 min-w-0 flex-col gap-4 max-[1439px]:hidden min-[1024px]:max-[1439px]:group-data-[detail-state=open]/dashboard-workstation:flex max-[1024px]:fixed max-[1024px]:inset-2 max-[1024px]:z-[330] max-[1024px]:overflow-y-auto max-[1024px]:rounded-lg max-[1024px]:bg-background max-[1024px]:p-4 max-[1024px]:shadow-lg max-[1024px]:group-data-[detail-state=open]/dashboard-workstation:flex";
+    "flex min-h-0 min-w-0 flex-col gap-4 max-[860px]:hidden max-[860px]:fixed max-[860px]:inset-2 max-[860px]:z-[330] max-[860px]:overflow-y-auto max-[860px]:rounded-lg max-[860px]:bg-background max-[860px]:p-4 max-[860px]:shadow-lg max-[860px]:group-data-[detail-state=open]/dashboard-workstation:flex";
 const DASHBOARD_DETAIL_SCRIM_CLASS_NAME =
-    "pointer-events-none fixed inset-0 z-[320] hidden bg-background/60 backdrop-blur-sm max-[1024px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[1024px]:group-data-[detail-state=open]/dashboard-workstation:block";
+    "pointer-events-none fixed inset-0 z-[320] hidden bg-background/60 backdrop-blur-sm max-[860px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[860px]:group-data-[detail-state=open]/dashboard-workstation:block";
 const DASHBOARD_RECORDING_LIST_CONTENT_CLASS_NAME = "flex min-h-0 flex-col p-0";
 const DASHBOARD_DETAIL_EMPTY_STATE_CLASS_NAME = "min-h-[280px] p-9 md:p-9";
 
@@ -539,7 +540,7 @@ const dashboardTopbarClassNames = {
 
 const dashboardSidebarCollapseClassNames = {
     sidebar:
-        "relative flex flex-col rounded-none border-r border-sidebar-border bg-sidebar/70 px-3 pt-4 pb-3 text-sidebar-foreground supports-[backdrop-filter]:backdrop-blur-[36px] supports-[backdrop-filter]:backdrop-saturate-[180%] group-data-[sidebar-collapsed=true]/dashboard-workstation:px-1.5 group-data-[sidebar-collapsed=true]/dashboard-workstation:pt-4 group-data-[sidebar-collapsed=true]/dashboard-workstation:pb-3 max-[860px]:hidden max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:fixed max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:top-0 max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:bottom-0 max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:left-0 max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:z-[310] max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:flex max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:max-w-[min(320px,calc(100vw-32px))]",
+        "relative flex flex-col rounded-none border border-(--sidebar-glass-border) border-r-(--sidebar-glass-border-end) [background:var(--sidebar-glass)] px-3 pt-4 pb-3 text-sidebar-foreground [box-shadow:var(--sidebar-glass-shadow)] backdrop-blur-(--sidebar-glass-blur) backdrop-saturate-(--sidebar-glass-saturate) group-data-[sidebar-collapsed=true]/dashboard-workstation:px-1.5 group-data-[sidebar-collapsed=true]/dashboard-workstation:pt-4 group-data-[sidebar-collapsed=true]/dashboard-workstation:pb-3 max-[860px]:hidden max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:fixed max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:top-0 max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:bottom-0 max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:left-0 max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:z-[310] max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:flex max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:max-w-[min(320px,calc(100vw-32px))]",
     hidden: "group-data-[sidebar-collapsed=true]/dashboard-workstation:hidden",
     brand: "group-data-[sidebar-collapsed=true]/dashboard-workstation:justify-center group-data-[sidebar-collapsed=true]/dashboard-workstation:px-0 group-data-[sidebar-collapsed=true]/dashboard-workstation:pt-1 group-data-[sidebar-collapsed=true]/dashboard-workstation:pb-4",
     favorite:
@@ -547,17 +548,19 @@ const dashboardSidebarCollapseClassNames = {
 } as const;
 
 const dashboardBrandClassNames = {
-    wrapper: "flex items-center gap-2 px-2 pt-1 pb-4",
-    image: "size-9 rounded-md",
-    name: "text-sm font-semibold text-sidebar-foreground",
-    subtitle: "mt-px text-xs font-medium text-muted-foreground",
+    wrapper: "flex items-center gap-2.5 px-2 pt-1 pb-4",
+    image: "size-9 rounded-[9px]",
+    name: "text-[15px] leading-[normal] font-semibold tracking-[-0.012em] text-(--fg-primary)",
+    subtitle:
+        "mt-px text-[11px] leading-[normal] font-medium text-(--fg-tertiary)",
 } as const;
 
 const dashboardNavClassNames = {
     root: "flex flex-1 flex-col gap-0.5 overflow-y-auto pb-3",
     sectionLabel:
-        "px-2.5 pt-3.5 pb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground",
-    favoriteCount: "min-w-6 justify-center px-1.5 font-mono",
+        "px-2.5 pt-3.5 pb-1.5 text-[10px] leading-[normal] font-semibold uppercase tracking-[0.08em] text-(--fg-tertiary)",
+    favoriteCount:
+        "ml-auto min-w-[22px] justify-center rounded-[5px] border border-(--sidebar-count-border) bg-(--sidebar-count-bg) px-1.5 py-px text-center font-mono text-[11px] leading-[1.45] font-medium text-(--fg-tertiary) data-[state=selected]:border-(--sidebar-count-active-border) data-[state=selected]:bg-(--sidebar-count-active-bg) data-[state=selected]:text-(--fg-primary)",
 } as const;
 
 const SOURCE_ORDER = [
@@ -600,7 +603,8 @@ const FAVORITES: { value: DashboardFavoriteFilter; icon: typeof Mic }[] = [
 ];
 const dashboardTabPaneHiddenClassName = "[&[hidden]]:hidden";
 
-const DASHBOARD_SIDEBAR_FOOTER_CLASS_NAME = "border-t border-border pt-2.5";
+const DASHBOARD_SIDEBAR_FOOTER_CLASS_NAME =
+    "border-t border-(--line-hairline) pt-2.5";
 
 const DASHBOARD_RECORDING_LIST_HEADER_CLASS_NAME =
     "border-b border-border px-3 pt-3 pb-2.5";
@@ -665,8 +669,8 @@ const dashboardSearchActivityClassNames = {
 } as const;
 
 const dashboardButtonClassNames = {
-    nav: "w-full justify-start gap-2.5 px-2.5 text-muted-foreground data-[state=selected]:bg-sidebar-accent data-[state=selected]:text-sidebar-accent-foreground",
-    sync: "text-muted-foreground",
+    nav: "h-auto w-full justify-start gap-2.5 rounded-[9px] border border-transparent px-2.5 py-[7px] has-[>svg]:px-2.5 text-left text-[13px] leading-[normal] font-medium text-(--fg-secondary) hover:bg-(--sidebar-item-hover-bg) hover:text-(--fg-primary) focus-visible:border-(--sidebar-item-focus-border) focus-visible:bg-(--sidebar-item-focus-bg) focus-visible:text-(--fg-primary) focus-visible:ring-(--sidebar-item-focus-ring) [&_svg]:size-4 [&_svg]:opacity-85 [&_svg]:[stroke-width:1.7] data-[state=selected]:border-(--sidebar-item-active-border) data-[state=selected]:bg-(--sidebar-item-active-bg) data-[state=selected]:text-(--fg-primary) data-[state=selected]:[box-shadow:var(--sidebar-item-active-shadow)] data-[state=selected]:[&_svg]:opacity-100",
+    sync: "rounded-lg text-(--fg-secondary) hover:bg-(--bg-recessed) hover:text-(--fg-primary) [&_svg]:size-4 [&_svg]:[stroke-width:1.8]",
     drawerTrigger:
         "relative hidden h-[2px] w-[22.5px] px-[11.25px] py-px after:absolute after:-inset-[21px] after:content-[''] max-[860px]:inline-flex",
     sidebarCollapse:
@@ -681,34 +685,39 @@ const dashboardSourceErrorClassName =
     "px-[10px] py-1.5 font-sans text-[11.5px] font-medium text-destructive";
 
 const dashboardSourceClassNames = {
-    root: "group/source-provider relative h-auto w-full justify-start gap-2.5 px-2.5 py-2 text-left text-sm text-muted-foreground data-[state=selected]:text-foreground data-[state=connected-active]:text-foreground data-[state=sync-error]:text-foreground data-[state=disabled]:opacity-50",
-    mark: "inline-flex size-[18px] flex-none items-center justify-center overflow-hidden rounded-sm data-[state=no-results]:opacity-60 data-[state=needs-setup]:opacity-60 data-[state=needs-setup]:grayscale data-[state=disabled]:grayscale",
+    root: "group/source-provider relative h-auto w-full justify-start gap-2.5 rounded-[9px] border border-transparent px-2.5 py-[7px] has-[>svg]:px-2.5 text-left text-[13px] leading-[normal] font-medium text-(--fg-secondary) hover:bg-(--sidebar-item-hover-bg) hover:text-(--fg-primary) focus-visible:border-(--sidebar-item-focus-border) focus-visible:bg-(--sidebar-item-focus-bg) focus-visible:text-(--fg-primary) focus-visible:ring-(--sidebar-item-focus-ring) disabled:opacity-[0.55] data-[active=true]:border-(--sidebar-item-active-border) data-[active=true]:bg-(--sidebar-item-active-bg) data-[active=true]:[box-shadow:var(--sidebar-item-active-shadow)] data-[state=connected-active]:text-(--fg-primary) data-[state=sync-error]:text-(--fg-primary) data-[state=no-results]:text-(--fg-tertiary) data-[state=needs-setup]:text-(--fg-tertiary) data-[state=disabled]:text-(--fg-tertiary) data-[state=disabled]:opacity-[0.55]",
+    mark: "inline-flex size-[18px] flex-none items-center justify-center overflow-hidden rounded-[4px] border border-(--sidebar-source-mark-border) bg-(--sidebar-source-mark-bg) data-[variant=letter]:bg-(--sidebar-source-letter-bg) data-[state=no-results]:opacity-65 data-[state=needs-setup]:opacity-60 data-[state=needs-setup]:grayscale data-[state=disabled]:grayscale-[0.7]",
     markImage: "block size-[18px] max-w-none object-contain align-baseline",
     markImageCover: "object-cover",
-    markLetter: "text-xs font-bold text-muted-foreground",
-    clear: "h-6 w-fit gap-1 rounded-full px-2 text-xs",
-    action: "ml-1.5 h-6 flex-none cursor-pointer rounded-full px-2 text-xs whitespace-nowrap data-[action=retry]:hidden data-[action=retry]:text-destructive data-[action=connect]:text-primary group-hover/source-provider:data-[action=retry]:inline-flex group-focus-within/source-provider:data-[action=retry]:inline-flex group-data-[sidebar-collapsed=true]/dashboard-workstation:hidden",
-    status: "ml-0.5 size-1.5 min-w-1.5 self-center rounded-full border-0 p-0 data-[effect=ring]:ring-2 data-[effect=ring]:ring-secondary data-[tone=disabled]:bg-muted-foreground/40 data-[tone=err]:bg-destructive data-[tone=err]:ring-2 data-[tone=err]:ring-destructive/15 data-[tone=ok]:bg-primary data-[tone=syncing]:animate-[bpulse_1.2s_ease-in-out_infinite] data-[tone=syncing]:bg-primary data-[tone=syncing]:ring-2 data-[tone=syncing]:ring-primary/15 data-[tone=warn]:bg-secondary-foreground",
-    count: "min-w-[22px] px-1.5 text-center font-mono text-xs data-[tone=active]:text-foreground data-[tone=empty]:line-through data-[tone=err]:text-destructive",
+    markLetter: "text-[9px] leading-[normal] font-bold text-(--fg-secondary)",
+    action: "ml-1.5 h-[22px] flex-none cursor-pointer gap-1 rounded-full border border-(--sidebar-action-border) bg-(--sidebar-action-bg) px-[9px] has-[>svg]:px-[9px] text-[11px] leading-none font-semibold whitespace-nowrap text-(--fg-secondary) shadow-none hover:bg-(--sidebar-action-hover-bg) hover:text-(--fg-primary) [&_svg]:size-[11px] [&_svg]:opacity-85 [&_svg]:[stroke-width:2] data-[action=connect]:border-[color-mix(in_srgb,var(--accent)_35%,transparent)] data-[action=connect]:bg-(--accent-soft) data-[action=connect]:text-(--accent) data-[action=retry-sync]:hidden data-[action=retry-sync]:border-[color-mix(in_srgb,var(--signal-danger)_30%,transparent)] data-[action=retry-sync]:bg-[color-mix(in_srgb,var(--signal-danger)_12%,var(--bg-elevated))] data-[action=retry-sync]:text-(--signal-danger) group-hover/source-provider:data-[action=retry-sync]:inline-flex group-focus-within/source-provider:data-[action=retry-sync]:inline-flex group-data-[sidebar-collapsed=true]/dashboard-workstation:hidden",
+    status: "ml-0.5 size-1.5 min-w-1.5 flex-none self-center rounded-full border-0 p-0 data-[tone=disabled]:bg-(--graphite-400) data-[tone=err]:bg-(--signal-danger) data-[tone=err]:ring-2 data-[tone=err]:ring-[color-mix(in_srgb,var(--signal-danger)_24%,transparent)] data-[tone=ok]:bg-(--signal-success) data-[tone=syncing]:animate-[bpulse_1.2s_ease-in-out_infinite] data-[tone=syncing]:bg-(--signal-info) data-[tone=syncing]:ring-2 data-[tone=syncing]:ring-[color-mix(in_srgb,var(--signal-info)_24%,transparent)] data-[tone=warn]:bg-(--signal-warning) data-[effect=ring]:ring-2 data-[effect=ring]:ring-[color-mix(in_srgb,var(--signal-warning)_24%,transparent)]",
+    count: "ml-auto min-w-[22px] justify-center rounded-[5px] border border-(--sidebar-count-border) bg-(--sidebar-count-bg) px-1.5 py-px text-center font-mono text-[11px] leading-[1.45] font-medium text-(--fg-tertiary) data-[tone=active]:border-(--sidebar-count-active-border) data-[tone=active]:bg-(--sidebar-count-active-bg) data-[tone=active]:text-(--fg-primary) data-[tone=empty]:border-(--line-hairline) data-[tone=empty]:bg-transparent data-[tone=empty]:text-(--fg-disabled) data-[tone=empty]:line-through data-[tone=err]:border-[color-mix(in_srgb,var(--signal-danger)_28%,transparent)] data-[tone=err]:bg-[color-mix(in_srgb,var(--signal-danger)_14%,transparent)] data-[tone=err]:text-(--signal-danger) group-hover/source-provider:data-[tone=err]:hidden group-focus-within/source-provider:data-[tone=err]:hidden",
 } as const;
 
 const sourceFilterClassNames = {
-    clear: "size-4 p-0 text-muted-foreground",
+    clear: "size-4 rounded-full p-0 text-(--fg-tertiary) hover:bg-(--bg-recessed) hover:text-(--fg-primary) [&_svg]:size-[9px] [&_svg]:[stroke-width:2]",
     librarySearchFilterClear: "size-4 p-0 text-muted-foreground",
-    action: "ml-1.5 h-6 flex-none cursor-pointer rounded-full px-2 text-xs whitespace-nowrap data-[action=open-settings]:text-primary data-[action=retry]:text-destructive data-[action=widen]:text-primary",
-    clearAll: "h-6 px-2 text-sm",
+    action: "ml-auto h-auto gap-1 rounded-[4px] px-1.5 py-0.5 text-[11px] leading-[normal] font-semibold text-current hover:bg-transparent hover:underline [&_svg]:size-3",
+    clearAll:
+        "h-auto rounded-[4px] px-1.5 py-0.5 text-[11px] leading-[normal] font-semibold text-(--accent) no-underline hover:bg-(--accent-soft) hover:no-underline",
 } as const;
 
 const sourceFilterStackClassNames = {
-    root: "flex min-w-0 flex-row flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground",
-    from: "inline-flex min-w-0 max-w-full flex-[0_1_auto] items-baseline truncate leading-6",
-    strong: "whitespace-nowrap font-semibold text-foreground",
+    root: "flex min-w-0 flex-row flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-(--dashboard-stack-border) bg-(--dashboard-stack-bg) px-3 py-2 text-[11.5px] leading-[normal] font-medium text-(--fg-tertiary)",
+    from: "inline-flex min-w-0 max-w-full flex-[0_1_auto] items-baseline truncate leading-[22px]",
+    strong: "whitespace-nowrap font-bold text-(--fg-secondary)",
     separator:
-        "inline-flex h-6 w-2.5 flex-none select-none items-center justify-center text-sm leading-none text-muted-foreground/60",
-    chip: "h-6 max-w-full gap-1.5 pl-2 pr-1",
+        "inline-flex h-[22px] w-2.5 flex-none select-none items-center justify-center text-[13px] leading-none text-(--fg-disabled)",
+    chip: "h-[22px] max-w-full flex-none gap-1.5 rounded-full border border-(--dashboard-stack-chip-border) bg-(--dashboard-stack-chip-bg) pr-1 pl-1.5 text-[11.5px] leading-none font-semibold text-(--fg-primary)",
+    chipMark:
+        "inline-flex size-3.5 flex-none items-center justify-center overflow-hidden rounded-[4px] border border-(--sidebar-source-mark-border) bg-(--sidebar-source-mark-bg) text-[8px] font-bold text-(--fg-secondary)",
+    chipMarkImage: "block size-3.5 max-w-none object-contain",
     label: "truncate",
-    info: "inline-flex min-w-0 flex-[0_1_auto] items-center truncate leading-6 text-muted-foreground",
-    infoStrong: "mx-0.5 font-semibold text-foreground",
+    info: "inline-flex min-w-0 flex-[0_1_auto] items-center truncate leading-[22px] text-(--fg-tertiary)",
+    infoStrong: "mx-0.5 font-bold text-(--fg-secondary)",
+    banner: "mt-0.5 flex w-full flex-[0_0_100%] items-center gap-2 rounded-md border border-(--line-hairline) bg-(--bg-elevated) px-2.5 py-1.5 text-[11.5px] leading-[normal] font-medium text-(--fg-secondary) [&>svg]:size-3.5 [&>svg]:flex-none data-[state=sync-error]:border-[color-mix(in_srgb,var(--signal-danger)_24%,transparent)] data-[state=sync-error]:bg-[color-mix(in_srgb,var(--signal-danger)_8%,transparent)] data-[state=sync-error]:text-(--signal-danger) data-[state=no-results]:border-[color-mix(in_srgb,var(--signal-warning)_28%,transparent)] data-[state=no-results]:bg-[color-mix(in_srgb,var(--signal-warning)_10%,transparent)] data-[state=no-results]:text-(--signal-warning) data-[state=needs-setup]:border-[color-mix(in_srgb,var(--signal-info)_26%,transparent)] data-[state=needs-setup]:bg-[color-mix(in_srgb,var(--signal-info)_8%,transparent)] data-[state=needs-setup]:text-(--signal-info) data-[state=expired]:border-[color-mix(in_srgb,var(--signal-warning)_28%,transparent)] data-[state=expired]:bg-[color-mix(in_srgb,var(--signal-warning)_10%,transparent)] data-[state=expired]:text-(--signal-warning)",
+    bannerText: "min-w-0 flex-1",
     libraryRoot:
         "mt-1.5 flex items-center gap-1.5 font-sans text-xs font-medium text-muted-foreground",
     libraryLabel: "truncate",
@@ -1441,6 +1450,45 @@ function SourceReportEmptyGlyph() {
     return <FileText aria-hidden="true" focusable="false" />;
 }
 
+// Web kit SourceRow pills draw their glyphs as single paths; lucide splits
+// them, which antialiases differently at 11px.
+function SourceActionConnectGlyph() {
+    return (
+        <svg
+            aria-hidden="true"
+            data-icon="inline-start"
+            fill="none"
+            focusable="false"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            viewBox="0 0 24 24"
+        >
+            <path d="M12 5v14M5 12h14" />
+        </svg>
+    );
+}
+
+function SourceActionRetryGlyph() {
+    return (
+        <svg
+            aria-hidden="true"
+            data-icon="inline-start"
+            fill="none"
+            focusable="false"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            viewBox="0 0 24 24"
+        >
+            <path d="M21 12a9 9 0 1 1-9-9" />
+            <path d="M21 3v6h-6" />
+        </svg>
+    );
+}
+
 async function readResponseError(response: Response, fallback: string) {
     try {
         const data = (await response.json()) as { error?: unknown };
@@ -1523,6 +1571,10 @@ export function Workstation({
     const [moreOpen, setMoreOpen] = useState(false);
     const [tagOpen, setTagOpen] = useState(false);
     const [availableTags, setAvailableTags] = useState<RecordingTag[]>([]);
+    const [tagCatalog, setTagCatalog] = useState<{
+        selectedTagFilter: DashboardTagFilter;
+        tags: RecordingTag[];
+    } | null>(null);
     const [tagLoadError, setTagLoadError] = useState("");
     const [aiOpen, setAiOpen] = useState(false);
     const [aiState, setAiState] = useState<AiRenameState>("loading");
@@ -1578,9 +1630,7 @@ export function Workstation({
     const activityOverlayRef = useRef<HTMLDivElement | null>(null);
     const tagFilterRef = useRef<HTMLDivElement | null>(null);
     const detailPanelRef = useRef<HTMLElement | null>(null);
-    const detailCloseRef = useRef<HTMLButtonElement | null>(null);
     const detailBackRef = useRef<HTMLButtonElement | null>(null);
-    const detailWasMobileRef = useRef(false);
     const recordingRowRefs = useRef(new Map<string, HTMLButtonElement>());
     const restoreActivityFocusRef = useRef(false);
     const activityFocusRestoreTimerRefs = useRef<number[]>([]);
@@ -2048,6 +2098,14 @@ export function Workstation({
 
     const sourceCounts = useMemo(() => {
         const counts = new Map<string, number>();
+        if (recordingFacets?.sources) {
+            for (const [provider, total] of Object.entries(
+                recordingFacets.sources,
+            )) {
+                counts.set(provider, total);
+            }
+            return counts;
+        }
         for (const recording of liveRecordings) {
             counts.set(
                 recording.sourceProvider,
@@ -2055,7 +2113,14 @@ export function Workstation({
             );
         }
         return counts;
-    }, [liveRecordings]);
+    }, [liveRecordings, recordingFacets]);
+
+    const libraryRecordingTotal = recordingFacets?.sources
+        ? Object.values(recordingFacets.sources).reduce(
+              (total, value) => total + value,
+              0,
+          )
+        : liveRecordings.length;
 
     const filteredRecordings = useMemo(() => {
         const normalizedQuery = query.trim().toLocaleLowerCase();
@@ -2092,7 +2157,7 @@ export function Workstation({
         }
         return recordingFacets?.timeline ?? counts;
     }, [filteredRecordings, recordingFacets]);
-    const tagFilterOptions = useMemo(() => {
+    const listedTagFilterOptions = useMemo(() => {
         const tags = new Map<
             string,
             { id: string; name: string; count: number }
@@ -2171,6 +2236,59 @@ export function Workstation({
         }
         return options;
     }, [filteredRecordings, language, recordingFacets, selectedTagFilter, t]);
+    const selectedTagAvailability = resolveSelectedTagFilterAvailability(
+        selectedTagFilter,
+        listedTagFilterOptions.map((option) => option.value),
+        // Only trust a catalog fetched for the current selection.
+        tagCatalog?.selectedTagFilter === selectedTagFilter
+            ? tagCatalog.tags
+            : null,
+    );
+    const selectedTagEmptyLabel =
+        selectedTagAvailability.kind === "empty"
+            ? selectedTagAvailability.label
+            : null;
+    const tagFilterOptions = useMemo(() => {
+        if (selectedTagEmptyLabel === null) return listedTagFilterOptions;
+        const options = listedTagFilterOptions.filter(
+            (option) => option.value !== "untagged",
+        );
+        options.push({
+            value: selectedTagFilter,
+            label: selectedTagEmptyLabel,
+            count: 0,
+        });
+        return [
+            ...options,
+            ...listedTagFilterOptions.filter(
+                (option) => option.value === "untagged",
+            ),
+        ];
+    }, [listedTagFilterOptions, selectedTagEmptyLabel, selectedTagFilter]);
+    const selectedTagUnlisted = selectedTagAvailability.kind !== "listed";
+
+    // biome-ignore lint/correctness/useExhaustiveDependencies: refresh the tag catalog whenever facets or the selected tag change while it is unlisted.
+    useEffect(() => {
+        if (!selectedTagUnlisted) return;
+        let active = true;
+        fetch("/api/recording-tags")
+            .then((response) => (response.ok ? response.json() : null))
+            .then((data: { tags?: RecordingTag[] } | null) => {
+                if (active) {
+                    setTagCatalog({
+                        selectedTagFilter,
+                        tags: data?.tags ?? [],
+                    });
+                }
+            })
+            .catch(() => {
+                // An unreadable catalog degrades to the "all" fallback.
+                if (active) setTagCatalog({ selectedTagFilter, tags: [] });
+            });
+        return () => {
+            active = false;
+        };
+    }, [recordingFacets, selectedTagFilter, selectedTagUnlisted]);
     const listEntries = useMemo(() => {
         const entries: {
             groupId: string;
@@ -2342,6 +2460,7 @@ export function Workstation({
 
     useEffect(() => {
         if (
+            selectedTagAvailability.kind === "pending" ||
             tagFilterOptions.some(
                 (option) => option.value === selectedTagFilter,
             )
@@ -2352,7 +2471,12 @@ export function Workstation({
             available: tagFilterOptions.map((option) => option.value),
             type: "reconcile-tags",
         });
-    }, [selectedTagFilter, tagFilterOptions, updateDashboardFilterState]);
+    }, [
+        selectedTagAvailability.kind,
+        selectedTagFilter,
+        tagFilterOptions,
+        updateDashboardFilterState,
+    ]);
     const dataSourceByProvider = useMemo(
         () =>
             new Map(
@@ -4042,7 +4166,7 @@ export function Workstation({
     }, [tagFilterOpen]);
 
     useEffect(() => {
-        const media = window.matchMedia("(max-width: 1023px)");
+        const media = window.matchMedia("(max-width: 860px)");
         const updateDetailViewport = () =>
             setDetailMobileViewport(media.matches);
 
@@ -4105,14 +4229,13 @@ export function Workstation({
     }, [detailMobileViewport, detailOpen]);
 
     useEffect(() => {
-        if (detailOpen && !detailMobileViewport && detailWasMobileRef.current) {
-            const focusFrame = window.requestAnimationFrame(() => {
-                detailCloseRef.current?.focus({ preventScroll: true });
-            });
-            detailWasMobileRef.current = detailMobileViewport;
-            return () => window.cancelAnimationFrame(focusFrame);
+        if (
+            detailOpen &&
+            !detailMobileViewport &&
+            document.activeElement === detailBackRef.current
+        ) {
+            detailPanelRef.current?.focus({ preventScroll: true });
         }
-        detailWasMobileRef.current = detailMobileViewport;
     }, [detailMobileViewport, detailOpen]);
 
     useEffect(() => {
@@ -4931,6 +5054,7 @@ export function Workstation({
                         {t("sourceProviderRows.heading")}
                     </div>
                     <div
+                        className="flex flex-col gap-0.5"
                         data-compact={collapsed ? "true" : "false"}
                         data-list="dashboard-sources"
                         data-state={
@@ -4941,18 +5065,6 @@ export function Workstation({
                                   : "ready"
                         }
                     >
-                        {source !== "all" ? (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                type="button"
-                                className={dashboardSourceClassNames.clear}
-                                data-control="dashboard-source-clear"
-                                onClick={() => selectSource("all")}
-                            >
-                                {t("sourceProviderRows.clear")}
-                            </Button>
-                        ) : null}
                         {dataSourcesError ? (
                             <div
                                 className={dashboardSourceErrorClassName}
@@ -4963,9 +5075,6 @@ export function Workstation({
                             </div>
                         ) : null}
                         {sourceRows.map((item) => {
-                            const settingsTarget = sourceNeedsSettings(
-                                item.status,
-                            );
                             const disabledSourceRow = sourceRowDisabled(
                                 item.status,
                             );
@@ -5032,21 +5141,9 @@ export function Workstation({
                                     key={item.key}
                                     onClick={() => {
                                         if (disabledSourceRow) return;
-                                        if (settingsTarget) {
-                                            selectSource(item.key);
-                                            window.localStorage.setItem(
-                                                SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY,
-                                                item.key,
-                                            );
-                                            openSettings("data-sources");
-                                            return;
-                                        }
-                                        selectSource(
-                                            toggleDashboardSourceFilter(
-                                                source,
-                                                item.key,
-                                            ),
-                                        );
+                                        // SOT: every row (setup/re-auth included) selects; the inline pill opens
+                                        // Settings and clearing goes through the stack chip.
+                                        selectSource(item.key);
                                         setDrawerOpen(false);
                                     }}
                                 >
@@ -5098,23 +5195,41 @@ export function Workstation({
                                     >
                                         {item.label}
                                     </span>
-                                    <Badge
-                                        aria-hidden="true"
-                                        variant="ghost"
-                                        className={cn(
-                                            dashboardSourceClassNames.status,
-                                            sourceRowCollapsed &&
-                                                "absolute bottom-1 right-1",
-                                        )}
-                                        data-effect={
-                                            sourceRowState === "expired"
-                                                ? "ring"
-                                                : undefined
-                                        }
-                                        data-part="source-provider-status"
-                                        data-state={sourceRowState}
-                                        data-tone={sourceStatusTone}
-                                    />
+                                    {sourceRowState === "needs-setup" ? null : (
+                                        <Badge
+                                            aria-hidden="true"
+                                            variant="ghost"
+                                            className={cn(
+                                                dashboardSourceClassNames.status,
+                                                sourceRowCollapsed &&
+                                                    "absolute bottom-1 right-1",
+                                            )}
+                                            data-effect={
+                                                sourceRowState === "expired"
+                                                    ? "ring"
+                                                    : undefined
+                                            }
+                                            data-part="source-provider-status"
+                                            data-state={sourceRowState}
+                                            data-tone={sourceStatusTone}
+                                        />
+                                    )}
+                                    {actionKind === null ||
+                                    actionKind === "retry" ? (
+                                        <Badge
+                                            variant="ghost"
+                                            className={cn(
+                                                dashboardSourceClassNames.count,
+                                                sourceRowCollapsed && "hidden",
+                                            )}
+                                            data-count={`src:${item.key}`}
+                                            data-part="source-provider-count"
+                                            data-state={sourceRowState}
+                                            data-tone={sourceCountTone}
+                                        >
+                                            {visibleCount}
+                                        </Badge>
+                                    ) : null}
                                     {actionKind ? (
                                         <Button
                                             asChild
@@ -5177,28 +5292,14 @@ export function Workstation({
                                             >
                                                 {actionKind === "retry" ||
                                                 actionKind === "reauth" ? (
-                                                    <RefreshCw data-icon="inline-start" />
+                                                    <SourceActionRetryGlyph />
                                                 ) : (
-                                                    <Plus data-icon="inline-start" />
+                                                    <SourceActionConnectGlyph />
                                                 )}
                                                 {actionLabel}
                                             </span>
                                         </Button>
-                                    ) : (
-                                        <Badge
-                                            variant="ghost"
-                                            className={cn(
-                                                dashboardSourceClassNames.count,
-                                                sourceRowCollapsed && "hidden",
-                                            )}
-                                            data-count={`src:${item.key}`}
-                                            data-part="source-provider-count"
-                                            data-state={sourceRowState}
-                                            data-tone={sourceCountTone}
-                                        >
-                                            {visibleCount}
-                                        </Badge>
-                                    )}
+                                    ) : null}
                                 </Button>
                             );
                         })}
@@ -5210,13 +5311,13 @@ export function Workstation({
                     data-part="dashboard-sidebar-footer"
                 >
                     <div
-                        className="group/dashboard-sync flex items-center gap-2.5 rounded-lg border border-sidebar-border bg-sidebar-accent px-2.5 py-2 text-sidebar-accent-foreground group-data-[sidebar-collapsed=true]/dashboard-workstation:justify-center group-data-[sidebar-collapsed=true]/dashboard-workstation:p-2"
+                        className="group/dashboard-sync flex items-center gap-2.5 rounded-xl border border-(--glass-border) bg-(--glass-tint-subtle) px-2.5 py-2 text-(--fg-primary) group-data-[sidebar-collapsed=true]/dashboard-workstation:justify-center group-data-[sidebar-collapsed=true]/dashboard-workstation:p-2"
                         data-panel="dashboard-sync"
                         data-state={syncButtonState}
                         data-sync-state={syncButtonState}
                     >
                         <span
-                            className="size-2 rounded-full bg-primary group-data-[state=error]/dashboard-sync:bg-destructive group-data-[state=queued]/dashboard-sync:animate-[bpulse_1.4s_ease-in-out_infinite] group-data-[state=running]/dashboard-sync:animate-[bpulse_1.4s_ease-in-out_infinite]"
+                            className="size-2 flex-none rounded-full bg-(--signal-success) ring-3 ring-[color-mix(in_srgb,var(--signal-success)_22%,transparent)] group-data-[state=error]/dashboard-sync:bg-(--signal-danger) group-data-[state=error]/dashboard-sync:ring-[color-mix(in_srgb,var(--signal-danger)_22%,transparent)] group-data-[state=queued]/dashboard-sync:animate-[bpulse_1.4s_ease-in-out_infinite] group-data-[state=queued]/dashboard-sync:bg-(--signal-info) group-data-[state=queued]/dashboard-sync:ring-[color-mix(in_srgb,var(--signal-info)_22%,transparent)] group-data-[state=running]/dashboard-sync:animate-[bpulse_1.4s_ease-in-out_infinite] group-data-[state=running]/dashboard-sync:bg-(--signal-info) group-data-[state=running]/dashboard-sync:ring-[color-mix(in_srgb,var(--signal-info)_22%,transparent)]"
                             data-part="dashboard-sync-indicator"
                         />
                         <div
@@ -5227,7 +5328,7 @@ export function Workstation({
                             data-part="dashboard-sync-text"
                         >
                             <div
-                                className="text-xs font-semibold text-sidebar-foreground"
+                                className="text-xs leading-[normal] font-semibold text-(--fg-primary)"
                                 data-part="dashboard-sync-title"
                                 id="dashboard-sync-title"
                             >
@@ -5235,7 +5336,7 @@ export function Workstation({
                                 BetterAINote
                             </div>
                             <div
-                                className="mt-px font-mono text-xs font-medium text-muted-foreground"
+                                className="mt-px font-mono text-[11px] leading-[normal] font-medium text-(--fg-tertiary)"
                                 data-part="dashboard-sync-subtitle"
                                 id="dashboard-sync-subtitle"
                             >
@@ -5953,9 +6054,7 @@ export function Workstation({
                                                     sourceFilterStackClassNames.strong
                                                 }
                                             >
-                                                {t(
-                                                    "dashboardFavorites.allRecordings",
-                                                )}
+                                                {getFavoriteLabel(favorite, t)}
                                             </b>
                                         </span>
                                         <span
@@ -5973,6 +6072,33 @@ export function Workstation({
                                             }
                                             data-part="source-filter-chip"
                                         >
+                                            <span
+                                                aria-hidden="true"
+                                                className={
+                                                    sourceFilterStackClassNames.chipMark
+                                                }
+                                                data-part="source-filter-chip-mark"
+                                            >
+                                                {selectedSourceRow?.icon ? (
+                                                    // biome-ignore lint/performance/noImgElement: provider marks are fixed local assets.
+                                                    <img
+                                                        src={
+                                                            selectedSourceRow.icon
+                                                        }
+                                                        alt=""
+                                                        width={14}
+                                                        height={14}
+                                                        className={cn(
+                                                            sourceFilterStackClassNames.chipMarkImage,
+                                                            selectedSourceRow.cover &&
+                                                                dashboardSourceClassNames.markImageCover,
+                                                        )}
+                                                    />
+                                                ) : (
+                                                    (selectedSourceRow
+                                                        ?.label[0] ?? "·")
+                                                )}
+                                            </span>
                                             <span
                                                 className={
                                                     sourceFilterStackClassNames.label
@@ -6008,97 +6134,16 @@ export function Workstation({
                                             }
                                             data-part="source-filter-info"
                                         >
-                                            {sourceFilterStackMessage ||
-                                                `${t("sourceFilterStack.showing")} `}
-                                            {sourceFilterStackMessage ? null : (
-                                                <>
-                                                    <b
-                                                        className={
-                                                            sourceFilterStackClassNames.infoStrong
-                                                        }
-                                                    >
-                                                        {
-                                                            filteredRecordings.length
-                                                        }
-                                                    </b>{" "}
-                                                    / {liveRecordings.length}
-                                                </>
-                                            )}
+                                            {`${t("sourceFilterStack.showing")} `}
+                                            <b
+                                                className={
+                                                    sourceFilterStackClassNames.infoStrong
+                                                }
+                                            >
+                                                {recordingPage.total}
+                                            </b>{" "}
+                                            / {libraryRecordingTotal}
                                         </span>
-                                        {sourceFilterStackState ===
-                                        "sync-error" ? (
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                type="button"
-                                                className={
-                                                    sourceFilterClassNames.action
-                                                }
-                                                data-control="source-filter-retry-sync"
-                                                data-action="retry"
-                                                data-part="source-filter-action"
-                                                onClick={() =>
-                                                    void runManualSync()
-                                                }
-                                            >
-                                                <RefreshCw data-icon="inline-start" />
-                                                {t(
-                                                    "sourceFilterStack.retrySync",
-                                                )}
-                                            </Button>
-                                        ) : null}
-                                        {sourceFilterStackState ===
-                                        "no-results" ? (
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                type="button"
-                                                className={
-                                                    sourceFilterClassNames.action
-                                                }
-                                                data-control="source-filter-widen"
-                                                data-action="widen"
-                                                data-part="source-filter-action"
-                                                onClick={() => {
-                                                    selectFavorite("all");
-                                                    applyListMode("timeline");
-                                                    setQuery("");
-                                                }}
-                                            >
-                                                {t(
-                                                    "sourceFilterStack.widenFilter",
-                                                )}
-                                            </Button>
-                                        ) : null}
-                                        {selectedSourceRow &&
-                                        sourceNeedsSettings(
-                                            selectedSourceRow.status,
-                                        ) ? (
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                type="button"
-                                                className={
-                                                    sourceFilterClassNames.action
-                                                }
-                                                data-control="source-filter-open-settings"
-                                                data-action="open-settings"
-                                                data-part="source-filter-action"
-                                                onClick={() => {
-                                                    window.localStorage.setItem(
-                                                        SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY,
-                                                        selectedSourceRow.key,
-                                                    );
-                                                    openSettings(
-                                                        "data-sources",
-                                                    );
-                                                }}
-                                            >
-                                                {t(
-                                                    "sourceFilterStack.openSettings",
-                                                )}
-                                            </Button>
-                                        ) : null}
                                         <Button
                                             variant="link"
                                             size="sm"
@@ -6111,6 +6156,113 @@ export function Workstation({
                                         >
                                             {t("sourceFilterStack.clearAll")}
                                         </Button>
+                                        {sourceFilterStackMessage ? (
+                                            <div
+                                                className={
+                                                    sourceFilterStackClassNames.banner
+                                                }
+                                                data-part="source-filter-banner"
+                                                data-state={
+                                                    sourceFilterStackState
+                                                }
+                                            >
+                                                {sourceFilterStackState ===
+                                                "sync-error" ? (
+                                                    <CircleAlert aria-hidden="true" />
+                                                ) : sourceFilterStackState ===
+                                                  "no-results" ? (
+                                                    <Search aria-hidden="true" />
+                                                ) : (
+                                                    <SettingsGlyph aria-hidden="true" />
+                                                )}
+                                                <span
+                                                    className={
+                                                        sourceFilterStackClassNames.bannerText
+                                                    }
+                                                    data-part="source-filter-message"
+                                                >
+                                                    {sourceFilterStackMessage}
+                                                </span>
+                                                {sourceFilterStackState ===
+                                                "sync-error" ? (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        type="button"
+                                                        className={
+                                                            sourceFilterClassNames.action
+                                                        }
+                                                        data-control="source-filter-retry-sync"
+                                                        data-action="retry"
+                                                        data-part="source-filter-action"
+                                                        onClick={() =>
+                                                            void runManualSync()
+                                                        }
+                                                    >
+                                                        <RefreshCw data-icon="inline-start" />
+                                                        {t(
+                                                            "sourceFilterStack.retrySync",
+                                                        )}
+                                                    </Button>
+                                                ) : null}
+                                                {sourceFilterStackState ===
+                                                "no-results" ? (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        type="button"
+                                                        className={
+                                                            sourceFilterClassNames.action
+                                                        }
+                                                        data-control="source-filter-widen"
+                                                        data-action="widen"
+                                                        data-part="source-filter-action"
+                                                        onClick={() => {
+                                                            selectFavorite(
+                                                                "all",
+                                                            );
+                                                            applyListMode(
+                                                                "timeline",
+                                                            );
+                                                            setQuery("");
+                                                        }}
+                                                    >
+                                                        {t(
+                                                            "sourceFilterStack.widenFilter",
+                                                        )}
+                                                    </Button>
+                                                ) : null}
+                                                {selectedSourceRow &&
+                                                sourceNeedsSettings(
+                                                    selectedSourceRow.status,
+                                                ) ? (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        type="button"
+                                                        className={
+                                                            sourceFilterClassNames.action
+                                                        }
+                                                        data-control="source-filter-open-settings"
+                                                        data-action="open-settings"
+                                                        data-part="source-filter-action"
+                                                        onClick={() => {
+                                                            window.localStorage.setItem(
+                                                                SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY,
+                                                                selectedSourceRow.key,
+                                                            );
+                                                            openSettings(
+                                                                "data-sources",
+                                                            );
+                                                        }}
+                                                    >
+                                                        {t(
+                                                            "sourceFilterStack.openSettings",
+                                                        )}
+                                                    </Button>
+                                                ) : null}
+                                            </div>
+                                        ) : null}
                                     </output>
                                 ) : null}
                                 {librarySearchFilter ? (
@@ -6434,23 +6586,9 @@ export function Workstation({
                                 >
                                     <Button
                                         aria-label={t(
-                                            "recordingDetail.shell.closeDetail",
-                                        )}
-                                        className="hidden min-[1024px]:max-[1439px]:inline-flex"
-                                        data-control="dashboard-detail-close"
-                                        onClick={() => closeRecordingDetail()}
-                                        ref={detailCloseRef}
-                                        size="icon-sm"
-                                        type="button"
-                                        variant="ghost"
-                                    >
-                                        <X aria-hidden="true" />
-                                    </Button>
-                                    <Button
-                                        aria-label={t(
                                             "recordingDetail.shell.backToList",
                                         )}
-                                        className="hidden max-[1024px]:inline-flex"
+                                        className="hidden max-[860px]:inline-flex"
                                         data-control="dashboard-detail-back"
                                         onClick={() => closeRecordingDetail()}
                                         ref={detailBackRef}
