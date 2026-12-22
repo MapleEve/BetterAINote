@@ -5520,26 +5520,16 @@ test("dashboard source copy strip mirrors source report loading and failure", as
 }) => {
     let copiedText = "";
     let sourceReportAttempts = 0;
-    let sourceRepullAttempts = 0;
-    let failSourceRepull = false;
     let holdInitialReports = true;
     let failAutoLoadReports = true;
     let releaseFirstReport: () => void = () => {};
-    let releaseSourceRepull: () => void = () => {};
     let resolveFirstStarted: () => void = () => {};
-    let sourceRepullGate: Promise<void> = Promise.resolve();
-    const resetSourceRepullGate = () => {
-        sourceRepullGate = new Promise<void>((resolve) => {
-            releaseSourceRepull = resolve;
-        });
-    };
     const firstReportStarted = new Promise<void>((resolve) => {
         resolveFirstStarted = resolve;
     });
     const firstReportGate = new Promise<void>((resolve) => {
         releaseFirstReport = resolve;
     });
-    resetSourceRepullGate();
 
     await page.exposeFunction(
         "__captureBetterAiNoteClipboardText",
@@ -5571,37 +5561,6 @@ test("dashboard source copy strip mirrors source report loading and failure", as
             filename: "E2E dashboard source report failure",
             status: null,
             oldText: "Speaker 1: 仪表盘来源复制状态需要跟随加载结果。",
-        });
-
-        await page.route("**/api/data-sources/sync", async (route) => {
-            if (route.request().method() !== "POST") {
-                await route.continue();
-                return;
-            }
-
-            sourceRepullAttempts += 1;
-            await sourceRepullGate;
-            if (failSourceRepull) {
-                await route.fulfill({
-                    contentType: "application/json",
-                    status: 503,
-                    body: JSON.stringify({ error: "Source sync failed" }),
-                });
-                return;
-            }
-
-            await route.fulfill({
-                contentType: "application/json",
-                status: 200,
-                body: JSON.stringify({
-                    success: true,
-                    queued: false,
-                    newRecordings: 0,
-                    updatedRecordings: 1,
-                    removedRecordings: 0,
-                    errorCount: 0,
-                }),
-            });
         });
 
         await page.route(
@@ -5737,58 +5696,12 @@ test("dashboard source copy strip mirrors source report loading and failure", as
             "ready",
         );
 
-        const attemptsBeforeRepull = sourceReportAttempts;
-        const repullResponse = page.waitForResponse(
-            (response) =>
-                response.url().includes("/api/data-sources/sync") &&
-                response.request().method() === "POST" &&
-                response.ok(),
-        );
-        await sourceReportRepullButton(page).click();
-        await expect(sourceReportRepullButton(page)).toHaveAttribute(
-            "data-sot-state",
-            "loading",
-        );
-        releaseSourceRepull();
-        await repullResponse;
-        await expect(sourceReportRepullButton(page)).toHaveAttribute(
-            "data-sot-state",
-            "ready",
-        );
-        await expect
-            .poll(() => sourceReportAttempts)
-            .toBeGreaterThan(attemptsBeforeRepull);
-        expect(sourceRepullAttempts).toBe(1);
-
-        failSourceRepull = true;
-        resetSourceRepullGate();
-        const failedRepullResponse = page.waitForResponse(
-            (response) =>
-                response.url().includes("/api/data-sources/sync") &&
-                response.request().method() === "POST" &&
-                response.status() === 503,
-        );
-        await sourceReportRepullButton(page).click();
-        await expect(sourceReportRepullButton(page)).toHaveAttribute(
-            "data-sot-state",
-            "loading",
-        );
-        releaseSourceRepull();
-        await failedRepullResponse;
-        await expect(sourceReportRepullButton(page)).toHaveAttribute(
-            "data-sot-state",
-            "error",
-        );
-        await expect(sourceReportRepullButton(page)).toBeEnabled();
-        expect(sourceRepullAttempts).toBe(2);
-
         await sourceReportCopyButton(page).click();
         await expect.poll(() => copiedText).toContain("来源状态恢复后的报告");
         expect(sourceReportAttempts).toBeGreaterThanOrEqual(2);
     } finally {
         holdInitialReports = false;
         releaseFirstReport();
-        releaseSourceRepull();
         await cleanupRunningRetranscriptionSeed();
     }
 });

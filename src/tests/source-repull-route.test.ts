@@ -110,7 +110,7 @@ describe("source repull registry", () => {
 
         expect(status).toMatchObject({ state: "succeeded", reason: null });
         expect(status.finishedAt).toEqual(expect.any(String));
-        expect(getSourceRepullStatus("user-1", recordingId)).toEqual(status);
+        expect(getSourceRepullStatus("user-1", recordingId).state).toBe("idle");
     });
 
     it("starts a fresh run after the previous one finished", async () => {
@@ -150,6 +150,39 @@ describe("source repull registry", () => {
         });
         expect(JSON.stringify(consoleError.mock.calls)).not.toContain("secret");
         consoleError.mockRestore();
+    });
+
+    it("forgets successful runs once they settle", async () => {
+        const recordingId = nextRecordingId();
+        (repullSourceRecordingForUser as Mock).mockResolvedValue({
+            recordingId,
+        });
+
+        await repullRecordingSource("user-1", recordingId);
+
+        expect(getSourceRepullStatus("user-1", recordingId).state).toBe("idle");
+    });
+
+    it("keeps a failure until source data is updated after it", async () => {
+        const recordingId = nextRecordingId();
+        (repullSourceRecordingForUser as Mock).mockRejectedValue(
+            new SourceRepullError("source-repull-failed"),
+        );
+        const failed = await repullRecordingSource("user-1", recordingId);
+        const finishedAt = failed.finishedAt ?? "";
+        const before = new Date(Date.parse(finishedAt) - 1000).toISOString();
+        const after = new Date(Date.parse(finishedAt) + 1000).toISOString();
+
+        expect(getSourceRepullStatus("user-1", recordingId).state).toBe(
+            "failed",
+        );
+        expect(getSourceRepullStatus("user-1", recordingId, before).state).toBe(
+            "failed",
+        );
+        expect(getSourceRepullStatus("user-1", recordingId, after).state).toBe(
+            "idle",
+        );
+        expect(getSourceRepullStatus("user-1", recordingId).state).toBe("idle");
     });
 
     it("maps failure reasons to HTTP statuses", () => {
