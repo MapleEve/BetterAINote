@@ -345,4 +345,67 @@ describe("preview database foundation", () => {
             rmSync(tempDir, { force: true, recursive: true });
         }
     });
+
+    it("keeps the newest transcript per recording before enforcing one transcript per recording", async () => {
+        const tempDir = mkdtempSync(
+            path.join(os.tmpdir(), "betterainote-transcript-unique-"),
+        );
+        const databasePath = path.join(tempDir, "preview.db");
+        const layout = getDatabaseLayout(databasePath);
+
+        try {
+            runMigrate(databasePath);
+            const client = createClient({
+                url: pathToFileURL(layout.transcripts).href,
+            });
+            try {
+                await client.execute(
+                    "DROP INDEX transcriptions_recording_id_unique",
+                );
+                for (const [id, createdAt] of [
+                    ["older", 1000],
+                    ["newer", 2000],
+                ] as const) {
+                    await client.execute({
+                        sql: "INSERT INTO transcriptions (id, recording_id, user_id, text, provider, model, created_at) VALUES (?, 'rec-dup', 'user-1', ?, 'test', 'test', ?)",
+                        args: [id, `synthetic ${id}`, createdAt],
+                    });
+                    await client.execute({
+                        sql: "INSERT INTO transcript_segments (id, user_id, recording_id, transcription_id, transcript_origin, text, content_hash, sort_seq_ms) VALUES (?, 'user-1', 'rec-dup', ?, 'local', 'synthetic', 'hash', 0)",
+                        args: [`segment-${id}`, id],
+                    });
+                }
+            } finally {
+                client.close();
+            }
+
+            runMigrate(databasePath);
+            runMigrate(databasePath);
+
+            const check = createClient({
+                url: pathToFileURL(layout.transcripts).href,
+            });
+            try {
+                const rows = await check.execute(
+                    "SELECT id FROM transcriptions WHERE recording_id = 'rec-dup'",
+                );
+                expect(rows.rows.map((row) => row.id)).toEqual(["newer"]);
+                const segments = await check.execute(
+                    "SELECT transcription_id FROM transcript_segments WHERE recording_id = 'rec-dup'",
+                );
+                expect(
+                    segments.rows.map((row) => row.transcription_id),
+                ).toEqual(["newer"]);
+                await expect(
+                    check.execute(
+                        "INSERT INTO transcriptions (id, recording_id, user_id, text, provider, model) VALUES ('third', 'rec-dup', 'user-1', 'synthetic', 'test', 'test')",
+                    ),
+                ).rejects.toThrow();
+            } finally {
+                check.close();
+            }
+        } finally {
+            rmSync(tempDir, { force: true, recursive: true });
+        }
+    });
 });

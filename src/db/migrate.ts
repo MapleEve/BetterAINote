@@ -134,6 +134,48 @@ async function ensureLibraryCompatibility(databasePath: string) {
     }
 }
 
+async function ensureTranscriptsCompatibility(databasePath: string) {
+    const client = createClient({ url: resolveDatabaseUrl(databasePath) });
+
+    try {
+        // Older databases may hold several local transcripts for one
+        // recording. Keep the newest one (and its segments) before adding the
+        // uniqueness guarantee.
+        await client.execute("BEGIN IMMEDIATE");
+        try {
+            const duplicates = `
+                SELECT id FROM transcriptions AS candidate
+                WHERE EXISTS (
+                    SELECT 1 FROM transcriptions AS newer
+                    WHERE newer.recording_id = candidate.recording_id
+                      AND (
+                          newer.created_at > candidate.created_at
+                          OR (
+                              newer.created_at = candidate.created_at
+                              AND newer.rowid > candidate.rowid
+                          )
+                      )
+                )
+            `;
+            await client.execute(
+                `DELETE FROM transcript_segments WHERE transcription_id IN (${duplicates})`,
+            );
+            await client.execute(
+                `DELETE FROM transcriptions WHERE id IN (${duplicates})`,
+            );
+            await client.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS transcriptions_recording_id_unique ON transcriptions (recording_id)",
+            );
+            await client.execute("COMMIT");
+        } catch (error) {
+            await client.execute("ROLLBACK");
+            throw error;
+        }
+    } finally {
+        await client.close();
+    }
+}
+
 async function ensureVoiceprintsCompatibility(databasePath: string) {
     const client = createClient({ url: resolveDatabaseUrl(databasePath) });
 
@@ -204,6 +246,7 @@ const runMigrate = async () => {
         layout.transcripts,
         "./src/db/migrations/transcripts",
     );
+    await ensureTranscriptsCompatibility(layout.transcripts);
     await migrateDatabase(
         layout.voiceprints,
         "./src/db/migrations/voiceprints",

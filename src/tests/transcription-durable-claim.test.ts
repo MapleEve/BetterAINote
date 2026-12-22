@@ -492,7 +492,9 @@ describe("durable transcription job claims", () => {
                 result: payload.result,
                 providerName: "voice-transcribe",
                 model: "vt",
-                generateTitle: false,
+                // The first apply failed before the title step, so the
+                // replay still owes the title.
+                generateTitle: true,
             });
         }
         expect(await readJob()).toMatchObject({
@@ -609,7 +611,7 @@ describe("durable transcription job claims", () => {
         expect(calls).toHaveLength(2);
         expect(calls[0]?.[0]).toMatchObject({ generateTitle: true });
         expect(calls[1]?.[0]).toMatchObject({
-            generateTitle: false,
+            generateTitle: true,
             result: completedFallback().result,
         });
         expect(await readJob()).toMatchObject({ status: "succeeded" });
@@ -715,5 +717,81 @@ describe("durable transcription job claims", () => {
             processed: 0,
         });
         expect(submitVoiceTranscribeJob).not.toHaveBeenCalled();
+    });
+
+    it("skips the title on replay once an earlier apply got past it", async () => {
+        await insertJob({
+            status: "processing",
+            provider: "default",
+            remote_status: "completed",
+            claim_generation: 1,
+        });
+        await client.execute({
+            sql: "INSERT INTO transcription_job_finalizations (job_id, claim_generation, provider, model, payload) VALUES ('job-1', 1, 'openai', 'whisper-1', ?)",
+            args: [
+                JSON.stringify({
+                    result: { text: "stored", detectedLanguage: null },
+                    applyAttempts: 0,
+                    titleGenerated: true,
+                }),
+            ],
+        });
+
+        await processDueTranscriptionJobs(1);
+
+        expect(persistTranscriptionResult).toHaveBeenCalledWith(
+            expect.objectContaining({ generateTitle: false }),
+        );
+        expect(await readJob()).toMatchObject({ status: "succeeded" });
+    });
+
+    it("marks the title as done after an apply so a later replay does not repeat it", async () => {
+        await insertJob({});
+        (transcribeRecording as Mock).mockResolvedValue(completedFallback());
+        // Lose the claim right after the title marker is stored, so the
+        // success write-back is fenced off and the outbox row survives.
+        await client.execute(
+            "CREATE TRIGGER steal_claim AFTER UPDATE ON transcription_job_finalizations BEGIN UPDATE transcription_jobs SET claim_token = 'next-owner' WHERE id = NEW.job_id; END",
+        );
+
+        await processDueTranscriptionJobs(1);
+
+        const rows = await client.execute(
+            "SELECT payload FROM transcription_job_finalizations WHERE job_id = 'job-1'",
+        );
+        expect(JSON.parse(String(rows.rows[0]?.payload))).toMatchObject({
+            titleGenerated: true,
+        });
+        expect(await readJob()).toMatchObject({
+            status: "processing",
+            claim_token: "next-owner",
+        });
+    });
+
+    it("re-checks ownership before each shard write", async () => {
+        await insertJob({});
+        (transcribeRecording as Mock).mockResolvedValue(completedFallback());
+        const ownership: boolean[] = [];
+        (persistTranscriptionResult as Mock).mockImplementationOnce(
+            async ({ isOwned }: { isOwned: () => Promise<boolean> }) => {
+                ownership.push(await isOwned());
+                await client.execute(
+                    "UPDATE transcription_jobs SET claim_token = 'next-owner' WHERE id = 'job-1'",
+                );
+                ownership.push(await isOwned());
+                throw new Error("Transcription claim lost before shard write");
+            },
+        );
+
+        await processDueTranscriptionJobs(1);
+
+        expect(ownership).toEqual([true, false]);
+        // The new owner keeps the stored result; nothing was failed or released.
+        expect(await readJob()).toMatchObject({
+            status: "processing",
+            claim_token: "next-owner",
+            last_error: null,
+        });
+        expect(await countFinalizations()).toBe(1);
     });
 });
