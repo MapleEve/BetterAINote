@@ -550,11 +550,13 @@ export function RecordingWorkstation({
                 operationVersion === transcriptionOperationVersionRef.current &&
                 currentRecordingIdRef.current === recording.id
             ) {
+                // The status request failed, not the job; stop showing it
+                // as running without claiming that it failed.
                 setTranscriptionSnapshot((current) => ({
                     transcript: current.transcript,
-                    job: { status: "failed", remoteStatus: null },
+                    job: null,
                 }));
-                toast.error(t("transcription.failedToLoad"));
+                toast.error(t("transcription.statusUnavailable"));
             }
         });
 

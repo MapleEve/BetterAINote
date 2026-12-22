@@ -38,6 +38,13 @@ const WORKER_SOURCE_ACTIONS = {
     },
 };
 
+const IDLE_REPULL = {
+    state: "idle",
+    startedAt: null,
+    finishedAt: null,
+    reason: null,
+};
+
 describe("source-report route", () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -161,11 +168,13 @@ describe("source-report route", () => {
             summaryMarkdown: "# Summary\n- Follow up",
             detail: {
                 provider: "ticnote",
-                status: "available",
+                status: "synced",
                 sections: ["transcript", "summary", "detail"],
                 language: "zh",
             },
             sourceActions: WORKER_SOURCE_ACTIONS,
+            sourceUpdatedAt: null,
+            repull: IDLE_REPULL,
         });
     });
 
@@ -330,10 +339,12 @@ describe("source-report route", () => {
             summaryMarkdown: "# 会议简报\n- 跟进事项",
             detail: {
                 provider: "dingtalk-a1",
-                status: "available",
+                status: "synced",
                 sections: ["transcript", "summary", "detail"],
             },
             sourceActions: WORKER_SOURCE_ACTIONS,
+            sourceUpdatedAt: null,
+            repull: IDLE_REPULL,
         });
     });
 
@@ -408,10 +419,12 @@ describe("source-report route", () => {
             summaryMarkdown: "# Summary\n- Action item",
             detail: {
                 provider: "feishu-minutes",
-                status: "available",
+                status: "synced",
                 sections: ["transcript", "summary", "detail"],
             },
             sourceActions: WORKER_SOURCE_ACTIONS,
+            sourceUpdatedAt: null,
+            repull: IDLE_REPULL,
         });
     });
 
@@ -558,6 +571,7 @@ describe("source-report route", () => {
                                 id: "rec-sensitive",
                                 sourceProvider: "ticnote",
                                 filename: "Private Meeting Name",
+                                startTime: new Date("2026-04-22T06:00:00.000Z"),
                             },
                         ]),
                     }),
@@ -572,6 +586,13 @@ describe("source-report route", () => {
                             payload: sensitivePayload,
                             createdAt: new Date("2026-04-23T10:00:00.000Z"),
                             updatedAt: new Date("2026-04-23T10:05:00.000Z"),
+                        },
+                        {
+                            artifactType: "official-summary",
+                            provider: "ticnote",
+                            markdownContent: "Summary",
+                            createdAt: new Date("2026-04-23T10:00:00.000Z"),
+                            updatedAt: new Date("2026-04-24T08:00:00.000Z"),
                         },
                     ]),
                 }),
@@ -591,12 +612,13 @@ describe("source-report route", () => {
 
         expect(body.detail).toEqual({
             provider: "ticnote",
-            status: "available",
-            sections: ["detail"],
+            status: "synced",
+            sections: ["summary", "detail"],
             language: "zh",
-            createdAt: "2026-04-23T10:00:00.000Z",
-            updatedAt: "2026-04-23T10:05:00.000Z",
+            recordedAt: "2026-04-22T06:00:00.000Z",
+            updatedAt: "2026-04-24T08:00:00.000Z",
         });
+        expect(body.sourceUpdatedAt).toBe("2026-04-24T08:00:00.000Z");
         expect(body.sourceActions).toEqual(WORKER_SOURCE_ACTIONS);
         expect(serialized).not.toContain("upstream-secret-rec");
         expect(serialized).not.toContain("secret-org");

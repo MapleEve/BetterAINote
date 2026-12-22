@@ -16,7 +16,10 @@ interface UploadOptions {
     model: string;
     language?: string;
     responseFormat?: string;
+    signal?: AbortSignal;
 }
+
+const FORMAT_REJECTED_STATUSES = new Set([400, 404, 415, 422]);
 
 export async function uploadAudioForTranscription(
     audioBuffer: Buffer,
@@ -57,15 +60,21 @@ export async function uploadAudioForTranscription(
                 Authorization: `Bearer ${options.apiKey}`,
             },
             body: requestForm,
+            signal: options.signal,
         });
     };
 
     let effectiveResponseFormat = responseFormat;
     let response = await sendRequest(effectiveResponseFormat);
 
-    if (!response.ok && effectiveResponseFormat === "diarized_json") {
+    if (
+        !response.ok &&
+        effectiveResponseFormat === "diarized_json" &&
+        FORMAT_REJECTED_STATUSES.has(response.status)
+    ) {
         // Some providers (e.g. Azure Whisper) do not support diarized_json.
-        // Fall back to verbose_json without failing the whole transcription.
+        // Fall back to verbose_json only when the provider rejected the
+        // format; any other failure may already have been processed.
         effectiveResponseFormat = "verbose_json";
         response = await sendRequest(effectiveResponseFormat);
     }

@@ -656,7 +656,9 @@ describe("recording query route with real isolated SQLite", () => {
                 )
                 SELECT
                     'bulk-' || value,
-                    'rec-00',
+                    -- One transcript per recording: distinct ids that have no
+                    -- library row still push the bind list past the limit.
+                    'bulk-rec-' || value,
                     ?,
                     'Bulk transcript candidate',
                     'local',

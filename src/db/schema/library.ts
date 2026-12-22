@@ -153,6 +153,13 @@ export const transcriptionJobs = sqliteTable(
         lastPolledAt: timestampMs("last_polled_at"),
         completedAt: timestampMs("completed_at"),
         nextPollAt: timestampMs("next_poll_at"),
+        // Worker-internal claim and submission bookkeeping; never serialized.
+        claimToken: text("claim_token"),
+        claimGeneration: integer("claim_generation").notNull().default(0),
+        claimExpiresAt: timestampMs("claim_expires_at"),
+        claimHeartbeatAt: timestampMs("claim_heartbeat_at"),
+        submissionKey: text("submission_key"),
+        submissionState: text("submission_state"),
         createdAt: timestampMs("created_at").notNull().defaultNow(),
         updatedAt: timestampMs("updated_at").notNull().defaultNow(),
     },
@@ -165,10 +172,27 @@ export const transcriptionJobs = sqliteTable(
     }),
 );
 
+// Successful provider results wait here until every shard write has been
+// applied, so a crashed or fenced worker can replay them without the provider.
+export const transcriptionJobFinalizations = sqliteTable(
+    "transcription_job_finalizations",
+    {
+        jobId: text("job_id")
+            .primaryKey()
+            .references(() => transcriptionJobs.id, { onDelete: "cascade" }),
+        claimGeneration: integer("claim_generation").notNull(),
+        provider: text("provider").notNull(),
+        model: text("model").notNull(),
+        payload: jsonText<unknown>("payload").notNull(),
+        createdAt: timestampMs("created_at").notNull().defaultNow(),
+    },
+);
+
 export const librarySchema = {
     sourceDevices,
     recordings,
     recordingTags,
     recordingTagAssignments,
     transcriptionJobs,
+    transcriptionJobFinalizations,
 };

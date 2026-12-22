@@ -4,6 +4,7 @@
 服务端同步 worker、状态和同步记录主实现。
 
 ## 真实文件
+- `source-repull.ts`
 - `sync-recordings.ts`
 - `worker-state.ts`
 - `worker.ts`

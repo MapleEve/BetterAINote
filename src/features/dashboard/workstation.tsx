@@ -63,6 +63,7 @@ import {
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { Spinner } from "@/components/ui/spinner";
 import { DashboardRecordingPlayerControls } from "@/features/dashboard/components/dashboard-recording-player-controls";
 import {
     LibrarySearch,
@@ -97,6 +98,8 @@ import {
 } from "@/features/dashboard/filter-state";
 import {
     adaptRecordingListFacets,
+    applyRecordingTagAssignmentToFacets,
+    applyRecordingTagCatalogToFacets,
     buildRecordingListQueryParams,
     getRecordingTimelineFilter,
     type RecordingListFacets,
@@ -145,6 +148,7 @@ import {
     SourceReportMetricCards,
     SourceReportMissingNotice,
     SourceReportPane,
+    SourceReportRepullError,
     SourceReportSection,
     SourceReportSegment,
     SourceReportSegmentSkeleton,
@@ -156,6 +160,10 @@ import {
     SourceReportSummaryLine,
     type SourceReportTone,
 } from "@/features/source-report/primitives";
+import {
+    type SourceRepullSnapshot,
+    useSourceRepull,
+} from "@/features/source-report/use-source-repull";
 import { type SyncWorkerErrorReason, useAutoSync } from "@/hooks/use-auto-sync";
 import { useRecordingPlayback } from "@/hooks/use-recording-playback";
 import {
@@ -173,7 +181,10 @@ import {
 } from "@/lib/platform/browser-shell";
 import { writeBrowserClipboardText } from "@/lib/platform/clipboard";
 import { hasBrowserWindow } from "@/lib/platform/runtime";
-import type { RecordingTag } from "@/lib/recording-tags";
+import {
+    applyRecordingTagCatalog,
+    type RecordingTag,
+} from "@/lib/recording-tags";
 import {
     getTranscriptionJobDisplayState,
     isActiveTranscriptionJob,
@@ -183,7 +194,7 @@ import {
     type PublicTranscriptionJob,
 } from "@/lib/transcription/job-state";
 import { cn } from "@/lib/utils";
-import { getDataSources, runDataSourcesSync } from "@/services/data-sources";
+import { getDataSources } from "@/services/data-sources";
 import {
     pollRecordingTranscription,
     queueRecordingTranscription,
@@ -421,7 +432,6 @@ type DashboardCopyFeedback = {
 } | null;
 type SourceReportViewState = "idle" | "loading" | "loaded" | "error";
 type SourceReportCopyState = "ready" | "missing" | "loading" | "error";
-type SourceRepullState = "idle" | "loading" | "success" | "error";
 type SourceReportSegmentData = {
     speaker?: string | null;
     startMs?: number | null;
@@ -451,6 +461,8 @@ type SourceReportData = {
         openSource?: SourceOpenAction | null;
         repullSource?: SourceActionAvailability | null;
     } | null;
+    repull?: SourceRepullSnapshot | null;
+    sourceUpdatedAt?: string | null;
 };
 type SourceReportSnapshot = {
     recordingId: string | null;
@@ -1591,8 +1603,6 @@ export function Workstation({
         data: null,
         error: "",
     });
-    const [sourceRepullState, setSourceRepullState] =
-        useState<SourceRepullState>("idle");
     const [dataSources, setDataSources] = useState<DataSourceDisplayState[]>(
         [],
     );
@@ -2691,6 +2701,28 @@ export function Workstation({
     const selectedRecordingHasSource = Boolean(
         selectedRecording?.sourceProvider,
     );
+    const handleRepulledSourceReport = useCallback(
+        (report: SourceReportData) => {
+            setSourceReport({
+                recordingId: selectedRecordingIdRef.current,
+                state: "loaded",
+                data: report,
+                error: "",
+            });
+            refreshBrowserRoute(router);
+        },
+        [router],
+    );
+    const {
+        state: sourceRepullState,
+        failureReason: sourceRepullFailureReason,
+        failureMessage: sourceRepullFailureMessage,
+        run: runSourceRepull,
+        resume: resumeSourceRepull,
+    } = useSourceRepull<SourceReportData>({
+        recordingId: selectedRecordingHasSource ? selectedRecordingId : null,
+        onReport: handleRepulledSourceReport,
+    });
     const {
         audioRef,
         audioSrc,
@@ -2929,7 +2961,9 @@ export function Workstation({
             "updatedAt",
             "syncedAt",
             "modifiedAt",
-        ]) ?? sourceReportRecordedAt;
+        ]) ??
+        sourceReportData?.sourceUpdatedAt ??
+        sourceReportRecordedAt;
     const sourceReportLanguage =
         sourceReportDetailText(sourceReportMetadata, [
             "language",
@@ -2967,22 +3001,62 @@ export function Workstation({
     const sourceReportSegmentCount =
         sourceReportData?.transcript?.segmentCount ??
         sourceReportDisplaySegments.length;
+    const sourceReportCopyField = (label: string, value: string | number) =>
+        `${label}${t("sourceReport.copyFieldSeparator")}${value}`;
     const sourceReportCopyText = sourceReportData
         ? [
-              `${t("recording.source")}: ${sourceReportProviderName}`,
-              `${t("sourceReport.transcriptStatus")}: ${sourceTranscriptStatusLabel}`,
-              `${t("sourceReport.summaryStatus")}: ${sourceSummaryStatusLabel}`,
-              `${t("sourceReport.segmentCount")}: ${sourceReportSegmentCount}`,
+              sourceReportCopyField(
+                  t("recording.source"),
+                  sourceReportProviderName,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.transcriptStatus"),
+                  sourceTranscriptStatusLabel,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.summaryStatus"),
+                  sourceSummaryStatusLabel,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.segmentCount"),
+                  sourceReportSegmentCount,
+              ),
               "",
               t("sourceReport.sourceInformation"),
-              `${t("recording.source")}: ${sourceReportProviderName}`,
-              `${t("sourceReport.status")}: ${sourceReportSyncStatusLabel}`,
-              `${t("sourceReport.recordedAt")}: ${formatSourceReportDate(sourceReportRecordedAt)}`,
-              `${t("sourceReport.updatedAt")}: ${formatSourceReportDate(sourceReportUpdatedAt)}`,
-              `${t("sourceReport.readableContent")}: ${sourceReportReadable}`,
-              `${t("sourceReport.sourceTitle")}: ${sourceReportTitle}`,
-              `${t("sourceReport.language")}: ${sourceReportLanguage}`,
-              `${t("sourceReport.duration")}: ${selectedRecording ? formatDuration(selectedRecording.duration) : "--"}`,
+              sourceReportCopyField(
+                  t("recording.source"),
+                  sourceReportProviderName,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.status"),
+                  sourceReportSyncStatusLabel,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.recordedAt"),
+                  formatSourceReportDate(sourceReportRecordedAt),
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.updatedAt"),
+                  formatSourceReportDate(sourceReportUpdatedAt),
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.readableContent"),
+                  sourceReportReadable,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.sourceTitle"),
+                  sourceReportTitle,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.language"),
+                  sourceReportLanguage,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.duration"),
+                  selectedRecording
+                      ? formatDuration(selectedRecording.duration)
+                      : "--",
+              ),
               sourceSummaryText ? "" : null,
               sourceSummaryText || null,
           ]
@@ -3033,16 +3107,67 @@ export function Workstation({
     const aiUnavailableHint = aiUnavailableIsService
         ? t("recordingDetail.ai.serviceHint")
         : null;
+    const liveRecordingsRef = useRef(liveRecordings);
+    liveRecordingsRef.current = liveRecordings;
+    const availableTagsRef = useRef(availableTags);
+    availableTagsRef.current = availableTags;
     const applyDashboardRecordingTags = useCallback(
         (recordingId: string, tags: RecordingTag[]) => {
+            const previousTags =
+                liveRecordingsRef.current.find(
+                    (item) => item.id === recordingId,
+                )?.tags ?? [];
+            liveRecordingsRef.current = liveRecordingsRef.current.map((item) =>
+                item.id === recordingId ? { ...item, tags } : item,
+            );
             setLiveRecordings((items) =>
                 items.map((item) =>
                     item.id === recordingId ? { ...item, tags } : item,
                 ),
             );
+            const membershipChanged =
+                previousTags.length !== tags.length ||
+                previousTags.some(
+                    (tag) => !tags.some((next) => next.id === tag.id),
+                );
+            if (!membershipChanged) return;
+            if (
+                favorite === "tags" ||
+                (listMode === "tags" && selectedTagFilter !== "all")
+            ) {
+                setRecordingListRequestVersion((version) => version + 1);
+                return;
+            }
+            setRecordingFacets((facets) =>
+                applyRecordingTagAssignmentToFacets(facets, previousTags, tags),
+            );
         },
-        [],
+        [favorite, listMode, selectedTagFilter],
     );
+    const applyDashboardTagCatalog = useCallback((catalog: RecordingTag[]) => {
+        const removedTag = availableTagsRef.current.some(
+            (tag) => !catalog.some((next) => next.id === tag.id),
+        );
+        availableTagsRef.current = catalog;
+        setAvailableTags(catalog);
+        setLiveRecordings((items) =>
+            items.map((item) =>
+                item.tags.length === 0
+                    ? item
+                    : {
+                          ...item,
+                          tags: applyRecordingTagCatalog(item.tags, catalog),
+                      },
+            ),
+        );
+        if (removedTag) {
+            setRecordingListRequestVersion((version) => version + 1);
+            return;
+        }
+        setRecordingFacets((facets) =>
+            applyRecordingTagCatalogToFacets(facets, catalog),
+        );
+    }, []);
     const recordingNameById = useMemo(
         () =>
             new Map(
@@ -3257,6 +3382,7 @@ export function Workstation({
                 data: report,
                 error: "",
             });
+            resumeSourceRepull(report.repull);
         } catch (error) {
             if (
                 controller.signal.aborted ||
@@ -3281,7 +3407,12 @@ export function Workstation({
                 sourceReportRequestRef.current = null;
             }
         }
-    }, [selectedRecordingHasSource, selectedRecordingId, t]);
+    }, [
+        resumeSourceRepull,
+        selectedRecordingHasSource,
+        selectedRecordingId,
+        t,
+    ]);
 
     const handleCopyLocalTranscript = useCallback(async () => {
         if (!localTranscriptText.trim()) {
@@ -3354,23 +3485,9 @@ export function Workstation({
             return;
         }
 
-        setSourceRepullState("loading");
-        try {
-            await runDataSourcesSync();
-            setSourceRepullState("success");
-            await Promise.all([refreshStatus(), loadDataSources()]);
-            refreshBrowserRoute(router);
-            await loadSourceReport();
-            toast.success(t("sourceReport.repullComplete"));
-        } catch {
-            setSourceRepullState("error");
-            toast.error(t("sourceReport.repullFailed"));
-        }
+        await runSourceRepull();
     }, [
-        loadDataSources,
-        loadSourceReport,
-        refreshStatus,
-        router,
+        runSourceRepull,
         selectedRecordingId,
         sourceRepullAvailable,
         sourceRepullDisabled,
@@ -3608,17 +3725,17 @@ export function Workstation({
             })
                 .catch(() => {
                     if (!controller.signal.aborted) {
-                        // Leave the active set so a later retry can
-                        // resubscribe instead of staying silently busy.
+                        // The status request failed, not the job: drop the
+                        // stale snapshot instead of reporting a failed job, so
+                        // a later submission can resubscribe.
                         setLiveJobs((previous) => {
+                            if (!previous.has(recordingId)) return previous;
                             const next = new Map(previous);
-                            next.set(recordingId, {
-                                status: "failed",
-                                remoteStatus: null,
-                            });
+                            next.delete(recordingId);
                             return next;
                         });
-                        setRecordingRetxState(recordingId, "failed");
+                        setRecordingRetxState(recordingId, "idle");
+                        toast.error(t("transcription.statusUnavailable"));
                     }
                 })
                 .finally(() => {
@@ -3629,7 +3746,7 @@ export function Workstation({
                     }
                 });
         }
-    }, [activeTranscriptionRecordingIdsKey, setRecordingRetxState]);
+    }, [activeTranscriptionRecordingIdsKey, setRecordingRetxState, t]);
 
     useEffect(() => {
         const polls = transcriptionPollsRef.current;
@@ -4173,11 +4290,14 @@ export function Workstation({
     useEffect(() => {
         if (!tagOpen) return;
         let active = true;
-        fetch("/api/recording-tags")
-            .then((response) => (response.ok ? response.json() : null))
-            .then((data: { tags?: RecordingTag[] } | null) => {
+        fetch("/api/recording-tags", { cache: "no-store" })
+            .then((response) => {
+                if (!response.ok) throw new Error("Failed to load tags");
+                return response.json();
+            })
+            .then((data: { tags?: RecordingTag[] }) => {
                 if (!active) return;
-                setAvailableTags(data?.tags ?? []);
+                setAvailableTags(data.tags ?? []);
                 setTagLoadError("");
             })
             .catch(() => {
@@ -4273,7 +4393,6 @@ export function Workstation({
         setAiPreviewTitle("");
         setAiError("");
         setAiApplying(false);
-        setSourceRepullState("idle");
     }
 
     const runManualSync = useCallback(async () => {
@@ -7014,7 +7133,7 @@ export function Workstation({
                                                 availableTags={availableTags}
                                                 loadError={tagLoadError || null}
                                                 onAvailableTagsChange={
-                                                    setAvailableTags
+                                                    applyDashboardTagCatalog
                                                 }
                                                 onRecordingTagsChange={
                                                     applyDashboardRecordingTags
@@ -7808,14 +7927,33 @@ export function Workstation({
                                                                 }
                                                             >
                                                                 {sourceRepullState ===
-                                                                "loading"
-                                                                    ? t(
-                                                                          "sourceReport.repullingSource",
-                                                                      )
-                                                                    : t(
-                                                                          "sourceReport.repullSource",
-                                                                      )}
+                                                                "loading" ? (
+                                                                    <>
+                                                                        <Spinner
+                                                                            data-icon="inline-start"
+                                                                            aria-hidden="true"
+                                                                        />
+                                                                        {t(
+                                                                            "sourceReport.repullingSource",
+                                                                        )}
+                                                                    </>
+                                                                ) : (
+                                                                    t(
+                                                                        "sourceReport.repullSource",
+                                                                    )
+                                                                )}
                                                             </SourceReportActionButton>
+                                                            {sourceRepullFailureMessage ? (
+                                                                <SourceReportRepullError
+                                                                    reason={
+                                                                        sourceRepullFailureReason
+                                                                    }
+                                                                >
+                                                                    {
+                                                                        sourceRepullFailureMessage
+                                                                    }
+                                                                </SourceReportRepullError>
+                                                            ) : null}
                                                         </SourceReportActionRow>
                                                     </SourceReportSection>
                                                 </DashboardSourceReportState>

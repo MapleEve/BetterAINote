@@ -34,7 +34,7 @@ import {
 import { Workstation } from "@/features/dashboard/workstation";
 import { OnboardingForm } from "@/features/onboarding/components/onboarding-form";
 import { AiRenamePreviewCard } from "@/features/recordings/components/ai-rename-preview-card";
-import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
+import { RecordingTagManagerPanel } from "@/features/recordings/components/recording-tag-manager";
 import { RecordingWorkstation } from "@/features/recordings/workstation";
 import { SettingsContent } from "@/features/settings/components/settings-content";
 import { normalizeSettingsSection } from "@/features/settings/components/settings-dialog";
@@ -242,7 +242,7 @@ function renderRecordingRuntime() {
 
 function renderTagManagerRuntime(loadError?: string) {
     return renderToStaticMarkup(
-        React.createElement(RecordingTagManager, {
+        React.createElement(RecordingTagManagerPanel, {
             availableTags: [RUNTIME_TAG],
             loadError,
             onAvailableTagsChange: vi.fn(),
@@ -552,7 +552,7 @@ describe("full UI replacement regression coverage", () => {
         const ready = renderTagManagerRuntime();
         const failed = renderTagManagerRuntime("Unable to load tags");
 
-        expect(ready).toContain('data-control="recording-tag-manager"');
+        expect(ready).toContain('data-panel="recording-tag-manager"');
         expect(ready).toContain('data-control="recording-tag-toggle"');
         expect(ready).toContain('data-control="recording-tag-create"');
         expect(ready).toContain('aria-pressed="true"');
@@ -906,7 +906,7 @@ describe("full UI replacement regression coverage", () => {
     it("keeps inline OKLCH tag swatches removed from the SOT catalog", () => {
         const html = renderTagManagerRuntime();
 
-        expect(html).toContain('data-control="recording-tag-manager"');
+        expect(html).toContain('data-panel="recording-tag-manager"');
         expect(html).toContain("Review");
         expect(html).not.toMatch(/style="[^"]*(?:oklch|color-mix)\(/);
         expectProductFilesToExclude(
@@ -1030,7 +1030,7 @@ describe("full UI replacement regression coverage", () => {
         expect(recording).toContain("Runtime review");
         expect(recording).toContain('data-part="recording-source-record-tabs"');
         expect(login).toContain('data-slot="card"');
-        expect(tags).toContain('data-control="recording-tag-manager"');
+        expect(tags).toContain('data-panel="recording-tag-manager"');
         for (const html of [dataSources, appearance, recording, login, tags]) {
             expectNoTestOnlyContract(html);
         }
