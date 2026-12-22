@@ -545,7 +545,7 @@ export function LibrarySearch({
                                 <Button
                                     variant="ghost"
                                     size="xs"
-                                    className="h-[26px] rounded-[7px] px-2.5 font-semibold"
+                                    className="h-[26px] rounded-[7px] px-2.5 font-semibold text-[var(--fg-secondary)]"
                                     type="button"
                                     onClick={() => {
                                         setSearchRetry((value) => value + 1);
