@@ -456,6 +456,7 @@ type SourceReportData = {
         repullSource?: SourceActionAvailability | null;
     } | null;
     repull?: SourceRepullSnapshot | null;
+    sourceUpdatedAt?: string | null;
 };
 type SourceReportSnapshot = {
     recordingId: string | null;
@@ -2831,7 +2832,9 @@ export function Workstation({
             "updatedAt",
             "syncedAt",
             "modifiedAt",
-        ]) ?? sourceReportRecordedAt;
+        ]) ??
+        sourceReportData?.sourceUpdatedAt ??
+        sourceReportRecordedAt;
     const sourceReportLanguage =
         sourceReportDetailText(sourceReportMetadata, [
             "language",
@@ -2869,22 +2872,62 @@ export function Workstation({
     const sourceReportSegmentCount =
         sourceReportData?.transcript?.segmentCount ??
         sourceReportDisplaySegments.length;
+    const sourceReportCopyField = (label: string, value: string | number) =>
+        `${label}${t("sourceReport.copyFieldSeparator")}${value}`;
     const sourceReportCopyText = sourceReportData
         ? [
-              `${t("recording.source")}: ${sourceReportProviderName}`,
-              `${t("sourceReport.transcriptStatus")}: ${sourceTranscriptStatusLabel}`,
-              `${t("sourceReport.summaryStatus")}: ${sourceSummaryStatusLabel}`,
-              `${t("sourceReport.segmentCount")}: ${sourceReportSegmentCount}`,
+              sourceReportCopyField(
+                  t("recording.source"),
+                  sourceReportProviderName,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.transcriptStatus"),
+                  sourceTranscriptStatusLabel,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.summaryStatus"),
+                  sourceSummaryStatusLabel,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.segmentCount"),
+                  sourceReportSegmentCount,
+              ),
               "",
               t("sourceReport.sourceInformation"),
-              `${t("recording.source")}: ${sourceReportProviderName}`,
-              `${t("sourceReport.status")}: ${sourceReportSyncStatusLabel}`,
-              `${t("sourceReport.recordedAt")}: ${formatSourceReportDate(sourceReportRecordedAt)}`,
-              `${t("sourceReport.updatedAt")}: ${formatSourceReportDate(sourceReportUpdatedAt)}`,
-              `${t("sourceReport.readableContent")}: ${sourceReportReadable}`,
-              `${t("sourceReport.sourceTitle")}: ${sourceReportTitle}`,
-              `${t("sourceReport.language")}: ${sourceReportLanguage}`,
-              `${t("sourceReport.duration")}: ${selectedRecording ? formatDuration(selectedRecording.duration) : "--"}`,
+              sourceReportCopyField(
+                  t("recording.source"),
+                  sourceReportProviderName,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.status"),
+                  sourceReportSyncStatusLabel,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.recordedAt"),
+                  formatSourceReportDate(sourceReportRecordedAt),
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.updatedAt"),
+                  formatSourceReportDate(sourceReportUpdatedAt),
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.readableContent"),
+                  sourceReportReadable,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.sourceTitle"),
+                  sourceReportTitle,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.language"),
+                  sourceReportLanguage,
+              ),
+              sourceReportCopyField(
+                  t("sourceReport.duration"),
+                  selectedRecording
+                      ? formatDuration(selectedRecording.duration)
+                      : "--",
+              ),
               sourceSummaryText ? "" : null,
               sourceSummaryText || null,
           ]
