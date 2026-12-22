@@ -96,6 +96,7 @@ import {
     applyRecordingTagCatalogToFacets,
     buildRecordingListQueryParams,
     getRecordingTimelineFilter,
+    hasRecordingListFilter,
     type RecordingListFacets,
     type RecordingListTimelineFilter,
     reconcileRecordingSelection,
@@ -115,6 +116,8 @@ import {
     type AiRenameState,
     aiRenameApplyStep,
     aiRenameFailureFromResponse,
+    isSameAiRenameSession,
+    nextTitleGenerationConfigured,
 } from "@/features/recordings/ai-rename-flow";
 import { AiRenamePreviewCard as AiRenamePreview } from "@/features/recordings/components/ai-rename-preview-card";
 import {
@@ -166,7 +169,6 @@ import {
 } from "@/features/source-report/use-source-repull";
 import { type SyncWorkerErrorReason, useAutoSync } from "@/hooks/use-auto-sync";
 import { useRecordingPlayback } from "@/hooks/use-recording-playback";
-import { isTitleGenerationConfigured } from "@/lib/ai/title-generation-config";
 import {
     type DataSourceDisplayState,
     getSourceProviderLabel,
@@ -1627,8 +1629,10 @@ export function Workstation({
         [],
     );
 
+    const searchResultRecordingIdRef = useRef<string | null>(null);
     const updateRequestedRecordingId = useCallback(
         (recordingId: string | null) => {
+            searchResultRecordingIdRef.current = null;
             requestedRecordingIdRef.current = recordingId;
             setRequestedRecordingId(recordingId);
             setMissingRequestedRecordingId(null);
@@ -1747,6 +1751,15 @@ export function Workstation({
         },
         [updateDashboardFilterState],
     );
+
+    const clearRecordingListFilters = useCallback(() => {
+        selectFavorite("all");
+        selectSource("all");
+        setQuery("");
+        setLibrarySearchFilter(null);
+        setTimelineFilter("all");
+        selectTagFilter("all");
+    }, [selectFavorite, selectSource, selectTagFilter]);
 
     useEffect(() => {
         const urlState = readRecordingListUrlState(window.location.search);
@@ -2043,7 +2056,17 @@ export function Workstation({
                 if (requestedId && requestedIdFound) {
                     updateRequestedRecordingId(null);
                 } else if (requestedId && payload.anchorPage === null) {
-                    settleMissingRequestedRecordingId(requestedId);
+                    if (
+                        searchResultRecordingIdRef.current === requestedId &&
+                        hasRecordingListFilter(params)
+                    ) {
+                        // Search covers the whole library, so the filters hide
+                        // this result: drop them and look for it again.
+                        searchResultRecordingIdRef.current = null;
+                        clearRecordingListFilters();
+                    } else {
+                        settleMissingRequestedRecordingId(requestedId);
+                    }
                 }
                 setSelectedId((currentId) =>
                     requestedId && !requestedIdFound
@@ -2067,6 +2090,7 @@ export function Workstation({
 
         return () => controller.abort();
     }, [
+        clearRecordingListFilters,
         displaySettingsLoaded,
         favorite,
         hydrated,
@@ -4215,16 +4239,15 @@ export function Workstation({
             .then((response) => (response.ok ? response.json() : null))
             .then((data: { titleGenerationApiKeySet?: boolean } | null) => {
                 if (!active) return;
-                // A failed refetch keeps the last known value.
                 setTitleGenerationConfigured((current) =>
-                    data
-                        ? isTitleGenerationConfigured(data)
-                        : (current ?? false),
+                    nextTitleGenerationConfigured(current, data),
                 );
             })
             .catch(() => {
                 if (active) {
-                    setTitleGenerationConfigured((current) => current ?? false);
+                    setTitleGenerationConfigured((current) =>
+                        nextTitleGenerationConfigured(current, null),
+                    );
                 }
             });
         return () => {
@@ -4414,6 +4437,7 @@ export function Workstation({
             setMoreOpen(false);
             setTagOpen(false);
             setAiOpen(false);
+            setDrawerOpen(false);
         }
         setSearchOpen(open);
     }
@@ -4422,6 +4446,13 @@ export function Workstation({
         setLibrarySearchFilter(filter);
         selectFavorite("all");
         applyListMode("timeline");
+    }
+
+    function openSearchResultRecording(recordingId: string) {
+        selectRecording(recordingId);
+        // The result can sit on another page: load the page that contains it.
+        updateRequestedRecordingId(recordingId);
+        searchResultRecordingIdRef.current = recordingId;
     }
 
     function dismissActivityItem(item: ActivityItem) {
@@ -4612,11 +4643,12 @@ export function Workstation({
     async function applyAiRename() {
         if (!selectedRecording || !aiPreviewTitle.trim()) return;
         const recordingId = selectedRecording.id;
-        const requestId = aiRequestIdRef.current;
-        // Same recording and same panel session as when the save started.
+        const session = { recordingId, requestId: aiRequestIdRef.current };
         const isCurrent = () =>
-            selectedRecordingIdRef.current === recordingId &&
-            aiRequestIdRef.current === requestId;
+            isSameAiRenameSession(session, {
+                recordingId: selectedRecordingIdRef.current,
+                requestId: aiRequestIdRef.current,
+            });
         const step = aiRenameApplyStep(aiState);
         if (step === "review") {
             setAiState("review");
@@ -5448,7 +5480,7 @@ export function Workstation({
                             query={query}
                             onApplyFilter={applyLibrarySearchFilter}
                             onOpenChange={handleLibrarySearchOpenChange}
-                            onOpenRecording={selectRecording}
+                            onOpenRecording={openSearchResultRecording}
                             onQueryChange={setQuery}
                         />
                         <ActivityCenter
@@ -6015,18 +6047,9 @@ export function Workstation({
                                                     size="sm"
                                                     type="button"
                                                     data-control="recording-list-clear-filters"
-                                                    onClick={() => {
-                                                        selectFavorite("all");
-                                                        selectSource("all");
-                                                        setQuery("");
-                                                        setLibrarySearchFilter(
-                                                            null,
-                                                        );
-                                                        setTimelineFilter(
-                                                            "all",
-                                                        );
-                                                        selectTagFilter("all");
-                                                    }}
+                                                    onClick={
+                                                        clearRecordingListFilters
+                                                    }
                                                 >
                                                     {t(
                                                         "recordingList.clearFilters",

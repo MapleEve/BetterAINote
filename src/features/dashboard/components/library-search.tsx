@@ -3,6 +3,7 @@
 import { Columns2, Search, X } from "lucide-react";
 import {
     type KeyboardEvent as ReactKeyboardEvent,
+    useCallback,
     useEffect,
     useMemo,
     useRef,
@@ -21,29 +22,15 @@ import {
 } from "@/components/ui/input-group";
 import { Progress } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+    type LibrarySearchOutcome,
+    type SearchResult,
+    type SearchResultType,
+    type SearchScope,
+    startLibrarySearch,
+} from "@/features/dashboard/components/library-search-request";
 import { cn } from "@/lib/utils";
 
-type SearchResultType = "recording" | "transcript" | "speaker" | "tag";
-type SearchScope = "all" | SearchResultType;
-type SearchResult = {
-    entityType: SearchResultType;
-    entityId: string;
-    recordingId: string | null;
-    title: string | null;
-    body: string;
-    speaker: string | null;
-    source: string | null;
-    tags?: string[];
-    startMs?: number | null;
-    endMs?: number | null;
-};
-type SearchIndexingProgress = {
-    active: boolean;
-    pendingJobs: number;
-    indexingJobs: number;
-    completedJobs: number;
-    totalJobs: number;
-};
 type Translator = (
     key: string,
     replacements?: Record<string, string | number>,
@@ -76,6 +63,7 @@ const SEARCH_RESULT_TYPES: SearchResultType[] = [
     "speaker",
     "tag",
 ];
+const NO_SEARCH_RESULTS: SearchResult[] = [];
 const LIBRARY_SEARCH_DIALOG_ID = "library-search-dialog";
 const LIBRARY_SEARCH_RESULTS_ID = "library-search-results";
 
@@ -159,7 +147,7 @@ function highlightSearchText(value: string, query: string) {
     return (
         <>
             {value.slice(0, index)}
-            <mark className="rounded-[3px] bg-primary/10 px-0.5 text-primary">
+            <mark className="rounded-[3px] bg-primary/22 px-0.5 text-primary">
                 {value.slice(index, index + needle.length)}
             </mark>
             {value.slice(index + needle.length)}
@@ -177,28 +165,33 @@ export function LibrarySearch({
 }: LibrarySearchProps) {
     const { language, t } = useLanguage();
     const [searchScope, setSearchScope] = useState<SearchScope>("all");
-    const [searchLoading, setSearchLoading] = useState(false);
-    const [searchError, setSearchError] = useState("");
-    const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-    const [searchIndexing, setSearchIndexing] =
-        useState<SearchIndexingProgress | null>(null);
+    const [search, setSearch] = useState<{
+        key: string;
+        outcome: LibrarySearchOutcome;
+    } | null>(null);
     const [activeSearchIndex, setActiveSearchIndex] = useState(0);
     const [searchRetry, setSearchRetry] = useState(0);
     const searchTriggerRef = useRef<HTMLButtonElement | null>(null);
     const searchOverlayRef = useRef<HTMLDivElement | null>(null);
     const searchInputRef = useRef<HTMLInputElement | null>(null);
+    const returnFocusRef = useRef<HTMLElement | null>(null);
 
-    const searchPanelState = searchIndexing?.active
-        ? "indexing"
-        : searchError
-          ? "error"
-          : searchLoading
-            ? "loading"
-            : query.trim()
-              ? searchResults.length
-                  ? "results"
-                  : "no-results"
-              : "no-query";
+    // An outcome only counts for the exact search that asked for it.
+    const searchKey = JSON.stringify([query, searchScope, searchRetry]);
+    const outcome = search?.key === searchKey ? search.outcome : null;
+    const searchResults =
+        outcome?.status === "results" ? outcome.results : NO_SEARCH_RESULTS;
+    const searchIndexing =
+        outcome?.status === "indexing" ? outcome.progress : null;
+    const searchPanelState = !query.trim()
+        ? "no-query"
+        : !outcome
+          ? "loading"
+          : outcome.status !== "results"
+            ? outcome.status
+            : searchResults.length
+              ? "results"
+              : "no-results";
     const groupedSearchResults = useMemo(() => {
         let index = 0;
         return SEARCH_RESULT_TYPES.map((type) => {
@@ -214,57 +207,23 @@ export function LibrarySearch({
     );
 
     useEffect(() => {
-        if (!open || query.trim().length === 0) {
-            setSearchResults([]);
-            setSearchError("");
-            setSearchIndexing(null);
-            return;
-        }
-        const timer = window.setTimeout(() => {
-            setSearchLoading(true);
-            setSearchError("");
-            setSearchIndexing(null);
-            const params = new URLSearchParams({
-                q: query,
-                limit: "8",
-            });
-            if (searchRetry > 0) {
-                params.set("_retry", String(searchRetry));
-            }
-            if (searchScope !== "all") {
-                params.set("type", searchScope);
-            }
-            fetch(`/api/search?${params.toString()}`)
-                .then((response) => {
-                    if (!response.ok) throw new Error("Search failed");
-                    return response.json();
-                })
-                .then(
-                    (data: {
-                        results?: SearchResult[];
-                        indexing?: SearchIndexingProgress;
-                    }) => {
-                        if (data.indexing?.active) {
-                            setSearchIndexing(data.indexing);
-                            setSearchResults([]);
-                            return;
-                        }
-                        setSearchIndexing(null);
-                        setSearchResults(data.results ?? []);
-                    },
-                )
-                .catch(() => {
-                    setSearchResults([]);
-                    setSearchIndexing(null);
-                    setSearchError("搜索暂时不可用");
-                })
-                .finally(() => setSearchLoading(false));
-        }, 180);
-        return () => window.clearTimeout(timer);
-    }, [open, query, searchRetry, searchScope]);
+        setActiveSearchIndex(0);
+        setSearch(null);
+        if (!open || query.trim().length === 0) return;
+        return startLibrarySearch({
+            query,
+            scope: searchScope,
+            onUpdate: (outcome) => setSearch({ key: searchKey, outcome }),
+        });
+    }, [open, query, searchKey, searchScope]);
 
     useEffect(() => {
         if (!open) return;
+        const opener = document.activeElement;
+        returnFocusRef.current =
+            opener instanceof HTMLElement && opener !== document.body
+                ? opener
+                : null;
         window.setTimeout(() => {
             searchInputRef.current?.focus({ preventScroll: true });
         }, 0);
@@ -279,16 +238,42 @@ export function LibrarySearch({
         }, 0);
     }, [activeSearchIndex, flatSearchResults.length, open]);
 
+    const closeAndRestoreFocus = useCallback(() => {
+        const opener = returnFocusRef.current;
+        onOpenChange(false);
+        (opener?.isConnected ? opener : searchTriggerRef.current)?.focus({
+            preventScroll: true,
+        });
+    }, [onOpenChange]);
+
+    useEffect(() => {
+        const handleShortcut = (event: KeyboardEvent) => {
+            if (!(event.metaKey || event.ctrlKey)) return;
+            if (event.shiftKey || event.altKey) return;
+            if (event.key.toLowerCase() !== "k") return;
+            // A modal dialog hides the rest of the page, including the topbar.
+            if (searchOverlayRef.current?.closest('[aria-hidden="true"]')) {
+                return;
+            }
+            event.preventDefault();
+            if (open) {
+                closeAndRestoreFocus();
+            } else {
+                onOpenChange(true);
+            }
+        };
+
+        document.addEventListener("keydown", handleShortcut);
+        return () => document.removeEventListener("keydown", handleShortcut);
+    }, [closeAndRestoreFocus, onOpenChange, open]);
+
     useEffect(() => {
         if (!open) return;
 
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== "Escape") return;
+            if (event.key !== "Escape" || event.isComposing) return;
             event.preventDefault();
-            onOpenChange(false);
-            window.setTimeout(() => {
-                searchTriggerRef.current?.focus({ preventScroll: true });
-            }, 0);
+            closeAndRestoreFocus();
         };
 
         const handlePointerDown = (event: PointerEvent) => {
@@ -305,7 +290,7 @@ export function LibrarySearch({
             document.removeEventListener("keydown", handleKeyDown);
             document.removeEventListener("pointerdown", handlePointerDown);
         };
-    }, [onOpenChange, open]);
+    }, [closeAndRestoreFocus, onOpenChange, open]);
 
     function applyLibrarySearchResult(result: SearchResult) {
         const action = searchResultAction(result);
@@ -316,27 +301,20 @@ export function LibrarySearch({
                 type: result.entityType === "speaker" ? "speaker" : "tag",
             });
             onQueryChange("");
-            setSearchResults([]);
-            onOpenChange(false);
+            closeAndRestoreFocus();
             return;
         }
         if (result.recordingId) {
             onOpenRecording(result.recordingId);
             onQueryChange("");
-            setSearchResults([]);
-            onOpenChange(false);
+            closeAndRestoreFocus();
         }
     }
 
     function handleLibrarySearchKeyDown(event: ReactKeyboardEvent) {
-        if (event.key === "Escape") {
-            event.preventDefault();
-            onOpenChange(false);
-            window.setTimeout(() => {
-                searchTriggerRef.current?.focus({ preventScroll: true });
-            }, 0);
-            return;
-        }
+        // Enter also confirms text in an input method; that is not a selection.
+        // Safari ends the composition first and only reports key code 229.
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (flatSearchResults.length === 0) return;
         if (event.key === "ArrowDown") {
             event.preventDefault();
@@ -374,7 +352,9 @@ export function LibrarySearch({
                 aria-controls={open ? LIBRARY_SEARCH_DIALOG_ID : undefined}
                 data-control="dashboard-search"
                 data-state={open ? "open" : "closed"}
-                onClick={() => onOpenChange(!open)}
+                onClick={() =>
+                    open ? closeAndRestoreFocus() : onOpenChange(true)
+                }
             >
                 <Search aria-hidden="true" />
             </Button>
@@ -382,17 +362,16 @@ export function LibrarySearch({
                 <Card
                     hasNoPadding
                     variant="default"
-                    className="absolute right-0 top-[calc(100%+8px)] z-50 flex max-h-[540px] w-[460px] max-w-[calc(100vw-32px)] flex-col gap-0 bg-popover min-[641px]:max-[860px]:fixed min-[641px]:max-[860px]:left-3 min-[641px]:max-[860px]:right-auto min-[641px]:max-[860px]:top-[72px] min-[641px]:max-[860px]:box-border min-[641px]:max-[860px]:max-h-[calc(100dvh-96px)] min-[641px]:max-[860px]:w-[min(460px,calc(100vw-24px))] min-[641px]:max-[860px]:max-w-[calc(100vw-24px)] max-[640px]:fixed max-[640px]:left-3 max-[640px]:right-3 max-[640px]:top-[72px] max-[640px]:box-border max-[640px]:max-h-[calc(100dvh-96px)] max-[640px]:w-[calc(100vw-24px)] max-[640px]:min-w-0 max-[640px]:max-w-none"
+                    className="absolute right-0 top-[calc(100%+8px)] z-50 flex max-h-[540px] w-[460px] max-w-[calc(100vw-32px)] flex-col gap-0 rounded-[12px] bg-[var(--card-popover-bg)] backdrop-blur-none [box-shadow:var(--card-popover-shadow)] min-[641px]:max-[860px]:fixed min-[641px]:max-[860px]:left-3 min-[641px]:max-[860px]:right-auto min-[641px]:max-[860px]:top-[72px] min-[641px]:max-[860px]:box-border min-[641px]:max-[860px]:max-h-[calc(100dvh-96px)] min-[641px]:max-[860px]:w-[min(460px,calc(100vw-24px))] min-[641px]:max-[860px]:max-w-[calc(100vw-24px)] max-[640px]:fixed max-[640px]:left-3 max-[640px]:right-3 max-[640px]:top-[72px] max-[640px]:box-border max-[640px]:max-h-[calc(100dvh-96px)] max-[640px]:w-[calc(100vw-24px)] max-[640px]:min-w-0 max-[640px]:max-w-none"
                     data-panel="library-search"
                     data-state={searchPanelState}
                     id={LIBRARY_SEARCH_DIALOG_ID}
                     role="dialog"
                     aria-label={t("librarySearch.dialogLabel")}
-                    onKeyDown={handleLibrarySearchKeyDown}
                 >
                     <InputGroup
                         variant="default"
-                        className="h-[49px] min-h-[49px] gap-2 rounded-none border-x-0 border-t-0 border-b border-border px-3 py-2"
+                        className="h-[49px] min-h-[49px] gap-2 rounded-none border-x-0 border-t-0 border-b border-border bg-transparent px-3 py-2 shadow-none focus-within:border-border focus-within:ring-0"
                     >
                         <InputGroupAddon
                             align="inline-start"
@@ -407,7 +386,7 @@ export function LibrarySearch({
                         </InputGroupAddon>
                         <InputGroupInput
                             variant="default"
-                            className="h-8 min-w-0 px-1 py-0 text-sm md:text-sm"
+                            className="h-8 min-w-0 px-1 py-0 text-[13.5px] leading-[1.35] font-medium md:text-[13.5px]"
                             data-control="library-search-input"
                             data-state={searchPanelState}
                             ref={searchInputRef}
@@ -424,10 +403,10 @@ export function LibrarySearch({
                             aria-disabled={searchPanelState === "indexing"}
                             aria-label={t("librarySearch.placeholder")}
                             autoComplete="off"
-                            onChange={(event) => {
-                                onQueryChange(event.target.value);
-                                setActiveSearchIndex(0);
-                            }}
+                            onChange={(event) =>
+                                onQueryChange(event.target.value)
+                            }
+                            onKeyDown={handleLibrarySearchKeyDown}
                             placeholder={t(
                                 searchPanelState === "no-query"
                                     ? "librarySearch.placeholder"
@@ -439,12 +418,10 @@ export function LibrarySearch({
                             <InputGroupButton
                                 variant="ghost"
                                 size="icon-xs"
+                                className="text-muted-foreground"
                                 aria-label={t("librarySearch.clearSearch")}
                                 onClick={() => {
                                     onQueryChange("");
-                                    setSearchResults([]);
-                                    setSearchError("");
-                                    setSearchIndexing(null);
                                     window.setTimeout(() => {
                                         searchInputRef.current?.focus({
                                             preventScroll: true,
@@ -452,7 +429,11 @@ export function LibrarySearch({
                                     }, 0);
                                 }}
                             >
-                                <X aria-hidden="true" />
+                                <X
+                                    aria-hidden="true"
+                                    className="!size-3"
+                                    size={12}
+                                />
                             </InputGroupButton>
                         ) : null}
                     </InputGroup>
@@ -461,7 +442,7 @@ export function LibrarySearch({
                         layout="default"
                         variant="outline"
                         size="sm"
-                        className="min-h-[39px] w-full flex-wrap gap-[6px] rounded-none border-b border-border bg-muted px-3 py-2"
+                        className="min-h-[39px] w-full flex-wrap gap-[6px] rounded-none border-b border-border bg-muted px-3 py-2 dark:bg-white/2"
                         data-control="library-search-scope"
                         value={searchScope}
                         spacing={1.6}
@@ -469,7 +450,6 @@ export function LibrarySearch({
                         onValueChange={(value) => {
                             if (!value) return;
                             setSearchScope(value as SearchScope);
-                            setActiveSearchIndex(0);
                             window.setTimeout(() => {
                                 searchInputRef.current?.focus({
                                     preventScroll: true,
@@ -483,7 +463,7 @@ export function LibrarySearch({
                                 value={item.value}
                                 data-scope={item.value}
                                 aria-pressed={item.value === searchScope}
-                                className="h-6 rounded-full px-2.5 text-xs"
+                                className="h-[22px] rounded-full border-transparent bg-transparent px-2.5 text-[11.5px] leading-none text-muted-foreground shadow-none hover:bg-card data-[state=on]:border-primary/36 data-[state=on]:bg-primary/12 data-[state=on]:text-primary dark:data-[state=on]:bg-primary/16"
                                 disabled={searchPanelState === "indexing"}
                             >
                                 {item.value === "all"
@@ -495,7 +475,7 @@ export function LibrarySearch({
                     <CardContent className="min-h-0 flex-1 overflow-y-auto px-1.5 pt-1.5 pb-2">
                         {searchPanelState === "indexing" ? (
                             <div
-                                className="flex items-center gap-2.5 px-4 py-3.5 text-sm text-muted-foreground"
+                                className="flex items-center gap-2.5 px-4 py-3.5 text-muted-foreground"
                                 data-part="library-search-indexing"
                                 data-state="indexing"
                                 aria-live="polite"
@@ -516,9 +496,9 @@ export function LibrarySearch({
                                                 searchIndexing?.totalJobs ?? 0,
                                         },
                                     )}
-                                    className="h-1 min-w-0 flex-1 bg-primary/10"
+                                    className="h-1 min-w-0 flex-1 bg-[color-mix(in_srgb,var(--signal-info)_16%,transparent)]"
                                     indicatorClassName={cn(
-                                        "bg-primary/50",
+                                        "bg-[var(--signal-info)]",
                                         !searchIndexing?.totalJobs &&
                                             "animate-pulse",
                                     )}
@@ -532,7 +512,7 @@ export function LibrarySearch({
                                             : 100
                                     }
                                 />
-                                <div className="px-4 py-5 text-center text-sm text-muted-foreground">
+                                <div className="px-4 py-[22px] text-center text-[12.5px] leading-[1.55] font-medium text-muted-foreground">
                                     {t("librarySearch.indexing", {
                                         completed:
                                             searchIndexing?.completedJobs ?? 0,
@@ -540,31 +520,32 @@ export function LibrarySearch({
                                     })}
                                 </div>
                             </div>
-                        ) : searchLoading ? (
+                        ) : searchPanelState === "loading" ? (
                             <div
                                 className="block text-muted-foreground"
                                 aria-live="polite"
                             >
-                                <div className="px-4 py-5 text-center text-sm text-muted-foreground">
+                                <div className="px-4 py-[22px] text-center text-[12.5px] leading-[1.55] font-medium text-muted-foreground after:ml-1 after:content-['·']">
                                     {t("librarySearch.loading")}
                                 </div>
                             </div>
-                        ) : searchError ? (
+                        ) : searchPanelState === "error" ? (
                             <Alert
                                 variant="destructive"
                                 density="default"
                                 layout="centered"
-                                className="gap-2 rounded-none py-4"
+                                className="gap-2 rounded-none border-0 bg-transparent px-4 py-[18px] shadow-none"
                             >
                                 <AlertTitle
                                     density="default"
-                                    className="line-clamp-none min-h-0 text-center tracking-normal"
+                                    className="line-clamp-none min-h-0 text-center text-[12.5px] leading-[1.55] font-medium tracking-normal text-destructive"
                                 >
                                     {t("librarySearch.error")}
                                 </AlertTitle>
                                 <Button
                                     variant="ghost"
                                     size="xs"
+                                    className="h-[26px] rounded-[7px] px-2.5 font-semibold text-[var(--fg-secondary)]"
                                     type="button"
                                     onClick={() => {
                                         setSearchRetry((value) => value + 1);
@@ -592,7 +573,7 @@ export function LibrarySearch({
                                         aria-labelledby={`library-search-group-${group.type}`}
                                     >
                                         <legend
-                                            className="px-1.5 py-1 font-mono text-xs font-semibold uppercase tracking-normal text-muted-foreground"
+                                            className="float-left w-full px-1.5 py-1 font-mono text-[10.5px] leading-none font-semibold tracking-[0.08em] text-muted-foreground uppercase"
                                             id={`library-search-group-${group.type}`}
                                         >
                                             {t(
@@ -615,7 +596,7 @@ export function LibrarySearch({
                                                     <Button
                                                         variant="ghost"
                                                         size="default"
-                                                        className="h-auto w-full flex-col items-start justify-start gap-0.5 px-2.5 py-2 text-left whitespace-normal"
+                                                        className="h-auto w-full flex-col items-start justify-start gap-0.5 rounded-[8px] px-2.5 py-2 text-left whitespace-normal hover:bg-muted aria-selected:bg-muted"
                                                         type="button"
                                                         key={`${result.entityType}:${result.entityId}`}
                                                         id={librarySearchResultId(
@@ -647,7 +628,7 @@ export function LibrarySearch({
                                                         "tag" ? (
                                                             <Badge
                                                                 variant="secondary"
-                                                                className="h-6 justify-normal overflow-visible py-0 whitespace-normal"
+                                                                className="h-[22px] justify-normal gap-[5px] overflow-visible rounded-[6px] py-0 pr-[9px] pl-[7px] text-[11.5px] font-semibold whitespace-normal"
                                                             >
                                                                 <Columns2
                                                                     className="!size-[11px]"
@@ -663,14 +644,14 @@ export function LibrarySearch({
                                                                 )}
                                                             </Badge>
                                                         ) : (
-                                                            <span className="text-sm font-semibold text-foreground">
+                                                            <span className="text-[13px] leading-[1.4] font-semibold text-foreground">
                                                                 {highlightSearchText(
                                                                     title,
                                                                     query,
                                                                 )}
                                                             </span>
                                                         )}
-                                                        <span className="font-mono text-xs font-medium leading-snug text-muted-foreground">
+                                                        <span className="font-mono text-[11.5px] leading-[1.4] font-medium tracking-[0.02em] text-muted-foreground">
                                                             {meta}
                                                         </span>
                                                     </Button>
@@ -686,7 +667,7 @@ export function LibrarySearch({
                                 aria-live="polite"
                             >
                                 {query.trim() ? (
-                                    <div className="px-4 py-5 text-center text-sm text-muted-foreground">
+                                    <div className="px-4 py-[22px] text-center text-[12.5px] leading-[1.55] font-medium text-muted-foreground">
                                         {language === "en" ? (
                                             <>
                                                 {'No content found for "'}
@@ -706,7 +687,7 @@ export function LibrarySearch({
                                         )}
                                     </div>
                                 ) : (
-                                    <div className="px-4 py-5 text-center text-sm text-muted-foreground">
+                                    <div className="px-4 py-[22px] text-center text-[12.5px] leading-[1.55] font-medium text-muted-foreground">
                                         {t("librarySearch.noQuery")}
                                     </div>
                                 )}

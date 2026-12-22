@@ -14,12 +14,17 @@ vi.mock("@/server/modules/search", () => ({
     searchLibrary: vi.fn(),
 }));
 
+vi.mock("@/server/modules/sync/worker-state", () => ({
+    hasLiveSyncWorker: vi.fn(),
+}));
+
 import { GET } from "@/app/api/search/route";
 import { auth } from "@/lib/auth";
 import {
     getSearchIndexingProgress,
     searchLibrary,
 } from "@/server/modules/search";
+import { hasLiveSyncWorker } from "@/server/modules/sync/worker-state";
 
 vi.spyOn(console, "error").mockImplementation(() => undefined);
 
@@ -29,6 +34,7 @@ describe("search route", () => {
         (auth.api.getSession as unknown as Mock).mockResolvedValue({
             user: { id: "user-1" },
         });
+        (hasLiveSyncWorker as Mock).mockResolvedValue(true);
         (getSearchIndexingProgress as Mock).mockResolvedValue({
             active: false,
             pendingJobs: 0,
@@ -103,6 +109,27 @@ describe("search route", () => {
                 completedJobs: 0,
                 totalJobs: 5,
             },
+        });
+    });
+
+    it("searches the existing index when no worker is alive to drain the queue", async () => {
+        (hasLiveSyncWorker as Mock).mockResolvedValue(false);
+        (getSearchIndexingProgress as Mock).mockResolvedValue({
+            active: true,
+            pendingJobs: 3,
+            indexingJobs: 0,
+            completedJobs: 0,
+            totalJobs: 3,
+        });
+        (searchLibrary as Mock).mockResolvedValue([{ entityId: "rec-1" }]);
+
+        const response = await GET(
+            new Request("http://localhost/api/search?q=demo"),
+        );
+
+        expect(response.status).toBe(200);
+        await expect(response.json()).resolves.toEqual({
+            results: [{ entityId: "rec-1" }],
         });
     });
 
