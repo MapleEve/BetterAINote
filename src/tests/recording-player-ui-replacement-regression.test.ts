@@ -179,15 +179,21 @@ describe("recording player runtime interaction regression", () => {
             className:
                 "size-[14px] border-0 bg-white shadow-[0_1px_4px_rgb(0_0_0_/_0.15),0_0_0_1px_var(--line-hairline)]",
         });
-        const preventDefault = vi.fn();
-        (
-            progress?.props.onKeyDown as (event: {
-                key: string;
-                preventDefault: () => void;
-            }) => void
-        )({ key: "End", preventDefault });
-        expect(preventDefault).toHaveBeenCalledOnce();
-        expect(seekToSliderValue).toHaveBeenLastCalledWith([100]);
+        const pressSeek = progress?.props.onKeyDown as (event: {
+            key: string;
+            preventDefault: () => void;
+        }) => void;
+        for (const [key, percent] of [
+            ["ArrowLeft", 45],
+            ["ArrowRight", 55],
+            ["Home", 0],
+            ["End", 100],
+        ] as const) {
+            const preventDefault = vi.fn();
+            pressSeek({ key, preventDefault });
+            expect(seekToSliderValue).toHaveBeenLastCalledWith([percent]);
+            expect(preventDefault).toHaveBeenCalledOnce();
+        }
 
         const speed = findElement(
             tree,
@@ -231,6 +237,16 @@ describe("recording player runtime interaction regression", () => {
         const tree = renderPlayer({
             recording: { ...recording, hasAudio: false } as never,
         });
+
+        for (const part of ["current-time", "duration"]) {
+            expect(
+                findElement(
+                    tree,
+                    (props) =>
+                        props["data-part"] === `recording-player-${part}`,
+                )?.props.children,
+            ).toBe("—");
+        }
 
         const play = findElement(
             tree,
