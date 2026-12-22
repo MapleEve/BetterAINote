@@ -31,6 +31,7 @@ import {
 } from "./display-metadata";
 import type {
     DataSourceDisplaySection,
+    DataSourceDisplayState,
     DataSourceDraftState,
     DataSourceFormField,
     DataSourceProviderGroup,
@@ -45,6 +46,7 @@ import {
     cloneProviderDefaultConfig,
     isZh,
 } from "./presentation-shared";
+import { DINGTALK_DEFAULT_BASE_URL } from "./providers/dingtalk-a1/base-url";
 import { SOURCE_PROVIDER_MANIFESTS } from "./providers/manifest";
 
 export type {
@@ -204,40 +206,85 @@ export function getSourceProviderMaturityHint(
     return getSourceProviderMaturityHintFromMetadata(knownProvider, language);
 }
 
+function formatElapsed(from: string, now: Date, zh: boolean) {
+    const elapsedMs = now.getTime() - new Date(from).getTime();
+    if (!Number.isFinite(elapsedMs)) return null;
+
+    const minutes = Math.floor(elapsedMs / 60_000);
+    if (minutes < 1) return zh ? "刚刚" : "just now";
+    if (minutes < 60) return zh ? `${minutes} 分钟前` : `${minutes} min ago`;
+
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return zh ? `${hours} 小时前` : `${hours}h ago`;
+
+    const days = Math.floor(hours / 24);
+    return zh ? `${days} 天前` : `${days}d ago`;
+}
+
+/** One line under the provider name, built only from the saved state. */
 export function getSourceProviderStatusHint(
-    source: {
-        provider: SourceProvider;
-        connected?: boolean;
-        syncStatus?: string | null;
-        connectionStatus?: string | null;
-    },
+    source: Pick<DataSourceDisplayState, "provider"> &
+        Partial<DataSourceDisplayState>,
     language: UiLanguage,
+    now = new Date(),
 ) {
     const zh = isZh(language);
+    const hasSavedSecret = Object.values(source.secretsConfigured ?? {}).some(
+        Boolean,
+    );
 
-    if (source.provider === "dingtalk-a1" && source.connected) {
-        return zh
-            ? "最近更新 · 12 分钟前 · 112 条录音"
-            : "Updated 12 min ago · 112 recordings";
+    if (hasSavedSecret && source.enabled === false) {
+        return zh ? "已停用" : "Paused";
     }
 
-    if (source.provider === "ticnote" && source.syncStatus === "syncing") {
-        return zh ? "正在同步 · 已读取 12 / 48" : "Syncing · 12 / 48 read";
+    if (source.syncStatus === "syncing") {
+        return zh ? "正在同步" : "Syncing";
     }
 
-    if (source.provider === "plaud" && source.syncStatus === "error") {
-        return zh ? "上次同步失败 · 2 小时前" : "Last update failed · 2h ago";
-    }
-
-    if (source.provider === "feishu-minutes" && !source.connected) {
-        return zh ? "待设置 · 两种接入方式" : "Setup needed · 2 sign-in paths";
-    }
-
-    if (
-        source.provider === "iflyrec" &&
-        source.connectionStatus === "expired"
-    ) {
+    if (source.connectionStatus === "expired") {
         return zh ? "登录已过期" : "Sign-in expired";
+    }
+
+    if (source.syncStatus === "error") {
+        const elapsed = source.lastSyncFinishedAt
+            ? formatElapsed(source.lastSyncFinishedAt, now, zh)
+            : null;
+        return [zh ? "上次同步失败" : "Last sync failed", elapsed]
+            .filter(Boolean)
+            .join(" · ");
+    }
+
+    if (source.connected) {
+        if (source.capabilities?.workerSync === false) {
+            return zh
+                ? "已连接 · 暂不能导入"
+                : "Connected · import unavailable";
+        }
+
+        const count = source.recordingCount ?? 0;
+        if (count === 0) {
+            return zh ? "已连接 · 还没有录音" : "Connected · no recordings yet";
+        }
+
+        const elapsed = source.lastSync
+            ? formatElapsed(source.lastSync, now, zh)
+            : null;
+        return [
+            elapsed
+                ? zh
+                    ? `最近更新 · ${elapsed}`
+                    : `Updated ${elapsed}`
+                : null,
+            zh
+                ? `${count} 条录音`
+                : `${count} ${count === 1 ? "recording" : "recordings"}`,
+        ]
+            .filter(Boolean)
+            .join(" · ");
+    }
+
+    if (source.provider === "feishu-minutes") {
+        return zh ? "待设置 · 两种接入方式" : "Setup needed · 2 sign-in paths";
     }
 
     return getSourceProviderMaturityHint(source.provider, language);
@@ -598,7 +645,7 @@ export function getProviderServiceAddressDisplay(
     if (source.provider === "dingtalk-a1") {
         return {
             label: "base URL",
-            value: "https://alidocs.dingtalk.com",
+            value: DINGTALK_DEFAULT_BASE_URL,
             description: zh ? "钉钉 API 域名" : "DingTalk API domain",
             readOnly: true,
         };

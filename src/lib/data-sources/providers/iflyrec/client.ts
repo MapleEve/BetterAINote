@@ -4,6 +4,7 @@ import type {
     SourceTranscriptSegment,
 } from "@/lib/data-sources/types";
 import { safeNumber, toDateOrNull } from "@/lib/data-sources/utils";
+import { SourceUpstreamError } from "../upstream-error";
 
 export const IFLYREC_DEFAULT_BASE_URL = "https://www.iflyrec.com";
 const IFLYREC_BIZ_ID_HEADER = ["X", "Biz", "Id"].join("-");
@@ -112,6 +113,9 @@ async function fetchJsonOrEmpty(
 }
 
 export class IflyrecClient {
+    /** Why the last connection check failed. */
+    lastFailure: unknown = null;
+
     constructor(private readonly connection: ResolvedSourceConnection) {}
 
     async testConnection() {
@@ -125,12 +129,17 @@ export class IflyrecClient {
                 },
             );
             if (!response.ok) {
+                this.lastFailure = new SourceUpstreamError(
+                    "iflyrec connection check failed",
+                    response.status,
+                );
                 return false;
             }
 
             const payload = (await response.json()) as unknown;
             return isIflyrecRecentOrdersPayload(payload);
-        } catch {
+        } catch (error) {
+            this.lastFailure = error;
             return false;
         }
     }
@@ -145,7 +154,10 @@ export class IflyrecClient {
             },
         );
         if (!recentResponse.ok) {
-            throw new Error("Failed to fetch iflyrec recent orders");
+            throw new SourceUpstreamError(
+                "Failed to fetch iflyrec recent orders",
+                recentResponse.status,
+            );
         }
 
         const recentPayload = (await recentResponse.json()) as {

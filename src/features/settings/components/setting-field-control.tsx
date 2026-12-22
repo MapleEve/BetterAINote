@@ -68,15 +68,22 @@ export function SettingFieldControl({
                 data-field-id={field.id}
                 data-disabled={disabled ? "true" : undefined}
                 orientation="horizontal"
-                className="border-b border-border py-3 last:border-b-0"
+                className="grid grid-cols-1 gap-3 border-b border-border py-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-[18px]"
             >
                 <FieldContent className="min-w-0">
-                    <FieldLabel htmlFor={fieldId}>{field.label}</FieldLabel>
+                    <FieldLabel
+                        htmlFor={fieldId}
+                        className="font-mono text-[11.5px] font-semibold tracking-[.02em]"
+                    >
+                        {field.label}
+                    </FieldLabel>
                     {field.description ? (
-                        <FieldDescription>{field.description}</FieldDescription>
+                        <FieldDescription className="text-xs!">
+                            {field.description}
+                        </FieldDescription>
                     ) : null}
                 </FieldContent>
-                <FieldControl className="justify-end">
+                <FieldControl className="min-w-0 sm:justify-end">
                     {field.kind === "switch" ? (
                         <Switch
                             id={fieldId}
@@ -96,7 +103,7 @@ export function SettingFieldControl({
                             }
                             disabled={disabled}
                             className={cn(
-                                "w-full max-w-[15rem]",
+                                "h-[30px] w-full px-2.5 font-mono text-xs sm:w-60",
                                 field.masked && "tracking-widest",
                             )}
                             options={field.options ?? []}
@@ -107,7 +114,7 @@ export function SettingFieldControl({
                             rows={field.rows ?? 3}
                             spellCheck={field.spellCheck}
                             className={cn(
-                                "w-full max-w-[15rem]",
+                                "h-[30px] w-full px-2.5 font-mono text-xs sm:w-60",
                                 field.masked && "tracking-widest",
                             )}
                             value={String(field.value)}
@@ -149,7 +156,7 @@ export function SettingFieldControl({
                             readOnly={field.readOnly}
                             spellCheck={field.spellCheck}
                             className={cn(
-                                "w-full max-w-[15rem]",
+                                "h-[30px] w-full px-2.5 font-mono text-xs sm:w-60",
                                 field.masked && "tracking-widest",
                             )}
                         />

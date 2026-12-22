@@ -5,6 +5,8 @@
 
 ## 真实文件
 - `data-source-field-control.tsx`
+- `data-source-status.ts`
+- `data-sources-settings-store.ts`
 - `use-data-sources-settings.ts`
 - `use-onboarding-data-source.ts`
 

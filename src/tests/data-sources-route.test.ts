@@ -50,6 +50,14 @@ describe("data sources route", () => {
         (auth.api.getSession as unknown as Mock).mockResolvedValue({
             user: { id: "user-1" },
         });
+        // Reads the imported recording totals after the connection rows.
+        (db.select as Mock).mockReturnValue({
+            from: () => ({
+                where: () => ({
+                    groupBy: async () => [{ provider: "ticnote", total: 3 }],
+                }),
+            }),
+        });
     });
 
     it("clears expired connection markers when a source is disconnected", () => {
@@ -157,6 +165,7 @@ describe("data sources route", () => {
             sources: expect.arrayContaining([
                 expect.objectContaining({
                     provider: "ticnote",
+                    recordingCount: 3,
                     syncStatus: "error",
                     lastSyncError: "导入失败，请稍后重试",
                     lastSyncStartedAt: "2026-04-18T09:01:00.000Z",
@@ -489,6 +498,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "invalid-base-url",
             error: "Please enter a valid Plaud service address.",
         });
     });
@@ -520,6 +530,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "missing-secret",
             error: "请填写 Plaud Authorization。",
         });
     });
@@ -671,6 +682,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "missing-secret",
             error: "请填写 TicNote Authorization / tic_token。",
         });
     });
@@ -783,6 +795,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "invalid-timezone",
             error: "TicNote timezone is invalid",
         });
     });
@@ -820,6 +833,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "invalid-language",
             error: "TicNote language must be one of zh, en, ja",
         });
     });
@@ -958,6 +972,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "missing-secret",
             error: "请填写钉钉登录信息。",
         });
         expect(fetchMock).not.toHaveBeenCalled();
@@ -982,6 +997,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "invalid-source-settings",
             error: "provider must be one of the supported data sources",
         });
         expect(db.select).not.toHaveBeenCalled();
@@ -1101,9 +1117,11 @@ describe("data sources route", () => {
         expect(disconnectResponse.status).toBe(400);
         expect(reconnectResponse.status).toBe(400);
         await expect(disconnectResponse.json()).resolves.toEqual({
+            code: "invalid-source-settings",
             error: "provider must be one of the supported data sources",
         });
         await expect(reconnectResponse.json()).resolves.toEqual({
+            code: "invalid-source-settings",
             error: "provider must be one of the supported data sources",
         });
         expect(db.select).not.toHaveBeenCalled();
@@ -1289,6 +1307,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "missing-secret",
             error: "请填写钉钉登录信息。",
         });
         expect(fetchMock).not.toHaveBeenCalled();
@@ -1351,6 +1370,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "invalid-connection",
             error: "未能连接数据源",
         });
         expect(testConnection).toHaveBeenCalled();
@@ -1570,6 +1590,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "missing-secret",
             error: "请填写 user_access_token。",
         });
     });
@@ -1667,6 +1688,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "unsupported-auth-mode",
             error: "请选择可用的登录方式。",
         });
     });
@@ -1712,6 +1734,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "invalid-connection",
             error: "未能连接数据源",
         });
     });
@@ -1809,6 +1832,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "missing-secret",
             error: "请填写 X-Session-Id。",
         });
     });
@@ -1851,6 +1875,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "invalid-connection",
             error: "未能连接数据源",
         });
     });
@@ -1945,6 +1970,7 @@ describe("data sources route", () => {
         expect(fetchMock).not.toHaveBeenCalled();
         expect(db.insert).not.toHaveBeenCalled();
         await expect(response.json()).resolves.toEqual({
+            code: "unsupported-auth-mode",
             error: "请选择可用的登录方式。",
         });
     });
@@ -2017,6 +2043,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "unsupported-auth-mode",
             error: "请选择可用的登录方式。",
         });
     });
@@ -2056,6 +2083,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "connection-unreachable",
             error: "未能连接数据源",
         });
     });
@@ -2094,6 +2122,7 @@ describe("data sources route", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
+            code: "invalid-connection",
             error: "未能连接数据源",
         });
     });

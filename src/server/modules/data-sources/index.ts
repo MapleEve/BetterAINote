@@ -1,6 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { sourceConnections } from "@/db/schema/core";
+import { recordings } from "@/db/schema/library";
 import { isSourceProvider } from "@/lib/data-sources/catalog";
 import {
     type DataSourcesRequestBody,
@@ -48,7 +49,20 @@ export async function getDataSourcesStateForUser(userId: string) {
         .from(sourceConnections)
         .where(eq(sourceConnections.userId, userId));
 
-    return serializeDataSources(rows).map((source) => {
+    const countRows = await db
+        .select({ provider: recordings.sourceProvider, total: count() })
+        .from(recordings)
+        .where(eq(recordings.userId, userId))
+        .groupBy(recordings.sourceProvider);
+    const recordingCounts = new Map(
+        countRows.map((row) => [row.provider, row.total]),
+    );
+
+    return serializeDataSources(rows).map((state) => {
+        const source = {
+            ...state,
+            recordingCount: recordingCounts.get(state.provider) ?? 0,
+        };
         if (
             source.provider !== "dingtalk-a1" ||
             source.authMode !== "device-signin" ||

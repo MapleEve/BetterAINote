@@ -1,0 +1,37 @@
+/** An upstream platform answered with a failing HTTP status. */
+export class SourceUpstreamError extends Error {
+    constructor(
+        message: string,
+        readonly status: number,
+    ) {
+        super(message);
+        this.name = "SourceUpstreamError";
+    }
+}
+
+/** True when the platform refused the saved sign-in details. */
+export function isSourceSignInRejected(error: unknown) {
+    return (
+        error instanceof SourceUpstreamError &&
+        (error.status === 401 || error.status === 403)
+    );
+}
+
+/**
+ * Narrows a failed connection check to a code the UI can explain.
+ * Anything unrecognized stays `invalid-connection`.
+ */
+export function getConnectionFailureCode(error: unknown) {
+    if (isSourceSignInRejected(error)) return "connection-rejected";
+
+    if (error instanceof SourceUpstreamError) {
+        return error.status === 429 || error.status >= 500
+            ? "connection-unreachable"
+            : "invalid-connection";
+    }
+
+    // fetch() reports DNS, TLS and socket failures as TypeError.
+    return error instanceof TypeError
+        ? "connection-unreachable"
+        : "invalid-connection";
+}

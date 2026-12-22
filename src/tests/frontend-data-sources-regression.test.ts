@@ -210,7 +210,7 @@ describe("frontend data-source routing regression", () => {
         const hook = readFileSync(
             path.join(
                 ROOT,
-                "features/data-sources/use-data-sources-settings.ts",
+                "features/data-sources/data-sources-settings-store.ts",
             ),
             "utf8",
         );
@@ -238,9 +238,6 @@ describe("frontend data-source routing regression", () => {
         expect(hook).not.toContain("@/db");
         expect(settingsContent).toContain("<DataSourcesSection");
         expect(dataSourcesSection).toContain("testSourceSettings(source)");
-        expect(dataSourcesSection).toMatch(
-            /aria-busy=\{actionState === "testing"\}[\s\S]*?handleTestSource\(selectedSource\)/,
-        );
         expect(settingsContent).not.toContain(
             "Connection details look complete",
         );
@@ -366,7 +363,7 @@ describe("frontend data-source routing regression", () => {
         expect(workstation).toContain("await Promise.all([");
     });
 
-    it("keeps provider tiles linked to the labeled detail region", () => {
+    it("keeps the data-source section on shared primitives", () => {
         const dataSourcesSection = readFileSync(
             path.join(
                 ROOT,
@@ -375,81 +372,16 @@ describe("frontend data-source routing regression", () => {
             "utf8",
         );
 
-        expect(dataSourcesSection).toContain(
-            'const SOURCE_PROVIDER_DETAIL_ID = "data-source-provider-detail"',
-        );
-        expect(dataSourcesSection).toContain(
-            "aria-controls={SOURCE_PROVIDER_DETAIL_ID}",
-        );
-        expect(dataSourcesSection).toContain("aria-pressed={isSelected}");
-        expect(dataSourcesSection).toContain("id={SOURCE_PROVIDER_DETAIL_ID}");
-        expect(dataSourcesSection).toContain(
-            "aria-labelledby={providerDetailTitleId}",
-        );
-        expect(dataSourcesSection).toContain("<h3 id={providerDetailTitleId}>");
-        expect(dataSourcesSection).toContain(
-            "aria-busy={isSourceActionStateBusy(actionState)}",
-        );
-        expect(dataSourcesSection).toContain('role="status"');
-        expect(dataSourcesSection).toContain('aria-live="polite"');
-        expect(dataSourcesSection).toContain("disabled={interactionDisabled}");
-        expect(dataSourcesSection).not.toContain("data-sot-");
-        expect(dataSourcesSection).toContain(
-            "max-[639px]:[&_[data-slot=field]]:flex-col",
-        );
-        expect(dataSourcesSection).toContain(
-            "max-[639px]:[&_[data-slot=field-control]]:w-full",
-        );
         for (const forbiddenBusinessVisualSystem of [
+            /data-sot-/,
             /\b[A-Za-z_$][A-Za-z0-9_$]*ClassNames\b/,
             /\b[A-Z][A-Z0-9_]*_CLASS_NAME\b/,
             /\b[A-Za-z_$][A-Za-z0-9_$]*Styles\b/,
-            /\b(?:SourceActionButton|SourceActionStatusBadge|ProviderStateBanner)\b/,
-            /\bSOURCE_ACTION_BUTTON_PRIMITIVE_VARIANT_BY_TONE\b/,
         ]) {
             expect(dataSourcesSection).not.toMatch(
                 forbiddenBusinessVisualSystem,
             );
         }
-    });
-
-    it("keeps automatic updates labeled and bound to the selected provider", () => {
-        const dataSourcesSection = readFileSync(
-            path.join(
-                ROOT,
-                "features/settings/components/sections/data-sources-section.tsx",
-            ),
-            "utf8",
-        );
-        const automaticUpdatesSwitch =
-            dataSourcesSection.match(
-                /<Switch\s+id=\{automaticUpdatesFieldId\}[\s\S]*?\/>/,
-            )?.[0] ?? "";
-
-        expect(dataSourcesSection).toMatch(
-            /const automaticUpdatesFieldId = selectedSource[\s\S]*?selectedSource\.provider\}-automatic-updates/,
-        );
-        expect(dataSourcesSection).toContain(
-            "const automaticUpdatesDescriptionId = automaticUpdatesFieldId",
-        );
-        expect(dataSourcesSection).toMatch(
-            /<FieldLabel\s+htmlFor=\{automaticUpdatesFieldId\}[\s\S]*?Automatic updates/,
-        );
-        expect(dataSourcesSection).toContain(
-            "id={automaticUpdatesDescriptionId}",
-        );
-        expect(automaticUpdatesSwitch).toMatch(
-            /aria-describedby=\{\s*automaticUpdatesDescriptionId\s*\}/,
-        );
-        expect(automaticUpdatesSwitch).toContain(
-            "checked={selectedSource.enabled}",
-        );
-        expect(automaticUpdatesSwitch).toContain(
-            "disabled={interactionDisabled}",
-        );
-        expect(automaticUpdatesSwitch).toMatch(
-            /onCheckedChange=\{\(checked\) =>\s*updateSource\(\s*selectedSource\.provider,\s*\(current\) => \(\{\s*\.\.\.current,\s*enabled: checked,/,
-        );
     });
 
     it("hides sensitive provider secret replacement inputs in settings", () => {

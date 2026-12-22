@@ -19,6 +19,7 @@ import {
     parsePersistedSecrets,
     persistSecretConfig,
 } from "../shared";
+import { getConnectionFailureCode } from "../upstream-error";
 import {
     FEISHU_DEFAULT_BASE_URL,
     FEISHU_WEB_DEFAULT_BASE_URL,
@@ -176,7 +177,12 @@ async function prepareFeishuMinutesConnectionWrite(params: {
                 : "飞书妙记连接失败，请重新填写 user_access_token。";
         throw new SourceProviderSettingsError(
             getConnectionValidationMessage(client, fallbackMessage),
-            { code: "invalid-connection" },
+            {
+                code: "invalid-connection",
+                reason: getConnectionFailureCode(
+                    client.getLastConnectionFailure(),
+                ),
+            },
         );
     }
 
@@ -222,6 +228,10 @@ export class FeishuMinutesSourceClient implements SourceProviderClient {
                 ? "飞书妙记 user_access_token 已连接。"
                 : "飞书妙记连接失败，请重新填写 user_access_token。",
         });
+    }
+
+    getLastConnectionFailure() {
+        return this.client.lastFailure;
     }
 
     async listRecordings(): Promise<SourceRecordingData[]> {

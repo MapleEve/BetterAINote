@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne, notInArray, or } from "drizzle-orm";
+import { and, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { isDeletedRecordingWriteError } from "@/db/deleted-recordings";
 import {
@@ -19,6 +19,7 @@ import {
     sourceConnectionSupportsWorkerSync,
 } from "@/lib/data-sources";
 import { sourceProviderSupportsCapability } from "@/lib/data-sources/catalog";
+import { isSourceSignInRejected } from "@/lib/data-sources/providers/upstream-error";
 import { PUBLIC_DATA_SOURCE_IMPORT_ERROR } from "@/lib/data-sources/public-errors";
 import {
     buildSourceAudioArchivePlan,
@@ -674,6 +675,8 @@ async function updateConnectionLastSync(
             syncStatus: "idle",
             lastSyncError: null,
             lastSyncFinishedAt: syncedAt,
+            // A completed read proves the sign-in works again.
+            config: sql`json_remove(${sourceConnections.config}, '$.connectionStatus')`,
             updatedAt: syncedAt,
         })
         .where(
@@ -705,6 +708,29 @@ async function markConnectionSyncStarted(
         );
 }
 
+/**
+ * Flags a source whose saved sign-in was refused. The timestamp guard skips
+ * the flag when the connection was saved again while this sync was running.
+ */
+async function markConnectionSignInExpired(
+    userId: string,
+    provider: ResolvedSourceConnection["provider"],
+    startedAt: Date,
+) {
+    await db
+        .update(sourceConnections)
+        .set({
+            config: sql`json_set(coalesce(${sourceConnections.config}, '{}'), '$.connectionStatus', 'expired')`,
+        })
+        .where(
+            and(
+                eq(sourceConnections.userId, userId),
+                eq(sourceConnections.provider, provider),
+                eq(sourceConnections.updatedAt, startedAt),
+            ),
+        );
+}
+
 async function markConnectionSyncError(
     userId: string,
     provider: ResolvedSourceConnection["provider"],
@@ -730,11 +756,12 @@ async function syncProviderRecordings(
     connection: ResolvedSourceConnection,
     context: SyncContext,
     storage: Awaited<ReturnType<typeof createUserStorageProvider>>,
+    startedAt: Date,
 ): Promise<SyncResult> {
     await markConnectionSyncStarted(
         context.userId,
         connection.provider,
-        new Date(),
+        startedAt,
     );
 
     const client = createSourceProviderClient(connection);
@@ -833,11 +860,13 @@ export async function syncRecordingsForUser(
         };
 
         for (const connection of workerSyncConnections) {
+            const startedAt = new Date();
             try {
                 const providerResult = await syncProviderRecordings(
                     connection,
                     context,
                     storage,
+                    startedAt,
                 );
                 result.newRecordings += providerResult.newRecordings;
                 result.updatedRecordings += providerResult.updatedRecordings;
@@ -852,6 +881,13 @@ export async function syncRecordingsForUser(
                     error: summarizeSyncError(error),
                 });
                 try {
+                    if (isSourceSignInRejected(error)) {
+                        await markConnectionSignInExpired(
+                            context.userId,
+                            connection.provider,
+                            startedAt,
+                        );
+                    }
                     await markConnectionSyncError(
                         context.userId,
                         connection.provider,

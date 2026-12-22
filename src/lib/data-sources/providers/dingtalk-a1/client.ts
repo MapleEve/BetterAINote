@@ -9,6 +9,7 @@ import {
     safeNumber,
     toDateOrNull,
 } from "@/lib/data-sources/utils";
+import { SourceUpstreamError } from "../upstream-error";
 import {
     DINGTALK_DEVICE_SIGNIN_AUTH_MODE,
     getDingTalkDeviceCredential,
@@ -215,6 +216,9 @@ async function fetchJsonOrNull(
 }
 
 export class DingTalkA1Client {
+    /** Why the last connection check failed. */
+    lastFailure: unknown = null;
+
     constructor(private readonly connection: ResolvedSourceConnection) {}
 
     async testConnection(): Promise<SourceConnectionTestResult> {
@@ -247,6 +251,10 @@ export class DingTalkA1Client {
                 },
             );
             if (!response.ok) {
+                this.lastFailure = new SourceUpstreamError(
+                    "DingTalk A1 connection check failed",
+                    response.status,
+                );
                 return {
                     ok: false,
                     code: "http-error",
@@ -281,7 +289,8 @@ export class DingTalkA1Client {
                 code: "conversation-list-only",
                 message: "钉钉闪记连接成功，录音详情将在导入时继续处理。",
             };
-        } catch {
+        } catch (error) {
+            this.lastFailure = error;
             return {
                 ok: false,
                 code: "request-failed",
@@ -302,7 +311,10 @@ export class DingTalkA1Client {
             },
         );
         if (!listResponse.ok) {
-            throw new Error("Failed to fetch DingTalk A1 conversations");
+            throw new SourceUpstreamError(
+                "Failed to fetch DingTalk A1 conversations",
+                listResponse.status,
+            );
         }
 
         const payload = (await listResponse.json()) as Record<string, unknown>;

@@ -12,6 +12,7 @@ import type {
     PlaudTranscriptSegment,
     PlaudTranssummResponse,
 } from "@/types/plaud";
+import { SourceUpstreamError } from "../upstream-error";
 import { DEFAULT_SERVER_KEY, PLAUD_SERVERS } from "./servers";
 
 export interface PlaudUpdateFilenameResponse {
@@ -227,6 +228,9 @@ function sleep(ms: number): Promise<void> {
  * Handles Plaud service requests.
  */
 export class PlaudClient {
+    /** Why the last connection check failed. */
+    lastFailure: unknown = null;
+
     private bearerToken: string;
     private apiBase: string;
 
@@ -279,7 +283,7 @@ export class PlaudClient {
                     return this.request<T>(endpoint, options, retryCount + 1);
                 }
 
-                throw new Error(errorMessage);
+                throw new SourceUpstreamError(errorMessage, response.status);
             }
 
             return (await response.json()) as T;
@@ -436,7 +440,8 @@ export class PlaudClient {
         try {
             const response = await this.listDevices();
             return response.status === 0;
-        } catch {
+        } catch (error) {
+            this.lastFailure = error;
             return false;
         }
     }

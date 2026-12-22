@@ -118,4 +118,6 @@ export interface DataSourceDisplayState {
     lastSyncError: string | null;
     lastSyncStartedAt: string | null;
     lastSyncFinishedAt: string | null;
+    /** Recordings already imported from this source. */
+    recordingCount?: number;
 }
