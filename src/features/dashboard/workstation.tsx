@@ -1555,7 +1555,10 @@ export function Workstation({
     const [moreOpen, setMoreOpen] = useState(false);
     const [tagOpen, setTagOpen] = useState(false);
     const [availableTags, setAvailableTags] = useState<RecordingTag[]>([]);
-    const [tagCatalog, setTagCatalog] = useState<RecordingTag[] | null>(null);
+    const [tagCatalog, setTagCatalog] = useState<{
+        selectedTagFilter: DashboardTagFilter;
+        tags: RecordingTag[];
+    } | null>(null);
     const [tagLoadError, setTagLoadError] = useState("");
     const [aiOpen, setAiOpen] = useState(false);
     const [aiState, setAiState] = useState<AiRenameState>("loading");
@@ -2220,7 +2223,10 @@ export function Workstation({
     const selectedTagAvailability = resolveSelectedTagFilterAvailability(
         selectedTagFilter,
         listedTagFilterOptions.map((option) => option.value),
-        tagCatalog,
+        // Only trust a catalog fetched for the current selection.
+        tagCatalog?.selectedTagFilter === selectedTagFilter
+            ? tagCatalog.tags
+            : null,
     );
     const selectedTagEmptyLabel =
         selectedTagAvailability.kind === "empty"
@@ -2252,9 +2258,17 @@ export function Workstation({
         fetch("/api/recording-tags")
             .then((response) => (response.ok ? response.json() : null))
             .then((data: { tags?: RecordingTag[] } | null) => {
-                if (active && data) setTagCatalog(data.tags ?? []);
+                if (active) {
+                    setTagCatalog({
+                        selectedTagFilter,
+                        tags: data?.tags ?? [],
+                    });
+                }
             })
-            .catch(() => undefined);
+            .catch(() => {
+                // An unreadable catalog degrades to the "all" fallback.
+                if (active) setTagCatalog({ selectedTagFilter, tags: [] });
+            });
         return () => {
             active = false;
         };
@@ -4915,9 +4929,6 @@ export function Workstation({
                             </div>
                         ) : null}
                         {sourceRows.map((item) => {
-                            const settingsTarget = sourceNeedsSettings(
-                                item.status,
-                            );
                             const disabledSourceRow = sourceRowDisabled(
                                 item.status,
                             );
@@ -4984,13 +4995,8 @@ export function Workstation({
                                     key={item.key}
                                     onClick={() => {
                                         if (disabledSourceRow) return;
-                                        if (settingsTarget) {
-                                            // Setup/re-auth rows select like the SOT; only the inline action opens Settings.
-                                            selectSource(item.key);
-                                            setDrawerOpen(false);
-                                            return;
-                                        }
-                                        // SOT: a source row always selects; clearing goes through the stack chip.
+                                        // SOT: every row (setup/re-auth included) selects; the inline pill opens
+                                        // Settings and clearing goes through the stack chip.
                                         selectSource(item.key);
                                         setDrawerOpen(false);
                                     }}
