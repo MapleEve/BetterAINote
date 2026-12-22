@@ -62,6 +62,7 @@ vi.mock("@/lib/auth-client", () => ({
         anonymous: runtime.authAnonymous,
         magicLink: runtime.authMagicLink,
     },
+    signOut: vi.fn(),
 }));
 
 vi.mock("@/lib/platform/browser-router", () => ({
@@ -604,7 +605,7 @@ describe("full UI replacement regression coverage", () => {
         expect(dashboard).toContain('data-panel="dashboard-sidebar"');
         expect(dashboard).toContain('data-list="dashboard-nav"');
         expect(dashboard).toContain('data-list="dashboard-sources"');
-        expect(dashboard).toContain('data-control="dashboard-settings"');
+        expect(dashboard).toContain('data-control="dashboard-account-menu"');
         expectProductFilesToExclude(
             ["app/globals.css"],
             ['[data-panel="dashboard-sidebar"]'],
@@ -924,7 +925,7 @@ describe("full UI replacement regression coverage", () => {
 
         expect(html).toContain('data-slot="card"');
         expect(html).toContain('data-slot="input"');
-        expect(html).toContain('<form aria-busy="false">');
+        expect(html).toContain('<form noValidate="" aria-busy="false">');
         expect(html).toContain("发送登录链接");
         expect(html).toContain("仅本地使用");
         const local = capturedButton("仅本地使用");
@@ -965,7 +966,7 @@ describe("full UI replacement regression coverage", () => {
         expect(dashboard).toContain('data-control="dashboard-source-provider"');
         expect(dashboard).toContain('data-control="dashboard-search"');
         expect(dashboard).toContain('data-control="dashboard-activity"');
-        expect(dashboard).toContain('data-control="dashboard-settings"');
+        expect(dashboard).toContain('data-control="dashboard-account-menu"');
         expect(dashboard).toContain(
             'data-list="dashboard-recording-list-scroll"',
         );

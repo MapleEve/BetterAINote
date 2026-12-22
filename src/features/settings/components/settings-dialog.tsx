@@ -41,6 +41,8 @@ interface SettingsDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     trigger?: React.ReactElement;
+    /** Receives the focus on close when there is no `trigger`. */
+    returnFocusRef?: React.RefObject<HTMLElement | null>;
     user?: SettingsUserSummary;
 }
 
@@ -430,6 +432,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     }
                 }}
                 onOpenAutoFocus={handleOpenAutoFocus}
+                onCloseAutoFocus={() => {
+                    props.returnFocusRef?.current?.focus({
+                        preventScroll: true,
+                    });
+                }}
                 onEscapeKeyDown={(event) => {
                     if (isSettingsBusy) {
                         event.preventDefault();

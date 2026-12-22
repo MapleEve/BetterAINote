@@ -1,11 +1,21 @@
 import { readFileSync } from "node:fs";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { SourceProvider } from "@/lib/data-sources/catalog";
 
-vi.mock("@/components/language-provider", () => ({
-    useLanguage: () => ({ language: "zh-CN" }),
-}));
+const locale = vi.hoisted(() => ({ language: "zh-CN" as "zh-CN" | "en" }));
+
+vi.mock("@/components/language-provider", async () => {
+    const { translate } = await import("@/lib/i18n");
+    return {
+        useLanguage: () => ({
+            language: locale.language,
+            t: (key: string, values?: Record<string, string | number>) =>
+                translate(locale.language, key, values),
+        }),
+    };
+});
 
 vi.mock("@/features/data-sources/use-onboarding-data-source", () => ({
     useOnboardingDataSource: () => ({
@@ -39,13 +49,76 @@ vi.mock("@/lib/platform/browser-router", () => ({
     useBrowserRouteController: () => ({}),
 }));
 
-let OnboardingForm: typeof import("@/features/onboarding/components/onboarding-form").OnboardingForm;
+type OnboardingModule =
+    typeof import("@/features/onboarding/components/onboarding-form");
+let OnboardingForm: OnboardingModule["OnboardingForm"];
+let TranscriptionStep: OnboardingModule["TranscriptionStep"];
+let SpeakersStep: OnboardingModule["SpeakersStep"];
+let FinishStep: OnboardingModule["FinishStep"];
 
 beforeAll(async () => {
-    ({ OnboardingForm } = await import(
-        "@/features/onboarding/components/onboarding-form"
-    ));
+    ({ OnboardingForm, TranscriptionStep, SpeakersStep, FinishStep } =
+        await import("@/features/onboarding/components/onboarding-form"));
 });
+
+afterEach(() => {
+    locale.language = "zh-CN";
+});
+
+const noop = () => {};
+
+function renderTranscriptionStep(connectedProviders: SourceProvider[]) {
+    return renderToStaticMarkup(
+        React.createElement(TranscriptionStep, {
+            connectedProviders,
+            defaultTranscriptionSource: null,
+            isSaving: false,
+            onBack: noop,
+            onNext: noop,
+            onSkip: noop,
+            setDefaultTranscriptionSource: noop,
+        }),
+    );
+}
+
+function renderSpeakersStep(
+    speakerName: string,
+    speakerState: "idle" | "saving" | "saved" | "error",
+) {
+    return renderToStaticMarkup(
+        React.createElement(SpeakersStep, {
+            isSaving: false,
+            onBack: noop,
+            onNext: noop,
+            onSkip: noop,
+            setSpeakerName: noop,
+            setSpeakerVoiceprint: noop,
+            speakerName,
+            speakerState,
+            speakerVoiceprint: "",
+        }),
+    );
+}
+
+function renderFinishStep(
+    props: Partial<React.ComponentProps<OnboardingModule["FinishStep"]>> = {},
+) {
+    return renderToStaticMarkup(
+        React.createElement(FinishStep, {
+            connectedSource: null,
+            defaultTranscriptionSource: null,
+            finishError: null,
+            isFinishing: false,
+            isSaving: false,
+            onBack: noop,
+            onFinish: noop,
+            speakerName: "",
+            speakerState: "idle",
+            transcriptionSaved: false,
+            ...props,
+        }),
+    );
+}
 
 describe("onboarding runtime render", () => {
     it("server-renders the semantic source step and loading state", () => {
@@ -61,7 +134,69 @@ describe("onboarding runtime render", () => {
         expect(html).toContain("<fieldset");
         expect(html).toContain('aria-label="来源选项"');
         expect(html).toContain('aria-pressed="true"');
-        expect(html).toContain("连接中...");
+        // Loading the saved setup is not the same as connecting a source.
+        expect(html).not.toContain("连接中...");
+        expect(html).toContain("下一步");
+    });
+
+    it("only offers connected sources as the default transcript source", () => {
+        const button = (html: string, label: string) =>
+            html
+                .match(/<button[^>]*>/g)
+                ?.find((tag) => tag.includes(`aria-label="${label}"`));
+        const partial = renderTranscriptionStep(["plaud", "ticnote"]);
+
+        expect(button(partial, "TicNote · 已连接")).not.toContain(
+            'disabled=""',
+        );
+        expect(button(partial, "钉钉 闪记 · 未连接")).toContain('disabled=""');
+        expect(button(partial, "飞书妙记 · 未连接")).toContain('disabled=""');
+        expect(partial).toContain("未连接的来源不能选");
+        expect(
+            renderTranscriptionStep([
+                "dingtalk-a1",
+                "ticnote",
+                "feishu-minutes",
+            ]),
+        ).not.toContain("未连接的来源不能选");
+    });
+
+    it("reports what is really connected and saved", () => {
+        expect(renderSpeakersStep("林梅", "idle")).toContain(
+            "林梅 · 保存时创建",
+        );
+        expect(renderSpeakersStep("林梅", "saved")).toContain("林梅 · 已保存");
+
+        expect(renderFinishStep().match(/未连接/g)).toHaveLength(2);
+        const connected = renderFinishStep({
+            connectedSource: { provider: "ticnote", authMode: "bearer" },
+            defaultTranscriptionSource: "ticnote",
+            transcriptionSaved: true,
+        });
+        expect(connected).not.toContain("未连接");
+        expect(connected.match(/TicNote/g)?.length).toBeGreaterThanOrEqual(2);
+        expect(connected).toContain("，已保存");
+    });
+
+    it("renders every step in English without leftover Chinese", () => {
+        locale.language = "en";
+
+        for (const html of [
+            renderToStaticMarkup(React.createElement(OnboardingForm)),
+            renderTranscriptionStep(["ticnote"]),
+            renderSpeakersStep("", "idle"),
+            renderSpeakersStep("Mei Lin", "saving"),
+            renderFinishStep({
+                connectedSource: { provider: "ticnote", authMode: "bearer" },
+                defaultTranscriptionSource: "feishu-minutes",
+                speakerName: "Mei Lin",
+                speakerState: "error",
+            }),
+        ]) {
+            expect(html).not.toMatch(/[\u4e00-\u9fff]/);
+            // A missing key would render as the key itself.
+            expect(html).not.toMatch(/onboarding\.[a-z]+/);
+        }
     });
 
     it("server-renders native semantic controls without test-only SOT DOM", () => {

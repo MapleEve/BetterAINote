@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { ensureSignedIn } from "./helpers/auth";
+import {
+    accountMenuTrigger,
+    openSettingsFromAccountMenu,
+} from "./helpers/settings";
 
 function settingsDialog(page: Parameters<typeof ensureSignedIn>[0]) {
     return page.getByRole("dialog", { name: /^(设置|Settings)$/ });
@@ -17,7 +21,7 @@ test("Settings dialog removes closed content from focus and accessibility paths 
         ),
     ).toBeVisible();
 
-    const trigger = page.locator('[data-control="dashboard-settings"]');
+    const trigger = accountMenuTrigger(page);
     const dialog = settingsDialog(page);
 
     await expect(trigger).toBeVisible();
@@ -28,8 +32,8 @@ test("Settings dialog removes closed content from focus and accessibility paths 
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    await trigger.click();
-    await expect(trigger).toHaveAttribute("data-state", "open");
+    await openSettingsFromAccountMenu(page);
+    await expect(trigger).toHaveAttribute("data-settings-open", "true");
     await expect(dialog).toBeVisible();
     await expect(
         dialog.getByRole("button", { name: /^(数据源|Data Sources)$/ }),
@@ -39,7 +43,7 @@ test("Settings dialog removes closed content from focus and accessibility paths 
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
 
-    await trigger.click();
+    await openSettingsFromAccountMenu(page);
     await expect(dialog).toBeVisible();
     await dialog
         .getByRole("button", { name: /^(关闭设置|Close settings)$/ })

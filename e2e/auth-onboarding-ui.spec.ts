@@ -11,6 +11,7 @@ import {
     test,
     type TestInfo,
 } from "@playwright/test";
+import { accountMenuTrigger } from "./helpers/settings";
 import { ensureSignedIn } from "./helpers/auth";
 import { chooseShadcnSelectOption } from "./helpers/shadcn-select";
 import {
@@ -528,6 +529,16 @@ async function readMagicLinkVerification(email: string) {
                 return false;
             }
         });
+    });
+}
+
+async function readMagicLinkToken(email: string) {
+    return withCoreClient(async (client) => {
+        const result = await client.execute({
+            sql: "SELECT identifier FROM verifications WHERE value LIKE ? ORDER BY created_at DESC LIMIT 1",
+            args: [`%"${email}"%`],
+        });
+        return String(result.rows[0]?.identifier ?? "");
     });
 }
 
@@ -2845,4 +2856,139 @@ test("SOT onboarding finish/save surfaces a real backend data-source failure thr
     expect(rows.settings).toBeNull();
     expect(rows.source).toBeNull();
     expect(rows.speakers).toEqual([]);
+});
+
+test("auth validates the email before asking the server", async ({ page }) => {
+    let requests = 0;
+    page.on("request", (request) => {
+        if (request.url().includes("/api/auth/sign-in/")) requests += 1;
+    });
+    await gotoAuthPage(page, "/login");
+    const form = authForm(page);
+    const email = sotControl(page, "auth-email");
+    await expect(email).toBeEnabled();
+
+    await sotControl(page, "send-login-link").click();
+    await expect(form.getByRole("alert")).toHaveText("请填写邮箱");
+    await expect(email).toBeFocused();
+    await expect(email).toHaveAttribute("aria-invalid", "true");
+
+    await email.fill("not-an-email");
+    await expect(form.getByRole("alert")).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(form.getByRole("alert")).toHaveText("请输入有效的邮箱地址");
+    expect(requests).toBe(0);
+});
+
+test("a sign-in link opens the workspace, the account menu signs out, and the used link is explained", async ({
+    page,
+}) => {
+    await resetAuthUsers();
+    await createRegisteredUser(PLAYWRIGHT_EMAIL);
+    await gotoAuthPage(page, "/login");
+    await sotControl(page, "auth-email").fill(PLAYWRIGHT_EMAIL);
+    await sendLoginLink(page);
+    const token = await readMagicLinkToken(PLAYWRIGHT_EMAIL);
+    expect(token).not.toBe("");
+    const link = `/api/auth/magic-link/verify?${new URLSearchParams({
+        token,
+        callbackURL: "/dashboard",
+        newUserCallbackURL: "/onboarding",
+        errorCallbackURL: "/login",
+    })}`;
+
+    await page.goto(link, { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(/\/dashboard/);
+    await page.goto("/login", { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(
+        page.locator(
+            '[data-shell="dashboard-workstation"][data-hydrated="true"]',
+        ),
+    ).toBeVisible();
+
+    const trigger = accountMenuTrigger(page);
+    const menu = page.locator('[data-menu="dashboard-account"]');
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(menu).toBeVisible();
+    await expect(menu).toContainText(PLAYWRIGHT_EMAIL);
+    await expect(menu.getByRole("menuitem", { name: "设置" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowDown");
+    await expect(
+        menu.getByRole("menuitem", { name: "退出登录" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/login$/);
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(/\/login$/);
+
+    await page.goto(link, { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(/\/login\?error=/);
+    await expect(authForm(page).getByRole("alert")).toHaveText(
+        "登录链接无效或已过期，请重新获取",
+    );
+});
+
+test("auth and onboarding follow the saved English language on first paint", async ({
+    context,
+    page,
+}) => {
+    await ensureSignedIn(page);
+    const baseUrl = new URL(page.url()).origin;
+    await context.addCookies([
+        { name: "betterainote-ui-language", value: "en", url: baseUrl },
+    ]);
+    const onboarding = await (await page.request.get("/onboarding")).text();
+    expect(onboarding).toContain("Onboarding · 4 steps");
+    expect(onboarding).not.toContain("上手步骤");
+
+    await context.clearCookies({ name: /session/ });
+    const login = await (await page.request.get("/login")).text();
+    expect(login).toContain('lang="en"');
+    expect(login).toContain("Send sign-in link");
+    expect(login).not.toContain("发送登录链接");
+});
+
+test("onboarding never offers an unconnected draft and saves newly typed credentials", async ({
+    page,
+}) => {
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await resetOnboardingBackendPersistenceState(userId);
+    await gotoOnboardingPage(page);
+    await onboardingProvider(page, "TicNote").click();
+
+    // Jumping ahead with the step bar leaves TicNote an unsaved draft.
+    await onboardingStep(page, "transcription").click();
+    await expectOnboardingState(page, "transcription");
+    const ticnote = onboardingDefaultSource(page, /TicNote/);
+    await expect(ticnote).toHaveAttribute("aria-label", "TicNote · 未连接");
+    await expect(ticnote).toBeDisabled();
+    await expect(
+        page.getByText("未连接的来源不能选", { exact: false }),
+    ).toBeVisible();
+
+    // With one source connected, credentials for another one are saved too.
+    await seedTicnoteFallbackConnectionForOnboarding(userId, true);
+    await gotoOnboardingPage(page);
+    await expectOnboardingState(page, "transcription");
+    await page.getByRole("button", { exact: true, name: "返回" }).click();
+    await onboardingProvider(page, /钉钉/).click();
+    await page.locator("#source-secret").fill(ONBOARDING_SOT_DINGTALK_TOKEN);
+    const save = page.waitForResponse(
+        (response) =>
+            response.url().includes("/api/data-sources") &&
+            response.request().method() === "PUT",
+    );
+    await page.getByRole("button", { exact: true, name: "下一步" }).click();
+    expect((await save).request().postDataJSON()).toMatchObject({
+        provider: "dingtalk-a1",
+        secrets: expect.objectContaining({}),
+    });
 });

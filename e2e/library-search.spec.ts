@@ -9,6 +9,7 @@ import {
     type TestInfo,
 } from "@playwright/test";
 import { ensureSignedIn, putJsonWithRetry } from "./helpers/auth";
+import { openSettingsFromAccountMenu } from "./helpers/settings";
 import {
     SOT_COMPONENT_LIBRARY_URL,
     SOT_WORKSTATION_URL,
@@ -1456,7 +1457,6 @@ test("topbar overlays stay layered, mutually exclusive, and close across outside
     const searchPanel = librarySearchDialog(page);
     const activityTrigger = page.getByRole("button", { name: "通知" });
     const activityPanel = page.getByRole("dialog", { name: "最近动态" });
-    const settingsTrigger = page.getByRole("button", { name: "打开设置" });
     const moreMenu = page.getByRole("menu", { name: "更多操作" });
 
     await openDashboardMoreMenu(page);
@@ -1504,7 +1504,7 @@ test("topbar overlays stay layered, mutually exclusive, and close across outside
     await expect(searchPanel).toHaveCount(0);
     await expect(moreMenu).toBeVisible();
 
-    await settingsTrigger.click();
+    await openSettingsFromAccountMenu(page);
     await expect(searchPanel).toHaveCount(0);
     await expect(activityPanel).toHaveCount(0);
     const settingsDialog = page.getByRole("dialog", { name: "设置" });

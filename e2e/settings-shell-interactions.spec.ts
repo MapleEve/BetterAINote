@@ -6,6 +6,10 @@ import {
     SOT_FIXTURE_WEB_ROOT,
     SOT_WORKSTATION_URL,
 } from "./helpers/sot-fixtures";
+import {
+    accountMenuTrigger,
+    openSettingsFromAccountMenu,
+} from "./helpers/settings";
 
 const ROW_117_EVIDENCE_DIR = path.resolve(
     process.cwd(),
@@ -198,22 +202,8 @@ async function openPanelWithRetry(
 }
 
 async function openSettingsWithRetry(page: Page) {
-    const trigger = sotControl(page, "dashboard-settings");
-    const shell = settingsShell(page);
-
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-        await trigger.evaluate((node) => (node as HTMLElement).click());
-        if (
-            await shell
-                .isVisible({ timeout: 1_000 })
-                .catch(() => false)
-        ) {
-            return;
-        }
-        await page.waitForTimeout(250);
-    }
-
-    await expect(shell).toBeVisible();
+    await openSettingsFromAccountMenu(page);
+    await expect(settingsShell(page)).toBeVisible();
 }
 
 async function settingsShellHeight(page: Page) {
@@ -2901,10 +2891,7 @@ test("settings shell closes sibling overlays, locks height, bounds wheel scroll,
     const activityTrigger = page.getByRole("button", {
         name: /^(通知|Notifications)$/,
     });
-    const settingsTrigger = page.getByRole("button", {
-        includeHidden: true,
-        name: /^(打开设置|Open settings)$/,
-    });
+    const settingsTrigger = accountMenuTrigger(page);
 
     const searchPanel = page.getByRole("dialog", {
         name: /^(搜索库|Search library)$/,
@@ -2920,7 +2907,7 @@ test("settings shell closes sibling overlays, locks height, bounds wheel scroll,
     await expect(searchPanel).toBeHidden();
     await expect(activityPanel).toBeVisible();
 
-    await settingsTrigger.click();
+    await openSettingsFromAccountMenu(page);
     const shell = settingsShell(page);
     await expect(activityPanel).toBeHidden();
     await expect(shell).toBeVisible();
@@ -3112,10 +3099,7 @@ test("settings dialog locks a pre-scrolled page while preserving internal scroll
     await expect.poll(() => windowScrollY(page)).toBeGreaterThan(250);
 
     const shell = settingsShell(page);
-    const settingsTrigger = page.getByRole("button", {
-        name: /^(打开设置|Open settings)$/,
-    });
-    await openPanelWithRetry(settingsTrigger, shell);
+    await openSettingsFromAccountMenu(page);
     await expect(shell).toBeVisible();
 
     const lockedScrollY = await windowScrollY(page);

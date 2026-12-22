@@ -48,6 +48,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import {
+    AccountMenu,
+    type AccountMenuUser,
+} from "@/features/dashboard/components/account-menu";
+import {
     type ActivityActionState,
     ActivityCenter,
     type ActivityItem,
@@ -269,10 +273,7 @@ type WorkstationProps = {
     transcriptions: Map<string, TranscriptionData>;
     transcriptionJobs: Map<string, TranscriptionJobData>;
     pagination?: RecordingQueryResponse["pagination"];
-    user?: {
-        email?: string | null;
-        name?: string | null;
-    };
+    user?: AccountMenuUser;
 };
 
 function buildPagedRecordingMaps(recordings: QueriedRecording[]) {
@@ -617,7 +618,6 @@ const dashboardButtonClassNames = {
         "relative hidden h-[2px] w-[22.5px] px-[11.25px] py-px after:absolute after:-inset-[21px] after:content-[''] max-[860px]:inline-flex",
     sidebarCollapse:
         "absolute top-[18px] -left-[11px] z-[5] size-[22px] rounded-full border-border bg-sidebar p-0 text-muted-foreground hover:bg-accent hover:text-accent-foreground max-[860px]:hidden",
-    settingsAvatar: "rounded-full text-xs font-semibold",
     listPagination: "text-muted-foreground",
     headerIconButton: "text-muted-foreground",
     headerActionButton: "min-w-[103px]",
@@ -1100,10 +1100,6 @@ function getSourceCopyState(
         return available ? "ready" : "missing";
     }
     return "loading";
-}
-
-function getUserDisplayName(user: WorkstationProps["user"]) {
-    return user?.name?.trim() || user?.email?.split("@")[0] || "BetterAINote";
 }
 
 function hasTranscriptContent(
@@ -5506,30 +5502,24 @@ export function Workstation({
                             onOpenItem={openActivityItem}
                             onDismissItem={dismissActivityItem}
                         />
+                        <AccountMenu
+                            user={user}
+                            triggerRef={settingsTriggerRef}
+                            settingsOpen={settingsOpen}
+                            onOpen={() => {
+                                setSearchOpen(false);
+                                setActivityOpen(false);
+                                setMoreOpen(false);
+                                setTagOpen(false);
+                                setAiOpen(false);
+                            }}
+                            onOpenSettings={() => openSettings("data-sources")}
+                        />
                         <SettingsDialog
                             open={settingsOpen}
                             user={user}
                             onOpenChange={setSettingsOpen}
-                            trigger={
-                                <Button
-                                    ref={settingsTriggerRef}
-                                    type="button"
-                                    variant="default"
-                                    size="icon"
-                                    className={
-                                        dashboardButtonClassNames.settingsAvatar
-                                    }
-                                    aria-label={t(
-                                        "recordingDetail.shell.openSettings",
-                                    )}
-                                    data-control="dashboard-settings"
-                                    data-part="dashboard-user-avatar"
-                                    data-state={settingsOpen ? "open" : "idle"}
-                                    onClick={() => openSettings("data-sources")}
-                                >
-                                    {Array.from(getUserDisplayName(user))[0]}
-                                </Button>
-                            }
+                            returnFocusRef={settingsTriggerRef}
                         />
                     </div>
                 </header>

@@ -1887,7 +1887,9 @@ test("activity overlay opens data source settings for worker-down notifications"
 
     await settingsShell.getByRole("button", { name: "关闭设置" }).click();
     await expect(settingsShell).toBeHidden();
-    await expect(dashboardControl(page, "dashboard-settings")).toBeFocused();
+    await expect(
+        dashboardControl(page, "dashboard-account-menu"),
+    ).toBeFocused();
 });
 
 test("activity overlay dismisses actionable notifications into an empty state", async ({

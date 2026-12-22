@@ -131,7 +131,7 @@ describe("dashboard runtime foundation", () => {
         expect(markup).toContain('aria-label="录音筛选"');
         expect(markup).toContain('data-panel="dashboard-main"');
         expect(markup).toContain('data-panel="dashboard-workspace"');
-        expect(markup).toContain('aria-label="打开设置"');
+        expect(markup).toContain('aria-label="打开账号菜单"');
     });
 
     it("renders BetterAINote identity and the selected all-recordings filter", () => {

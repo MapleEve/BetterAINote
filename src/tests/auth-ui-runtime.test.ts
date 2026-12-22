@@ -24,6 +24,8 @@ vi.mock("sonner", () => ({
     },
 }));
 
+import { LanguageProvider } from "@/components/language-provider";
+
 let LoginForm: typeof import("@/features/auth/components/login-form").LoginForm;
 let RegisterForm: typeof import("@/features/auth/components/register-form").RegisterForm;
 
@@ -51,7 +53,7 @@ describe("auth UI runtime semantics", () => {
             expect(html).toContain('data-slot="card"');
             expect(html).toContain('data-slot="input"');
             expect(html).toContain('data-slot="button"');
-            expect(html).toContain('<form aria-busy="false">');
+            expect(html).toContain('<form noValidate="" aria-busy="false">');
             expect(html).toContain('id="email"');
             expect(html).toContain('name="email"');
             expect(html).toContain('type="email"');
@@ -72,6 +74,33 @@ describe("auth UI runtime semantics", () => {
         expect(setup).toContain(
             "首次使用可发送邮箱链接创建同步身份，也可以只在本地工作空间继续。",
         );
+    });
+
+    it("renders both intents in English without leftover Chinese", () => {
+        for (const intent of ["login", "setup"] as const) {
+            const html = renderToStaticMarkup(
+                React.createElement(LanguageProvider, {
+                    language: "en",
+                    onLanguageChange: vi.fn(),
+                    children: React.createElement(LoginForm, {
+                        intent,
+                        registrationOpen: true,
+                    }),
+                }),
+            );
+
+            expect(html).toContain("Send sign-in link");
+            expect(html).toContain("Use locally only");
+            expect(html).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+    });
+
+    it("explains an expired sign-in link next to the email field", () => {
+        const html = renderLogin({ linkInvalid: true });
+
+        expect(html).toContain("登录链接无效或已过期，请重新获取");
+        expect(html).toContain('role="alert"');
+        expect(html).toContain('aria-describedby="auth-form-message"');
     });
 
     it("keeps the initial form disabled until client hydration", () => {
