@@ -562,6 +562,19 @@ async function cleanupDashboardActionSeed(userId?: string) {
                 args: [ACTION_RECORDING_ID],
             }),
         );
+        // The specs reuse one recording id, so forget that it was deleted.
+        await executeWithBusyRetry(() =>
+            library.execute({
+                sql: "DELETE FROM recording_deletions WHERE recording_id = ?",
+                args: [ACTION_RECORDING_ID],
+            }),
+        );
+        await executeWithBusyRetry(() =>
+            transcripts.execute({
+                sql: "DELETE FROM deleted_recordings WHERE recording_id = ?",
+                args: [ACTION_RECORDING_ID],
+            }),
+        );
         if (userId) {
             await executeWithBusyRetry(() =>
                 library.execute({

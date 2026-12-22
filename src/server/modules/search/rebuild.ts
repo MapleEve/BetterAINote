@@ -20,6 +20,7 @@ import {
 } from "@/server/modules/recordings/search-read-model";
 import {
     deleteFtsRowsByChunkRowids,
+    deleteOrphanedFtsRows,
     upsertSearchDocument,
 } from "./index-writer";
 
@@ -32,6 +33,7 @@ async function clearSearchIndexForUser(userId: string) {
         await deleteFtsRowsByChunkRowids(chunkRows.map((chunk) => chunk.rowid));
     }
     await db.delete(searchChunks).where(eq(searchChunks.userId, userId));
+    await deleteOrphanedFtsRows();
     await db.delete(searchDocuments).where(eq(searchDocuments.userId, userId));
     await db.delete(searchName2Id).where(eq(searchName2Id.userId, userId));
 }
@@ -134,8 +136,12 @@ export async function rebuildSearchIndexForUser(userId: string) {
         );
     }
 
+    let indexedTranscripts = 0;
     for (const segment of transcriptRows) {
         const recording = recordingById.get(segment.recordingId);
+        // Segments left behind by a deleted recording must not be searchable.
+        if (!recording) continue;
+        indexedTranscripts += 1;
         await upsertSearchDocument(
             buildTranscriptSearchDocument(segment, {
                 recording,
@@ -154,16 +160,21 @@ export async function rebuildSearchIndexForUser(userId: string) {
 
     return {
         recordings: recordingRows.length,
-        transcripts: transcriptRows.length,
+        transcripts: indexedTranscripts,
         speakers: speakerRows.length,
         tags: tagRows.length,
     };
 }
 
 export async function rebuildSearchIndexForAllUsers() {
-    const rows = await db
-        .select({ userId: recordings.userId })
-        .from(recordings);
+    // Users without recordings may still have leftovers in the index.
+    const rows = (
+        await Promise.all([
+            db.select({ userId: recordings.userId }).from(recordings),
+            db.select({ userId: searchDocuments.userId }).from(searchDocuments),
+            db.select({ userId: searchChunks.userId }).from(searchChunks),
+        ])
+    ).flat();
     const userIds = [...new Set(rows.map((row) => row.userId))];
     const results = [];
 

@@ -122,3 +122,19 @@ CREATE TABLE `transcription_job_finalizations` (
 	`created_at` integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL,
 	FOREIGN KEY (`job_id`) REFERENCES `transcription_jobs`(`id`) ON UPDATE no action ON DELETE cascade
 );
+--> statement-breakpoint
+CREATE TABLE `recording_deletions` (
+	`recording_id` text PRIMARY KEY NOT NULL,
+	`user_id` text NOT NULL,
+	`storage_path` text DEFAULT '' NOT NULL,
+	`storage_key_hash` text,
+	`attempts` integer DEFAULT 0 NOT NULL,
+	`last_error` text,
+	`next_attempt_at` integer,
+	`created_at` integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL,
+	`completed_at` integer
+);
+--> statement-breakpoint
+CREATE INDEX `recording_deletions_next_attempt_at_idx` ON `recording_deletions` (`next_attempt_at`);
+--> statement-breakpoint
+CREATE INDEX `recording_deletions_storage_key_hash_idx` ON `recording_deletions` (`storage_key_hash`);

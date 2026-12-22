@@ -105,7 +105,7 @@ describe("Sync", () => {
         (db.update as Mock).mockReturnValue({
             set: vi.fn().mockReturnValue({
                 where: vi.fn().mockReturnValue({
-                    returning: vi.fn().mockResolvedValue([]),
+                    returning: vi.fn().mockResolvedValue([{ id: "rec-1" }]),
                 }),
             }),
         });
@@ -336,7 +336,7 @@ describe("Sync", () => {
     it("downloads audio for same-version recordings that were imported without local audio", async () => {
         const updateSet = vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
-                returning: vi.fn().mockResolvedValue([]),
+                returning: vi.fn().mockResolvedValue([{ id: "rec-1" }]),
             }),
         });
         (db.update as Mock).mockReturnValue({ set: updateSet });
@@ -424,7 +424,7 @@ describe("Sync", () => {
     it("treats whitespace-only storage paths as missing audio during same-version backfill", async () => {
         const updateSet = vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
-                returning: vi.fn().mockResolvedValue([]),
+                returning: vi.fn().mockResolvedValue([{ id: "rec-1" }]),
             }),
         });
         (db.update as Mock).mockReturnValue({ set: updateSet });
@@ -676,7 +676,7 @@ describe("Sync", () => {
     });
 
     it("updates same-version recordings when normalized source timing changes", async () => {
-        const updateReturning = vi.fn().mockResolvedValue([]);
+        const updateReturning = vi.fn().mockResolvedValue([{ id: "rec-1" }]);
         const updateWhere = vi.fn().mockReturnValue({
             returning: updateReturning,
         });

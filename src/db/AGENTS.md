@@ -4,6 +4,7 @@
 数据库入口、路径、迁移执行器和 schema 汇总。
 
 ## 真实文件
+- `deleted-recordings.ts`
 - `index.ts`
 - `migrate-idempotent.ts`
 - `migrate.ts`

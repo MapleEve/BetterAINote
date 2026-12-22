@@ -123,7 +123,9 @@ describe("repullSourceRecordingForUser", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         updateSet = vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue(undefined),
+            where: vi.fn().mockReturnValue({
+                returning: vi.fn().mockResolvedValue([{ id: RECORDING_ID }]),
+            }),
         });
         (db.update as Mock).mockReturnValue({ set: updateSet });
         onConflictDoUpdate = vi.fn().mockResolvedValue(undefined);
