@@ -20,6 +20,7 @@ const followUp: RecordingTag = {
 };
 
 const facets: RecordingListFacets = {
+    favorites: null,
     sources: null,
     tags: {
         all: 5,

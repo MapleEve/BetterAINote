@@ -5,7 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { type Client, createClient } from "@libsql/client";
 import { Sqlite3Client } from "@libsql/client/sqlite3";
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import NativeDatabase from "libsql";
 import {
@@ -55,6 +55,7 @@ type TranscriptsDb = ReturnType<typeof drizzle<typeof transcriptsSchema>>;
 type QueryResponse = {
     anchorPage: number | null;
     facets: {
+        favorites: { all: number; tags: number; transcribed: number };
         sources: Record<string, number>;
         timeline: {
             all: number;
@@ -533,6 +534,7 @@ describe("recording query route with real isolated SQLite", () => {
     it("returns global timeline and multi-tag facets with self-filter semantics", async () => {
         const all = await query("/api/recordings/query?pageSize=10");
         expect(all.facets).toEqual({
+            favorites: { all: 27, tags: 2, transcribed: 1 },
             sources: { manual: 24, plaud: 3 },
             timeline: {
                 all: 27,
@@ -597,6 +599,53 @@ describe("recording query route with real isolated SQLite", () => {
             all: 2,
             untagged: 2,
             items: [],
+        });
+    });
+
+    it("keeps favorites totals library-wide and narrows them only by source", async () => {
+        const favorites = async (search: string) =>
+            (await query(`/api/recordings/query?pageSize=10${search}`)).facets
+                .favorites;
+        const library = { all: 27, tags: 2, transcribed: 1 };
+
+        for (const search of [
+            "",
+            "&page=3",
+            "&query=Yesterday",
+            "&timeline=last7",
+            "&tagId=tag-alpha",
+            "&untagged=1",
+            "&favorite=tags",
+            "&favorite=transcribed",
+            "&speaker=Nobody",
+        ]) {
+            expect(await favorites(search), search).toEqual(library);
+        }
+        // rec-00, rec-10 and rec-20 are Plaud; only rec-00 is tagged/transcribed.
+        expect(await favorites("&source=plaud")).toEqual({
+            all: 3,
+            tags: 1,
+            transcribed: 1,
+        });
+        expect(await favorites("&source=ticnote")).toEqual({
+            all: 0,
+            tags: 0,
+            transcribed: 0,
+        });
+
+        await insertRecording({
+            id: "rec-new",
+            filename: "New note",
+            startTime: localDaysAgo(0),
+        });
+        expect(await favorites("")).toEqual({ ...library, all: 28 });
+
+        // The transcript row outlives the recording in its own shard.
+        await libraryDb.delete(recordings).where(eq(recordings.id, "rec-00"));
+        expect(await favorites("")).toEqual({
+            all: 27,
+            tags: 2,
+            transcribed: 0,
         });
     });
 

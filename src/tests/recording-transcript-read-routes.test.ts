@@ -294,6 +294,11 @@ describe("Read-only transcript routes", () => {
         });
         (db.select as Mock).mockReturnValueOnce({
             from: vi.fn().mockReturnValue({
+                where: vi.fn().mockResolvedValue([{ recordingId: "rec-1" }]),
+            }),
+        });
+        (db.select as Mock).mockReturnValueOnce({
+            from: vi.fn().mockReturnValue({
                 where: vi.fn().mockResolvedValue([
                     {
                         recordingId: "rec-1",

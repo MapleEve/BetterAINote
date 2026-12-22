@@ -66,6 +66,8 @@ type RecordingListFilters = {
 };
 
 export type RecordingListFacets = {
+    /** Sidebar favorites totals. Only the source filter narrows them. */
+    favorites: { all: number; tags: number; transcribed: number };
     /** Per-provider totals under every active filter except the source filter. */
     sources: Record<string, number>;
     timeline: Record<RecordingTimelineFilter, number>;
@@ -174,6 +176,7 @@ const transcriptSegmentSelection = {
 type RecordingFacetDimension = "timeline" | "tags" | "source";
 type RecordingCandidateSets = {
     queryTranscriptIds?: string[];
+    transcribedIds?: string[];
     transcriptFilterIds?: string[];
 };
 type RecordingTimelineBoundaries = ReturnType<typeof getTimelineBoundaries>;
@@ -492,6 +495,41 @@ async function getRecordingListFacets(
         .from(recordings)
         .where(and(...sourceClauses))
         .groupBy(recordings.sourceProvider);
+    const sourceOnly: RecordingListFilters = { source: filters.source };
+    const [favoriteAllRow] = await database
+        .select({ total: count() })
+        .from(recordings)
+        .where(and(...buildRecordingClauses(userId, sourceOnly)));
+    const [favoriteTranscribedRow] = await database
+        .select({ total: count() })
+        .from(recordings)
+        .where(
+            and(
+                ...buildRecordingClauses(
+                    userId,
+                    { ...sourceOnly, favorite: "transcribed" },
+                    { transcriptFilterIds: candidates.transcribedIds },
+                ),
+            ),
+        );
+    const [favoriteTagsRow] = await database
+        .select({ total: countDistinct(recordingTags.id) })
+        .from(recordings)
+        .innerJoin(
+            recordingTagAssignments,
+            and(
+                eq(recordingTagAssignments.userId, userId),
+                eq(recordingTagAssignments.recordingId, recordings.id),
+            ),
+        )
+        .innerJoin(
+            recordingTags,
+            and(
+                eq(recordingTags.userId, userId),
+                eq(recordingTags.id, recordingTagAssignments.tagId),
+            ),
+        )
+        .where(and(...buildRecordingClauses(userId, sourceOnly)));
     const { last7Start, today, yesterday } = timelineBoundaries;
     const [timelineRow] = await database
         .select({
@@ -551,6 +589,11 @@ async function getRecordingListFacets(
     const [tagTotalRow] = tagTotals;
 
     return {
+        favorites: {
+            all: Number(favoriteAllRow?.total ?? 0),
+            tags: Number(favoriteTagsRow?.total ?? 0),
+            transcribed: Number(favoriteTranscribedRow?.total ?? 0),
+        },
         sources: Object.fromEntries(
             sourceRows.map((row) => [row.provider, Number(row.count)]),
         ),
@@ -877,10 +920,14 @@ async function queryRecordingsForUserUnchecked(
         timeline,
         sort,
     } satisfies RecordingListFilters;
-    const candidates = await resolveRecordingCandidateSets(
-        userId,
-        normalizedFilters,
-    );
+    const [candidates, transcribedRows] = await Promise.all([
+        resolveRecordingCandidateSets(userId, normalizedFilters),
+        db
+            .select({ recordingId: transcriptions.recordingId })
+            .from(transcriptions)
+            .where(eq(transcriptions.userId, userId)),
+    ]);
+    const transcribedIds = transcribedRows.map((row) => row.recordingId);
     const timelineBoundaries = getTimelineBoundaries();
     const snapshot = await withLibraryReadSnapshot(async (database) => {
         const { anchorPage, pagination, recordingRows } =
@@ -895,7 +942,7 @@ async function queryRecordingsForUserUnchecked(
             database,
             userId,
             normalizedFilters,
-            candidates,
+            { ...candidates, transcribedIds },
             timelineBoundaries,
         );
         const recordingIds = recordingRows.map((recording) => recording.id);
