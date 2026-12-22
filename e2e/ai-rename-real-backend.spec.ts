@@ -484,7 +484,18 @@ for (const surface of ["dashboard", "standalone"] as const) {
             await expect(panel).toHaveAttribute("data-state", "preview");
             await expect(panel).toContainText(generated);
 
-            // A double-click must stop at review instead of saving.
+            // Holding Enter must stop at review instead of saving.
+            await apply.focus();
+            await page.keyboard.down("Enter");
+            await page.keyboard.down("Enter");
+            await page.keyboard.down("Enter");
+            await page.keyboard.up("Enter");
+            await expect(panel).toHaveAttribute("data-state", "review");
+            expect(saves).toBe(0);
+            await panel.getByRole("button", { name: "重新生成", exact: true }).click();
+            await expect(panel).toHaveAttribute("data-state", "preview");
+
+            // So must a double-click.
             await apply.dblclick();
             await expect(panel).toHaveAttribute("data-state", "review");
             await expect(panel).toContainText(original);

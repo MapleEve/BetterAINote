@@ -350,6 +350,40 @@ async function cleanupActiveSearchIndexJob(userId: string) {
     }
 }
 
+async function finishActiveSearchIndexJob(userId: string) {
+    const search = createClient({ url: databaseUrl(SEARCH_DB) });
+    try {
+        await search.execute({
+            sql: `
+                UPDATE search_index_jobs
+                SET status = 'completed'
+                WHERE user_id = ? AND id = ?
+            `,
+            args: [userId, SEARCH_INDEXING_JOB_ID],
+        });
+    } finally {
+        await search.close();
+    }
+}
+
+// The E2E server runs without a worker, so its heartbeat is written here.
+async function setWorkerHeartbeat(userId: string, heartbeatAt: number) {
+    const core = createClient({ url: databaseUrl(CORE_DB) });
+    try {
+        await core.execute({
+            sql: `
+                INSERT INTO sync_worker_state (id, user_id, last_heartbeat_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT (user_id) DO UPDATE
+                SET last_heartbeat_at = excluded.last_heartbeat_at
+            `,
+            args: [`${userId}-worker`, userId, heartbeatAt],
+        });
+    } finally {
+        await core.close();
+    }
+}
+
 async function countActiveSearchIndexJob(userId: string) {
     const search = createClient({ url: databaseUrl(SEARCH_DB) });
     try {
@@ -510,7 +544,9 @@ test("library search shows the real backend indexing state while search index jo
     await ensureSignedIn(page);
     const userId = await getPlaywrightUserId();
     await seedDashboardRecordings(userId);
+    await seedSearchReadModel(userId);
     await seedActiveSearchIndexJob(userId);
+    await setWorkerHeartbeat(userId, Date.now());
 
     try {
         const searchResponse = await page.request.get("/api/search", {
@@ -567,8 +603,182 @@ test("library search shows the real backend indexing state while search index jo
         for (const scopeControl of await scopeControls.all()) {
             await expect(scopeControl).toBeDisabled();
         }
+
+        // Finishing the rebuild repeats the same search without user input.
+        await finishActiveSearchIndexJob(userId);
+        await expect(panel).toHaveAttribute("data-state", "no-results");
+        await input.fill(SEARCH_QUERY);
+        await expect(panel).toHaveAttribute("data-state", "results");
+
+        // Closing the panel stops the polling.
+        await seedActiveSearchIndexJob(userId);
+        await setWorkerHeartbeat(userId, Date.now());
+        await input.fill(SEARCH_INDEXING_QUERY);
+        await expect(panel).toHaveAttribute("data-state", "indexing");
+        await page.keyboard.press("Escape");
+        await expect(panel).toBeHidden();
+        let requestsAfterClose = 0;
+        page.on("request", (request) => {
+            if (new URL(request.url()).pathname === "/api/search") {
+                requestsAfterClose += 1;
+            }
+        });
+        await page.waitForTimeout(5_000);
+        expect(requestsAfterClose).toBe(0);
     } finally {
+        await setWorkerHeartbeat(userId, 0);
         await cleanupActiveSearchIndexJob(userId);
         expect(await countActiveSearchIndexJob(userId)).toBe(0);
+    }
+});
+
+test("library search answers from the existing index when no worker is alive", async ({
+    page,
+}) => {
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await seedDashboardRecordings(userId);
+    await seedSearchReadModel(userId);
+    await seedActiveSearchIndexJob(userId);
+    await setWorkerHeartbeat(userId, Date.now() - 60 * 60 * 1000);
+
+    try {
+        await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+        const panel = await openLibrarySearch(page);
+        await panel.getByRole("combobox").fill(SEARCH_QUERY);
+        await expect(panel).toHaveAttribute("data-state", "results");
+        await expect(librarySearchResult(page, "transcript")).toBeVisible();
+    } finally {
+        await cleanupActiveSearchIndexJob(userId);
+    }
+});
+
+test("library search supports the shortcut, scopes, clearing, keyboard selection, and retry", async ({
+    context,
+    page,
+}) => {
+    test.setTimeout(120_000);
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await seedDashboardRecordings(userId);
+    await seedSearchReadModel(userId);
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+
+    const trigger = page.getByRole("button", { name: /^(搜索|Search)$/ });
+    const panel = await openLibrarySearch(page);
+    const input = panel.getByRole("combobox");
+    await expect(input).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(input).toBeFocused();
+
+    await input.fill(SEARCH_QUERY);
+    await expect(panel).toHaveAttribute("data-state", "results");
+    await panel.getByRole("radio", { name: /^(标签|Tags)$/ }).click();
+    await expect(panel).toHaveAttribute("data-state", "no-results");
+    await panel.getByRole("radio", { name: /^(逐字稿|Transcripts)$/ }).click();
+    await expect(panel).toHaveAttribute("data-state", "results");
+
+    await panel.getByRole("button", { name: /^(清空|清除|Clear)/ }).click();
+    await expect(panel).toHaveAttribute("data-state", "no-query");
+    await expect(input).toBeFocused();
+
+    await context.setOffline(true);
+    await input.fill(SEARCH_QUERY);
+    await expect(panel).toHaveAttribute("data-state", "error");
+    await context.setOffline(false);
+    await panel.getByRole("button", { name: /^(重试|Retry)$/ }).click();
+    await expect(panel).toHaveAttribute("data-state", "results");
+    await expect(input).toBeFocused();
+
+    await expect(librarySearchResult(page, "transcript")).toHaveAttribute(
+        "aria-selected",
+        "true",
+    );
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeHidden();
+    await expect(
+        page.locator(
+            `[data-control="dashboard-recording-row"][data-recording-id="${SEARCH_TARGET_RECORDING_ID}"]`,
+        ),
+    ).toHaveAttribute("data-state", "selected");
+});
+
+test("library search opens a result that the current filters hide", async ({
+    page,
+}) => {
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await seedDashboardRecordings(userId);
+    await seedSearchReadModel(userId);
+    await page.goto("/dashboard?favorite=transcribed", {
+        waitUntil: "domcontentloaded",
+    });
+
+    const panel = await openLibrarySearch(page);
+    await panel.getByRole("combobox").fill(SEARCH_QUERY);
+    await librarySearchResult(page, "transcript").click();
+    await expect(panel).toBeHidden();
+    await expect(
+        page.locator(
+            `[data-control="dashboard-recording-row"][data-recording-id="${SEARCH_TARGET_RECORDING_ID}"]`,
+        ),
+    ).toHaveAttribute("data-state", "selected");
+    await expect(
+        page.getByRole("heading", { name: SEARCH_TARGET_TITLE }),
+    ).toBeVisible();
+});
+
+test("library search shares the topbar with one overlay at a time", async ({
+    page,
+}) => {
+    await ensureSignedIn(page);
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+
+    const panel = await openLibrarySearch(page);
+    const activityTrigger = page.getByRole("button", { name: "通知" });
+    const activityPanel = page.getByRole("dialog", { name: "最近动态" });
+    await activityTrigger.click();
+    await expect(panel).toBeHidden();
+    await expect(activityPanel).toBeVisible();
+    await openLibrarySearch(page);
+    await expect(activityPanel).toBeHidden();
+
+    await page.getByRole("button", { name: "打开设置" }).click();
+    const settings = page.getByRole("dialog", { name: "设置" });
+    await expect(settings).toBeVisible();
+    await expect(panel).toBeHidden();
+    // The modal keeps the shortcut from opening search behind it.
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(panel).toHaveCount(0);
+});
+
+test("library search follows the English display language", async ({ page }) => {
+    await ensureSignedIn(page);
+    const setLanguage = async (uiLanguage: string) => {
+        const response = await page.request.put("/api/settings/display", {
+            data: { uiLanguage },
+        });
+        expect(response.ok()).toBe(true);
+    };
+    await setLanguage("en");
+
+    try {
+        await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+        const panel = await openLibrarySearch(page);
+        await expect(panel).toHaveAccessibleName("Search library");
+        const input = panel.getByRole("combobox");
+        await expect(input).toHaveAttribute(
+            "placeholder",
+            "Search recordings, transcripts, speakers, tags",
+        );
+        await input.fill("zzunmatchedzz");
+        await expect(panel).toContainText(
+            'No content found for "zzunmatchedzz"',
+        );
+    } finally {
+        await setLanguage("zh-CN");
     }
 });

@@ -6,6 +6,7 @@ import {
     type SearchEntityType,
     searchLibrary,
 } from "@/server/modules/search";
+import { hasLiveSyncWorker } from "@/server/modules/sync/worker-state";
 
 class SearchValidationError extends Error {}
 const SEARCH_PUBLIC_FAILURE_MESSAGE = "Failed to search library";
@@ -82,7 +83,8 @@ export async function GET(request: Request) {
             userId: session.user.id,
         });
 
-        if (indexing.active) {
+        // Without a live worker the queue never drains: use the index as it is.
+        if (indexing.active && (await hasLiveSyncWorker())) {
             return noStoreJson({ results: [], indexing });
         }
 
