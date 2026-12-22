@@ -33,7 +33,7 @@ export function Toaster({ ...props }: ToasterProps) {
                 classNames: {
                     ...toastOptions?.classNames,
                     toast: cn(
-                        "min-h-9 w-auto gap-2 py-2 pr-3.5 pl-2.5 text-[12.5px] font-semibold shadow-lg",
+                        "right-0! left-0! mx-auto! h-9! w-fit! max-w-full gap-2! py-0! pr-3.5! pl-2.5! text-[12.5px] whitespace-nowrap font-semibold shadow-lg",
                         toastOptions?.classNames?.toast,
                     ),
                     icon: cn(

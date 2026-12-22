@@ -86,6 +86,7 @@ type SystemBannerIconProps = Omit<ComponentProps<typeof WifiOff>, "children">;
 
 interface SystemBannerProgressProps {
     indeterminate: boolean | undefined;
+    /** Accessible name; also the value text while the amount is unknown. */
     label: string;
     value: number;
 }
@@ -347,9 +348,10 @@ function SystemBannerProgress({
     return (
         <Progress
             aria-label={label}
-            aria-valuenow={indeterminate ? undefined : value}
-            aria-valuetext={indeterminate ? label : undefined}
-            className="h-1.5 min-w-[120px] flex-1 bg-muted-foreground/15"
+            {...(indeterminate
+                ? { "aria-valuenow": undefined, "aria-valuetext": label }
+                : {})}
+            className="h-1.5 w-full min-w-[120px] shrink-0 bg-muted-foreground/15"
             getValueLabel={
                 indeterminate
                     ? undefined
@@ -530,7 +532,15 @@ function SystemBannerItem({
                 {hasProgress ? (
                     <SystemBannerProgress
                         indeterminate={banner.indeterminate}
-                        label={isZh ? "处理中" : "Processing"}
+                        label={
+                            banner.indeterminate
+                                ? isZh
+                                    ? "处理中"
+                                    : "Processing"
+                                : isZh
+                                  ? "进度"
+                                  : "Progress"
+                        }
                         value={progress ?? 0}
                     />
                 ) : null}
