@@ -2939,6 +2939,7 @@ test("auth and onboarding follow the saved English language on first paint", asy
     context,
     page,
 }) => {
+    await resetAuthUsers();
     await ensureSignedIn(page);
     const baseUrl = new URL(page.url()).origin;
     await context.addCookies([
@@ -2958,6 +2959,7 @@ test("auth and onboarding follow the saved English language on first paint", asy
 test("onboarding never offers an unconnected draft and saves newly typed credentials", async ({
     page,
 }) => {
+    await resetAuthUsers();
     await ensureSignedIn(page);
     const userId = await getPlaywrightUserId();
     await resetOnboardingBackendPersistenceState(userId);

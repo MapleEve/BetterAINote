@@ -79,14 +79,14 @@ describe("auth UI runtime semantics", () => {
     it("renders both intents in English without leftover Chinese", () => {
         for (const intent of ["login", "setup"] as const) {
             const html = renderToStaticMarkup(
-                React.createElement(LanguageProvider, {
-                    language: "en",
-                    onLanguageChange: vi.fn(),
-                    children: React.createElement(LoginForm, {
+                React.createElement(
+                    LanguageProvider,
+                    { language: "en", onLanguageChange: vi.fn() } as never,
+                    React.createElement(LoginForm, {
                         intent,
                         registrationOpen: true,
                     }),
-                }),
+                ),
             );
 
             expect(html).toContain("Send sign-in link");
