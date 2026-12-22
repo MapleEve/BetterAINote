@@ -42,8 +42,36 @@ function buildDingTalkFields(
     state: DataSourceUiState,
     secretDraft: Record<string, string>,
     language: import("@/lib/i18n").UiLanguage,
+    context: "settings" | "onboarding",
 ): DataSourceFormField[] {
     const zh = isZh(language);
+
+    // Settings lists only what is stored, and lets a saved value be replaced.
+    if (context === "settings") {
+        return [
+            buildTextareaField({
+                id: "source-secret",
+                target: "secret",
+                key: DINGTALK_DEVICE_CREDENTIAL_KEY,
+                label: zh ? "设备登录凭证" : "Device sign-in credential",
+                value: secretDraft[DINGTALK_DEVICE_CREDENTIAL_KEY] ?? "",
+                rows: 3,
+                className: "font-mono text-sm",
+                description: zh
+                    ? "用于读取闪记列表；粘贴新的凭证即可替换。"
+                    : "Used to read Flash Notes. Paste a new one to replace it.",
+                placeholder: state.secretsConfigured[
+                    DINGTALK_DEVICE_CREDENTIAL_KEY
+                ]
+                    ? DINGTALK_MASKED_VALUE
+                    : zh
+                      ? "填写设备登录凭证"
+                      : "Enter the sign-in credential",
+            }),
+            buildSourceTitleSyncField(state, language),
+        ].filter((field) => field !== null);
+    }
+
     const deviceCredentialConfigured =
         state.secretsConfigured[DINGTALK_DEVICE_CREDENTIAL_KEY];
 

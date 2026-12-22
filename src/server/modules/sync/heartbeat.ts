@@ -1,3 +1,4 @@
+import { summarizeSourceError } from "@/lib/data-sources/error-log";
 import { upsertSyncWorkerStateForUsers } from "./worker-state";
 
 // The worker counts as offline after at least 60s without a heartbeat, so a
@@ -21,7 +22,10 @@ export async function withSyncWorkerHeartbeat<T>(
                 }),
             )
             .catch((error) => {
-                console.error("[worker] heartbeat update failed:", error);
+                console.error(
+                    "[worker] heartbeat update failed:",
+                    summarizeSourceError(error),
+                );
             });
     }, SYNC_WORKER_HEARTBEAT_INTERVAL_MS);
 

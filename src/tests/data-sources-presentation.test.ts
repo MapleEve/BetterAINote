@@ -544,7 +544,7 @@ describe("data-sources presentation helpers", () => {
             ),
         ).toMatchObject({
             label: "base URL",
-            value: "https://alidocs.dingtalk.com",
+            value: "https://meeting-ai-tingji.dingtalk.com",
             description: "钉钉 API 域名",
             readOnly: true,
         });
@@ -571,164 +571,105 @@ describe("data-sources presentation helpers", () => {
         });
     });
 
-    it("maps row117 provider status hints without exposing private data", () => {
-        const base = {
+    it("builds provider hints from the saved state only", () => {
+        const now = new Date("2026-12-22T12:00:00.000Z");
+        const hint = (
+            source: Parameters<typeof getSourceProviderStatusHint>[0],
+            language: "zh-CN" | "en" = "zh-CN",
+        ) => getSourceProviderStatusHint(source, language, now);
+        const connected = {
+            connected: true,
             enabled: true,
-            authMode: "bearer",
-            baseUrl: null,
-            config: {},
-            secretsConfigured: {},
-        };
+            provider: "dingtalk-a1",
+            secretsConfigured: { deviceCredential: true },
+        } as const;
 
         expect(
-            getSourceProviderStatusHint(
-                {
-                    ...base,
-                    provider: "dingtalk-a1",
-                    connected: true,
-                    syncStatus: "idle",
-                    connectionStatus: "ready",
-                },
-                "zh-CN",
-            ),
-        ).toBe("最近更新 · 12 分钟前 · 112 条录音");
+            hint({
+                ...connected,
+                lastSync: "2026-12-22T11:48:00.000Z",
+                recordingCount: 7,
+            }),
+        ).toBe("最近更新 · 12 分钟前 · 7 条录音");
         expect(
-            getSourceProviderStatusHint(
+            hint(
                 {
-                    ...base,
-                    provider: "ticnote",
-                    connected: true,
-                    syncStatus: "syncing",
-                    connectionStatus: "ready",
+                    ...connected,
+                    lastSync: "2026-12-22T11:59:40.000Z",
+                    recordingCount: 1,
                 },
-                "zh-CN",
+                "en",
             ),
-        ).toBe("正在同步 · 已读取 12 / 48");
+        ).toBe("Updated just now · 1 recording");
+        expect(hint({ ...connected, recordingCount: 7 })).toBe("7 条录音");
+        expect(hint({ ...connected, recordingCount: 0 })).toBe(
+            "已连接 · 还没有录音",
+        );
+        expect(hint({ ...connected, syncStatus: "syncing" })).toBe("正在同步");
         expect(
-            getSourceProviderStatusHint(
-                {
-                    ...base,
-                    provider: "plaud",
-                    connected: true,
-                    syncStatus: "error",
-                    connectionStatus: "ready",
-                },
-                "zh-CN",
-            ),
+            hint({
+                ...connected,
+                lastSyncFinishedAt: "2026-12-22T09:30:00.000Z",
+                syncStatus: "error",
+            }),
         ).toBe("上次同步失败 · 2 小时前");
         expect(
-            getSourceProviderStatusHint(
-                {
-                    ...base,
-                    provider: "feishu-minutes",
-                    connected: false,
-                    syncStatus: "idle",
-                    connectionStatus: "ready",
-                },
-                "zh-CN",
-            ),
-        ).toBe("待设置 · 两种接入方式");
+            hint({
+                ...connected,
+                lastSyncFinishedAt: "2026-12-19T09:30:00.000Z",
+                syncStatus: "error",
+            }),
+        ).toBe("上次同步失败 · 3 天前");
         expect(
-            getSourceProviderStatusHint(
-                {
-                    ...base,
-                    provider: "iflyrec",
-                    connected: true,
-                    syncStatus: "idle",
-                    connectionStatus: "expired",
-                },
-                "zh-CN",
-            ),
+            hint({
+                ...connected,
+                connectionStatus: "expired",
+                syncStatus: "error",
+            }),
         ).toBe("登录已过期");
+        expect(hint({ ...connected, connected: false, enabled: false })).toBe(
+            "已停用",
+        );
+        expect(
+            hint({
+                ...connected,
+                capabilities: getSourceCapabilitiesForAuthMode(
+                    "feishu-minutes",
+                    "web-reverse",
+                ),
+                provider: "feishu-minutes",
+            }),
+        ).toBe("已连接 · 暂不能导入");
+        expect(hint({ connected: false, provider: "feishu-minutes" })).toBe(
+            "待设置 · 两种接入方式",
+        );
     });
 
-    it("matches DingTalk A1 settings detail fields to the SOT baseline", () => {
-        expect(DATA_SOURCE_CATALOG["dingtalk-a1"].capabilities).toMatchObject({
-            upstreamTitleWriteback: true,
-        });
+    it("lets a saved DingTalk credential be replaced without echoing it", () => {
+        const getFields = (configured: boolean) =>
+            getProviderFormFields(
+                {
+                    provider: "dingtalk-a1",
+                    enabled: true,
+                    authMode: "device-signin",
+                    baseUrl: "https://meeting-ai-tingji.dingtalk.com",
+                    config: { syncTitleToSource: true },
+                    secretsConfigured: { deviceCredential: configured },
+                },
+                {},
+                "zh-CN",
+                "settings",
+            );
 
-        const fields = getProviderFormFields(
-            {
-                provider: "dingtalk-a1",
-                enabled: true,
-                authMode: "device-signin",
-                baseUrl: "https://meeting-ai-tingji.dingtalk.com",
-                config: {
-                    syncTitleToSource: true,
-                },
-                secretsConfigured: {
-                    deviceCredential: true,
-                },
-            },
-            {
-                "dingtalk-a1": {
-                    deviceCredential: "",
-                },
-            },
-            "zh-CN",
-            "settings",
-        );
-
-        expect(fields.map((field) => field.label)).toEqual([
-            "浏览器授权",
-            "网页登录材料",
-            "设备标识",
-            "将改名回写到数据源",
-        ]);
-        expect(fields.map((field) => field.description)).toEqual([
-            "授权信息 · 已脱敏",
-            "登录材料 · 用于读取闪记列表",
-            "本机设备标识",
-            "本地 AI 重命名成功后，把标题一并回写到对应数据源。",
-        ]);
-        expect(fields.slice(0, 2)).toEqual([
-            expect.objectContaining({
-                kind: "text",
-                readOnly: true,
-                value: "••••••••••••••••",
-            }),
-            expect.objectContaining({
-                kind: "text",
-                readOnly: true,
-                value: "••••••••••••••••",
-            }),
-        ]);
-        expect(
-            fields.find((field) => field.label === "设备标识"),
-        ).toMatchObject({
-            key: "deviceIdentifierDisplay",
-            kind: "text",
-            readOnly: true,
-            value: "已脱敏",
-        });
-
-        const setupFields = getProviderFormFields(
-            {
-                provider: "dingtalk-a1",
-                authMode: "device-signin",
-                baseUrl: "https://meeting-ai-tingji.dingtalk.com",
-                config: {},
-                enabled: false,
-                secretsConfigured: {},
-            },
-            {
-                "dingtalk-a1": {
-                    deviceCredential: "sentinel-device-sign-in",
-                },
-            },
-            "zh-CN",
-            "settings",
-        );
-        const editableDeviceField = setupFields.find(
-            (field) => field.label === "设备标识",
-        );
-        expect(editableDeviceField).toMatchObject({
+        expect(getFields(true)[0]).toMatchObject({
             key: "deviceCredential",
-            kind: "textarea",
+            placeholder: "••••••••••••••••",
             target: "secret",
-            value: "sentinel-device-sign-in",
+            value: "",
         });
-        expect(editableDeviceField).not.toHaveProperty("readOnly");
+        expect(getFields(true)[0]).not.toHaveProperty("readOnly");
+        expect(getFields(true)).toHaveLength(2);
+        expect(getFields(false)[0]?.placeholder).toBe("填写设备登录凭证");
     });
 
     it("labels Feishu Minutes sign-in choices with user-facing credential copy", () => {

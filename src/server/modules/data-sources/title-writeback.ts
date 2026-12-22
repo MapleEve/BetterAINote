@@ -4,6 +4,7 @@ import {
     sourceProviderSupportsCapability,
 } from "@/lib/data-sources/catalog";
 import { getResolvedSourceConnectionForUser } from "@/lib/data-sources/connections";
+import { summarizeSourceError } from "@/lib/data-sources/error-log";
 import {
     getSourceProviderDefinition,
     getSourceProvidersWithTitleWriteback,
@@ -97,7 +98,10 @@ export async function writeRecordingTitleToSourceOrThrow(params: {
             throw error;
         }
 
-        console.error("Failed to write recording title back to source:", error);
+        console.error(
+            "Failed to write recording title back to source:",
+            summarizeSourceError(error),
+        );
         throw new SourceTitleWritebackError(
             "Failed to write the title back to the upstream source",
             502,

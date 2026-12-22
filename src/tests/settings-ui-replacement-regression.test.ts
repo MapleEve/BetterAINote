@@ -19,16 +19,18 @@ const harness = vi.hoisted(() => {
     return {
         captures,
         dataSources: {
+            actions: {} as Record<string, unknown>,
             disconnectSourceSettings: vi.fn(),
             isLoading: false,
-            loadError: null as string | null,
+            loadFailed: false,
+            orderedSavedSources: [] as unknown[],
             orderedSources: [] as unknown[],
             reconnectSourceSettings: vi.fn(),
             refreshSources: vi.fn(),
+            rejectAction: vi.fn(),
             saveSourceSettings: vi.fn(),
-            savingProvider: null as string | null,
             secretDrafts: {},
-            sourceActionProviders: {},
+            syncSource: vi.fn(),
             testSourceSettings: vi.fn(),
             updateField: vi.fn(),
             updateSource: vi.fn(),
@@ -363,6 +365,11 @@ function makeSource(
     return source;
 }
 
+function showSources(...sources: DataSourceDisplayState[]) {
+    harness.dataSources.orderedSavedSources = sources;
+    harness.dataSources.orderedSources = sources;
+}
+
 function render(
     element: React.ReactElement,
     language: "zh-CN" | "en" = "zh-CN",
@@ -539,11 +546,10 @@ beforeEach(() => {
     };
 
     harness.dataSources.isLoading = false;
-    harness.dataSources.loadError = null;
-    harness.dataSources.orderedSources = [makeSource()];
-    harness.dataSources.savingProvider = null;
+    harness.dataSources.actions = {};
+    harness.dataSources.loadFailed = false;
+    showSources(makeSource());
     harness.dataSources.secretDrafts = {};
-    harness.dataSources.sourceActionProviders = {};
 
     for (const mock of [
         harness.display.ensureDisplaySettingsLoaded,
@@ -561,7 +567,9 @@ beforeEach(() => {
         harness.dataSources.disconnectSourceSettings,
         harness.dataSources.reconnectSourceSettings,
         harness.dataSources.refreshSources,
+        harness.dataSources.rejectAction,
         harness.dataSources.saveSourceSettings,
+        harness.dataSources.syncSource,
         harness.dataSources.testSourceSettings,
         harness.dataSources.updateField,
         harness.dataSources.updateSource,
@@ -569,7 +577,7 @@ beforeEach(() => {
         resetMockFunction(mock);
     }
     harness.dataSources.saveSourceSettings.mockResolvedValue(true);
-    harness.dataSources.testSourceSettings.mockResolvedValue({ ok: true });
+    harness.dataSources.testSourceSettings.mockResolvedValue(true);
     harness.dataSources.reconnectSourceSettings.mockResolvedValue(true);
     harness.dataSources.disconnectSourceSettings.mockResolvedValue(true);
 });
@@ -767,7 +775,7 @@ describe("settings replacement runtime regressions", () => {
             "border-b border-border py-3 last:border-b-0",
         );
         expect(sourceDetailHtml).not.toContain("@md/field-group:gap-4");
-        expect(sourceDetailHtml).toContain("w-full max-w-[15rem]");
+        expect(sourceDetailHtml).toContain("sm:w-60");
 
         resetCaptures();
         const miscHtml = renderSettings("misc");
@@ -861,13 +869,13 @@ describe("settings replacement runtime regressions", () => {
     });
 
     it("keeps the data-source list and detail panes present together", () => {
-        harness.dataSources.orderedSources = [
+        showSources(
             makeSource(),
             makeSource({
                 displayName: "Plaud",
                 provider: "plaud",
             }),
-        ];
+        );
         const html = render(React.createElement(DataSourcesSection));
 
         expect(html).toContain("<aside");
@@ -880,7 +888,6 @@ describe("settings replacement runtime regressions", () => {
         );
         expect(compactProviderSelect).toMatchObject({
             "aria-label": "选择数据源",
-            disabled: false,
         });
         expect(compactProviderSelect.options).toHaveLength(2);
         expect(html).toContain("TicNote");
@@ -937,7 +944,8 @@ describe("settings replacement runtime regressions", () => {
     });
 
     it("keeps data-source load retry on an alert button handler", () => {
-        harness.dataSources.loadError = "暂时无法读取来源";
+        harness.dataSources.loadFailed = true;
+        showSources();
         const html = render(React.createElement(DataSourcesSection));
         const retry = findCaptured(
             harness.captures.buttons,
@@ -945,7 +953,8 @@ describe("settings replacement runtime regressions", () => {
         );
 
         expect(html).toContain('role="alert"');
-        expect(html).toContain("暂时无法读取来源");
+        expect(html).toContain("没有读到数据源状态，请重试。");
+        expect(html).not.toContain("正在读取来源");
         invoke(retry, "onClick");
         expect(harness.dataSources.refreshSources).toHaveBeenCalledOnce();
     });
@@ -984,7 +993,7 @@ describe("settings replacement runtime regressions", () => {
         const html = render(React.createElement(DataSourcesSection));
 
         expect(html).toMatch(
-            /<button(?=[^>]*aria-controls="data-source-provider-detail")(?=[^>]*aria-pressed="false")/,
+            /<button(?=[^>]*aria-controls="data-source-provider-detail")(?=[^>]*aria-pressed="true")/,
         );
         expect(html).toMatch(
             /<section(?=[^>]*id="data-source-provider-detail")(?=[^>]*aria-labelledby="data-source-ticnote-title")(?=[^>]*aria-busy="false")/,
@@ -992,16 +1001,25 @@ describe("settings replacement runtime regressions", () => {
         expect(html).toContain('id="data-source-ticnote-title"');
     });
 
-    it("projects provider save state through disabled controls and live status", () => {
-        harness.dataSources.savingProvider = "ticnote";
+    it("locks only the provider being saved and keeps the others reachable", () => {
+        showSources(
+            makeSource(),
+            makeSource({ displayName: "Plaud", provider: "plaud" }),
+        );
+        harness.dataSources.actions = {
+            ticnote: { kind: "save", phase: "busy" },
+        };
         const html = render(React.createElement(DataSourcesSection));
         const saveButton = findCaptured(
             harness.captures.buttons,
-            (props) => capturedLabel(props) === "保存中",
+            (props) => capturedLabel(props) === "保存",
         );
         const testButton = findCaptured(
             harness.captures.buttons,
             (props) => capturedLabel(props) === "测试连接",
+        );
+        const plaudTile = findCaptured(harness.captures.buttons, (props) =>
+            capturedLabel(props).includes("Plaud"),
         );
 
         expect(saveButton).toMatchObject({
@@ -1009,8 +1027,92 @@ describe("settings replacement runtime regressions", () => {
             disabled: true,
         });
         expect(testButton.disabled).toBe(true);
-        expect(html).toContain('role="status"');
-        expect(html).toContain("保存中");
+        expect(plaudTile.disabled).toBeFalsy();
+        expect(html).toContain('aria-label="TicNote: 保存中"');
+        expect(html).toContain('aria-label="Plaud 云端: 已连接"');
+    });
+
+    it("keeps another provider's result out of the open detail pane", () => {
+        showSources(
+            makeSource(),
+            makeSource({ displayName: "Plaud", provider: "plaud" }),
+        );
+        harness.dataSources.actions = {
+            plaud: {
+                errorCode: "connection-rejected",
+                kind: "test",
+                phase: "error",
+            },
+        };
+        const html = render(React.createElement(DataSourcesSection));
+
+        expect(html).not.toContain("连接测试失败");
+        expect(html).not.toContain("来源拒绝了这份登录信息");
+        expect(html).toContain('aria-label="Plaud 云端: 测试失败"');
+        expect(html).toContain('aria-label="TicNote: 已连接"');
+    });
+
+    it("shows the saved status while the enable switch is only a draft", () => {
+        harness.dataSources.orderedSources = [makeSource({ enabled: false })];
+        const html = render(React.createElement(DataSourcesSection));
+
+        expect(
+            findById(harness.captures.switches, "ticnote-enabled").checked,
+        ).toBe(false);
+        expect(html).toContain('aria-label="TicNote: 已连接"');
+        expect(html).not.toContain("同步已暂停");
+    });
+
+    it("offers a sync retry for a failed source and none for a healthy one", () => {
+        render(React.createElement(DataSourcesSection));
+        expect(
+            harness.captures.buttons.some(
+                (props) => capturedLabel(props) === "重试同步",
+            ),
+        ).toBe(false);
+
+        resetCaptures();
+        showSources(makeSource({ syncStatus: "error" }));
+        const html = render(React.createElement(DataSourcesSection));
+        invoke(
+            findCaptured(
+                harness.captures.buttons,
+                (props) => capturedLabel(props) === "重试同步",
+            ),
+            "onClick",
+        );
+
+        expect(html).toContain('aria-label="同步失败"');
+        expect(harness.dataSources.syncSource).toHaveBeenCalledWith(
+            expect.objectContaining({ provider: "ticnote" }),
+        );
+    });
+
+    it("asks for missing sign-in details instead of sending a request", () => {
+        const source = makeSource({ connected: false, enabled: false });
+        source.secretsConfigured = {};
+        showSources(source);
+        const html = render(React.createElement(DataSourcesSection));
+
+        for (const label of ["测试连接", "保存并连接"]) {
+            invoke(
+                findCaptured(
+                    harness.captures.buttons,
+                    (props) => capturedLabel(props) === label,
+                ),
+                "onClick",
+            );
+        }
+
+        expect(html).not.toContain("断开连接");
+        expect(harness.dataSources.testSourceSettings).not.toHaveBeenCalled();
+        expect(
+            harness.dataSources.reconnectSourceSettings,
+        ).not.toHaveBeenCalled();
+        expect(harness.dataSources.rejectAction.mock.calls).toEqual([
+            ["ticnote", "test"],
+            ["ticnote", "reconnect"],
+        ]);
     });
 
     it("renders standard primitive slots without a settings-only framework contract", () => {
@@ -1019,7 +1121,6 @@ describe("settings replacement runtime regressions", () => {
 
         for (const slot of [
             "button",
-            "card",
             "field",
             "badge",
             "select-trigger",

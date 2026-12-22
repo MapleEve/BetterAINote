@@ -17,15 +17,20 @@ import {
     getPublicDataSourceErrorMessage,
     PUBLIC_DATA_SOURCE_CONNECTION_ERROR,
 } from "@/lib/data-sources/public-errors";
-import type {
-    GenericSourceConfig,
-    GenericSourceSecrets,
-    SourceSyncStatus,
+import {
+    type GenericSourceConfig,
+    type GenericSourceSecrets,
+    SourceProviderSettingsError,
+    type SourceSyncStatus,
 } from "@/lib/data-sources/types";
 import {
     parseSourceSecretConfig,
     resolveSourceConnectionConfig,
 } from "./connections";
+import {
+    DATA_SOURCE_SYNC_PUBLIC_REASON,
+    getDataSourceSyncPublicReason,
+} from "./data-source-sync-public-errors";
 import {
     getDataSourceSettingsErrorStatus,
     getSourceConnectionDefaults,
@@ -180,8 +185,13 @@ export function serializeDataSources(
 export function buildDataSourcesRouteErrorResponse(error: unknown) {
     const status = getDataSourceSettingsErrorStatus(error);
     if (status && error instanceof Error) {
+        const code =
+            error instanceof SourceProviderSettingsError
+                ? (error.reason ?? error.code)
+                : "invalid-base-url";
         return NextResponse.json(
             {
+                code,
                 error: getPublicDataSourceErrorMessage(
                     error,
                     PUBLIC_DATA_SOURCE_CONNECTION_ERROR,
@@ -192,7 +202,16 @@ export function buildDataSourcesRouteErrorResponse(error: unknown) {
     }
 
     return NextResponse.json(
-        { error: "Failed to save data sources" },
+        {
+            // A generic failure stays opaque; a lock is worth telling apart
+            // because retrying the same request is the right response.
+            code:
+                getDataSourceSyncPublicReason(error) ===
+                DATA_SOURCE_SYNC_PUBLIC_REASON.DATABASE_LOCKED
+                    ? "database-locked"
+                    : "server-error",
+            error: "Failed to save data sources",
+        },
         { status: 500 },
     );
 }

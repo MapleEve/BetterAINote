@@ -470,6 +470,10 @@ test("pointer and keyboard selection restore URL history, reload, close, and foc
     await page.goBack({ waitUntil: "domcontentloaded" });
     await expect(page).not.toHaveURL(/recording=/);
     await expect(target).not.toHaveAttribute("data-state", "selected");
+    await expect(row(page, seed.expectedNewestOrder[0])).toHaveAttribute(
+        "data-state",
+        "selected",
+    );
     await page.goForward({ waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/recording=/);
     await expect(target).toHaveAttribute("data-state", "selected");
@@ -485,26 +489,28 @@ test("pointer and keyboard selection restore URL history, reload, close, and foc
     await expect(page).not.toHaveURL(/recording=/);
     await expect(target).toBeFocused();
     await page.setViewportSize({ height: 900, width: 1366 });
-    const pendingId = seed.expectedNewestOrder[20];
-    await page.goto(
-        `/dashboard?recording=${encodeURIComponent(pendingId)}`,
-        { waitUntil: "domcontentloaded" },
-    );
-    await expect(list(page)).toHaveAttribute("data-list-state", "ready");
-    await expect(page).toHaveURL(
-        new RegExp(`recording=${encodeURIComponent(pendingId)}`),
-    );
-    await expect(detail(page)).toHaveAttribute("data-empty", "true");
-
-    await page.goto(
-        `/dashboard?page=3&recording=${encodeURIComponent(pendingId)}`,
-        { waitUntil: "domcontentloaded" },
-    );
-    await expect(row(page, pendingId)).toHaveAttribute(
-        "data-state",
-        "selected",
-    );
-    await expect(detail(page)).toHaveAttribute("data-empty", "false");
+    // A link to a recording opens the page that contains it, with or without
+    // the page in the link.
+    const thirdPageId = seed.expectedNewestOrder[20];
+    for (const query of [
+        `recording=${encodeURIComponent(thirdPageId)}`,
+        `page=3&recording=${encodeURIComponent(thirdPageId)}`,
+    ]) {
+        await page.goto(`/dashboard?${query}`, {
+            waitUntil: "domcontentloaded",
+        });
+        await expect(row(page, thirdPageId)).toHaveAttribute(
+            "data-state",
+            "selected",
+        );
+        await expect(detail(page)).toHaveAttribute("data-empty", "false");
+        await expect(page).toHaveURL((url) => {
+            return (
+                url.searchParams.get("page") === "3" &&
+                url.searchParams.get("recording") === thirdPageId
+            );
+        });
+    }
 });
 
 test("real tag data preserves SOT color, icon, untagged, grouping, and reload semantics", async ({
