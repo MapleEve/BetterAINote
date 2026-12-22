@@ -1,0 +1,105 @@
+@layer components {
+    .button {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        width: var(--icon-control);
+        height: var(--icon-control);
+        padding: 0;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--fg-secondary);
+        cursor: pointer;
+        outline: none;
+        transition: background var(--duration-fast) var(--ease-out);
+    }
+    .button[hidden] {
+        display: none;
+    }
+    .button svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        stroke-width: 1.8;
+        pointer-events: none;
+    }
+    .button:is(:hover, [data-pin="hover"]) {
+        background: var(--bg-recessed);
+        color: var(--fg-primary);
+    }
+    .button:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+    }
+    .button:is(:disabled, [aria-disabled="true"]) {
+        opacity: 0.5;
+        cursor: not-allowed;
+        pointer-events: none;
+    }
+
+    .close {
+        width: 26px;
+        height: 26px;
+    }
+    .close svg {
+        width: 12px;
+        height: 12px;
+    }
+    .titlebar {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+    }
+    .titlebar svg {
+        width: 13px;
+        height: 13px;
+    }
+    .titlebar:is(:hover, [data-pin="hover"]) {
+        background: color-mix(in srgb, var(--fg-primary) 8%, transparent);
+    }
+    .inline {
+        width: 16px;
+        height: 16px;
+        border: 0;
+        border-radius: 50%;
+        color: var(--fg-tertiary);
+    }
+    .inline svg {
+        width: 9px;
+        height: 9px;
+        stroke-width: 2;
+    }
+
+    .raised {
+        box-shadow: var(--shadow-sm);
+        color: var(--fg-tertiary);
+    }
+
+    .badge {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: var(--signal-danger);
+        box-shadow: 0 0 0 1.5px var(--bg-elevated);
+        color: white;
+        font: 700 9.5px var(--font-sans);
+        pointer-events: none;
+    }
+    .titlebar .badge {
+        top: -3px;
+        right: -4px;
+        min-width: 13px;
+        height: 13px;
+        padding: 0 3px;
+        font-size: 8.5px;
+    }
+}

@@ -1,9 +1,14 @@
 "use client";
 
-import type { ComponentPropsWithoutRef, KeyboardEvent } from "react";
+import * as ToggleGroupPrimitive from "@radix-ui/react-toggle-group";
+import type {
+    ComponentPropsWithoutRef,
+    CSSProperties,
+    KeyboardEvent,
+} from "react";
 
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
+import styles from "./segmented-tabs.module.css";
 
 export type SegmentedTabItem<T extends string = string> = {
     value: T;
@@ -17,13 +22,17 @@ type DataAttributes = {
 };
 
 type SegmentedTabsRootProps = Omit<
-    ComponentPropsWithoutRef<typeof ToggleGroup>,
-    "children" | "defaultValue" | "onValueChange" | "size" | "type" | "value"
+    ComponentPropsWithoutRef<"div">,
+    "children" | "defaultValue" | "dir" | "onChange"
 > &
-    DataAttributes;
+    DataAttributes & {
+        dir?: "ltr" | "rtl";
+        loop?: boolean;
+        orientation?: "horizontal" | "vertical";
+    };
 
 type SegmentedTabsItemProps = Omit<
-    ComponentPropsWithoutRef<typeof ToggleGroupItem>,
+    ComponentPropsWithoutRef<"button">,
     "children" | "disabled" | "value"
 > &
     DataAttributes;
@@ -32,10 +41,9 @@ type SegmentedTabsItemContext = {
     active: boolean;
     disabled: boolean;
     index: number;
-    size: SegmentedTabsSize;
 };
 
-type SegmentedTabsSize = "default" | "sm" | "segmentedSm";
+export type SegmentedTabsSize = "md" | "sm";
 
 type SegmentedTabsKeyboardActivationOptions<T extends string> = {
     dir?: "ltr" | "rtl";
@@ -115,16 +123,15 @@ export function SegmentedTabs<T extends string>({
     onValueChange,
     className,
     getItemProps,
-    variant = "segmented",
-    size = "segmentedSm",
-    "aria-label": ariaLabel,
+    size = "sm",
     dir,
     loop,
     onKeyDownCapture,
     orientation,
+    style,
     ...props
 }: SegmentedTabsRootProps & {
-    items: SegmentedTabItem<T>[];
+    items: readonly SegmentedTabItem<T>[];
     value: T;
     onValueChange: (value: T) => void;
     getItemProps?: (
@@ -137,10 +144,6 @@ export function SegmentedTabs<T extends string>({
         0,
         items.findIndex((item) => item.value === value),
     );
-    const handleValueChange = (nextValue: string) => {
-        if (!nextValue) return;
-        onValueChange(nextValue as T);
-    };
     const handleKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
         onKeyDownCapture?.(event);
         if (event.defaultPrevented) return;
@@ -170,53 +173,61 @@ export function SegmentedTabs<T extends string>({
     };
 
     return (
-        <ToggleGroup
+        <ToggleGroupPrimitive.Root
+            data-slot="segmented-tabs"
             {...props}
-            className={cn("min-w-[220px]", className)}
-            spacing={1}
-            variant={variant}
+            className={cn(
+                styles.tabs,
+                size === "sm" && styles.sm,
+                className,
+            )}
             type="single"
             value={value}
-            onValueChange={handleValueChange}
-            size={size}
+            onValueChange={(nextValue) => {
+                if (nextValue) onValueChange(nextValue as T);
+            }}
             role="tablist"
-            aria-label={ariaLabel}
             dir={dir}
             loop={loop}
             orientation={orientation}
             onKeyDownCapture={handleKeyDownCapture}
             data-tabs={items.length}
             data-active={activeIndex}
+            style={
+                {
+                    ...style,
+                    "--idx": activeIndex,
+                    "--n": items.length,
+                } as CSSProperties
+            }
         >
+            <span aria-hidden="true" className={styles.indicator} />
             {items.map((item, index) => {
                 const active = item.value === value;
-                const disabled = Boolean(item.disabled);
-                const itemProps =
+                const { className: itemClassName, ...itemProps } =
                     getItemProps?.(item, {
                         active,
-                        disabled,
+                        disabled: Boolean(item.disabled),
                         index,
-                        size,
                     }) ?? {};
-                const { className: itemClassName, ...itemRestProps } =
-                    itemProps;
 
                 return (
-                    <ToggleGroupItem
+                    <ToggleGroupPrimitive.Item
                         key={item.value}
                         value={item.value}
-                        {...itemRestProps}
+                        {...itemProps}
+                        data-slot="segmented-tab"
                         data-tab-key={item.tabKey ?? item.value}
                         role="tab"
-                        className={cn("min-w-[80px]", itemClassName)}
+                        className={cn(styles.tab, itemClassName)}
                         disabled={item.disabled}
                         aria-disabled={item.disabled || undefined}
                         aria-selected={active}
                     >
                         {item.label}
-                    </ToggleGroupItem>
+                    </ToggleGroupPrimitive.Item>
                 );
             })}
-        </ToggleGroup>
+        </ToggleGroupPrimitive.Root>
     );
 }

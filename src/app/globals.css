@@ -194,6 +194,12 @@
     --accent-soft: color-mix(in srgb, var(--steel-500) 12%, transparent);
     --accent-on: rgb(250 251 252);
     --accent-on: oklch(0.985 0.003 250);
+    /* Shared fill of primary buttons, the play button and the tab indicator. */
+    --accent-gradient: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--accent) 92%, white 18%),
+        var(--accent)
+    );
 
     --button-primary-bg: linear-gradient(
         180deg,
@@ -455,11 +461,11 @@
         "PingFang SC", "Helvetica Neue", "Segoe UI", Roboto, "Hiragino Sans GB",
         "Microsoft YaHei", system-ui, sans-serif;
     --font-display:
-        "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
-        "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+        -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC",
+        "Helvetica Neue", system-ui, sans-serif;
     --font-mono:
-        ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas,
-        "Liberation Mono", monospace;
+        "MonoLisa", ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco,
+        Consolas, "Liberation Mono", monospace;
     --font-serif:
         ui-serif, "New York", "Songti SC", Georgia, "Source Han Serif SC", serif;
 
@@ -537,7 +543,7 @@
 .dark,
 [data-theme="dark"] {
     --bg-canvas: rgb(17 19 20);
-    --bg-canvas: oklch(0.185 0.004 229); /* canonical dark canvas */
+    --bg-canvas: oklch(0.185 0.004 250); /* near-black, faintly cool */
     --source-report-mobile-canvas: rgb(17 19 20);
     --source-report-mobile-canvas: oklch(0.185 0.004 250);
     --bg-elevated: rgb(31 36 42);
@@ -642,6 +648,11 @@
     --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
     --accent-on: rgb(11 16 22);
     --accent-on: oklch(0.11 0.004 250);
+    --accent-gradient: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--accent) 92%, white 18%),
+        var(--accent)
+    );
     --signal-warning-strong: rgb(226 177 60);
     --signal-warning-strong: oklch(0.78 0.14 80);
     --signal-warning-deep: rgb(232 186 70);
@@ -705,101 +716,232 @@
 }
 
 /* ===========================================================
-   BASE / RESET
+   DENSITY — comfy follows the web kit, compact the desktop kit
    =========================================================== */
-*,
-*::before,
-*::after {
-    box-sizing: border-box;
+:root {
+    --titlebar-h: 38px;
+    --topbar-h: 56px;
+    --topbar-px: 20px;
+    --sidebar-w: 264px;
+    --sidebar-pad: 16px 12px 12px;
+    --workspace-pad: 16px 20px 20px;
+    --workspace-gap: 16px;
+    --list-w: 380px;
+    --panel-r: 16px;
+    --player-pad: 16px 18px;
+
+    --control-h: 32px;
+    --control-px: 12px;
+    --control-r: 9px;
+    --control-fs: 12.5px;
+    --icon-control: 32px;
+    --round-control: 36px;
+    --round-control-play: 44px;
+    --round-control-sm: 30px;
+    --tab-pad: 6px 14px;
+    --tab-fs: 12.5px;
+
+    --brand-pad: 4px 8px 16px;
+    --brand-mark: 36px;
+    --brand-fs: 15px;
+    --nav-pad: 7px 10px;
+    --nav-gap: 10px;
+    --nav-fs: 13px;
+    --nav-icon: 16px;
+    --nav-label-pad: 14px 10px 6px;
+    --nav-label-fs: 10px;
+
+    --row-pad: 11px 12px;
+    --row-title-fs: 13.5px;
+    --row-meta-fs: 11.5px;
+    --day-pad: 14px 10px 6px;
+    --detail-title-fs: 22px;
+    --turn-fs: 14.5px;
+    --turn-lh: 1.65;
+}
+[data-density="compact"] {
+    --topbar-h: 44px;
+    --topbar-px: 14px;
+    --sidebar-pad: 10px 8px 8px;
+    --workspace-pad: 12px 14px 14px;
+    --workspace-gap: 12px;
+    --list-w: 320px;
+    --panel-r: 12px;
+    --player-pad: 12px 14px;
+
+    --control-h: 28px;
+    --control-px: 10px;
+    --control-r: 7px;
+    --control-fs: 12px;
+    --icon-control: 28px;
+    --round-control: 30px;
+    --round-control-play: 36px;
+    --round-control-sm: 26px;
+    --tab-pad: 4px 12px;
+    --tab-fs: 12px;
+
+    --brand-pad: 2px 6px 12px;
+    --brand-mark: 28px;
+    --brand-fs: 14px;
+    --nav-pad: 5px 8px;
+    --nav-gap: 8px;
+    --nav-fs: 12.5px;
+    --nav-icon: 14px;
+    --nav-label-pad: 10px 8px 4px;
+    --nav-label-fs: 9.5px;
+
+    --row-pad: 7px 8px;
+    --row-title-fs: 12.5px;
+    --row-meta-fs: 11px;
+    --day-pad: 10px 8px 4px;
+    --detail-title-fs: 19px;
+    --turn-fs: 13.5px;
+    --turn-lh: 1.6;
 }
 
-html {
-    font-size: 16px;
-}
+/* Element defaults stay in the base layer so that component styles and layout
+   utilities always win over them. */
+@layer base {
+    /* ===========================================================
+       BASE / RESET
+       =========================================================== */
+    *,
+    *::before,
+    *::after {
+        box-sizing: border-box;
+    }
 
-body {
-    font-size: var(--text-body);
-}
+    html {
+        font-size: 16px;
+    }
 
-html,
-body {
-    margin: 0;
-    min-height: 100%;
-    background: var(--background);
-    color: var(--foreground);
-    font-family: var(--font-sans);
-    line-height: var(--lh-body);
-    letter-spacing: var(--ls-body);
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
-    font-feature-settings: "ss01", "cv11", "rlig", "calt";
-}
+    body {
+        font-size: var(--text-body);
+    }
 
-/* ===========================================================
-   SEMANTIC TYPE — drop-in classes
-   =========================================================== */
-h1.display {
-    font-family: var(--font-display);
-    font-size: var(--text-display);
-    line-height: var(--lh-display);
-    letter-spacing: var(--ls-display);
-    font-weight: var(--weight-bold);
-    color: var(--fg-primary);
-}
-h1 {
-    font-family: var(--font-display);
-    font-size: var(--text-h1);
-    line-height: var(--lh-h1);
-    letter-spacing: var(--ls-h1);
-    font-weight: var(--weight-semibold);
-    color: var(--fg-primary);
-    margin: 0;
-}
-h2 {
-    font-family: var(--font-display);
-    font-size: var(--text-h2);
-    line-height: var(--lh-h2);
-    letter-spacing: var(--ls-h2);
-    font-weight: var(--weight-semibold);
-    color: var(--fg-primary);
-    margin: 0;
-}
-h3 {
-    font-size: var(--text-h3);
-    line-height: var(--lh-h3);
-    letter-spacing: var(--ls-h3);
-    font-weight: var(--weight-semibold);
-    color: var(--fg-primary);
-    margin: 0;
-}
-h4 {
-    font-size: var(--text-h4);
-    line-height: var(--lh-h4);
-    letter-spacing: var(--ls-h4);
-    font-weight: var(--weight-semibold);
-    color: var(--fg-primary);
-    margin: 0;
-}
-p {
-    font-size: var(--text-body);
-    line-height: var(--lh-body);
-    letter-spacing: var(--ls-body);
-    color: var(--fg-secondary);
-    margin: 0;
-}
-code,
-pre,
-kbd {
-    font-family: var(--font-mono);
-    font-size: 13px;
-}
-body {
-    min-height: 100vh;
-}
+    html,
+    body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        line-height: var(--lh-body);
+        letter-spacing: var(--ls-body);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        text-rendering: optimizeLegibility;
+        font-feature-settings: "ss01", "cv11", "rlig", "calt";
+    }
 
-button:not([data-slot]) {
-    font-family: inherit;
+    /* ===========================================================
+       SEMANTIC TYPE — drop-in classes
+       =========================================================== */
+    h1.display {
+        font-family: var(--font-display);
+        font-size: var(--text-display);
+        line-height: var(--lh-display);
+        letter-spacing: var(--ls-display);
+        font-weight: var(--weight-bold);
+        color: var(--fg-primary);
+    }
+    h1 {
+        font-family: var(--font-display);
+        font-size: var(--text-h1);
+        line-height: var(--lh-h1);
+        letter-spacing: var(--ls-h1);
+        font-weight: var(--weight-semibold);
+        color: var(--fg-primary);
+        margin: 0;
+    }
+    h2 {
+        font-family: var(--font-display);
+        font-size: var(--text-h2);
+        line-height: var(--lh-h2);
+        letter-spacing: var(--ls-h2);
+        font-weight: var(--weight-semibold);
+        color: var(--fg-primary);
+        margin: 0;
+    }
+    h3 {
+        font-size: var(--text-h3);
+        line-height: var(--lh-h3);
+        letter-spacing: var(--ls-h3);
+        font-weight: var(--weight-semibold);
+        color: var(--fg-primary);
+        margin: 0;
+    }
+    h4 {
+        font-size: var(--text-h4);
+        line-height: var(--lh-h4);
+        letter-spacing: var(--ls-h4);
+        font-weight: var(--weight-semibold);
+        color: var(--fg-primary);
+        margin: 0;
+    }
+    p {
+        font-size: var(--text-body);
+        line-height: var(--lh-body);
+        letter-spacing: var(--ls-body);
+        color: var(--fg-secondary);
+        margin: 0;
+    }
+    code,
+    pre,
+    kbd {
+        font-family: var(--font-mono);
+        font-size: 13px;
+    }
+    body {
+        min-height: 100vh;
+    }
+
+    button:not([data-slot]) {
+        font-family: inherit;
+    }
+
+    /* 1) Hard reset on form controls — keep appearance/border/bg
+          strip-down at the lowest possible specificity (bare element
+          selectors). Padding and font are owned by each component
+          class. */
+    button {
+        appearance: none;
+        -webkit-appearance: none;
+        -moz-appearance: none;
+        margin: 0;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+    button:not([data-slot]) {
+        background: transparent;
+        border: 0;
+        color: inherit;
+    }
+    input,
+    select,
+    textarea {
+        appearance: none;
+        -webkit-appearance: none;
+        -moz-appearance: none;
+        color: inherit;
+        letter-spacing: inherit;
+    }
+    button:focus {
+        outline: none;
+    }
+    input:focus,
+    select:focus,
+    textarea:focus {
+        outline: none;
+    }
+    input::placeholder,
+    textarea::placeholder {
+        color: var(--fg-tertiary);
+        opacity: 1;
+    }
+    select::-ms-expand {
+        display: none;
+    }
 }
 
 /* ============================================================
@@ -831,82 +973,11 @@ button:not([data-slot]) {
     }
 }
 
-/* ============================================================
-   P1.1 — Chrome normalization & DS visual layer
-   ------------------------------------------------------------
-   Strip Chrome's native UA chrome (gray fill, rounded corner,
-   dark dropshadow, default border, native font) from every
-   form control surface we own, then re-apply DS tokens.
-   All colors use OKLCH semantic tokens.
-   ============================================================ */
-
-/* 1) Hard reset on form controls — keep appearance/border/bg
-      strip-down at the lowest possible specificity (bare element
-      selectors). Padding and font are owned by each component
-      class. */
-button {
-    appearance: none;
-    -webkit-appearance: none;
-    -moz-appearance: none;
-    margin: 0;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-}
-button:not([data-slot]) {
-    background: transparent;
-    border: 0;
-    color: inherit;
-}
-input,
-select,
-textarea {
-    appearance: none;
-    -webkit-appearance: none;
-    -moz-appearance: none;
-    color: inherit;
-    letter-spacing: inherit;
-}
-button:focus {
-    outline: none;
-}
-input:focus,
-select:focus,
-textarea:focus {
-    outline: none;
-}
-input::placeholder,
-textarea::placeholder {
-    color: var(--fg-tertiary);
-    opacity: 1;
-}
-select::-ms-expand {
-    display: none;
-}
-
-/* ============================================================
-   3) Missing visual classes used in the component library
-   ============================================================ */
-
 @keyframes spin {
     to {
         transform: rotate(360deg);
     }
 }
-
-/* ============================================================
-   5) Sidebar collapsed-state non-button focus hooks
-   ============================================================ */
-/* ============================================================
-   7) State-matrix extensions
-   ----
-   No-audio player, transcription job banner + list-row chips,
-   speaker tab state-block overlays,
-   source detail loaded sub-states. All driven by Tweaks-only
-   toggles plus product-natural transitions. The product UI shows
-   exactly one variant at a time — no audit panels, no checklists.
-   ============================================================ */
-
-/* ---- Speaker pane state blocks (overlay for non-default states) ---- */
 
 @theme inline {
     --font-sans: var(--font-sans);
