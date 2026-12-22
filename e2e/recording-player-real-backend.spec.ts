@@ -240,6 +240,8 @@ test("recording player uses the isolated SQLite audio record through real browse
     await expect(
         page.locator('[data-shell="recording-workstation"][data-hydrated="true"]'),
     ).toBeVisible();
+    // The streamed server copy can linger for a moment after hydration.
+    await expect(player(page)).toHaveCount(1);
     await expect(player(page)).toBeVisible();
 
     const playPause = page.getByRole("button", { name: "播放", exact: true });
@@ -299,6 +301,7 @@ test("Escape in the mobile volume popover keeps the detail sheet open", async ({
     await seedRecordingPlayer(userId);
 
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+    await expect(page.locator('[data-hydrated="true"]')).toBeVisible();
     await page.locator(`[data-recording-id="${RECORDING_ID}"]`).click();
     const volumeButton = page.locator('[data-control="dashboard-player-volume"]');
     const popover = page.locator('[data-panel="dashboard-player-volume-popover"]');

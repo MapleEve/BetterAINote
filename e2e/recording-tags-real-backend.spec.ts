@@ -221,8 +221,8 @@ function tagManager(page: Page) {
 
 async function openTagManager(page: Page) {
     await expect(
-        page.locator('[data-shell="recording-workstation"]'),
-    ).toHaveAttribute("data-hydrated", "true");
+        page.locator('[data-shell="recording-workstation"][data-hydrated="true"]'),
+    ).toBeVisible();
     await page.locator('[data-control="recording-tag-manager"]').first().click();
     await expect(tagManager(page)).toBeVisible();
 }
@@ -408,8 +408,8 @@ test("a failed tag catalog load is reported and clears when the manager is reope
 
         await page.goto(`/recordings/${RECORDING_ID}`, { waitUntil: "domcontentloaded" });
         await expect(
-            page.locator('[data-shell="recording-workstation"]'),
-        ).toHaveAttribute("data-hydrated", "true");
+            page.locator('[data-shell="recording-workstation"][data-hydrated="true"]'),
+        ).toBeVisible();
 
         await context.setOffline(true);
         await openTagManager(page);
