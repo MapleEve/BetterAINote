@@ -93,6 +93,89 @@ async function ensureCoreCompatibilityColumns(databasePath: string) {
     }
 }
 
+async function ensureLibraryCompatibility(databasePath: string) {
+    const client = createClient({ url: resolveDatabaseUrl(databasePath) });
+
+    try {
+        const jobColumns = await client.execute(
+            "PRAGMA table_info(transcription_jobs)",
+        );
+        const jobColumnNames = new Set(jobColumns.rows.map((row) => row.name));
+        const claimColumns = [
+            ["claim_token", "text"],
+            ["claim_generation", "integer DEFAULT 0 NOT NULL"],
+            ["claim_expires_at", "integer"],
+            ["claim_heartbeat_at", "integer"],
+            ["submission_key", "text"],
+            ["submission_state", "text"],
+        ] as const;
+
+        for (const [name, definition] of claimColumns) {
+            if (!jobColumnNames.has(name)) {
+                await client.execute(
+                    `ALTER TABLE transcription_jobs ADD COLUMN ${name} ${definition}`,
+                );
+            }
+        }
+
+        await client.execute(`
+            CREATE TABLE IF NOT EXISTS transcription_job_finalizations (
+                job_id text PRIMARY KEY NOT NULL,
+                claim_generation integer NOT NULL,
+                provider text NOT NULL,
+                model text NOT NULL,
+                payload text NOT NULL,
+                created_at integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL,
+                FOREIGN KEY (job_id) REFERENCES transcription_jobs(id) ON UPDATE no action ON DELETE cascade
+            )
+        `);
+    } finally {
+        await client.close();
+    }
+}
+
+async function ensureTranscriptsCompatibility(databasePath: string) {
+    const client = createClient({ url: resolveDatabaseUrl(databasePath) });
+
+    try {
+        // Older databases may hold several local transcripts for one
+        // recording. Keep the newest one (and its segments) before adding the
+        // uniqueness guarantee.
+        await client.execute("BEGIN IMMEDIATE");
+        try {
+            const duplicates = `
+                SELECT id FROM transcriptions AS candidate
+                WHERE EXISTS (
+                    SELECT 1 FROM transcriptions AS newer
+                    WHERE newer.recording_id = candidate.recording_id
+                      AND (
+                          newer.created_at > candidate.created_at
+                          OR (
+                              newer.created_at = candidate.created_at
+                              AND newer.rowid > candidate.rowid
+                          )
+                      )
+                )
+            `;
+            await client.execute(
+                `DELETE FROM transcript_segments WHERE transcription_id IN (${duplicates})`,
+            );
+            await client.execute(
+                `DELETE FROM transcriptions WHERE id IN (${duplicates})`,
+            );
+            await client.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS transcriptions_recording_id_unique ON transcriptions (recording_id)",
+            );
+            await client.execute("COMMIT");
+        } catch (error) {
+            await client.execute("ROLLBACK");
+            throw error;
+        }
+    } finally {
+        await client.close();
+    }
+}
+
 async function ensureVoiceprintsCompatibility(databasePath: string) {
     const client = createClient({ url: resolveDatabaseUrl(databasePath) });
 
@@ -158,10 +241,12 @@ const runMigrate = async () => {
     await migrateDatabase(layout.core, "./src/db/migrations/core");
     await ensureCoreCompatibilityColumns(layout.core);
     await migrateDatabase(layout.library, "./src/db/migrations/library");
+    await ensureLibraryCompatibility(layout.library);
     await migrateDatabase(
         layout.transcripts,
         "./src/db/migrations/transcripts",
     );
+    await ensureTranscriptsCompatibility(layout.transcripts);
     await migrateDatabase(
         layout.voiceprints,
         "./src/db/migrations/voiceprints",

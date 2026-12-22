@@ -4,6 +4,7 @@ import {
     sqliteTable,
     text,
     unique,
+    uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { nanoid } from "nanoid";
 import type { VoiceTranscribePayload } from "@/lib/transcription/providers/types";
@@ -31,6 +32,11 @@ export const transcriptions = sqliteTable(
     },
     (table) => ({
         recordingIdIdx: index("transcriptions_recording_id_idx").on(
+            table.recordingId,
+        ),
+        // One local transcript per recording; concurrent finalizations must
+        // converge on the same row instead of inserting duplicates.
+        recordingIdUnique: uniqueIndex("transcriptions_recording_id_unique").on(
             table.recordingId,
         ),
         userIdIdx: index("transcriptions_user_id_idx").on(table.userId),

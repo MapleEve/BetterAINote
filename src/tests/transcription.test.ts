@@ -153,8 +153,11 @@ describe("Transcription", () => {
                 mockRecordingId,
             );
 
-            expect(result.success).toBe(false);
-            expect(result.error).toBe("Recording not found");
+            expect(result).toEqual({
+                kind: "failed",
+                error: "Recording not found",
+                uncertain: false,
+            });
         });
 
         it("should return success when transcription already exists", async () => {
@@ -188,7 +191,7 @@ describe("Transcription", () => {
                 mockRecordingId,
             );
 
-            expect(result.success).toBe(true);
+            expect(result).toEqual({ kind: "skipped" });
         });
 
         it("should return error when no API credentials configured", async () => {
@@ -219,8 +222,11 @@ describe("Transcription", () => {
                 mockRecordingId,
             );
 
-            expect(result.success).toBe(false);
-            expect(result.error).toBe("No transcription API configured");
+            expect(result).toEqual({
+                kind: "failed",
+                error: "No transcription API configured",
+                uncertain: false,
+            });
         });
 
         it("uses the VoScript credential stored in api_credentials", async () => {
@@ -285,7 +291,7 @@ describe("Transcription", () => {
                 mockRecordingId,
             );
 
-            expect(result.success).toBe(false);
+            expect(result.kind).toBe("failed");
             expect(createTranscriptionProvider).toHaveBeenCalledWith(
                 "voice-transcribe",
                 "decrypted:encrypted:voscript-key",
@@ -346,8 +352,13 @@ describe("Transcription", () => {
                 mockRecordingId,
             );
 
-            expect(result.success).toBe(false);
-            expect(result.error).toBe("API Error");
+            // A provider error without an HTTP status leaves the upstream
+            // outcome unknown, so the job worker must fail closed.
+            expect(result).toEqual({
+                kind: "failed",
+                error: "API Error",
+                uncertain: true,
+            });
         });
     });
 });

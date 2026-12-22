@@ -162,27 +162,39 @@ describe("dashboard transcription polling", () => {
         );
     });
 
-    it("lets the standalone owner leave the active state after a non-retryable poll error", () => {
-        const workstation = readSource("features/recordings/workstation.tsx");
-        const pollCatch = workstation.slice(
-            workstation.indexOf("void pollRecordingTranscription(recording.id"),
+    it("does not report a status-request failure as a failed job", () => {
+        const standalone = readSource("features/recordings/workstation.tsx");
+        const standaloneCatch = standalone.slice(
+            standalone.indexOf("void pollRecordingTranscription(recording.id"),
         );
-        const catchBlock = pollCatch.slice(
-            pollCatch.indexOf("}).catch(() => {"),
-            pollCatch.indexOf("return () => {"),
+        const standaloneCatchBlock = standaloneCatch.slice(
+            standaloneCatch.indexOf("}).catch(() => {"),
+            standaloneCatch.indexOf("return () => {"),
         );
-
-        expect(catchBlock).toContain(
-            'job: { status: "failed", remoteStatus: null }',
+        expect(standaloneCatchBlock).toContain("job: null");
+        expect(standaloneCatchBlock).not.toContain('status: "failed"');
+        expect(standaloneCatchBlock).toContain(
+            'toast.error(t("transcription.statusUnavailable"))',
         );
-        expect(workstation).toContain(
+        expect(standalone).toContain(
             "setTranscriptionPollEpoch((epoch) => epoch + 1)",
         );
-        expect(workstation).toContain(
+        expect(standalone).toContain(
             "if (transcriptionJobActive || transcriptionSubmitting) {",
         );
-        expect(catchBlock).toContain(
-            'toast.error(t("transcription.failedToLoad"))',
+
+        const dashboard = readSource("features/dashboard/workstation.tsx");
+        const dashboardCatch = dashboard.slice(
+            dashboard.indexOf("void pollRecordingTranscription(recordingId"),
         );
+        const dashboardCatchBlock = dashboardCatch.slice(
+            dashboardCatch.indexOf(".catch(() => {"),
+            dashboardCatch.indexOf(".finally(() => {"),
+        );
+        expect(dashboardCatchBlock).toContain("next.delete(recordingId)");
+        expect(dashboardCatchBlock).toContain(
+            'setRecordingRetxState(recordingId, "idle")',
+        );
+        expect(dashboardCatchBlock).not.toContain('"failed"');
     });
 });

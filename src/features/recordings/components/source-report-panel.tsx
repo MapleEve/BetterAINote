@@ -110,6 +110,7 @@ interface SourceReportData {
         repullSource?: SourceActionAvailability | null;
     } | null;
     repull?: SourceRepullSnapshot | null;
+    sourceUpdatedAt?: string | null;
 }
 
 interface SourceTranscriptSegment {
@@ -1013,7 +1014,9 @@ export function SourceReportPanel({
             "updatedAt",
             "syncedAt",
             "modifiedAt",
-        ]) ?? sourceReportRecordedAt;
+        ]) ??
+        data?.sourceUpdatedAt ??
+        sourceReportRecordedAt;
     const sourceReportLanguage =
         sourceReportDetailText(sourceReportDetail, [
             "language",
@@ -1766,8 +1769,10 @@ export function SourceReportPanel({
             {sourceSummaryVisible ? (
                 <RecordingSourceReportSection
                     section="summary"
-                    title="来源原始报告"
-                    description={<>由{sourceProviderLabel}返回的只读摘要</>}
+                    title={t("sourceReport.officialReport")}
+                    description={t("sourceReport.readOnlySummary", {
+                        provider: sourceProviderLabel,
+                    })}
                 >
                     <RecordingSourceReportSummaryBody>
                         {sourceSummaryText.split("\n").map((line, index) => (

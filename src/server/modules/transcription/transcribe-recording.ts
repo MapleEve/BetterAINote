@@ -123,8 +123,23 @@ export async function persistTranscriptionResult(params: {
     result: TranscriptionResult;
     providerName: string;
     model: string;
+    /** Stops between shard writes once the caller no longer owns the job. */
+    signal?: AbortSignal;
+    /**
+     * Re-checks job ownership before each shard write, so a stalled worker
+     * whose claim moved on stops instead of overwriting newer results.
+     */
+    isOwned?: () => Promise<boolean>;
+    /** Title generation calls an external model; replays that already ran it skip it. */
+    generateTitle?: boolean;
 }) {
-    const { userId, recordingId, result, providerName, model } = params;
+    const { userId, recordingId, result, providerName, model, signal } = params;
+    const ensureStillOwned = async () => {
+        signal?.throwIfAborted();
+        if (params.isOwned && !(await params.isOwned())) {
+            throw new Error("Transcription claim lost before shard write");
+        }
+    };
 
     const [recording, existingTranscription, settings] = await Promise.all([
         db
@@ -164,9 +179,11 @@ export async function persistTranscriptionResult(params: {
         existingTranscription?.speakerMap ?? null,
         result.providerPayload,
     );
-    const autoGenerateTitle = settings?.autoGenerateTitle ?? true;
-    const transcriptionId = existingTranscription?.id ?? nanoid();
+    const autoGenerateTitle =
+        params.generateTitle !== false && (settings?.autoGenerateTitle ?? true);
+    let transcriptionId = existingTranscription?.id ?? nanoid();
 
+    await ensureStillOwned();
     if (existingTranscription) {
         await db
             .update(transcriptions)
@@ -182,10 +199,7 @@ export async function persistTranscriptionResult(params: {
             })
             .where(eq(transcriptions.id, existingTranscription.id));
     } else {
-        await db.insert(transcriptions).values({
-            id: transcriptionId,
-            recordingId,
-            userId,
+        const values = {
             text: transcriptionText,
             detectedLanguage,
             transcriptionType: "server",
@@ -194,9 +208,23 @@ export async function persistTranscriptionResult(params: {
             providerJobId: result.providerJobId ?? null,
             speakerMap,
             providerPayload: sanitizedPayload ?? null,
-        });
+        };
+        // A concurrent finalization may have inserted the row meanwhile;
+        // converge on it instead of failing on the unique recording index.
+        const [saved] = await db
+            .insert(transcriptions)
+            .values({ id: transcriptionId, recordingId, userId, ...values })
+            .onConflictDoUpdate({
+                target: transcriptions.recordingId,
+                // Keep the stored speaker map: it may carry user edits that
+                // this result was not merged with.
+                set: { ...values, speakerMap: undefined },
+            })
+            .returning({ id: transcriptions.id });
+        transcriptionId = saved?.id ?? transcriptionId;
     }
 
+    await ensureStillOwned();
     await replaceTranscriptSegmentsForTranscription({
         userId,
         recordingId,
@@ -206,14 +234,16 @@ export async function persistTranscriptionResult(params: {
         providerPayload: sanitizedPayload ?? null,
     });
 
+    await ensureStillOwned();
     await persistTranscriptionWordsArtifact({
-        transcriptionId: existingTranscription?.id ?? transcriptionId,
+        transcriptionId,
         recordingId,
         userId,
         providerJobId: result.providerJobId ?? null,
         payload: wordsArtifact,
     });
 
+    await ensureStillOwned();
     await syncRecordingSpeakers({
         userId,
         recordingId,
@@ -221,6 +251,7 @@ export async function persistTranscriptionResult(params: {
         speakerSegments: result.speakerSegments,
     });
 
+    await ensureStillOwned();
     if (autoGenerateTitle && transcriptionText.trim()) {
         try {
             const generatedTitle = await generateTitleFromTranscription(
@@ -230,6 +261,8 @@ export async function persistTranscriptionResult(params: {
             );
 
             if (generatedTitle) {
+                // The title model can be slow; re-check before writing.
+                await ensureStillOwned();
                 await db
                     .update(recordings)
                     .set({
@@ -255,11 +288,65 @@ export async function persistTranscriptionResult(params: {
     }
 }
 
+export type FallbackTranscriptionOutcome =
+    | { kind: "skipped" }
+    | { kind: "failed"; error: string; uncertain: boolean }
+    | {
+          kind: "completed";
+          result: TranscriptionResult;
+          providerName: string;
+          model: string;
+      };
+
+// Gateway and request timeouts do not prove the upstream skipped the work.
+const AMBIGUOUS_HTTP_STATUSES = new Set([408, 502, 504]);
+
+function readHttpStatus(error: Error) {
+    const status = (error as Error & { status?: unknown }).status;
+    if (typeof status === "number") {
+        return status;
+    }
+    const match =
+        error.message.match(/^(\d{3}) /) ??
+        error.message.match(/failed \((\d{3})\)/);
+    return match ? Number(match[1]) : null;
+}
+
+// A provider failure is definitive only when the provider answered with a
+// conclusive HTTP status or the connection was refused before anything was
+// sent. Any other failure (reset, timeout, abort) leaves the outcome unknown.
+export function isDefinitiveProviderFailure(error: unknown) {
+    if (!(error instanceof Error)) {
+        return false;
+    }
+
+    const status = readHttpStatus(error);
+    if (status !== null) {
+        return !AMBIGUOUS_HTTP_STATUSES.has(status);
+    }
+
+    const cause = (error as Error & { cause?: unknown }).cause;
+    const code =
+        cause && typeof cause === "object"
+            ? (cause as Record<string, unknown>).code
+            : (error as Error & { code?: unknown }).code;
+    if (code === "ECONNREFUSED" || code === "ENOTFOUND") {
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Runs the configured provider for one recording without persisting the
+ * result; the job worker records it in the finalization outbox first.
+ */
 export async function transcribeRecording(
     userId: string,
     recordingId: string,
-    options?: { force?: boolean },
-): Promise<{ success: boolean; error?: string; compressionWarning?: string }> {
+    options?: { force?: boolean; signal?: AbortSignal },
+): Promise<FallbackTranscriptionOutcome> {
+    let dispatched = false;
     try {
         const [recording] = await db
             .select()
@@ -273,7 +360,11 @@ export async function transcribeRecording(
             .limit(1);
 
         if (!recording) {
-            return { success: false, error: "Recording not found" };
+            return {
+                kind: "failed",
+                error: "Recording not found",
+                uncertain: false,
+            };
         }
 
         const [existingTranscription] = await db
@@ -283,7 +374,7 @@ export async function transcribeRecording(
             .limit(1);
 
         if (existingTranscription?.text && !options?.force) {
-            return { success: true };
+            return { kind: "skipped" };
         }
 
         const settings = await getTranscriptionRuntimeSettingsForUser(userId);
@@ -317,8 +408,9 @@ export async function transcribeRecording(
 
             if (!credentials) {
                 return {
-                    success: false,
+                    kind: "failed",
                     error: "No transcription API configured",
+                    uncertain: false,
                 };
             }
 
@@ -348,28 +440,28 @@ export async function transcribeRecording(
                   model: effectiveModel,
               } satisfies TranscriptionOptions);
 
+        dispatched = true;
         const result: TranscriptionResult = await provider.transcribe(
             audioBuffer,
             recording.filename,
-            transcriptionOptions,
+            { ...transcriptionOptions, signal: options?.signal },
         );
 
-        await persistTranscriptionResult({
-            userId,
-            recordingId,
+        return {
+            kind: "completed",
             result,
             providerName: effectiveProviderName,
             model: effectiveModel,
-        });
-
-        return { success: true, compressionWarning: result.compressionWarning };
+        };
     } catch (error) {
         console.error("Error transcribing recording:", error);
         return {
-            success: false,
+            kind: "failed",
             error: normalizeTranscriptionError(error),
+            uncertain:
+                dispatched &&
+                (options?.signal?.aborted === true ||
+                    !isDefinitiveProviderFailure(error)),
         };
-    } finally {
-        // No provider-specific temp files are staged for shared transcription.
     }
 }

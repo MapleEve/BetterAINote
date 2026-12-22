@@ -37,7 +37,11 @@ export async function GET(
         const report = await getRecordingSourceReport(session.user.id, id);
         return noStoreJson({
             ...report,
-            repull: getSourceRepullStatus(session.user.id, id),
+            repull: getSourceRepullStatus(
+                session.user.id,
+                id,
+                report.sourceUpdatedAt,
+            ),
         });
     } catch (error) {
         if (error instanceof RecordingSourceReportError) {

@@ -2,6 +2,7 @@ import { expect, type Page, test, type TestInfo } from "@playwright/test";
 import { ensureSignedIn, putJsonWithRetry } from "./helpers/auth";
 import {
     cleanupDashboardTagTriggerSeed,
+    DASHBOARD_TAG_TRIGGER_RECORDING_PREFIX,
     expectedDashboardTagTriggerDatabaseState,
     readDashboardTagTriggerApiTags,
     readDashboardTagTriggerDatabaseState,
@@ -180,7 +181,9 @@ test("tag mode, Favorites, source and explicit tag state compose deterministical
             "aria-pressed",
             "true",
         );
-        await expectTagTrigger(page, { count: 3, label: "全部" });
+        // Tag facets are global (see recording-query-route.test.ts), so the
+        // Favorites "tags" filter does not shrink the selector's "all" count.
+        await expectTagTrigger(page, { count: 6, label: "全部" });
 
         const clearFavoriteQuery = waitForRecordingQuery(page, {
             source: "ticnote",
@@ -279,6 +282,81 @@ test("tag mode, Favorites, source and explicit tag state compose deterministical
         );
         expect(await readDashboardTagTriggerApiTags(page)).toHaveLength(6);
         await attachCurrentGeometry(page, testInfo);
+    } finally {
+        await cleanupDashboardTagTriggerSeed(userId);
+    }
+});
+
+test("an unassigned tag stays selected as tag-empty and a deleted tag falls back to all", async ({
+    page,
+}) => {
+    await ensureSignedIn(page);
+    const { tags, userId } = await seedDashboardTagTriggerData(page);
+    const customerTag = tags.find((tag) => tag.name === "客户访谈");
+    expect(customerTag).toBeDefined();
+    const customerTagId = customerTag?.id ?? "";
+    const recordingList = page.locator(
+        '[data-surface="dashboard-recording-list"]',
+    );
+
+    try {
+        await setChineseDisplay(page);
+        await page.evaluate(
+            ({ filterKey, sourceKey }) => {
+                window.localStorage.removeItem(filterKey);
+                window.localStorage.removeItem(sourceKey);
+            },
+            {
+                filterKey: DASHBOARD_FILTER_STATE_STORAGE_KEY,
+                sourceKey: DASHBOARD_SOURCE_FILTER_STORAGE_KEY,
+            },
+        );
+
+        const customerQuery = waitForRecordingQuery(page, {
+            tagId: customerTagId,
+        });
+        await page.goto(
+            `/dashboard?mode=tags&tagId=${encodeURIComponent(customerTagId)}`,
+            { waitUntil: "domcontentloaded" },
+        );
+        expect((await customerQuery).ok()).toBe(true);
+        await expectTagTrigger(page, { count: 1, label: "客户访谈" });
+        await expect(recordingList).toHaveAttribute("data-list-state", "ready");
+
+        const unassign = await page.request.put(
+            `/api/recordings/${DASHBOARD_TAG_TRIGGER_RECORDING_PREFIX}03/tags`,
+            { data: { tagIds: [] } },
+        );
+        expect(unassign.status()).toBe(200);
+
+        const emptyQuery = waitForRecordingQuery(page, {
+            tagId: customerTagId,
+        });
+        await page.reload({ waitUntil: "domcontentloaded" });
+        expect((await emptyQuery).ok()).toBe(true);
+        await expectTagTrigger(page, { count: 0, label: "客户访谈" });
+        await expect(recordingList).toHaveAttribute(
+            "data-list-state",
+            "tag-empty",
+        );
+        expect(new URL(page.url()).searchParams.get("tagId")).toBe(
+            customerTagId,
+        );
+
+        const deleted = await page.request.delete(
+            `/api/recording-tags/${encodeURIComponent(customerTagId)}`,
+        );
+        expect(deleted.ok()).toBe(true);
+
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await expectTagTrigger(page, { count: 6, label: "全部" });
+        await expect
+            .poll(() => new URL(page.url()).searchParams.get("tagId"))
+            .toBeNull();
+        await expect(listMode(page, "tags")).toHaveAttribute(
+            "aria-selected",
+            "true",
+        );
     } finally {
         await cleanupDashboardTagTriggerSeed(userId);
     }
