@@ -11,6 +11,7 @@
 - `paths.ts`
 - `schema.ts`
 - `search-index-version.ts`
+- `shared-client.ts`
 
 ## 下级入口
 - `src/db/migrations/`
