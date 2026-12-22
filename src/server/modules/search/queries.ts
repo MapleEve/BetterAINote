@@ -1,4 +1,6 @@
-import { sql } from "drizzle-orm";
+import { and, asc, eq, lte, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { searchIndexJobs } from "@/db/schema/search";
 import type { SearchEntityType } from "./search-repository";
 
 export type SearchRowsQueryInput = {
@@ -39,4 +41,97 @@ export function buildSearchRowsQuery(input: SearchRowsQueryInput) {
         ORDER BY rank ASC, d.sort_seq_ms DESC, c.chunk_index ASC
         LIMIT ${input.limit}
     `;
+}
+
+/**
+ * Batch for a newly queued job: the user's active batch, or a new one when
+ * nothing is active. Evaluated inside the INSERT so concurrent writers agree.
+ */
+export function buildSearchIndexJobBatchId(userId: string, newBatchId: string) {
+    return sql<string>`coalesce(
+        (
+            SELECT active.batch_id
+            FROM search_index_jobs active
+            WHERE active.user_id = ${userId}
+                AND active.status IN ('pending', 'indexing')
+                AND active.batch_id IS NOT NULL
+            LIMIT 1
+        ),
+        ${newBatchId}
+    )`;
+}
+
+/**
+ * Counts one user's active jobs plus the finished jobs of the same batch, in
+ * one statement so a job finishing mid-read is never counted twice.
+ */
+export function buildSearchIndexingProgressQuery(userId: string) {
+    return sql`
+        SELECT
+            (
+                SELECT count(*) FROM search_index_jobs
+                WHERE user_id = ${userId} AND status = 'pending'
+            ) AS pendingJobs,
+            (
+                SELECT count(*) FROM search_index_jobs
+                WHERE user_id = ${userId} AND status = 'indexing'
+            ) AS indexingJobs,
+            (
+                SELECT count(*) FROM search_index_jobs
+                WHERE user_id = ${userId}
+                    AND status IN ('completed', 'failed')
+                    AND batch_id IN (
+                        SELECT batch_id FROM search_index_jobs
+                        WHERE user_id = ${userId}
+                            AND status IN ('pending', 'indexing')
+                    )
+            ) AS finishedJobs
+    `;
+}
+
+export function buildPendingSearchIndexJobsQuery(input: {
+    limit: number;
+    now: Date;
+}) {
+    return db
+        .select({
+            id: searchIndexJobs.id,
+            userId: searchIndexJobs.userId,
+            entityType: searchIndexJobs.entityType,
+            entityId: searchIndexJobs.entityId,
+            action: searchIndexJobs.action,
+            attempts: searchIndexJobs.attempts,
+        })
+        .from(searchIndexJobs)
+        .where(
+            and(
+                eq(searchIndexJobs.status, "pending"),
+                lte(searchIndexJobs.scheduledAt, input.now),
+            ),
+        )
+        .orderBy(asc(searchIndexJobs.scheduledAt))
+        .limit(input.limit);
+}
+
+/** Returns interrupted jobs to the queue, or fails them once out of attempts. */
+export function buildRecoverStaleSearchIndexJobsQuery(input: {
+    startedBefore: Date;
+    maxAttempts: number;
+    now: Date;
+}) {
+    return db
+        .update(searchIndexJobs)
+        .set({
+            attempts: sql`${searchIndexJobs.attempts} + 1`,
+            status: sql`CASE WHEN ${searchIndexJobs.attempts} + 1 >= ${input.maxAttempts} THEN 'failed' ELSE 'pending' END`,
+            lastError: "Search indexing was interrupted",
+            scheduledAt: input.now,
+            updatedAt: input.now,
+        })
+        .where(
+            and(
+                eq(searchIndexJobs.status, "indexing"),
+                lte(searchIndexJobs.startedAt, input.startedBefore),
+            ),
+        );
 }

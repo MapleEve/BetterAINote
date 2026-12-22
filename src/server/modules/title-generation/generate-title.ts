@@ -147,10 +147,12 @@ export async function generateTitleForTranscription(
             ? { status: "generated", title: cleanedTitle }
             : { status: "failed" };
     } catch (error) {
-        console.error(
-            "Error generating title:",
-            error instanceof Error ? error.constructor.name : "unknown",
-        );
+        // Never log the message: provider errors can echo request content.
+        const status = (error as { status?: unknown } | null)?.status;
+        console.error("Error generating title:", {
+            type: error instanceof Error ? error.constructor.name : "unknown",
+            status: typeof status === "number" ? status : null,
+        });
         return { status: "failed" };
     }
 }

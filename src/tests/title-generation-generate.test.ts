@@ -27,6 +27,7 @@ vi.mock("openai", () => ({
 }));
 
 import { OpenAI } from "openai";
+import { isTitleGenerationConfigured } from "@/lib/ai/title-generation-config";
 import { getDecryptedTitleGenerationProviderConfig } from "@/server/modules/title-generation/config";
 import {
     generateTitleForTranscription,
@@ -80,6 +81,48 @@ describe("generateTitleForTranscription", () => {
         expect(createCompletion).toHaveBeenCalledWith(
             expect.objectContaining({ model: "local-model" }),
         );
+    });
+
+    it("generates with the default model when only an API key is saved, and the UI agrees", async () => {
+        (getDecryptedTitleGenerationProviderConfig as Mock).mockResolvedValue({
+            apiKey: "test-key",
+            baseUrl: null,
+            model: null,
+        });
+        createCompletion.mockResolvedValue({
+            choices: [{ message: { content: "Default model title" } }],
+        });
+
+        await expect(
+            generateTitleForTranscription("user-1", "Speaker 1: hello"),
+        ).resolves.toEqual({
+            status: "generated",
+            title: "Default model title",
+        });
+        expect(
+            isTitleGenerationConfigured({ titleGenerationApiKeySet: true }),
+        ).toBe(true);
+        expect(
+            isTitleGenerationConfigured({ titleGenerationApiKeySet: false }),
+        ).toBe(false);
+        expect(isTitleGenerationConfigured(null)).toBe(false);
+    });
+
+    it("logs the provider status without its message", async () => {
+        createCompletion.mockRejectedValueOnce(
+            Object.assign(new Error("secret request echo"), { status: 401 }),
+        );
+        const consoleError = vi
+            .spyOn(console, "error")
+            .mockImplementation(() => undefined);
+
+        await generateTitleForTranscription("user-1", "Speaker 1: hello");
+
+        expect(consoleError).toHaveBeenCalledWith("Error generating title:", {
+            type: "Error",
+            status: 401,
+        });
+        consoleError.mockRestore();
     });
 
     it("reports empty or failing provider responses as failed", async () => {
