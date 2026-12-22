@@ -20,6 +20,13 @@ vi.mock("@/server/modules/transcription/jobs", () => ({
     TRANSCRIPTION_JOB_POLL_MS: 5000,
 }));
 
+vi.mock("@/server/modules/recordings/delete-recording", () => ({
+    processDueRecordingDeletions: vi.fn(async () => ({
+        processed: 0,
+        finished: 0,
+    })),
+}));
+
 vi.mock("@/server/modules/search", () => ({
     processPendingSearchIndexJobs: mocks.processPendingSearchIndexJobs,
 }));

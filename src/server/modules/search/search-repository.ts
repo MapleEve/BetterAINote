@@ -1,4 +1,6 @@
-import { searchDb } from "@/db";
+import { and, eq, isNull } from "drizzle-orm";
+import { db, searchDb } from "@/db";
+import { recordingDeletions } from "@/db/schema/library";
 import { buildFtsMatchQuery } from "@/lib/search/tokenization";
 import { buildSearchRowsQuery } from "./queries";
 
@@ -56,6 +58,8 @@ export type SearchStorageInput = {
     matchQuery: string;
     entityTypes: SearchEntityType[];
     limit: number;
+    /** Recordings being deleted; their index rows may still exist. */
+    excludedRecordingIds?: string[];
 };
 
 export type SearchStorage = {
@@ -103,7 +107,23 @@ function mapSearchRow(row: SearchStorageRow): SearchResult {
 
 const defaultSearchStorage: SearchStorage = {
     async search(input) {
-        const rows = await searchDb.all(buildSearchRowsQuery(input));
+        const pendingDeletions = await db
+            .select({ recordingId: recordingDeletions.recordingId })
+            .from(recordingDeletions)
+            .where(
+                and(
+                    eq(recordingDeletions.userId, input.userId),
+                    isNull(recordingDeletions.completedAt),
+                ),
+            );
+        const rows = await searchDb.all(
+            buildSearchRowsQuery({
+                ...input,
+                excludedRecordingIds: pendingDeletions.map(
+                    (deletion) => deletion.recordingId,
+                ),
+            }),
+        );
 
         return rows as SearchStorageRow[];
     },

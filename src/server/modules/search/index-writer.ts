@@ -1,9 +1,15 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { db, searchDb } from "@/db";
+import { nanoid } from "nanoid";
+import { db, searchDb, withShardWriteTransaction } from "@/db";
+import {
+    isDeletedRecordingWriteError,
+    SEARCH_RECORDING_TABLES,
+} from "@/db/deleted-recordings";
 import {
     searchChunks,
     searchDocuments,
     searchName2Id,
+    searchTombstones,
 } from "@/db/schema/search";
 import { buildFtsIndexText } from "@/lib/search/tokenization";
 import type { SearchDocumentDraft } from "@/server/modules/recordings/search-read-model";
@@ -197,6 +203,47 @@ export async function deleteFtsRowsByChunkRowids(chunkRowids: number[]) {
     }
 }
 
+/** Removes index rows whose chunk no longer exists. */
+export async function deleteOrphanedFtsRows() {
+    await ensureWritableSearchContentFtsTable();
+    await searchDb.run(sql`
+        DELETE FROM search_content_fts
+        WHERE rowid NOT IN (SELECT rowid FROM search_chunks)
+    `);
+}
+
+/**
+ * Removes everything indexed for a recording and records its tombstone in the
+ * same transaction. Rows are matched by recording id, so leftovers whose
+ * document is already gone are removed too.
+ */
+export async function purgeRecordingFromSearch(
+    userId: string,
+    recordingId: string,
+) {
+    await ensureWritableSearchContentFtsTable();
+    await withShardWriteTransaction("search", async (client) => {
+        await client.execute({
+            sql: `INSERT INTO search_tombstones (id, user_id, entity_type, entity_id, deleted_at)
+                VALUES (?, ?, 'recording', ?, ?)
+                ON CONFLICT (user_id, entity_type, entity_id) DO NOTHING`,
+            args: [nanoid(), userId, recordingId, Date.now()],
+        });
+        await client.execute({
+            sql: "DELETE FROM search_content_fts WHERE recording_id = ?",
+            args: [recordingId],
+        });
+        for (const table of SEARCH_RECORDING_TABLES) {
+            await client.execute({
+                sql: `DELETE FROM ${table} WHERE user_id = ? AND recording_id = ?`,
+                args: [userId, recordingId],
+            });
+        }
+    });
+}
+
+// Keeps index rows and chunks in step: a chunk purged in the meantime must not
+// leave an index row behind.
 async function insertFtsRow(row: FtsUpsertRow) {
     await searchDb.run(sql`
         INSERT INTO search_content_fts(
@@ -210,7 +257,7 @@ async function insertFtsRow(row: FtsUpsertRow) {
             entity_id,
             recording_id
         )
-        VALUES (
+        SELECT
             ${row.rowid},
             ${buildFtsIndexText(row.title)},
             ${buildFtsIndexText(row.body)},
@@ -220,7 +267,7 @@ async function insertFtsRow(row: FtsUpsertRow) {
             ${row.entityType},
             ${row.entityId},
             ${row.recordingId}
-        )
+        WHERE EXISTS (SELECT 1 FROM search_chunks WHERE rowid = ${row.rowid})
     `);
 }
 
@@ -272,6 +319,24 @@ async function ensureWritableSearchContentFtsTable() {
     }
 }
 
+async function hasRecordingTombstone(input: SearchDocumentDraft) {
+    if (!input.recordingId) {
+        return false;
+    }
+    const [tombstone] = await db
+        .select({ id: searchTombstones.id })
+        .from(searchTombstones)
+        .where(
+            and(
+                eq(searchTombstones.userId, input.userId),
+                eq(searchTombstones.entityType, "recording"),
+                eq(searchTombstones.entityId, input.recordingId),
+            ),
+        )
+        .limit(1);
+    return Boolean(tombstone);
+}
+
 async function deleteChunksForDocument(documentRowid: number) {
     const oldChunks = await db
         .select({ rowid: searchChunks.rowid })
@@ -285,6 +350,17 @@ async function deleteChunksForDocument(documentRowid: number) {
 }
 
 export async function upsertSearchDocument(input: SearchDocumentDraft) {
+    try {
+        await writeSearchDocument(input);
+    } catch (error) {
+        // The recording was deleted while it was being indexed.
+        if (!isDeletedRecordingWriteError(error)) {
+            throw error;
+        }
+    }
+}
+
+async function writeSearchDocument(input: SearchDocumentDraft) {
     const [existingDocument] = await db
         .select({ rowid: searchDocuments.rowid })
         .from(searchDocuments)
@@ -394,6 +470,9 @@ export async function upsertSearchDocument(input: SearchDocumentDraft) {
         .limit(1);
 
     if (!document) {
+        if (await hasRecordingTombstone(input)) {
+            return;
+        }
         throw new Error("Failed to upsert search document");
     }
 

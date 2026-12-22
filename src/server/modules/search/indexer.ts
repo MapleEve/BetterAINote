@@ -53,7 +53,7 @@ async function waitForRetry(attempt: number) {
     );
 }
 
-async function runWithSqliteBusyRetry<T>(operation: () => Promise<T>) {
+export async function runWithSqliteBusyRetry<T>(operation: () => Promise<T>) {
     let attempt = 0;
 
     while (true) {

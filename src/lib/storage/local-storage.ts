@@ -1,7 +1,20 @@
-import { access, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { constants, type Stats } from "node:fs";
+import {
+    access,
+    lstat,
+    mkdir,
+    readFile,
+    realpath,
+    unlink,
+    writeFile,
+} from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { env } from "../env";
-import type { StorageProvider } from "./types";
+import { StoragePathError, type StorageProvider } from "./types";
+
+function isMissingFileError(error: unknown) {
+    return (error as NodeJS.ErrnoException | null)?.code === "ENOENT";
+}
 
 /**
  * Local filesystem storage provider
@@ -104,6 +117,87 @@ export class LocalStorage implements StorageProvider {
             throw new Error(
                 `Failed to delete file from local storage: ${error instanceof Error ? error.message : String(error)}`,
             );
+        }
+    }
+
+    /**
+     * Resolves a key to a real file below the user's folder, or null when it is
+     * already gone. The storage root may be a symlink, but nothing below it
+     * may, so a planted link can never redirect a deletion elsewhere.
+     */
+    private async locateOwnedFile(
+        userId: string,
+        key: string,
+    ): Promise<string | null> {
+        const segments = key.replace(/\\/g, "/").split("/");
+        if (
+            isAbsolute(key) ||
+            key.includes("\0") ||
+            segments.length < 2 ||
+            segments[0] !== userId ||
+            segments.some((part) => !part || part === "." || part === "..")
+        ) {
+            throw new StoragePathError();
+        }
+
+        // A missing root or user folder means the storage is not mounted, not
+        // that the file is gone, so let that error through.
+        const root = await realpath(this.baseDir);
+        let current = root;
+        for (const [index, segment] of segments.entries()) {
+            current = join(current, segment);
+            let entry: Stats;
+            try {
+                entry = await lstat(current);
+            } catch (error) {
+                if (index > 0 && isMissingFileError(error)) {
+                    return null;
+                }
+                throw error;
+            }
+            const isLast = index === segments.length - 1;
+            if (isLast ? !entry.isFile() : !entry.isDirectory()) {
+                throw new StoragePathError();
+            }
+        }
+
+        return current;
+    }
+
+    async assertOwnedFileDeletable(userId: string, key: string) {
+        const filePath = await this.locateOwnedFile(userId, key);
+        if (filePath) {
+            await access(dirname(filePath), constants.W_OK | constants.X_OK);
+        }
+    }
+
+    async deleteOwnedFile(userId: string, key: string) {
+        const filePath = await this.locateOwnedFile(userId, key);
+        if (!filePath) {
+            return;
+        }
+        try {
+            await unlink(filePath);
+        } catch (error) {
+            if (!isMissingFileError(error)) {
+                throw error;
+            }
+        }
+    }
+
+    async isSameFile(firstKey: string, secondKey: string) {
+        try {
+            const [first, second] = await Promise.all(
+                [firstKey, secondKey].map((key) =>
+                    lstat(join(this.baseDir, key)),
+                ),
+            );
+            return first.dev === second.dev && first.ino === second.ino;
+        } catch (error) {
+            if (isMissingFileError(error)) {
+                return false;
+            }
+            throw error;
         }
     }
 

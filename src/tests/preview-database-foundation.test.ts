@@ -410,6 +410,90 @@ describe("preview database foundation", () => {
         }
     });
 
+    it("adds the deletion outbox and late-write guards to legacy shards without touching their rows", async () => {
+        const tempDir = mkdtempSync(
+            path.join(os.tmpdir(), "betterainote-delete-migration-"),
+        );
+        const databasePath = path.join(tempDir, "preview.db");
+        const layout = getDatabaseLayout(databasePath);
+        const guarded = {
+            transcripts: [
+                "transcriptions",
+                "transcript_segments",
+                "source_artifacts",
+                "source_artifact_segments",
+            ],
+            voiceprints: ["recording_speakers"],
+            search: ["search_documents", "search_chunks"],
+        } as const;
+        const run = async (
+            shard: keyof typeof layout,
+            statements: string[],
+        ) => {
+            const client = createClient({
+                url: pathToFileURL(layout[shard]).href,
+            });
+            try {
+                let rows: unknown[] = [];
+                for (const statement of statements) {
+                    rows = (await client.execute(statement)).rows;
+                }
+                return rows as Record<string, unknown>[];
+            } finally {
+                client.close();
+            }
+        };
+        const insertSpeaker = (id: string, recordingId: string) =>
+            `INSERT INTO recording_speakers (id, user_id, recording_id, raw_label) VALUES ('${id}', 'u', '${recordingId}', 'A')`;
+
+        try {
+            runMigrate(databasePath);
+            // Turn the shards back into their previous shape, with data.
+            await run("library", ["DROP TABLE recording_deletions"]);
+            for (const [shard, tables] of Object.entries(guarded)) {
+                await run(
+                    shard as keyof typeof guarded,
+                    tables.map(
+                        (table) =>
+                            `DROP TRIGGER ${table}_deleted_recording_guard`,
+                    ),
+                );
+            }
+            await run("transcripts", ["DROP TABLE deleted_recordings"]);
+            await run("voiceprints", [
+                "DROP TABLE deleted_recordings",
+                insertSpeaker("legacy", "rec-legacy"),
+            ]);
+
+            runMigrate(databasePath);
+            runMigrate(databasePath);
+
+            expect(await hasTable(layout.library, "recording_deletions")).toBe(
+                true,
+            );
+            for (const [shard, tables] of Object.entries(guarded)) {
+                const triggers = await run(shard as keyof typeof guarded, [
+                    "SELECT tbl_name FROM sqlite_master WHERE type = 'trigger' ORDER BY tbl_name",
+                ]);
+                expect(triggers.map((row) => row.tbl_name)).toEqual(
+                    [...tables].sort(),
+                );
+            }
+            expect(
+                await run("voiceprints", ["SELECT id FROM recording_speakers"]),
+            ).toMatchObject([{ id: "legacy" }]);
+            await run("voiceprints", [
+                "INSERT INTO deleted_recordings (recording_id) VALUES ('rec-gone')",
+                insertSpeaker("new", "rec-new"),
+            ]);
+            await expect(
+                run("voiceprints", [insertSpeaker("late", "rec-gone")]),
+            ).rejects.toThrow("recording was deleted");
+        } finally {
+            rmSync(tempDir, { force: true, recursive: true });
+        }
+    });
+
     it("keeps the newest transcript per recording before enforcing one transcript per recording", async () => {
         const tempDir = mkdtempSync(
             path.join(os.tmpdir(), "betterainote-transcript-unique-"),
