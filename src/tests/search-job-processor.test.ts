@@ -18,6 +18,7 @@ function createDeps(
     }> = [];
 
     const deps: SearchJobDeps = {
+        async recoverStaleJobs() {},
         async loadPendingJobs({ limit }) {
             calls.push(`load:${limit}`);
             return jobs;

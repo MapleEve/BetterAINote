@@ -77,6 +77,7 @@ import {
 import { SpeakerLabelEditor } from "@/features/recordings/components/speaker-label-editor";
 import { TranscriptionSection } from "@/features/recordings/components/transcription-section";
 import { useTitleGenerationSettingsStore } from "@/features/settings/title-generation-settings-store";
+import { isTitleGenerationConfigured } from "@/lib/ai/title-generation-config";
 import {
     canRecordingPrivateTranscribe,
     canRecordingRename,
@@ -404,9 +405,8 @@ export function RecordingWorkstation({
     const hasLocalTranscriptContent = Boolean(
         transcriptionSnapshot.transcript?.text || transcriptionSnapshot.job,
     );
-    const titleGenerationProviderConfigured = Boolean(
-        titleGenerationSettings.titleGenerationApiKeySet &&
-            titleGenerationSettings.titleGenerationModel?.trim(),
+    const titleGenerationProviderConfigured = isTitleGenerationConfigured(
+        titleGenerationSettings,
     );
     const autoRenameDisabledReason = !titleGenerationProviderConfigured
         ? t("transcription.aiRenameConfigureFirst")

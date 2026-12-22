@@ -292,6 +292,70 @@ describe("preview database foundation", () => {
         }
     });
 
+    it("adds search job batches and the progress index to a legacy search shard", async () => {
+        const tempDir = mkdtempSync(
+            path.join(os.tmpdir(), "betterainote-search-batch-migration-"),
+        );
+        const databasePath = path.join(tempDir, "preview.db");
+        const layout = getDatabaseLayout(databasePath);
+
+        try {
+            runMigrate(databasePath);
+
+            const client = createClient({
+                url: pathToFileURL(layout.search).href,
+            });
+            try {
+                await client.execute(
+                    "DROP INDEX search_index_jobs_user_progress_idx",
+                );
+                await client.execute(
+                    "ALTER TABLE search_index_jobs DROP COLUMN batch_id",
+                );
+                for (const [id, userId, status] of [
+                    ["pending", "user-1", "pending"],
+                    ["indexing", "user-1", "indexing"],
+                    ["done", "user-1", "completed"],
+                    ["other", "user-2", "pending"],
+                ]) {
+                    await client.execute({
+                        sql: "INSERT INTO search_index_jobs (id, user_id, entity_type, entity_id, action, status) VALUES (?, ?, 'tag', ?, 'upsert', ?)",
+                        args: [id, userId, id, status],
+                    });
+                }
+
+                runMigrate(databasePath);
+                runMigrate(databasePath);
+
+                const jobs = await client.execute(
+                    "SELECT id, batch_id FROM search_index_jobs ORDER BY id",
+                );
+                expect(
+                    Object.fromEntries(
+                        jobs.rows.map((row) => [row.id, row.batch_id]),
+                    ),
+                ).toEqual({
+                    done: null,
+                    indexing: "upgrade:user-1",
+                    other: "upgrade:user-2",
+                    pending: "upgrade:user-1",
+                });
+                const indexColumns = await client.execute(
+                    "PRAGMA index_info(search_index_jobs_user_progress_idx)",
+                );
+                expect(indexColumns.rows.map((row) => row.name)).toEqual([
+                    "user_id",
+                    "status",
+                    "batch_id",
+                ]);
+            } finally {
+                client.close();
+            }
+        } finally {
+            rmSync(tempDir, { force: true, recursive: true });
+        }
+    });
+
     it("adds durable transcription claim columns and the finalization outbox to a legacy library shard", async () => {
         const tempDir = mkdtempSync(
             path.join(os.tmpdir(), "betterainote-claim-migration-"),

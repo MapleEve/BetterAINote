@@ -311,8 +311,14 @@ export function AiRenamePreviewCard({
                                 variant="outline"
                                 size="xs"
                                 className="shrink-0 text-[11.5px]"
-                                // Ignore the second click of a double-click so
-                                // it cannot confirm the review it just opened.
+                                // One press must not both open the review and
+                                // confirm it: drop the second click of a
+                                // double-click and Enter key repeats.
+                                onKeyDown={(event) => {
+                                    if (event.repeat) {
+                                        event.preventDefault();
+                                    }
+                                }}
                                 onClickCapture={(event) => {
                                     if (event.detail > 1) {
                                         event.stopPropagation();

@@ -219,6 +219,20 @@ async function ensureSearchCompatibility(databasePath: string) {
             );
         }
 
+        if (!columnNames.has("batch_id")) {
+            await client.execute(
+                "ALTER TABLE search_index_jobs ADD COLUMN batch_id text",
+            );
+        }
+
+        // Jobs still queued from an older version join one batch per user.
+        await client.execute(
+            "UPDATE search_index_jobs SET batch_id = 'upgrade:' || user_id WHERE batch_id IS NULL AND status IN ('pending', 'indexing')",
+        );
+        await client.execute(
+            "CREATE INDEX IF NOT EXISTS search_index_jobs_user_progress_idx ON search_index_jobs (user_id, status, batch_id)",
+        );
+
         await client.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS search_index_jobs_idempotency_key_unique ON search_index_jobs (idempotency_key)",
         );

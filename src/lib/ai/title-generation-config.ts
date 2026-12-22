@@ -44,3 +44,13 @@ export function getTitleGenerationProviderSettingsResponse(
         titleGenerationApiKeySet,
     } satisfies TitleGenerationProviderSettingsResponse;
 }
+
+/**
+ * Whether title generation can run. Mirrors the server: only the API key is
+ * required, because the base URL and model fall back to defaults.
+ */
+export function isTitleGenerationConfigured(
+    settings: { titleGenerationApiKeySet?: boolean } | null | undefined,
+) {
+    return Boolean(settings?.titleGenerationApiKeySet);
+}

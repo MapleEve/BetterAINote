@@ -171,6 +171,7 @@ import {
 } from "@/features/source-report/use-source-repull";
 import { type SyncWorkerErrorReason, useAutoSync } from "@/hooks/use-auto-sync";
 import { useRecordingPlayback } from "@/hooks/use-recording-playback";
+import { isTitleGenerationConfigured } from "@/lib/ai/title-generation-config";
 import {
     type DataSourceDisplayState,
     getSourceProviderLabel,
@@ -4313,24 +4314,19 @@ export function Workstation({
         let active = true;
         fetch("/api/settings/title-generation", { cache: "no-store" })
             .then((response) => (response.ok ? response.json() : null))
-            .then(
-                (
-                    data: {
-                        titleGenerationModel?: string | null;
-                        titleGenerationApiKeySet?: boolean;
-                    } | null,
-                ) => {
-                    if (!active) return;
-                    setTitleGenerationConfigured(
-                        Boolean(
-                            data?.titleGenerationModel?.trim() &&
-                                data?.titleGenerationApiKeySet,
-                        ),
-                    );
-                },
-            )
+            .then((data: { titleGenerationApiKeySet?: boolean } | null) => {
+                if (!active) return;
+                // A failed refetch keeps the last known value.
+                setTitleGenerationConfigured((current) =>
+                    data
+                        ? isTitleGenerationConfigured(data)
+                        : (current ?? false),
+                );
+            })
             .catch(() => {
-                if (active) setTitleGenerationConfigured(false);
+                if (active) {
+                    setTitleGenerationConfigured((current) => current ?? false);
+                }
             });
         return () => {
             active = false;
@@ -4681,7 +4677,11 @@ export function Workstation({
     async function applyAiRename() {
         if (!selectedRecording || !aiPreviewTitle.trim()) return;
         const recordingId = selectedRecording.id;
-        const isCurrent = () => selectedRecordingIdRef.current === recordingId;
+        const requestId = aiRequestIdRef.current;
+        // Same recording and same panel session as when the save started.
+        const isCurrent = () =>
+            selectedRecordingIdRef.current === recordingId &&
+            aiRequestIdRef.current === requestId;
         const step = aiRenameApplyStep(aiState);
         if (step === "review") {
             setAiState("review");
