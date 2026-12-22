@@ -165,6 +165,29 @@ export function isEditableBrowserEventTarget(
     );
 }
 
+/**
+ * True when a key press belongs to another control, so page-wide shortcuts
+ * must leave it alone: the control already handled it, focus is in an open
+ * dialog or popover, or Space is about to activate the focused button.
+ */
+export function isBrowserKeyHandledElsewhere(event: KeyboardEvent) {
+    if (event.defaultPrevented) {
+        return true;
+    }
+
+    if (typeof Element === "undefined" || !(event.target instanceof Element)) {
+        return false;
+    }
+
+    return (
+        event.target.closest(
+            event.key === " "
+                ? '[role="dialog"], [role="alertdialog"], button, a[href], summary'
+                : '[role="dialog"], [role="alertdialog"]',
+        ) !== null
+    );
+}
+
 export function syncBrowserAudioElementSource(
     audio: HTMLAudioElement,
     nextSrc: string,

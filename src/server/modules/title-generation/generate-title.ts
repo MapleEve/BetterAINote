@@ -11,15 +11,39 @@ import { getDecryptedTitleGenerationProviderConfig } from "./config";
 
 const DEFAULT_CHAT_MODEL = "gpt-4.1-mini";
 
+type TitleGenerationMetadata = {
+    recordingDate?: string | null;
+    recordingTime?: string | null;
+    currentFilename?: string | null;
+};
+
+export type TitleGenerationResult =
+    | { status: "generated"; title: string }
+    | { status: "unconfigured" }
+    | { status: "failed" };
+
 export async function generateTitleFromTranscription(
     userId: string,
     transcriptionText: string,
-    metadata?: {
-        recordingDate?: string | null;
-        recordingTime?: string | null;
-        currentFilename?: string | null;
-    },
+    metadata?: TitleGenerationMetadata,
 ): Promise<string | null> {
+    const result = await generateTitleForTranscription(
+        userId,
+        transcriptionText,
+        metadata,
+    );
+    return result.status === "generated" ? result.title : null;
+}
+
+/**
+ * Same as generateTitleFromTranscription, but tells an unconfigured service
+ * apart from a provider failure so callers can show the right state.
+ */
+export async function generateTitleForTranscription(
+    userId: string,
+    transcriptionText: string,
+    metadata?: TitleGenerationMetadata,
+): Promise<TitleGenerationResult> {
     try {
         const [userSettingsRow] = await db
             .select()
@@ -52,7 +76,7 @@ export async function generateTitleFromTranscription(
                 defaultConfig,
             );
             if (!promptTemplate) {
-                return null;
+                return { status: "failed" };
             }
         }
 
@@ -64,8 +88,7 @@ export async function generateTitleFromTranscription(
         const model = dedicatedConfig.model || DEFAULT_CHAT_MODEL;
 
         if (!apiKey) {
-            console.warn("No dedicated AI rename model config found");
-            return null;
+            return { status: "unconfigured" };
         }
 
         const openai = new OpenAI({
@@ -106,7 +129,7 @@ export async function generateTitleFromTranscription(
         const title = response.choices[0]?.message?.content?.trim() || null;
 
         if (!title) {
-            return null;
+            return { status: "failed" };
         }
 
         // Clean up the title (remove quotes, colons, etc. if AI didn't follow rules)
@@ -120,9 +143,14 @@ export async function generateTitleFromTranscription(
             cleanedTitle = cleanedTitle.substring(0, 96).trim();
         }
 
-        return cleanedTitle || null;
+        return cleanedTitle
+            ? { status: "generated", title: cleanedTitle }
+            : { status: "failed" };
     } catch (error) {
-        console.error("Error generating title:", error);
-        return null;
+        console.error(
+            "Error generating title:",
+            error instanceof Error ? error.constructor.name : "unknown",
+        );
+        return { status: "failed" };
     }
 }

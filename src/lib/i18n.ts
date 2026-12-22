@@ -411,6 +411,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 reviewHint:
                     "确认无误后点击「应用」，将替换录音标题且不可一键撤销。",
                 previewOnly: "仅本次预览，不会写回来源",
+                previewHint: "只会替换当前所选录音的标题。",
+                generatingShort: "生成中…",
                 reviewState: "复核确认",
                 originalTitle: "原标题",
                 newTitle: "新标题",
@@ -637,7 +639,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             aiRenameAccepted: "标题已应用",
             aiRenameAcceptedHint: "新标题已保存到当前录音。",
             aiRenameRegenerate: "重新生成",
-            aiRenameApply: "应用标题",
+            aiRenameApply: "应用",
             aiRenameCancelPreview: "取消预览",
             aiRenameClosePreview: "关闭预览",
             aiRenameOpenSettings: "去设置",
@@ -1291,6 +1293,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                     "Review the title, then select Apply. This replaces the recording title and cannot be undone in one click.",
                 previewOnly:
                     "Preview only · Nothing is written back to the source",
+                previewHint: "Only the selected recording title is replaced.",
+                generatingShort: "Generating…",
                 reviewState: "Review and confirm",
                 originalTitle: "Original title",
                 newTitle: "New title",
@@ -1530,7 +1534,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             aiRenameAcceptedHint:
                 "The new title has been saved to this recording.",
             aiRenameRegenerate: "Regenerate",
-            aiRenameApply: "Apply title",
+            aiRenameApply: "Apply",
             aiRenameCancelPreview: "Cancel preview",
             aiRenameClosePreview: "Close preview",
             aiRenameOpenSettings: "Open settings",

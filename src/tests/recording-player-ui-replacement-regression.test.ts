@@ -122,6 +122,7 @@ describe("recording player runtime interaction regression", () => {
             progress: 50,
             seekToSliderValue: vi.fn(),
             setVolume: vi.fn(),
+            toggleMute: vi.fn(),
             togglePlayPause: vi.fn(),
             volume: 70,
         };
@@ -178,10 +179,21 @@ describe("recording player runtime interaction regression", () => {
             className:
                 "size-[14px] border-0 bg-white shadow-[0_1px_4px_rgb(0_0_0_/_0.15),0_0_0_1px_var(--line-hairline)]",
         });
-        (progress?.props.onKeyDown as (event: { key: string }) => void)({
-            key: "End",
-        });
-        expect(seekToSliderValue).toHaveBeenLastCalledWith([100]);
+        const pressSeek = progress?.props.onKeyDown as (event: {
+            key: string;
+            preventDefault: () => void;
+        }) => void;
+        for (const [key, percent] of [
+            ["ArrowLeft", 45],
+            ["ArrowRight", 55],
+            ["Home", 0],
+            ["End", 100],
+        ] as const) {
+            const preventDefault = vi.fn();
+            pressSeek({ key, preventDefault });
+            expect(seekToSliderValue).toHaveBeenLastCalledWith([percent]);
+            expect(preventDefault).toHaveBeenCalledOnce();
+        }
 
         const speed = findElement(
             tree,
@@ -195,7 +207,7 @@ describe("recording player runtime interaction regression", () => {
             (props) => props["aria-label"] === "静音切换",
         );
         (mute?.props.onClick as () => void)();
-        expect(setVolume).toHaveBeenLastCalledWith(0);
+        expect(playbackState.value?.toggleMute).toHaveBeenCalledOnce();
 
         const volume = findElement(
             tree,
@@ -209,7 +221,9 @@ describe("recording player runtime interaction regression", () => {
         const tag = findElement(
             tree,
             (props) =>
-                props["aria-expanded"] === false && props.children != null,
+                props.trigger === true &&
+                props.state === "idle" &&
+                typeof props.onClick === "function",
         );
         (tag?.props.onClick as () => void)();
         expect(onToggleTagManager).toHaveBeenCalledOnce();
@@ -223,6 +237,16 @@ describe("recording player runtime interaction regression", () => {
         const tree = renderPlayer({
             recording: { ...recording, hasAudio: false } as never,
         });
+
+        for (const part of ["current-time", "duration"]) {
+            expect(
+                findElement(
+                    tree,
+                    (props) =>
+                        props["data-part"] === `recording-player-${part}`,
+                )?.props.children,
+            ).toBe("—");
+        }
 
         const play = findElement(
             tree,

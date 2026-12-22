@@ -59,6 +59,10 @@ import {
     SegmentedTabs,
 } from "@/components/ui/segmented-tabs";
 import { SystemBanner } from "@/features/dashboard/components/system-banner";
+import {
+    aiRenameApplyStep,
+    aiRenameFailureFromResponse,
+} from "@/features/recordings/ai-rename-flow";
 import { AiRenamePreviewCard as AiRenamePreview } from "@/features/recordings/components/ai-rename-preview-card";
 import {
     PlayerSourceTag,
@@ -334,6 +338,11 @@ export function RecordingWorkstation({
     const [autoRenameError, setAutoRenameError] = useState<string | null>(null);
     const [autoRenameUnavailableOpen, setAutoRenameUnavailableOpen] =
         useState(false);
+    const [autoRenameStep, setAutoRenameStep] = useState<"preview" | "review">(
+        "preview",
+    );
+    const [autoRenameServerUnavailable, setAutoRenameServerUnavailable] =
+        useState<"service" | "transcript" | null>(null);
     const [activeTranscriptTab, setActiveTranscriptTab] = useState<
         "source" | "local" | "speakers"
     >("source");
@@ -363,6 +372,7 @@ export function RecordingWorkstation({
             ),
         [liveSpeakerMap, transcriptionSnapshot.transcript?.text],
     );
+    const [tagLoadFailed, setTagLoadFailed] = useState(false);
     const [tagCatalog, setTagCatalog] = useState<RecordingTag[]>(
         recording.tags,
     );
@@ -466,6 +476,8 @@ export function RecordingWorkstation({
             setAutoRenamePreview(null);
             setAutoRenameError(null);
             setAutoRenameUnavailableOpen(false);
+            setAutoRenameServerUnavailable(null);
+            setAutoRenameStep("preview");
             setRecordingTags(recording.tags);
             setTagManagerOpen(false);
             setMoreOpen(false);
@@ -593,14 +605,16 @@ export function RecordingWorkstation({
                     cache: "no-store",
                 });
                 if (!response.ok) {
-                    return;
+                    throw new Error("Failed to load tags");
                 }
                 const data = await response.json();
                 if (!cancelled && Array.isArray(data.tags)) {
                     setTagCatalog(data.tags);
+                    setTagLoadFailed(false);
                 }
             } catch {
-                // The current recording still carries assigned tags if the catalog load fails.
+                // The recording keeps its assigned tags; the manager surfaces the failure.
+                if (!cancelled) setTagLoadFailed(true);
             }
         };
 
@@ -795,6 +809,9 @@ export function RecordingWorkstation({
 
         setAutoRenameError(null);
         setAutoRenameUnavailableOpen(false);
+        setAutoRenameServerUnavailable(null);
+        setAutoRenamePreview(null);
+        setAutoRenameStep("preview");
         setIsAutoRenaming(true);
         const requestId = autoRenameRequestIdRef.current + 1;
         autoRenameRequestIdRef.current = requestId;
@@ -807,30 +824,34 @@ export function RecordingWorkstation({
                     body: JSON.stringify({ mode: "preview" }),
                 },
             );
-            const data = await response.json();
+            const data = (await response.json().catch(() => null)) as {
+                code?: string;
+                filename?: unknown;
+            } | null;
             if (autoRenameRequestIdRef.current !== requestId) {
                 return;
             }
-            if (!response.ok) {
-                const message =
-                    data.error || t("transcription.autoRenameFailed");
-                setAutoRenameError(message);
-                toast.error(message);
+            if (
+                !response.ok ||
+                typeof data?.filename !== "string" ||
+                !data.filename.trim()
+            ) {
+                const failure = aiRenameFailureFromResponse(data?.code);
+                if (failure.state === "unavailable") {
+                    setAutoRenameServerUnavailable(failure.reason);
+                    return;
+                }
+                setAutoRenameError(t("recordingDetail.ai.noResult"));
                 return;
             }
 
-            if (typeof data.filename === "string" && data.filename.trim()) {
-                setAutoRenamePreview(data.filename);
-                setAutoRenameError(null);
-                toast.success(t("transcription.aiRenamePreviewReady"));
-            }
+            setAutoRenamePreview(data.filename.trim());
+            setAutoRenameError(null);
         } catch {
-            const message = t("transcription.autoRenameFailed");
             if (autoRenameRequestIdRef.current !== requestId) {
                 return;
             }
-            setAutoRenameError(message);
-            toast.error(message);
+            setAutoRenameError(t("recordingDetail.ai.noResult"));
         } finally {
             if (autoRenameRequestIdRef.current === requestId) {
                 setIsAutoRenaming(false);
@@ -845,6 +866,8 @@ export function RecordingWorkstation({
         setAutoRenamePreview(null);
         setAutoRenameError(null);
         setAutoRenameUnavailableOpen(false);
+        setAutoRenameServerUnavailable(null);
+        setAutoRenameStep("preview");
 
         requestAnimationFrame(() => {
             autoRenameTriggerRef.current?.focus({ preventScroll: true });
@@ -854,6 +877,10 @@ export function RecordingWorkstation({
     const handleAutoRenamePreviewApply = useCallback(async () => {
         const nextFilename = autoRenamePreview?.trim();
         if (!nextFilename) {
+            return;
+        }
+        if (aiRenameApplyStep(autoRenameStep) === "review") {
+            setAutoRenameStep("review");
             return;
         }
 
@@ -878,6 +905,7 @@ export function RecordingWorkstation({
             setRenameValue(nextFilename);
             setAutoRenamePreview(null);
             setAutoRenameError(null);
+            setAutoRenameStep("preview");
             toast.success(
                 t("transcription.autoRenameSuccess", {
                     filename: nextFilename,
@@ -888,7 +916,7 @@ export function RecordingWorkstation({
         } finally {
             setIsApplyingAutoRename(false);
         }
-    }, [autoRenamePreview, recording.id, t]);
+    }, [autoRenamePreview, autoRenameStep, recording.id, t]);
 
     const handleMoreRename = useCallback(() => {
         setMoreOpen(false);
@@ -1131,72 +1159,82 @@ export function RecordingWorkstation({
         recording.sourceProvider,
         language,
     );
-    const autoRenameSubtitle = "仅本次预览，不会写回来源";
-    const autoRenameUnavailableMessage = !titleGenerationProviderConfigured
-        ? "AI 重命名服务尚未配置或暂时不可用。"
-        : autoRenameDisabledReason;
-    const autoRenameUnavailableHint = !titleGenerationProviderConfigured
-        ? "前往设置 → AI 重命名服务以启用。"
+    const autoRenameSubtitle = t("recordingDetail.ai.previewOnly");
+    const autoRenameServiceUnavailable =
+        autoRenameServerUnavailable === "service" ||
+        (autoRenameServerUnavailable === null &&
+            !titleGenerationProviderConfigured);
+    const autoRenameUnavailableMessage = autoRenameServiceUnavailable
+        ? t("recordingDetail.ai.serviceUnavailable")
+        : autoRenameServerUnavailable === "transcript"
+          ? t("recordingDetail.ai.needsTranscript")
+          : autoRenameDisabledReason;
+    const autoRenameUnavailableHint = autoRenameServiceUnavailable
+        ? t("recordingDetail.ai.serviceHint")
         : null;
     const autoRenamePanel =
         isAutoRenaming && !autoRenamePreview ? (
             <AiRenamePreview
-                applyLabel="应用"
+                applyLabel={t("transcription.aiRenameApply")}
                 bodyLabel={t("transcription.aiRenameSuggestedTitle")}
-                cancelLabel="取消"
+                cancelLabel={t("common.cancel")}
                 className={RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME}
                 closeLabel={t("transcription.aiRenameClosePreview")}
                 isApplying={false}
                 isRegenerating={isAutoRenaming}
-                message="正在根据转写生成标题…"
+                message={t("recordingDetail.ai.generating")}
                 onApply={handleAutoRenamePreviewApply}
                 onCancel={handleAutoRenamePreviewCancel}
                 onRegenerate={handleAutoRename}
-                regenerateLabel="生成中…"
+                regenerateLabel={t("recordingDetail.ai.generatingShort")}
                 state="loading"
                 subtitle={autoRenameSubtitle}
                 title={t("transcription.aiRenamePreview")}
             />
         ) : autoRenameError ? (
             <AiRenamePreview
-                applyLabel="应用"
+                applyLabel={t("transcription.aiRenameApply")}
                 bodyLabel={t("transcription.aiRenameSuggestedTitle")}
-                cancelLabel="取消"
+                cancelLabel={t("common.cancel")}
                 className={RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME}
                 closeLabel={t("transcription.aiRenameClosePreview")}
                 isApplying={false}
                 isRegenerating={isAutoRenaming}
-                hint="请检查 AI 重命名服务配置后重试。"
                 message={autoRenameError}
                 onApply={handleAutoRenamePreviewApply}
                 onCancel={handleAutoRenamePreviewCancel}
                 onRegenerate={handleAutoRename}
-                regenerateLabel="重试"
+                regenerateLabel={t("common.retry")}
                 state="error"
                 subtitle={autoRenameSubtitle}
                 title={t("transcription.aiRenamePreview")}
             />
         ) : autoRenamePreview ? (
             <AiRenamePreview
-                applyLabel="应用"
+                applyLabel={t("transcription.aiRenameApply")}
                 bodyLabel={t("transcription.aiRenameSuggestedTitle")}
-                cancelLabel="取消"
+                cancelLabel={t("common.cancel")}
                 className={RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME}
                 closeLabel={t("transcription.aiRenameClosePreview")}
                 filename={autoRenamePreview}
                 isApplying={isApplyingAutoRename}
                 isRegenerating={isAutoRenaming}
-                message="确认无误后点击「应用」，将替换录音标题且不可一键撤销。"
+                message={
+                    autoRenameStep === "review"
+                        ? t("recordingDetail.ai.reviewHint")
+                        : t("recordingDetail.ai.previewHint")
+                }
                 onApply={handleAutoRenamePreviewApply}
                 onCancel={handleAutoRenamePreviewCancel}
                 onRegenerate={handleAutoRename}
                 originalFilename={filename}
                 regenerateLabel={t("transcription.aiRenameRegenerate")}
-                state="review"
+                state={autoRenameStep}
                 subtitle={autoRenameSubtitle}
                 title={t("transcription.aiRenamePreview")}
             />
-        ) : autoRenameUnavailableOpen && autoRenameDisabledReason ? (
+        ) : autoRenameServerUnavailable ||
+          (autoRenameUnavailableOpen && autoRenameDisabledReason) ? (
             <AiRenamePreview
                 bodyLabel={t("transcription.aiRenameSuggestedTitle")}
                 className={RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME}
@@ -1208,9 +1246,9 @@ export function RecordingWorkstation({
                 onCancel={handleAutoRenamePreviewCancel}
                 onApply={handleAutoRenamePreviewApply}
                 onRegenerate={handleAutoRename}
-                applyLabel="应用"
-                cancelLabel="取消"
-                regenerateLabel="重新生成"
+                applyLabel={t("transcription.aiRenameApply")}
+                cancelLabel={t("common.cancel")}
+                regenerateLabel={t("transcription.aiRenameRegenerate")}
                 state="unavailable"
                 subtitle={autoRenameSubtitle}
                 title={t("transcription.aiRenamePreview")}
@@ -1854,6 +1892,13 @@ export function RecordingWorkstation({
                                         <RecordingTagManager
                                             recording={taggedRecording}
                                             availableTags={tagCatalog}
+                                            loadError={
+                                                tagLoadFailed
+                                                    ? t(
+                                                          "recordingDetail.tagLoadFailed",
+                                                      )
+                                                    : null
+                                            }
                                             onAvailableTagsChange={
                                                 setTagCatalog
                                             }
