@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, Play, Plus, Square } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +38,25 @@ function getAvatarLabel(name: string) {
     return generic?.[1] ?? Array.from(name.trim())[0] ?? "?";
 }
 
+/** Quiet text action, as used throughout the speaker panel. */
+export function GhostButton({
+    className,
+    ...props
+}: Omit<ComponentProps<typeof Button>, "variant" | "size">) {
+    return (
+        <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn(
+                "px-2.5 hover:bg-muted hover:text-foreground",
+                className,
+            )}
+            {...props}
+        />
+    );
+}
+
 function RowShell({
     avatar,
     name,
@@ -56,7 +75,7 @@ function RowShell({
 } & { [key: `data-${string}`]: string | undefined }) {
     return (
         <li
-            className="flex flex-col gap-2.5 rounded-md border bg-card px-3 py-2.5"
+            className="flex flex-col gap-2.5 rounded-md border border-border bg-card px-3 py-2.5"
             data-item="speaker-row"
             {...data}
         >
@@ -70,19 +89,19 @@ function RowShell({
                 ) : null}
                 <div className="flex min-w-40 flex-1 flex-col gap-0.5">
                     {typeof name === "string" ? (
-                        <p
-                            className="m-0 truncate text-sm font-semibold text-foreground"
+                        <span
+                            className="truncate text-[13px] font-semibold text-foreground"
                             data-part="speaker-row-name"
                         >
                             {name}
-                        </p>
+                        </span>
                     ) : (
                         name
                     )}
                     {sub ? (
                         <div
                             className={cn(
-                                "flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-xs text-muted-foreground",
+                                "flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[11.5px] tracking-[0.02em] text-muted-foreground",
                                 tone === "warning" &&
                                     "text-signal-warning-strong",
                                 tone === "danger" && "text-destructive",
@@ -93,7 +112,12 @@ function RowShell({
                         </div>
                     ) : null}
                 </div>
-                {children}
+                {children ? (
+                    // Wraps below the name as one group on narrow screens.
+                    <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5 max-sm:w-full">
+                        {children}
+                    </div>
+                ) : null}
             </div>
             {footer}
         </li>
@@ -108,7 +132,7 @@ export function SpeakerShareBar({ share }: { share: number }) {
             value={share}
             max={100}
             aria-label={label}
-            className="h-1 w-25 flex-none bg-muted"
+            className="h-1 w-25 flex-none bg-muted max-sm:w-full"
             indicatorClassName="bg-primary"
             data-part="speaker-row-share"
             getValueLabel={() => label}
@@ -209,17 +233,14 @@ export function SpeakerRow({
               }),
     ].filter(Boolean);
     const renameButton = (
-        <Button
-            type="button"
-            variant="ghost"
-            size="sm"
+        <GhostButton
             data-control="speaker-rename"
             aria-label={t("speakerReview.renameAria", { name: group.name })}
             disabled={busy}
             onClick={onEdit}
         >
             {t("speakerReview.rename")}
-        </Button>
+        </GhostButton>
     );
 
     if (state === "saving") {
@@ -230,16 +251,10 @@ export function SpeakerRow({
                 name={saving?.name ?? group.name}
                 sub={t("common.saving")}
             >
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-busy="true"
-                    disabled
-                >
+                <GhostButton aria-busy="true" disabled>
                     <Spinner size="xs" aria-hidden="true" />
                     {t("common.save")}
-                </Button>
+                </GhostButton>
             </RowShell>
         );
     }
@@ -258,16 +273,13 @@ export function SpeakerRow({
                 }
             >
                 {renameButton}
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
+                <GhostButton
                     data-control="speaker-save-retry"
                     disabled={busy}
                     onClick={() => onSave(failed)}
                 >
                     {t("common.retry")}
-                </Button>
+                </GhostButton>
             </RowShell>
         );
     }
@@ -306,7 +318,7 @@ export function SpeakerRow({
                     </span>
                     {suggestion.similarity == null ? null : (
                         <span
-                            className="font-mono text-xs text-muted-foreground"
+                            className="font-mono text-xs text-muted-foreground max-sm:hidden"
                             title={t("speakerReview.similarity", {
                                 score: suggestion.similarity.toFixed(2),
                             })}
@@ -329,10 +341,7 @@ export function SpeakerRow({
                     >
                         {t("speakerReview.link")}
                     </Button>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
+                    <GhostButton
                         data-control="speaker-suggestion-dismiss"
                         disabled={busy}
                         onClick={() =>
@@ -343,7 +352,7 @@ export function SpeakerRow({
                         }
                     >
                         {t("speakerReview.notThisSpeaker")}
-                    </Button>
+                    </GhostButton>
                 </div>
                 {renameButton}
             </RowShell>
@@ -368,16 +377,13 @@ export function SpeakerRow({
                 <SpeakerShareBar share={group.share} />
                 {renameButton}
                 {noMatch ? (
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
+                    <GhostButton
                         data-control="speaker-create-profile"
                         disabled={busy}
                         onClick={onCreateProfile}
                     >
                         {t("speakerReview.createSaved")}
-                    </Button>
+                    </GhostButton>
                 ) : null}
             </RowShell>
         );
@@ -418,35 +424,34 @@ export function SpeakerRow({
                             className="size-3.5 shrink-0"
                             aria-hidden="true"
                         />
-                        <p className="m-0 min-w-40 flex-1">
+                        <span className="min-w-40 flex-1">
                             {t("speakerReview.confirmUnlinkPrefix")}
                             <strong className="font-semibold">
                                 {group.name}
                             </strong>
                             {t("speakerReview.confirmUnlinkSuffix")}
-                        </p>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            data-control="speaker-unlink-cancel"
-                            onClick={() => setConfirmingUnlink(false)}
-                        >
-                            {t("common.cancel")}
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            data-control="speaker-unlink-confirm"
-                            disabled={busy}
-                            onClick={() => {
-                                setConfirmingUnlink(false);
-                                save(group.name, { profileId: null });
-                            }}
-                        >
-                            {t("speakerReview.unlink")}
-                        </Button>
+                        </span>
+                        <div className="ml-auto flex items-center gap-1.5">
+                            <GhostButton
+                                data-control="speaker-unlink-cancel"
+                                onClick={() => setConfirmingUnlink(false)}
+                            >
+                                {t("common.cancel")}
+                            </GhostButton>
+                            <Button
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                data-control="speaker-unlink-confirm"
+                                disabled={busy}
+                                onClick={() => {
+                                    setConfirmingUnlink(false);
+                                    save(group.name, { profileId: null });
+                                }}
+                            >
+                                {t("speakerReview.unlink")}
+                            </Button>
+                        </div>
                     </div>
                 ) : null
             }
@@ -471,16 +476,13 @@ export function SpeakerRow({
                         </Button>
                     ) : null}
                     {renameButton}
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
+                    <GhostButton
                         data-control="speaker-unlink"
                         disabled={busy}
                         onClick={() => setConfirmingUnlink(true)}
                     >
                         {t("speakerReview.unlink")}
-                    </Button>
+                    </GhostButton>
                 </>
             )}
         </RowShell>
@@ -583,16 +585,13 @@ function SpeakerEditRow({
             }
             footer={
                 <div
-                    className="flex max-h-40 flex-col gap-px overflow-y-auto rounded-md border bg-muted p-1"
+                    className="flex max-h-40 flex-col gap-px overflow-y-auto rounded-md border border-border bg-muted p-1"
                     data-list="speaker-name-options"
                 >
                     {matches.map((profile) => (
-                        <Button
+                        <GhostButton
                             key={profile.id}
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="w-full justify-between"
+                            className="w-full justify-between hover:bg-card"
                             data-control="speaker-name-option"
                             onClick={() => setDraft(profile.displayName)}
                         >
@@ -604,14 +603,11 @@ function SpeakerEditRow({
                                     ? t("speakerReview.voiceprintReady")
                                     : t("speakerReview.voiceprintMissing")}
                             </span>
-                        </Button>
+                        </GhostButton>
                     ))}
                     {matches.length > 0 ? null : name && draft != null ? (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="w-full justify-start"
+                        <GhostButton
+                            className="w-full justify-start hover:bg-card"
                             data-control="speaker-name-create"
                             onClick={submit}
                         >
@@ -619,40 +615,29 @@ function SpeakerEditRow({
                             <span className="truncate">
                                 {t("speakerReview.createOption", { name })}
                             </span>
-                        </Button>
+                        </GhostButton>
                     ) : (
                         <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                            <p className="m-0 font-semibold text-foreground">
+                            <div className="font-semibold text-foreground">
                                 {t("speakerReview.noSavedSpeakers")}
-                            </p>
-                            <p className="m-0">
-                                {t("speakerReview.noSavedSpeakersHint")}
-                            </p>
+                            </div>
+                            <div>{t("speakerReview.noSavedSpeakersHint")}</div>
                         </div>
                     )}
                 </div>
             }
         >
             {hasName ? (
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
+                <GhostButton
                     data-control="speaker-name-clear"
                     onClick={() => setDraft("")}
                 >
                     {t("speakerReview.clearName")}
-                </Button>
+                </GhostButton>
             ) : null}
-            <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-control="speaker-name-cancel"
-                onClick={onClose}
-            >
+            <GhostButton data-control="speaker-name-cancel" onClick={onClose}>
                 {t("common.cancel")}
-            </Button>
+            </GhostButton>
             <Button
                 type="button"
                 size="sm"
@@ -699,20 +684,17 @@ export function SpeakerRawRow({
             })}
             footer={
                 sampleText ? (
-                    <p
-                        className="m-0 text-sm text-pretty text-muted-foreground"
+                    <div
+                        className="text-[13px] text-pretty text-muted-foreground"
                         data-part="speaker-sample-text"
                     >
                         {sampleText}
-                    </p>
+                    </div>
                 ) : null
             }
         >
             <SpeakerShareBar share={share} />
-            <Button
-                type="button"
-                variant="ghost"
-                size="sm"
+            <GhostButton
                 data-control="speaker-play-sample"
                 disabled={!speaker.hasPlayableSample}
                 aria-pressed={isPlaying}
@@ -726,11 +708,8 @@ export function SpeakerRawRow({
                 {isPlaying
                     ? t("speakerReview.stopSample")
                     : t("speakerReview.playSample")}
-            </Button>
-            <Button
-                type="button"
-                variant="ghost"
-                size="sm"
+            </GhostButton>
+            <GhostButton
                 data-control="speaker-restore-raw"
                 aria-busy={saving}
                 disabled={busy || name === speaker.rawLabel}
@@ -738,7 +717,7 @@ export function SpeakerRawRow({
             >
                 {saving ? <Spinner size="xs" aria-hidden="true" /> : null}
                 {t("speakerReview.restoreRaw")}
-            </Button>
+            </GhostButton>
         </RowShell>
     );
 }

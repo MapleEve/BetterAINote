@@ -145,20 +145,27 @@ export function SpeakerReviewSkeleton() {
             {["w-2/5", "w-[30%]", "w-1/5"].map((width) => (
                 <li
                     key={width}
-                    className="flex items-center gap-2.5 rounded-md border bg-card px-3 py-2.5"
+                    className="flex items-center gap-2.5 rounded-md border border-border bg-card px-3 py-2.5"
                 >
                     <Skeleton
+                        variant="shimmer"
                         aria-hidden="true"
                         className="size-8 flex-none rounded-full"
                     />
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                         <Skeleton
+                            variant="shimmer"
                             aria-hidden="true"
                             className={cn("h-4", width)}
                         />
-                        <Skeleton aria-hidden="true" className="h-2.5 w-1/4" />
+                        <Skeleton
+                            variant="shimmer"
+                            aria-hidden="true"
+                            className="h-2.5 w-1/4"
+                        />
                     </div>
                     <Skeleton
+                        variant="shimmer"
                         aria-hidden="true"
                         className="h-2 w-20 flex-none"
                     />
