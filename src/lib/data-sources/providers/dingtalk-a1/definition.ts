@@ -17,6 +17,7 @@ import {
     parsePersistedSecrets,
     persistSecretConfig,
 } from "../shared";
+import { getConnectionFailureCode } from "../upstream-error";
 import { resolveDingTalkServerBaseUrl } from "./base-url";
 import { buildMissingDingTalkSecretMessage, DingTalkA1Client } from "./client";
 import {
@@ -133,7 +134,12 @@ async function prepareDingTalkConnectionWrite(params: {
                 client,
                 "连接失败，请重新填写 dt-meeting-agent-token。",
             ),
-            { code: "invalid-connection" },
+            {
+                code: "invalid-connection",
+                reason: getConnectionFailureCode(
+                    client.getLastConnectionFailure(),
+                ),
+            },
         );
     }
 
@@ -160,6 +166,10 @@ export class DingTalkA1SourceClient implements SourceProviderClient {
 
     async testConnection() {
         return this.finishConnectionTest(await this.client.testConnection());
+    }
+
+    getLastConnectionFailure() {
+        return this.client.lastFailure;
     }
 
     async listRecordings(): Promise<SourceRecordingData[]> {

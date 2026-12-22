@@ -16,6 +16,7 @@ import {
     parsePersistedSecrets,
     persistSecretConfig,
 } from "../shared";
+import { getConnectionFailureCode } from "../upstream-error";
 import { normalizePlaudBearerToken, PlaudClient } from "./client";
 import {
     DEFAULT_SERVER_KEY,
@@ -168,6 +169,7 @@ async function preparePlaudConnectionWrite(params: {
                       "连接失败，请重新填写 Plaud Authorization。",
                       {
                           code: "invalid-connection",
+                          reason: getConnectionFailureCode(client.lastFailure),
                       },
                   );
               }
@@ -242,6 +244,10 @@ export class PlaudSourceClient implements SourceProviderClient {
 
     async testConnection() {
         return this.client.testConnection();
+    }
+
+    getLastConnectionFailure() {
+        return this.client.lastFailure;
     }
 
     async listRecordings(): Promise<SourceRecordingData[]> {

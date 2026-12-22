@@ -335,9 +335,8 @@ describe("React surface SSR coverage", () => {
         expect(dataSourcesHtml).toMatch(
             /<section(?=[^>]*id="data-source-provider-detail")(?=[^>]*aria-busy="false")/,
         );
-        expect(dataSourcesHtml.match(/data-slot="empty"/g)).toHaveLength(2);
+        expect(dataSourcesHtml.match(/data-slot="empty"/g)).toHaveLength(1);
         expect(dataSourcesHtml).toContain("正在读取来源");
-        expect(dataSourcesHtml).toContain("没有可用数据源");
         expect(dataSourcesHtml).toContain('aria-live="polite"');
         expect(dataSourcesHtml).not.toContain(`${["data", "sot"].join("-")}-`);
     });

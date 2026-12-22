@@ -4,6 +4,7 @@ import {
     safeNumber,
     toDateOrNull,
 } from "@/lib/data-sources/utils";
+import { SourceUpstreamError } from "../upstream-error";
 
 const FEISHU_API_OK = 0;
 const FEISHU_SPACE_NAME_PARAM = ["space", "name"].join("_");
@@ -107,6 +108,9 @@ interface FeishuApiEnvelope {
 }
 
 export class FeishuMinutesClient {
+    /** Why the last connection check failed. */
+    lastFailure: unknown = null;
+
     private readonly baseUrl: string;
     private readonly connection: ResolvedSourceConnection;
 
@@ -128,7 +132,8 @@ export class FeishuMinutesClient {
                 "/open-apis/vc/v1/meetings/search?page_size=1",
             );
             return isFeishuMeetingSearchData(searchData);
-        } catch {
+        } catch (error) {
+            this.lastFailure = error;
             return false;
         }
     }
@@ -143,7 +148,8 @@ export class FeishuMinutesClient {
             });
             const payload = await this.getWebJson(`/list?${params.toString()}`);
             return hasFeishuWebListPayload(payload);
-        } catch {
+        } catch (error) {
+            this.lastFailure = error;
             return false;
         }
     }
@@ -307,13 +313,18 @@ export class FeishuMinutesClient {
             },
         });
         if (!response.ok) {
-            throw new Error(`Feishu API request failed: ${response.status}`);
+            throw new SourceUpstreamError(
+                `Feishu API request failed: ${response.status}`,
+                response.status,
+            );
         }
 
         const payload = (await response.json()) as FeishuApiEnvelope;
         if (payload.code !== FEISHU_API_OK) {
-            throw new Error(
-                `Feishu API request failed: ${payload.msg ?? payload.code ?? "unknown error"}`,
+            throw new SourceUpstreamError(
+                "Feishu API request failed",
+                response.status,
+                typeof payload.code === "number" ? payload.code : null,
             );
         }
 
@@ -327,8 +338,9 @@ export class FeishuMinutesClient {
             },
         });
         if (!response.ok) {
-            throw new Error(
+            throw new SourceUpstreamError(
                 `Feishu transcript request failed: ${response.status}`,
+                response.status,
             );
         }
 
@@ -340,8 +352,9 @@ export class FeishuMinutesClient {
             headers: buildFeishuWebHeaders(this.connection),
         });
         if (!response.ok) {
-            throw new Error(
+            throw new SourceUpstreamError(
                 `Feishu Minutes web request failed: ${response.status}`,
+                response.status,
             );
         }
 
