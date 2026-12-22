@@ -1,5 +1,6 @@
 export {
     getSearchIndexingProgress,
+    runSearchReadWithBusyRetry,
     type SearchIndexingProgress,
 } from "./indexer";
 export {
