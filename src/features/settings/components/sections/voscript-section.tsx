@@ -122,7 +122,7 @@ function ParamInput({
         <Input
             id={id}
             type="number"
-            className="h-[30px] w-[120px] max-w-full px-2.5 font-mono text-xs"
+            className="h-[30px] w-[120px] max-w-full px-2.5 font-mono text-xs md:text-xs"
             aria-describedby={describedBy(
                 `${id}-description`,
                 error && `${id}-error`,
@@ -457,7 +457,7 @@ function VoScriptSettingsForm({
                     <Input
                         id="voscript-base-url"
                         type="url"
-                        className="h-[30px] px-2.5 font-mono text-xs sm:w-60"
+                        className="h-[30px] px-2.5 font-mono text-xs md:text-xs sm:w-60"
                         aria-describedby={describedBy(
                             "voscript-base-url-description",
                             baseUrlError && "voscript-base-url-error",
@@ -498,7 +498,7 @@ function VoScriptSettingsForm({
                         id="voscript-api-key"
                         type="password"
                         autoComplete="new-password"
-                        className="h-[30px] px-2.5 font-mono text-xs sm:w-60"
+                        className="h-[30px] px-2.5 font-mono text-xs md:text-xs sm:w-60"
                         aria-describedby={describedBy(
                             "voscript-api-key-description",
                             hasStoredApiKey && "voscript-api-key-status",

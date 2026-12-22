@@ -148,7 +148,7 @@ function RegistryNotice({
             variant={tone === "danger" ? "destructiveSoft" : "default"}
         >
             <AlertCircle aria-hidden="true" />
-            <AlertDescription density="comfortable" className="text-xs">
+            <AlertDescription density="comfortable" className="[&_p]:text-xs">
                 <p>{children}</p>
                 {action ? <div className="mt-2">{action}</div> : null}
             </AlertDescription>
@@ -177,7 +177,7 @@ function RegistrySkeleton({ label }: { label: string }) {
 
 function RegistryEmpty({ hint, title }: { hint: string; title: string }) {
     return (
-        <Empty role="status" variant="subtle">
+        <Empty role="status" variant="subtle" className="border-border">
             <EmptyMedia variant="subtleIcon">
                 <UserRound aria-hidden="true" className="size-4" />
             </EmptyMedia>
@@ -203,7 +203,7 @@ function RegistryError({
     title: string;
 }) {
     return (
-        <Empty role="alert" variant="subtle">
+        <Empty role="alert" variant="subtle" className="border-border">
             <EmptyMedia variant="dangerIcon">
                 <AlertCircle aria-hidden="true" className="size-4" />
             </EmptyMedia>
@@ -299,7 +299,7 @@ function RegistryRow({
                             ref={inputRef}
                             id={inputId}
                             aria-describedby={`${inputId}-description`}
-                            className="h-[30px] px-2.5 text-xs"
+                            className="h-[30px] px-2.5 text-xs md:text-xs"
                             disabled={busy}
                             value={draft}
                             onChange={(event) => setDraft(event.target.value)}
@@ -335,7 +335,7 @@ function RegistryRow({
                     "col-span-2 h-5 justify-self-start px-2 py-0 text-[10.5px] font-semibold before:size-[5px] before:rounded-full before:bg-current sm:col-span-1",
                     linked
                         ? "border-[color-mix(in_srgb,var(--signal-success)_30%,transparent)] bg-[color-mix(in_srgb,var(--signal-success)_14%,transparent)] text-[var(--signal-success)]"
-                        : "border-[color-mix(in_srgb,var(--signal-warning)_32%,transparent)] bg-[color-mix(in_srgb,var(--signal-warning)_18%,transparent)] text-[var(--signal-warning)]",
+                        : "border-[color-mix(in_srgb,var(--signal-warning)_32%,transparent)] bg-[color-mix(in_srgb,var(--signal-warning)_18%,transparent)] text-[color-mix(in_srgb,var(--signal-warning)_65%,var(--fg-primary))]",
                 )}
             >
                 {pill}
@@ -915,7 +915,7 @@ export function SpeakerProfilesPanel({
 
     const refreshButton = (loading: boolean, onRefresh: () => void) => (
         <SettingsActionButton
-            className="flex-none"
+            className="flex-none [&_svg]:size-3.5"
             aria-busy={loading}
             disabled={loading}
             onClick={onRefresh}
@@ -958,7 +958,7 @@ export function SpeakerProfilesPanel({
                     <Input
                         id="new-speaker-name"
                         aria-describedby="new-speaker-name-description"
-                        className="h-[30px] px-2.5 text-xs sm:w-60"
+                        className="h-[30px] px-2.5 text-xs sm:w-60 md:text-xs"
                         disabled={isCreatingSpeakerProfile}
                         placeholder={isZh ? "例如：Alex" : "e.g. Alex"}
                         value={newName}
