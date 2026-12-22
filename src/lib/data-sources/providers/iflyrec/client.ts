@@ -96,19 +96,19 @@ function normalizeIflyrecText(value: unknown) {
     return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-async function fetchJsonOrEmpty(
+async function fetchJsonOrNull(
     input: RequestInfo | URL,
     init?: RequestInit,
-): Promise<Record<string, unknown>> {
+): Promise<Record<string, unknown> | null> {
     try {
         const response = await fetch(input, init);
         if (!response.ok) {
-            return {};
+            return null;
         }
 
         return (await response.json()) as Record<string, unknown>;
     } catch {
-        return {};
+        return null;
     }
 }
 
@@ -201,13 +201,14 @@ export class IflyrecClient {
         orderId: string,
         originAudioId: string,
     ): Promise<SourceRecordingData> {
-        const transcriptPayload = await fetchJsonOrEmpty(
+        const transcriptReply = await fetchJsonOrNull(
             getTranscriptUrl(this.connection.baseUrl, orderId, originAudioId),
             {
                 headers: buildIflyrecHeaders(this.connection),
             },
         );
 
+        const transcriptPayload = transcriptReply ?? {};
         const transcriptSegments = parseTranscriptResult(transcriptPayload);
         const startTime =
             toDateOrNull(order.createTime ?? order.create_time) ?? new Date();
@@ -251,6 +252,7 @@ export class IflyrecClient {
                     order,
                     transcriptPayload,
                 },
+                incomplete: !transcriptReply,
             },
         };
     }

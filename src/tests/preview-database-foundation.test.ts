@@ -448,6 +448,9 @@ describe("preview database foundation", () => {
                 await libraryClient.execute(
                     "DROP TABLE transcription_job_finalizations",
                 );
+                await libraryClient.execute(
+                    "ALTER TABLE recordings DROP COLUMN source_import_state",
+                );
                 for (const column of claimColumns) {
                     await libraryClient.execute(
                         `ALTER TABLE transcription_jobs DROP COLUMN ${column}`,
@@ -460,6 +463,9 @@ describe("preview database foundation", () => {
             runMigrate(databasePath);
             runMigrate(databasePath);
 
+            expect(
+                await readColumnNames(layout.library, "recordings"),
+            ).toContain("source_import_state");
             expect(
                 await readColumnNames(layout.library, "transcription_jobs"),
             ).toEqual(expect.arrayContaining(claimColumns));

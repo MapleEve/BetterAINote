@@ -141,6 +141,8 @@ export interface SourceArtifacts {
     transcriptSegments?: SourceTranscriptSegment[] | null;
     summaryMarkdown?: string | null;
     detailPayload?: Record<string, unknown> | null;
+    /** A request failed, so the source may have more than this. */
+    incomplete?: boolean;
 }
 
 export interface SourceAudioDownload {

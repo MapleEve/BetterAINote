@@ -143,6 +143,26 @@ export function buildPendingSearchIndexJobsQuery(input: {
         .limit(input.limit);
 }
 
+/** Returns the jobs a stopped worker left behind to the queue. */
+export function buildResumeSearchIndexJobsQuery(input: {
+    startedBefore: Date;
+    now: Date;
+}) {
+    return db
+        .update(searchIndexJobs)
+        .set({
+            status: "pending",
+            scheduledAt: input.now,
+            updatedAt: input.now,
+        })
+        .where(
+            and(
+                eq(searchIndexJobs.status, "indexing"),
+                lte(searchIndexJobs.startedAt, input.startedBefore),
+            ),
+        );
+}
+
 /** Returns interrupted jobs to the queue, or fails them once out of attempts. */
 export function buildRecoverStaleSearchIndexJobsQuery(input: {
     startedBefore: Date;

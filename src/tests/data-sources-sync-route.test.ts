@@ -218,9 +218,7 @@ describe("Data sources sync route", () => {
 
         expect(response.status).toBe(200);
         expect(upsertSyncWorkerStateForUsers).toHaveBeenCalledTimes(2);
-        expect(syncRecordingsForUser).toHaveBeenCalledWith("user-1", {
-            awaitTranscriptionQueue: true,
-        });
+        expect(syncRecordingsForUser).toHaveBeenCalledWith("user-1");
         await expect(response.json()).resolves.toEqual({
             success: true,
             queued: false,

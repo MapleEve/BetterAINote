@@ -5,6 +5,7 @@
 
 ## 真实文件
 - `heartbeat.ts`
+- `import-state.ts`
 - `source-repull.ts`
 - `sync-recordings.ts`
 - `worker-state.ts`

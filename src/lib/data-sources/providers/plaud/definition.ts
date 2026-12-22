@@ -297,6 +297,7 @@ export class PlaudSourceClient implements SourceProviderClient {
                         transcriptSegments:
                             artifacts.transcript?.segments ?? null,
                         summaryMarkdown: artifacts.summaryMarkdown,
+                        incomplete: artifacts.incomplete,
                         detailPayload: artifacts.detail as Record<
                             string,
                             unknown
