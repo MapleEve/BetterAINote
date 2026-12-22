@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -60,6 +60,7 @@ async function holdLock(url: string, statements: string[]) {
 }
 
 const holdWriteLock = (url: string) => holdLock(url, ["BEGIN IMMEDIATE"]);
+const holdExclusiveLock = (url: string) => holdLock(url, ["BEGIN EXCLUSIVE"]);
 const holdReadLock = (url: string, table = "probe") =>
     holdLock(url, ["BEGIN", `SELECT * FROM ${table}`]);
 
@@ -416,6 +417,114 @@ describe("createSharedClient", () => {
 
         expect(failure).toMatchObject({ code: "SQLITE_BUSY" });
         await expectHealthy([]);
+    });
+
+    it.each([
+        true,
+        false,
+    ])("recovers from a locked read when another write follows at once (unlocked first: %s)", async (unlockedFirst) => {
+        await client.execute(insert("before"));
+        await client.execute("SELECT * FROM probe");
+        const release = await holdExclusiveLock(url);
+        const reading = catchError(client.execute("SELECT * FROM probe"));
+        if (unlockedFirst) {
+            release();
+        }
+        const writing = client.execute(insert("following"));
+        if (unlockedFirst) {
+            await writing;
+        } else {
+            expect(isSqliteLockError(await catchError(writing))).toBe(true);
+            release();
+        }
+
+        expect(await reading).toMatchObject({ code: "SQLITE_BUSY" });
+        await expectHealthy(
+            unlockedFirst ? ["before", "following"] : ["before"],
+        );
+    });
+
+    it("recovers from a locked read inside a transaction", async () => {
+        await client.execute(insert("before"));
+        for (const begin of ["transaction()", "BEGIN"]) {
+            await client.execute("SELECT * FROM probe");
+            const transaction =
+                begin === "BEGIN" ? null : await client.transaction("deferred");
+            if (!transaction) {
+                await client.execute("BEGIN");
+            }
+            const release = await holdExclusiveLock(url);
+            const failure = await catchError(
+                (transaction ?? client).execute("SELECT * FROM probe"),
+            );
+            release();
+            expect(failure).toMatchObject({ code: "SQLITE_BUSY" });
+            await (transaction?.rollback() ?? client.execute("ROLLBACK"));
+
+            await writeFromAnotherConnection(
+                url,
+                `INSERT INTO probe (id) VALUES ('after ${begin}')`,
+            );
+        }
+        await expectHealthy(["before", "after transaction()", "after BEGIN"]);
+    });
+
+    it("waits for the busy timeout only once", async () => {
+        await client.execute("SELECT * FROM probe");
+        await client.execute("PRAGMA busy_timeout = 400");
+        const release = await holdExclusiveLock(url);
+        for (const statement of ["SELECT * FROM probe", insert("lost")]) {
+            const started = performance.now();
+            await catchError(client.execute(statement));
+            expect(performance.now() - started).toBeLessThan(750);
+        }
+        release();
+        await expectHealthy([]);
+    });
+
+    it("keeps other processes writing while it competes with them for the lock", async () => {
+        const script = `
+            import { createClient } from "@libsql/client";
+            const end = Date.now() + 1200;
+            let row = 0;
+            while (Date.now() < end) {
+                const client = createClient({ url: process.env.TEST_URL });
+                await client.execute({ sql: "INSERT INTO probe (id) VALUES (?)", args: ["writer-" + row++] }).catch(() => {});
+                client.close();
+            }
+        `;
+        const writer = execFile("bun", ["-e", script], {
+            cwd: process.cwd(),
+            env: { ...process.env, TEST_URL: url },
+        });
+        const exited = new Promise((resolve) => writer.once("exit", resolve));
+        const kept: string[] = [];
+        let finished = false;
+        void exited.then(() => {
+            finished = true;
+        });
+        for (let row = 0; !finished; row += 1) {
+            await client.execute("SELECT count(*) FROM probe").catch(() => {});
+            if (row % 5 === 0) {
+                const id = `shared-${row}`;
+                await client.execute(insert(id)).then(
+                    () => kept.push(id),
+                    () => undefined,
+                );
+            }
+            await new Promise((resolve) => setImmediate(resolve));
+        }
+        expect(await exited).toBe(0);
+
+        const ids = await readIds(url);
+        expect(
+            ids.filter((id) => String(id).startsWith("shared-")).sort(),
+        ).toEqual(kept.sort());
+        await writeFromAnotherConnection(
+            url,
+            "INSERT INTO probe (id) VALUES ('last')",
+        );
+        expect((await readIds(url)).at(-1)).toBe("last");
     });
 
     it("recovers from SQLITE_BUSY_SNAPSHOT", async () => {

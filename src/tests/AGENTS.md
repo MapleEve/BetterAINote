@@ -70,6 +70,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `services-and-settings-coverage.test.ts`
 - `settings-section-routes.test.ts`
 - `settings-ui-replacement-regression.test.ts`
+- `shared-sqlite-client.test.ts`
 - `source-connections.test.ts`
 - `source-report-route.test.ts`
 - `source-title-writeback.test.ts`
