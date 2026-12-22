@@ -153,3 +153,35 @@ export function dashboardFilterStateUrl(
 
     return `${url.pathname}${url.search}${url.hash}`;
 }
+
+export type DashboardTagCatalogEntry = { id: string; name: string };
+
+export type SelectedTagFilterAvailability =
+    | { kind: "listed" }
+    | { kind: "empty"; label: string }
+    | { kind: "pending" }
+    | { kind: "missing" };
+
+/**
+ * A tag filter whose tag drops out of the facets (e.g. it was unassigned) stays
+ * selected as an empty tag filter while the tag still exists, matching the SOT
+ * tag-empty list state. Only a tag that is gone from the catalog falls back.
+ */
+export function resolveSelectedTagFilterAvailability(
+    selectedTagFilter: DashboardTagFilter,
+    listedFilters: readonly DashboardTagFilter[],
+    catalog: readonly DashboardTagCatalogEntry[] | null,
+): SelectedTagFilterAvailability {
+    if (
+        !selectedTagFilter.startsWith("tag:") ||
+        listedFilters.includes(selectedTagFilter)
+    ) {
+        return { kind: "listed" };
+    }
+    if (catalog === null) {
+        return { kind: "pending" };
+    }
+    const tagId = selectedTagFilter.slice(4);
+    const tag = catalog.find((entry) => entry.id === tagId);
+    return tag ? { kind: "empty", label: tag.name } : { kind: "missing" };
+}

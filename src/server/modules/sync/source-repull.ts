@@ -19,7 +19,9 @@ type SourceRepullEntry = {
     promise: Promise<SourceRepullStatus> | null;
 };
 
-const FINISHED_STATUS_TTL_MS = 60 * 60 * 1000;
+// Failed outcomes are kept so a reload still explains the last failure; the
+// cap only bounds memory for long-running servers.
+const MAX_RETAINED_FAILURES = 500;
 const IDLE_STATUS: SourceRepullStatus = {
     state: "idle",
     startedAt: null,
@@ -33,25 +35,48 @@ function entryKey(userId: string, recordingId: string) {
     return `${userId}\u0000${recordingId}`;
 }
 
-function pruneFinishedEntries(nowMs: number) {
+function pruneRetainedFailures() {
+    let retained = 0;
+    for (const entry of repullEntries.values()) {
+        if (entry.finishedAtMs !== null) retained += 1;
+    }
+    // Map iteration follows insertion order, so the oldest failures go first.
     for (const [key, entry] of repullEntries) {
-        if (
-            entry.finishedAtMs !== null &&
-            nowMs - entry.finishedAtMs > FINISHED_STATUS_TTL_MS
-        ) {
+        if (retained <= MAX_RETAINED_FAILURES) break;
+        if (entry.finishedAtMs !== null) {
             repullEntries.delete(key);
+            retained -= 1;
         }
     }
 }
 
+/**
+ * Returns the current or last failed repull for a recording. A failure stays
+ * visible until the next repull attempt, or until the source data is updated
+ * afterwards (for example by a later sync), at which point it is stale.
+ */
 export function getSourceRepullStatus(
     userId: string,
     recordingId: string,
+    sourceUpdatedAt?: string | null,
 ): SourceRepullStatus {
-    pruneFinishedEntries(Date.now());
-    return (
-        repullEntries.get(entryKey(userId, recordingId))?.status ?? IDLE_STATUS
-    );
+    const key = entryKey(userId, recordingId);
+    const entry = repullEntries.get(key);
+    if (!entry) {
+        return IDLE_STATUS;
+    }
+
+    if (
+        entry.status.state === "failed" &&
+        entry.status.finishedAt &&
+        sourceUpdatedAt &&
+        sourceUpdatedAt > entry.status.finishedAt
+    ) {
+        repullEntries.delete(key);
+        return IDLE_STATUS;
+    }
+
+    return entry.status;
 }
 
 /**
@@ -71,7 +96,6 @@ export function repullRecordingSource(
     }
 
     const now = new Date();
-    pruneFinishedEntries(now.getTime());
     const entry: SourceRepullEntry = {
         status: {
             state: "running",
@@ -93,6 +117,16 @@ export function repullRecordingSource(
         };
         entry.finishedAtMs = finishedAt.getTime();
         entry.promise = null;
+        if (reason) {
+            // Re-insert so the newest failure is the last one pruned.
+            repullEntries.delete(key);
+            repullEntries.set(key, entry);
+            pruneRetainedFailures();
+        } else if (repullEntries.get(key) === entry) {
+            // Success is reported to every joined caller through the promise;
+            // there is nothing left to explain after a reload.
+            repullEntries.delete(key);
+        }
         return entry.status;
     };
 

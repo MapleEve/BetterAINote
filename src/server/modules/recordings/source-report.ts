@@ -334,26 +334,42 @@ function normalizeSourceSummaryMarkdown(text: string | null | undefined) {
     return value;
 }
 
-function buildPublicDetail(
-    artifact: SourceArtifact | null,
-    fallbackProvider: string,
-    sections: string[],
-) {
+function latestArtifactUpdatedAt(artifacts: SourceArtifact[]) {
+    let latest: string | null = null;
+    for (const artifact of artifacts) {
+        const updatedAt = toPublicTimestamp(artifact.updatedAt);
+        if (updatedAt && (!latest || updatedAt > latest)) {
+            latest = updatedAt;
+        }
+    }
+    return latest;
+}
+
+function buildPublicDetail(params: {
+    artifact: SourceArtifact | null;
+    fallbackProvider: string;
+    recordedAt: unknown;
+    sections: string[];
+    updatedAt: string | null;
+}) {
+    const { artifact } = params;
     if (!artifact) {
         return null;
     }
 
-    const createdAt = toPublicTimestamp(artifact.createdAt);
-    const updatedAt = toPublicTimestamp(artifact.updatedAt);
+    const recordedAt = toPublicTimestamp(params.recordedAt);
     const language = getPublicLanguage(artifact.payload);
 
+    // The detail artifact exists only after a successful import, so the
+    // public status is "synced"; times describe the recording and the latest
+    // imported artifact rather than when the detail row was first written.
     return {
-        provider: artifact.provider || fallbackProvider,
-        status: "available",
-        sections,
+        provider: artifact.provider || params.fallbackProvider,
+        status: "synced",
+        sections: params.sections,
         ...(language ? { language } : {}),
-        ...(createdAt ? { createdAt } : {}),
-        ...(updatedAt ? { updatedAt } : {}),
+        ...(recordedAt ? { recordedAt } : {}),
+        ...(params.updatedAt ? { updatedAt: params.updatedAt } : {}),
     };
 }
 
@@ -367,6 +383,7 @@ export async function getRecordingSourceReport(
         sourceRecordingId: recordings.sourceRecordingId,
         sourceMetadata: recordings.sourceMetadata,
         filename: recordings.filename,
+        startTime: recordings.startTime,
     });
 
     if (!recording) {
@@ -403,6 +420,7 @@ export async function getRecordingSourceReport(
         summaryArtifact?.markdownContent,
     );
     const summaryReady = Boolean(summaryMarkdown);
+    const sourceUpdatedAt = latestArtifactUpdatedAt(artifacts);
     const availableSections = [
         ...(transcriptReady ? ["transcript"] : []),
         ...(summaryReady ? ["summary"] : []),
@@ -427,11 +445,14 @@ export async function getRecordingSourceReport(
               }
             : null,
         summaryMarkdown,
-        detail: buildPublicDetail(
-            detailArtifact,
-            recording.sourceProvider,
-            availableSections,
-        ),
+        sourceUpdatedAt,
+        detail: buildPublicDetail({
+            artifact: detailArtifact,
+            fallbackProvider: recording.sourceProvider,
+            recordedAt: recording.startTime,
+            sections: availableSections,
+            updatedAt: sourceUpdatedAt,
+        }),
         sourceActions: buildSourceActions({
             sourceProvider: recording.sourceProvider,
             sourceMetadata: recording.sourceMetadata,
