@@ -5507,6 +5507,8 @@ export function Workstation({
                             triggerRef={settingsTriggerRef}
                             settingsOpen={settingsOpen}
                             onOpen={() => {
+                                clearActivityFocusRestoreTimers();
+                                restoreActivityFocusRef.current = false;
                                 setSearchOpen(false);
                                 setActivityOpen(false);
                                 setMoreOpen(false);

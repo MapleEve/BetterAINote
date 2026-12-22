@@ -2991,6 +2991,78 @@ test("onboarding never offers an unconnected draft and saves newly typed credent
     await page.getByRole("button", { exact: true, name: "下一步" }).click();
     expect((await save).request().postDataJSON()).toMatchObject({
         provider: "dingtalk-a1",
-        secrets: expect.objectContaining({}),
     });
+    expect((await save).request().postData()).toContain(
+        ONBOARDING_SOT_DINGTALK_TOKEN,
+    );
+    expect((await save).ok()).toBe(true);
+    const sources = (await (await page.request.get("/api/data-sources")).json())
+        .sources as Array<{ connected: boolean; provider: string }>;
+    expect(
+        sources
+            .filter((source) => source.connected)
+            .map((source) => source.provider)
+            .sort(),
+    ).toEqual(["dingtalk-a1", "ticnote"]);
+});
+
+test("onboarding keeps a saved speaker's voice profile and saves what the step bar skipped", async ({
+    page,
+}) => {
+    await resetAuthUsers();
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await resetOnboardingBackendPersistenceState(userId);
+    await seedTicnoteFallbackConnectionForOnboarding(userId, true);
+    const profiles = async () =>
+        (await (await page.request.get("/api/speakers/profiles")).json())
+            .profiles as Array<{ displayName: string; voiceprintRef: string }>;
+    const created = await page.request.post("/api/speakers/profiles", {
+        data: { displayName: "林梅", voiceprintRef: "voiceprint-saved" },
+    });
+    expect(created.ok()).toBe(true);
+    let speakerPosts = 0;
+    page.on("request", (request) => {
+        if (
+            request.url().includes("/api/speakers/profiles") &&
+            request.method() === "POST"
+        ) {
+            speakerPosts += 1;
+        }
+    });
+
+    await gotoOnboardingPage(page);
+    await expectOnboardingState(page, "transcription");
+    await onboardingDefaultSource(page, /TicNote/).click();
+    // Leave the choice unsaved and go on with the step bar.
+    await onboardingStep(page, "speakers").click();
+    await expectOnboardingState(page, "speakers");
+    const name = sotControl(page, "speaker-name");
+    await expect(name).toHaveValue("林梅");
+    await name.fill("林梅二");
+    await name.fill("林梅");
+    await page.getByRole("button", { exact: true, name: "保存并继续" }).click();
+    await expectOnboardingState(page, "finish");
+    expect(speakerPosts).toBe(0);
+
+    await onboardingStep(page, "speakers").click();
+    await name.fill("陈一");
+    await onboardingStep(page, "finish").click();
+    await expect(sotList(page, "finish-summary")).toContainText("待保存");
+    await sotControl(page, "save-enter").click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    const settings = await page.request.get("/api/settings/transcription");
+    expect(await settings.json()).toMatchObject({
+        defaultTranscriptionProvider: "ticnote",
+    });
+    expect(await profiles()).toEqual(
+        expect.arrayContaining([
+            expect.objectContaining({
+                displayName: "林梅",
+                voiceprintRef: "voiceprint-saved",
+            }),
+            expect.objectContaining({ displayName: "陈一" }),
+        ]),
+    );
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
     DATA_SOURCE_CATALOG,
@@ -18,7 +18,7 @@ import {
 } from "@/lib/data-sources/presentation";
 import type { DataSourceUiState } from "@/lib/data-sources/presentation-definition-types";
 import type { UiLanguage } from "@/lib/i18n";
-import { getDataSources, saveDataSource } from "@/services/data-sources";
+import { saveDataSource } from "@/services/data-sources";
 
 interface UseOnboardingDataSourceOptions {
     endpoint: string;
@@ -135,32 +135,6 @@ export function useOnboardingDataSource({
             ),
         [currentDraft.secrets, currentState, language, provider],
     );
-
-    useEffect(() => {
-        let isCurrent = true;
-
-        void getDataSources(endpoint)
-            .then(({ sources }) => {
-                if (!isCurrent) {
-                    return;
-                }
-
-                setConnectedProviders(
-                    sources
-                        .filter((source) => source.connected)
-                        .map((source) => source.provider),
-                );
-            })
-            .catch(() => {
-                if (isCurrent) {
-                    setConnectedProviders([]);
-                }
-            });
-
-        return () => {
-            isCurrent = false;
-        };
-    }, [endpoint]);
 
     const updateDraft = useCallback(
         (
@@ -286,6 +260,7 @@ export function useOnboardingDataSource({
         providerOptions,
         setAuthMode,
         setBaseUrl,
+        setConnectedProviders,
         selectProvider,
         sourceLabel,
         updateField,

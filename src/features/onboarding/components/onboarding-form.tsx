@@ -86,7 +86,14 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
     >("idle");
     const [finishError, setFinishError] = useState<string | null>(null);
     const [isFinishing, setIsFinishing] = useState(false);
-    const [transcriptionSaved, setTranscriptionSaved] = useState(false);
+    // What the server has, to tell unsaved edits apart.
+    const [savedTranscription, setSavedTranscription] = useState<{
+        provider: DefaultTranscriptionSource | null;
+    } | null>(null);
+    const [savedSpeaker, setSavedSpeaker] = useState<{
+        name: string;
+        voiceprint: string;
+    } | null>(null);
     const stepPanelRef = useRef<HTMLElement>(null);
     const {
         connectedProviders,
@@ -100,6 +107,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         selectProvider,
         setAuthMode,
         setBaseUrl,
+        setConnectedProviders,
         sourceLabel,
         updateField,
         usesCustomServerSelector,
@@ -140,7 +148,10 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                     defaultTranscriptionProvider?: SourceProvider | null;
                 };
             const speakersPayload = (await speakersResponse.json()) as {
-                profiles?: Array<{ displayName?: string }>;
+                profiles?: Array<{
+                    displayName?: string;
+                    voiceprintRef?: string | null;
+                }>;
             };
             const savedProvider =
                 transcriptionPayload.defaultTranscriptionProvider;
@@ -150,6 +161,13 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
             const hasConnectedSource = Boolean(savedSource);
             const hasSpeaker = Boolean(speakersPayload.profiles?.length);
 
+            setConnectedProviders(
+                (sourcesPayload.sources ?? []).flatMap((source) =>
+                    source.connected && source.provider
+                        ? [source.provider]
+                        : [],
+                ),
+            );
             setConnectedSource(
                 savedSource?.provider
                     ? {
@@ -161,13 +179,18 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
 
             if (savedProvider && isDefaultTranscriptionSource(savedProvider)) {
                 setDefaultTranscriptionSource(savedProvider);
-                setTranscriptionSaved(true);
+                setSavedTranscription({ provider: savedProvider });
             }
 
             if (hasSpeaker) {
-                setSpeakerName(
-                    speakersPayload.profiles?.[0]?.displayName?.trim() ?? "",
-                );
+                const [profile] = speakersPayload.profiles ?? [];
+                const saved = {
+                    name: profile?.displayName?.trim() ?? "",
+                    voiceprint: profile?.voiceprintRef?.trim() ?? "",
+                };
+                setSpeakerName(saved.name);
+                setSpeakerVoiceprint(saved.voiceprint);
+                setSavedSpeaker(saved);
                 setSpeakerState("saved");
             }
 
@@ -185,7 +208,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         } finally {
             setIsRestoring(false);
         }
-    }, []);
+    }, [setConnectedProviders]);
 
     useEffect(() => {
         void restoreOnboarding();
@@ -244,6 +267,9 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         connectedProviders.includes(defaultTranscriptionSource)
             ? defaultTranscriptionSource
             : null;
+    const transcriptionSaved =
+        savedTranscription !== null &&
+        savedTranscription.provider === selectedDefaultTranscriptionSource;
     const controlsLocked = isRestoring || isSaving || isFinishing;
     const stepTitle = (step: OnboardingStepId) =>
         t("onboarding.stepTitle", {
@@ -310,7 +336,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
             throw new Error("Failed to save transcription defaults");
         }
 
-        setTranscriptionSaved(true);
+        setSavedTranscription({ provider: defaultTranscriptionProvider });
     };
 
     const continueFromTranscription = async (skip: boolean) => {
@@ -357,11 +383,27 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                 throw new Error("Failed to save the speaker profile");
             }
 
+            setSavedSpeaker({
+                name: trimmedName,
+                voiceprint: speakerVoiceprint.trim(),
+            });
             setSpeakerState("saved");
         } catch (error) {
             setSpeakerState("error");
             throw error;
         }
+    };
+
+    const editSpeaker = (name: string, voiceprint: string) => {
+        setSpeakerName(name);
+        setSpeakerVoiceprint(voiceprint);
+        // Undoing an edit leaves nothing to save.
+        setSpeakerState(
+            savedSpeaker?.name === name.trim() &&
+                savedSpeaker.voiceprint === voiceprint.trim()
+                ? "saved"
+                : "idle",
+        );
     };
 
     const continueFromSpeakers = async (skip: boolean) => {
@@ -393,8 +435,22 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
     const handleFinish = async () => {
         setFinishError(null);
         setIsFinishing(true);
+        let errorKey = "onboarding.finish.confirmFailed";
 
         try {
+            // The step bar can skip a step's own save button.
+            if (selectedDefaultTranscriptionSource && !transcriptionSaved) {
+                errorKey = "onboarding.transcription.saveFailed";
+                await saveTranscriptionDefaults(
+                    selectedDefaultTranscriptionSource,
+                );
+            }
+            if (speakerName.trim() && speakerState !== "saved") {
+                errorKey = "onboarding.speakers.saveFailed";
+                await saveSpeakerProfile();
+            }
+            errorKey = "onboarding.finish.confirmFailed";
+
             const responses = await Promise.all([
                 fetch(ONBOARDING_DATA_SOURCES_ENDPOINT),
                 fetch("/api/settings/transcription"),
@@ -411,7 +467,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
 
             navigateAndRefreshBrowserRoute(router, "/dashboard");
         } catch {
-            setFinishError(t("onboarding.finish.confirmFailed"));
+            setFinishError(t(errorKey));
         } finally {
             setIsFinishing(false);
         }
@@ -468,7 +524,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                             }
                                             aria-label={stepTitle(step)}
                                             className={cn(
-                                                "h-1 flex-1 rounded-sm bg-muted p-0 hover:bg-muted disabled:cursor-not-allowed",
+                                                "flex h-1 w-full rounded-sm bg-muted p-0 hover:bg-muted disabled:cursor-not-allowed",
                                                 (isDone || isActive) &&
                                                     "bg-primary hover:bg-primary/90",
                                             )}
@@ -595,14 +651,12 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                 onBack={goBack}
                                 onNext={() => void continueFromSpeakers(false)}
                                 onSkip={() => void continueFromSpeakers(true)}
-                                setSpeakerName={(value) => {
-                                    setSpeakerName(value);
-                                    setSpeakerState("idle");
-                                }}
-                                setSpeakerVoiceprint={(value) => {
-                                    setSpeakerVoiceprint(value);
-                                    setSpeakerState("idle");
-                                }}
+                                setSpeakerName={(value) =>
+                                    editSpeaker(value, speakerVoiceprint)
+                                }
+                                setSpeakerVoiceprint={(value) =>
+                                    editSpeaker(speakerName, value)
+                                }
                                 speakerName={speakerName}
                                 speakerState={speakerState}
                                 speakerVoiceprint={speakerVoiceprint}

@@ -3009,13 +3009,13 @@ test("settings shell closes sibling overlays, locks height, bounds wheel scroll,
     await expect(settingsTrigger).toBeFocused();
     await expect(page.locator('[data-aria-hidden="true"]')).toHaveCount(0);
 
-    await settingsTrigger.click();
+    await openSettingsFromAccountMenu(page);
     await expect(settingsShell(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(settingsShell(page)).toHaveCount(0);
     await expect(settingsTrigger).toBeFocused();
 
-    await settingsTrigger.click();
+    await openSettingsFromAccountMenu(page);
     await expect(settingsShell(page)).toBeVisible();
     await page.mouse.click(4, 4);
     await expect(settingsShell(page)).toHaveCount(0);
