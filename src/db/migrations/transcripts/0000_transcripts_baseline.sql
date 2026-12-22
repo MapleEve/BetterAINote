@@ -15,6 +15,8 @@ CREATE TABLE `transcriptions` (
 --> statement-breakpoint
 CREATE INDEX `transcriptions_recording_id_idx` ON `transcriptions` (`recording_id`);
 --> statement-breakpoint
+CREATE UNIQUE INDEX `transcriptions_recording_id_unique` ON `transcriptions` (`recording_id`);
+--> statement-breakpoint
 CREATE INDEX `transcriptions_user_id_idx` ON `transcriptions` (`user_id`);
 --> statement-breakpoint
 CREATE TABLE `source_artifacts` (

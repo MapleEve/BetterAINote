@@ -125,11 +125,21 @@ export async function persistTranscriptionResult(params: {
     model: string;
     /** Stops between shard writes once the caller no longer owns the job. */
     signal?: AbortSignal;
-    /** Title generation calls an external model; replays must skip it. */
+    /**
+     * Re-checks job ownership before each shard write, so a stalled worker
+     * whose claim moved on stops instead of overwriting newer results.
+     */
+    isOwned?: () => Promise<boolean>;
+    /** Title generation calls an external model; replays that already ran it skip it. */
     generateTitle?: boolean;
 }) {
     const { userId, recordingId, result, providerName, model, signal } = params;
-    const ensureStillOwned = () => signal?.throwIfAborted();
+    const ensureStillOwned = async () => {
+        signal?.throwIfAborted();
+        if (params.isOwned && !(await params.isOwned())) {
+            throw new Error("Transcription claim lost before shard write");
+        }
+    };
 
     const [recording, existingTranscription, settings] = await Promise.all([
         db
@@ -171,9 +181,9 @@ export async function persistTranscriptionResult(params: {
     );
     const autoGenerateTitle =
         params.generateTitle !== false && (settings?.autoGenerateTitle ?? true);
-    const transcriptionId = existingTranscription?.id ?? nanoid();
+    let transcriptionId = existingTranscription?.id ?? nanoid();
 
-    ensureStillOwned();
+    await ensureStillOwned();
     if (existingTranscription) {
         await db
             .update(transcriptions)
@@ -189,10 +199,7 @@ export async function persistTranscriptionResult(params: {
             })
             .where(eq(transcriptions.id, existingTranscription.id));
     } else {
-        await db.insert(transcriptions).values({
-            id: transcriptionId,
-            recordingId,
-            userId,
+        const values = {
             text: transcriptionText,
             detectedLanguage,
             transcriptionType: "server",
@@ -201,10 +208,23 @@ export async function persistTranscriptionResult(params: {
             providerJobId: result.providerJobId ?? null,
             speakerMap,
             providerPayload: sanitizedPayload ?? null,
-        });
+        };
+        // A concurrent finalization may have inserted the row meanwhile;
+        // converge on it instead of failing on the unique recording index.
+        const [saved] = await db
+            .insert(transcriptions)
+            .values({ id: transcriptionId, recordingId, userId, ...values })
+            .onConflictDoUpdate({
+                target: transcriptions.recordingId,
+                // Keep the stored speaker map: it may carry user edits that
+                // this result was not merged with.
+                set: { ...values, speakerMap: undefined },
+            })
+            .returning({ id: transcriptions.id });
+        transcriptionId = saved?.id ?? transcriptionId;
     }
 
-    ensureStillOwned();
+    await ensureStillOwned();
     await replaceTranscriptSegmentsForTranscription({
         userId,
         recordingId,
@@ -214,16 +234,16 @@ export async function persistTranscriptionResult(params: {
         providerPayload: sanitizedPayload ?? null,
     });
 
-    ensureStillOwned();
+    await ensureStillOwned();
     await persistTranscriptionWordsArtifact({
-        transcriptionId: existingTranscription?.id ?? transcriptionId,
+        transcriptionId,
         recordingId,
         userId,
         providerJobId: result.providerJobId ?? null,
         payload: wordsArtifact,
     });
 
-    ensureStillOwned();
+    await ensureStillOwned();
     await syncRecordingSpeakers({
         userId,
         recordingId,
@@ -231,7 +251,7 @@ export async function persistTranscriptionResult(params: {
         speakerSegments: result.speakerSegments,
     });
 
-    ensureStillOwned();
+    await ensureStillOwned();
     if (autoGenerateTitle && transcriptionText.trim()) {
         try {
             const generatedTitle = await generateTitleFromTranscription(
@@ -241,6 +261,8 @@ export async function persistTranscriptionResult(params: {
             );
 
             if (generatedTitle) {
+                // The title model can be slow; re-check before writing.
+                await ensureStillOwned();
                 await db
                     .update(recordings)
                     .set({

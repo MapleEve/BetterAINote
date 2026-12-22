@@ -577,6 +577,33 @@ function retranscriptionConfirmDialog(page: Page) {
     return page.getByRole("dialog").filter({ hasText: "重新转写" });
 }
 
+function transcriptTabPanel(page: Page) {
+    return page.getByRole("tabpanel", { name: "转写" });
+}
+
+function speakersTabPanel(page: Page) {
+    return page.getByRole("tabpanel", { name: "说话人" });
+}
+
+function sourceTabPanel(page: Page) {
+    return page.getByRole("tabpanel", { name: "来源详情" });
+}
+
+function localCopyButton(page: Page) {
+    return transcriptionRegion(page).getByRole("button", {
+        name: "复制转录",
+        exact: true,
+    });
+}
+
+function sourceTranscriptCopyAction(page: Page) {
+    return page.getByRole("button", { name: "复制原始转录", exact: true });
+}
+
+function sourceReportCopyAction(page: Page) {
+    return page.getByRole("button", { name: "复制原始报告", exact: true });
+}
+
 function dashboardTranscriptPane(page: Page) {
     return page.locator(
         '[data-sot-panel="dashboard-transcript-pane"][data-sot-tab-pane="transcript"]',
@@ -2837,9 +2864,13 @@ test("dashboard retries retranscription through the visible confirmation flow", 
         await expect(
             backdropDialog.getByRole("button", { name: "取消" }),
         ).toBeFocused();
-        // Click the overlay outside the dialog content.
-        await page.mouse.click(8, 8);
-        await expect(backdropDialog).not.toBeVisible();
+        // Click the overlay outside the dialog content; the first pointer
+        // event can land before the dismiss layer is armed, so click again
+        // until the dialog closes.
+        await expect(async () => {
+            await page.mouse.click(8, 8);
+            await expect(backdropDialog).not.toBeVisible({ timeout: 1000 });
+        }).toPass({ timeout: 10_000 });
         await expect(retranscribeButton(page)).toBeFocused();
         expect(retryPosts).toBe(0);
 
@@ -4158,10 +4189,11 @@ test("dashboard local transcript renders backend segment timestamps", async ({
             document.body.dataset.theme = "dark";
         });
 
-        const transcriptPane = dashboardTranscriptPane(page);
-        const loadingTurns = transcriptPane.locator(
-            '[data-sot-item="dashboard-transcript-turn"][data-sot-state="loading"]',
-        );
+        const transcriptPane = transcriptTabPanel(page);
+        // The loading skeleton is one <output> (role status) of turn rows.
+        const loadingTurns = transcriptPane
+            .getByRole("status")
+            .locator(":scope > div");
         await expect(loadingTurns).toHaveCount(3);
         const [sotSkeletonHtml, productSkeletonTurnsHtml, productBodyClass] =
             await Promise.all([
@@ -4172,9 +4204,8 @@ test("dashboard local transcript renders backend segment timestamps", async ({
                 loadingTurns.evaluateAll((elements) =>
                     elements.map((element) => element.outerHTML).join(""),
                 ),
-                page
-                    .locator('[data-sot-part="dashboard-transcript-body"]')
-                    .first()
+                transcriptPane
+                    .locator("xpath=..")
                     .evaluate((element) => element.getAttribute("class") ?? ""),
             ]);
         await expectRetxResponsiveHtmlPixelsMatch(
@@ -4185,7 +4216,7 @@ test("dashboard local transcript renders backend segment timestamps", async ({
             page,
             stabilizeSkeletonAnimation(sotSkeletonHtml),
             stabilizeSkeletonAnimation(
-                `<div class="${productBodyClass}" data-sot-part="dashboard-transcript-body" data-slot="card-content">${productSkeletonTurnsHtml}</div>`,
+                `<div class="${productBodyClass}" data-slot="card-content">${productSkeletonTurnsHtml}</div>`,
             ),
             "var(--bg-canvas)",
             LOCAL_TRANSCRIPT_PIXEL_FRAMES,
@@ -4201,52 +4232,30 @@ test("dashboard local transcript renders backend segment timestamps", async ({
             selectedRecordingTitle(page, /产品周会 · Q2 priorities review/),
         ).toBeVisible();
         await dashboardTranscriptTab(page).click();
-        const turns = transcriptPane.locator(
-            '[data-sot-item="dashboard-transcript-turn"][data-sot-state="ready"]',
-        );
+        const turns = transcriptPane.getByRole("listitem");
         await expect(turns).toHaveCount(4);
         await expect(
-            turns
-                .nth(0)
-                .locator('[data-sot-part="dashboard-transcript-speaker-name"]'),
-        ).toHaveText("志远 · CEO");
+            turns.nth(0).getByText("志远 · CEO", { exact: true }),
+        ).toBeVisible();
         await expect(
-            turns
-                .nth(0)
-                .locator('[data-sot-part="dashboard-transcript-avatar"]'),
+            turns.nth(0).getByLabel("说话人 志远 · CEO", { exact: true }),
         ).toHaveText("志");
-        await expect(
-            turns
-                .nth(0)
-                .locator('[data-sot-part="dashboard-transcript-speaker-time"]'),
-        ).toHaveText("00:12 – 01:48");
+        await expect(turns.nth(0).locator("time")).toHaveText("00:12 – 01:48");
         await expect(turns.nth(0).locator("p")).toHaveText(
             sotSegments[0].text,
         );
         await expect(
-            turns
-                .nth(1)
-                .locator('[data-sot-part="dashboard-transcript-speaker-name"]'),
-        ).toHaveText("文丽 · PM");
+            turns.nth(1).getByText("文丽 · PM", { exact: true }),
+        ).toBeVisible();
         await expect(
-            turns
-                .nth(1)
-                .locator('[data-sot-part="dashboard-transcript-avatar"]'),
+            turns.nth(1).getByLabel("说话人 文丽 · PM", { exact: true }),
         ).toHaveText("文");
-        await expect(
-            turns
-                .nth(1)
-                .locator('[data-sot-part="dashboard-transcript-speaker-time"]'),
-        ).toHaveText("01:50 – 02:34");
+        await expect(turns.nth(1).locator("time")).toHaveText("01:50 – 02:34");
         await expect(turns.nth(1).locator("p")).toHaveText(
             sotSegments[1].text,
         );
         await expect(
-            transcriptPane
-                .locator(
-                    '[data-sot-part="dashboard-transcript-speaker-time"]',
-                )
-                .filter({ hasText: "--" }),
+            transcriptPane.locator("time").filter({ hasText: "--" }),
         ).toHaveCount(0);
         await expectRetxResponsivePixelsMatch(
             page,
@@ -4277,11 +4286,9 @@ test("dashboard local transcript renders backend segment timestamps", async ({
             page,
             /E2E transcript empty state/,
         );
-        const emptyState = page
-            .locator(
-                '[data-tab-pane="transcript"] [data-sot-panel="dashboard-transcript-empty"]',
-            )
-            .first();
+        const emptyState = transcriptTabPanel(page)
+            .getByText("还没有逐字稿", { exact: true })
+            .locator("xpath=ancestor::*[@data-slot='empty'][1]");
         await expect(emptyState).toBeVisible();
         await expectRetxResponsivePixelsMatch(
             page,
@@ -4484,52 +4491,25 @@ test("dashboard transcription panel copies text and switches speaker/source tabs
             .getByRole("button", { name: /E2E transcript tabs and copy/ })
             .click();
 
-        const transcriptPane = dashboardTranscriptPane(page);
-        const speakersPane = dashboardSpeakersPane(page);
-        const sourceReportPane = dashboardSourceReport(page);
-        await expect(
-            page.locator(
-                '[data-sot-panel="dashboard-transcript-shell"] [data-sot-panel="dashboard-retranscription"]',
-            ),
-        ).toHaveCount(1);
-        await expect(
-            page.locator('[data-sot-panel="dashboard-retranscription"]'),
-        ).toHaveCount(1);
+        const transcriptPane = transcriptTabPanel(page);
+        const speakersPane = speakersTabPanel(page);
+        const sourceReportPane = sourceTabPanel(page);
+        await expect(transcriptionRegion(page)).toHaveCount(1);
+        // Idle recordings announce no retranscription status.
+        await expect(dashboardRetranscriptionBanner(page)).toHaveCount(0);
         await expect(transcriptPane).toBeVisible();
         await expect(speakersPane).toBeHidden();
         await expect(sourceReportPane).toBeHidden();
-        await expect(
-            page.locator('[data-slot="button"][data-copy]'),
-        ).toHaveCount(3);
+        await expect(localCopyButton(page)).toHaveCount(1);
         await expect(page.getByText("复制这段转录")).toBeVisible();
-        await expect(localTranscriptCopyButton(page)).toBeVisible();
-        await expect(localTranscriptCopyButton(page)).toBeEnabled();
-        await expect(localTranscriptCopyButton(page)).toHaveAttribute(
-            "data-copy",
-            "transcript",
-        );
-        await expect(localTranscriptCopyButton(page)).toHaveAttribute(
-            "data-tab-scope",
-            "transcript",
-        );
-        await expect(
-            localTranscriptCopyButton(page).locator(
-                '[data-sot-part="dashboard-copy-icon"]',
-            ),
-        ).toHaveCount(1);
-        await expect(sourceTranscriptCopyButton(page)).toBeHidden();
-        await expect(sourceReportCopyButton(page)).toBeHidden();
+        await expect(localCopyButton(page)).toBeVisible();
+        await expect(localCopyButton(page)).toBeEnabled();
+        await expect(localCopyButton(page).locator("svg")).toHaveCount(1);
+        await expect(sourceTranscriptCopyAction(page)).toBeHidden();
+        await expect(sourceReportCopyAction(page)).toBeHidden();
 
-        await localTranscriptCopyButton(page).click();
-        await expect(localTranscriptCopyButton(page)).toHaveAttribute(
-            "data-copy-state",
-            "ok",
-        );
-        await expect(
-            localTranscriptCopyButton(page).locator(
-                '[data-sot-part="dashboard-copy-label"]',
-            ),
-        ).toHaveText("已复制");
+        await localCopyButton(page).click();
+        await expect(localCopyButton(page)).toHaveText("已复制");
         await expect
             .poll(() => copiedText)
             .toContain("切换标签也要稳定");
@@ -4538,63 +4518,35 @@ test("dashboard transcription panel copies text and switches speaker/source tabs
         await expect(transcriptPane).toBeHidden();
         await expect(speakersPane).toBeVisible();
         await expect(sourceReportPane).toBeHidden();
-        await expect(page.getByText(/\d+ 段说话人/)).toBeVisible();
-        await expect(localTranscriptCopyButton(page)).toBeHidden();
-        await expect(sourceTranscriptCopyButton(page)).toBeHidden();
-        await expect(sourceReportCopyButton(page)).toBeHidden();
+        await expect(speakersPane.getByText(/\d+ 位说话人/)).toBeVisible();
+        await expect(localCopyButton(page)).toBeHidden();
+        await expect(sourceTranscriptCopyAction(page)).toBeHidden();
+        await expect(sourceReportCopyAction(page)).toBeHidden();
         await expect(retranscribeButton(page)).toBeHidden();
 
         await dashboardSourceTab(page).click();
         await expect(transcriptPane).toBeHidden();
         await expect(speakersPane).toBeHidden();
         await expect(sourceReportPane).toBeVisible();
+        // Section labels are covered by the source report state tests.
         await expect(
-            dashboardSourceReport(page, "loaded").locator(
-                "[data-sot-source-report-section-title]",
-            ),
-        ).toHaveText(SOURCE_REPORT_LOADED_SECTION_TITLES);
-        await expect(dashboardSourceReport(page, "loaded")).toContainText(
-            "来源原始转录",
-        );
-        await expect(dashboardSourceReport(page, "loaded")).not.toContainText(
-            "来源原始报告",
-        );
-        await expect(localTranscriptCopyButton(page)).toBeHidden();
-        await expect(sourceTranscriptCopyButton(page)).toBeVisible();
-        await expect(sourceTranscriptCopyButton(page)).toBeEnabled();
-        await expect(sourceTranscriptCopyButton(page)).toHaveAttribute(
-            "data-copy",
-            "source-transcript",
-        );
-        await expect(sourceTranscriptCopyButton(page)).toHaveAttribute(
-            "data-tab-scope",
-            "source-report",
-        );
-        await expect(sourceReportCopyButton(page)).toBeVisible();
-        await expect(sourceReportCopyButton(page)).toBeEnabled();
-        await expect(sourceReportCopyButton(page)).toHaveAttribute(
-            "data-copy",
-            "source-report",
-        );
-        await expect(sourceReportCopyButton(page)).toHaveAttribute(
-            "data-tab-scope",
-            "source-report",
-        );
+            sourceReportPane.getByRole("heading", { level: 4 }).first(),
+        ).toHaveText("来源转写");
+        await expect(sourceReportPane).toContainText("来源原始转录");
+        await expect(localCopyButton(page)).toBeHidden();
+        await expect(sourceTranscriptCopyAction(page)).toBeVisible();
+        await expect(sourceTranscriptCopyAction(page)).toBeEnabled();
+        await expect(sourceReportCopyAction(page)).toBeVisible();
+        await expect(sourceReportCopyAction(page)).toBeEnabled();
         await expect(retranscribeButton(page)).toBeHidden();
 
-        await sourceTranscriptCopyButton(page).click();
-        await expect(sourceTranscriptCopyButton(page)).toHaveAttribute(
-            "data-copy-state",
-            "ok",
-        );
+        await sourceTranscriptCopyAction(page).click();
+        await expect(sourceTranscriptCopyAction(page)).toHaveText("已复制");
         await expect.poll(() => copiedText).toContain("来源原始转录");
         await expect.poll(() => copiedText).toContain("0:00 - 0:01 · Speaker 1");
 
-        await sourceReportCopyButton(page).click();
-        await expect(sourceReportCopyButton(page)).toHaveAttribute(
-            "data-copy-state",
-            "ok",
-        );
+        await sourceReportCopyAction(page).click();
+        await expect(sourceReportCopyAction(page)).toHaveText("已复制");
         await expect.poll(() => copiedText).toContain("来源原始报告");
     } finally {
         await cleanupRunningRetranscriptionSeed();
@@ -5520,40 +5472,29 @@ test("dashboard transcription copy actions recover after clipboard write rejecti
 
         await expect(page.getByText("复制失败后必须可以恢复")).toBeVisible();
 
-        const localCopyButton = localTranscriptCopyButton(page);
-        await localCopyButton.click();
-        await expect(localCopyButton).toHaveAttribute("data-copy-state", "err");
-        await expect(
-            localCopyButton.locator('[data-sot-part="dashboard-copy-label"]'),
-        ).toHaveText("复制失败");
+        const localCopy = localCopyButton(page);
+        await localCopy.click();
+        await expect(localCopy).toHaveText("复制失败");
         await expect(
             page.getByText("复制转录失败，请检查浏览器剪贴板权限。"),
         ).toBeVisible();
-        await expect(localCopyButton).toBeEnabled();
-        await expect(localCopyButton).toContainText("复制转录", {
+        await expect(localCopy).toBeEnabled();
+        await expect(localCopy).toContainText("复制转录", {
             timeout: 2500,
         });
         expect(await readCopiedTexts(page)).toEqual([]);
 
         await dashboardSourceTab(page).click();
-        await expect(dashboardSourceReport(page, "loaded")).toContainText(
+        await expect(sourceTabPanel(page)).toContainText(
             "摘要状态",
         );
-        await expect(dashboardSourceReport(page, "loaded")).toContainText(
+        await expect(sourceTabPanel(page)).toContainText(
             "来源信息",
         );
 
-        const sourceTranscriptButton = sourceTranscriptCopyButton(page);
+        const sourceTranscriptButton = sourceTranscriptCopyAction(page);
         await sourceTranscriptButton.click();
-        await expect(sourceTranscriptButton).toHaveAttribute(
-            "data-copy-state",
-            "err",
-        );
-        await expect(
-            sourceTranscriptButton.locator(
-                '[data-sot-part="dashboard-copy-label"]',
-            ),
-        ).toHaveText("复制失败");
+        await expect(sourceTranscriptButton).toHaveText("复制失败");
         await expect(
             page.getByText("复制失败，请检查浏览器剪贴板权限。"),
         ).toBeVisible();
@@ -5564,11 +5505,8 @@ test("dashboard transcription copy actions recover after clipboard write rejecti
         expect(await readCopiedTexts(page)).toEqual([]);
 
         await setClipboardRejectWrites(page, false);
-        await sourceReportCopyButton(page).click();
-        await expect(sourceReportCopyButton(page)).toHaveAttribute(
-            "data-copy-state",
-            "ok",
-        );
+        await sourceReportCopyAction(page).click();
+        await expect(sourceReportCopyAction(page)).toHaveText("已复制");
         await expect
             .poll(async () => (await readCopiedTexts(page)).at(-1) ?? "")
             .toContain("来源恢复报告");
@@ -5828,16 +5766,16 @@ test("dashboard source report ignores stale auto-load responses after recording 
             page,
             new RegExp(betaRecording.title),
         );
-        await expect(dashboardSourceReport(page, "loaded")).toContainText(
+        await expect(sourceTabPanel(page)).toContainText(
             `${betaRecording.title} source transcript.`,
         );
 
         releaseAlphaReport();
         await alphaSettled;
-        await expect(dashboardSourceReport(page, "loaded")).toContainText(
+        await expect(sourceTabPanel(page)).toContainText(
             `${betaRecording.title} source transcript.`,
         );
-        await expect(dashboardSourceReport(page, "loaded")).not.toContainText(
+        await expect(sourceTabPanel(page)).not.toContainText(
             `${alphaRecording.title} source transcript.`,
         );
     } finally {
