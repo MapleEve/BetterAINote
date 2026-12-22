@@ -2612,7 +2612,15 @@ export function Workstation({
     const syncStatusLabel =
         syncButtonState === "error" && partialSyncErrorCount > 0
             ? t("activityOverlay.status.partialUpdateFailedTitle")
-            : syncStateLabel(syncButtonState, t);
+            : syncButtonState === "error"
+              ? t("activityOverlay.status.lastUpdateFailed")
+              : syncButtonState === "idle"
+                ? t(
+                      autoSyncEnabled
+                          ? "activityOverlay.status.autoUpdate"
+                          : "activityOverlay.status.autoUpdatePaused",
+                  )
+                : syncStateLabel(syncButtonState, t);
     const syncSummary =
         syncButtonState === "error"
             ? partialSyncErrorCount > 0

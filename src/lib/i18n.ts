@@ -181,6 +181,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 retryLater: "稍后可重新尝试更新。",
                 autoUpdateUnavailable: "自动更新暂时不可用",
                 workerNotResponding: "本地更新服务未响应。",
+                autoUpdate: "自动更新",
                 autoUpdatePaused: "自动更新已暂停",
                 manualCheckAvailable: "你仍可以手动检查新录音。",
                 lastUpdatedAt: "上次更新于 {time}",
@@ -998,6 +999,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                     "Automatic updates are temporarily unavailable",
                 workerNotResponding:
                     "The local update service is not responding.",
+                autoUpdate: "Automatic updates",
                 autoUpdatePaused: "Automatic updates are paused",
                 manualCheckAvailable:
                     "You can still check for new recordings manually.",
