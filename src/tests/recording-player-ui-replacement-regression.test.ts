@@ -195,7 +195,7 @@ describe("recording player runtime interaction regression", () => {
             (props) => props["aria-label"] === "静音切换",
         );
         (mute?.props.onClick as () => void)();
-        expect(setVolume).toHaveBeenLastCalledWith(0, { persist: false });
+        expect(setVolume).toHaveBeenLastCalledWith(0);
 
         const volume = findElement(
             tree,
@@ -209,9 +209,7 @@ describe("recording player runtime interaction regression", () => {
         const tag = findElement(
             tree,
             (props) =>
-                props.trigger === true &&
-                props.state === "idle" &&
-                typeof props.onClick === "function",
+                props["aria-expanded"] === false && props.children != null,
         );
         (tag?.props.onClick as () => void)();
         expect(onToggleTagManager).toHaveBeenCalledOnce();
