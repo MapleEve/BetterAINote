@@ -3451,7 +3451,7 @@ test("settings shell six canonical sections meet SOT acceptance evidence", async
     const evidence = {
         acceptanceBoundaries: [
             "Load-error/retry coverage is structural because the handoff SOT shell has no dedicated load-error/retry pixel fixture.",
-            "Data Sources save, test, and credential behavior is covered by e2e/data-sources-settings.spec.ts, not by this artifact.",
+            "Data Sources save, connection test, and credential behavior is not claimed by this artifact.",
             "Repository-level all-page/all-control validation is tracked by the full Playwright suite outside this row 117 artifact.",
         ],
         generatedAt: new Date().toISOString(),

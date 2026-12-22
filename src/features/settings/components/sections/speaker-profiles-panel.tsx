@@ -166,9 +166,9 @@ function RegistrySkeleton({ label }: { label: string }) {
                     aria-hidden="true"
                     className="grid grid-cols-[32px_minmax(0,1fr)_72px] items-center gap-3 rounded-[9px] border border-border bg-muted px-2.5 py-2"
                 >
-                    <Skeleton className="size-[30px] rounded-full" />
-                    <Skeleton className="h-3 w-1/2" />
-                    <Skeleton className="h-3 w-full" />
+                    <Skeleton className="size-[30px] rounded-full bg-foreground/10" />
+                    <Skeleton className="h-3 w-1/2 bg-foreground/10" />
+                    <Skeleton className="h-3 w-full bg-foreground/10" />
                 </div>
             ))}
         </div>
