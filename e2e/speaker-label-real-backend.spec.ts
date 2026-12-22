@@ -417,7 +417,11 @@ async function openSpeakerEditor(page: Page, recordingId: string) {
         waitUntil: "domcontentloaded",
     });
     await expect(
-        page.locator('[data-surface="recording-workstation"]'),
+        // While the page streams in, Next keeps a hidden copy that never
+        // becomes interactive.
+        page.locator(
+            '[data-surface="recording-workstation"][data-hydrated="true"]',
+        ),
     ).toHaveAttribute("data-state", "ready");
     await page.getByRole("tab", { name: "说话人标签", exact: true }).click();
     await expect(speakerPanel(page)).toHaveAttribute(
