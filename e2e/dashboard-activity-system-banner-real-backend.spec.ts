@@ -266,6 +266,19 @@ async function seedActiveRecording(userId: string) {
     }
 }
 
+/** Only recordings with local audio can have an active transcription job. */
+async function giveActiveRecordingAudio() {
+    const library = createClient({ url: databaseUrl(LIBRARY_DB) });
+    try {
+        await library.execute({
+            sql: "UPDATE recordings SET storage_path = ? WHERE id = ?",
+            args: ["e2e/activity-progress.m4a", ACTIVITY_RECORDING_ID],
+        });
+    } finally {
+        await library.close();
+    }
+}
+
 async function clearActiveRecording() {
     const library = createClient({ url: databaseUrl(LIBRARY_DB) });
     try {
@@ -286,10 +299,10 @@ function systemBanner(page: Page, state: string) {
     return page.locator(`[data-control="system-banner"][data-state="${state}"]`);
 }
 
-function activityItem(page: Page, id: string) {
-    return page.locator(
-        `[data-item="dashboard-activity-item"][data-activity-id="${id}"]`,
-    );
+function activityItem(page: Page, title: string) {
+    return page
+        .locator('[data-panel="dashboard-activity"] li')
+        .filter({ hasText: title });
 }
 
 async function openDashboard(page: Page) {
@@ -339,13 +352,13 @@ test("Activity and system banner render real SQLite worker states", async ({
         await seedWorkerState(userId, { manualTriggerRequested: true });
         await openDashboard(page);
         await openActivity(page);
-        await expect(activityItem(page, "source-sync-queued")).toBeVisible();
-        await expect(activityItem(page, "source-sync-running")).toHaveCount(0);
+        await expect(activityItem(page, "更新请求已加入队列")).toBeVisible();
+        await expect(activityItem(page, "正在更新来源")).toHaveCount(0);
 
         await seedWorkerState(userId, { running: true });
         await openDashboard(page);
         await openActivity(page);
-        await expect(activityItem(page, "source-sync-running")).toBeVisible();
+        await expect(activityItem(page, "正在更新来源")).toBeVisible();
 
         await seedWorkerState(userId, {
             lastSummary: {
@@ -357,7 +370,7 @@ test("Activity and system banner render real SQLite worker states", async ({
         });
         await openDashboard(page);
         await openActivity(page);
-        await expect(activityItem(page, "source-sync-summary")).toContainText(
+        await expect(activityItem(page, "最近一次更新完成")).toContainText(
             "新增 2，更新 3，移除 1。",
         );
 
@@ -367,6 +380,54 @@ test("Activity and system banner render real SQLite worker states", async ({
         await expect(systemBanner(page, "offline")).toHaveCount(0);
     } finally {
         await page.context().setOffline(false);
+        await restoreWorkerState(userId, workerState);
+    }
+});
+
+test("a dismissed sync result returns only with the next result", async ({
+    page,
+}) => {
+    // The page polls the worker state every 30s.
+    test.setTimeout(150_000);
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    const workerState = await snapshotWorkerState(userId);
+    const partialFailure = {
+        errorCount: 1,
+        newRecordings: 0,
+        removedRecordings: 0,
+        updatedRecordings: 0,
+    };
+
+    try {
+        await seedWorkerState(userId, { lastSummary: partialFailure });
+        await openDashboard(page);
+        await openActivity(page);
+        const panel = page.locator('[data-panel="dashboard-activity"]');
+        const item = activityItem(page, "部分来源更新失败");
+        await item
+            .getByRole("button", { name: "忽略 部分来源更新失败" })
+            .click();
+        await expect(item).toHaveCount(0);
+        await expect(panel).not.toContainText(
+            "来源同步与转写任务都在正常运行",
+        );
+
+        const statusPoll = () =>
+            page.waitForResponse(
+                (response) =>
+                    new URL(response.url()).pathname ===
+                        "/api/data-sources/sync" &&
+                    response.request().method() === "GET",
+                { timeout: 60_000 },
+            );
+        await statusPoll();
+        await expect(item).toHaveCount(0);
+
+        await seedWorkerState(userId, { lastSummary: partialFailure });
+        await statusPoll();
+        await expect(item).toBeVisible();
+    } finally {
         await restoreWorkerState(userId, workerState);
     }
 });
@@ -403,7 +464,7 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
         expect((await retrySyncResponse).status()).toBe(400);
 
         await openActivity(page);
-        const retryItem = activityItem(page, "source-sync-error");
+        const retryItem = activityItem(page, "来源更新失败");
         await expect(retryItem).toBeVisible();
         const immediateUpdateButton = page.locator(
             '[data-control="dashboard-activity-sync"]',
@@ -472,11 +533,10 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
             expect(response.status()).toBe(400);
         }
 
+        await giveActiveRecordingAudio();
+        await openDashboard(page);
         await openActivity(page);
-        const progressItem = activityItem(
-            page,
-            `transcription-active-${ACTIVITY_RECORDING_ID}`,
-        );
+        const progressItem = activityItem(page, "E2E Activity progress");
         await expect(progressItem).toBeVisible();
         await progressItem
             .getByRole("button", { name: "查看", exact: true })
@@ -489,10 +549,10 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
         await seedWorkerState(userId, { stale: true });
         await openDashboard(page);
         await openActivity(page);
-        const settingsItem = activityItem(page, "worker-unavailable");
+        const settingsItem = activityItem(page, "本地转写服务未响应");
         await expect(settingsItem).toBeVisible();
         await settingsItem
-            .getByRole("button", { name: "前往数据源设置", exact: true })
+            .getByRole("button", { name: "查看设置", exact: true })
             .click();
         await expect(page.getByRole("dialog", { name: "设置" })).toBeVisible();
         await expect(

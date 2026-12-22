@@ -11,6 +11,7 @@ import {
 } from "@/lib/data-sources/public-errors";
 import { env } from "@/lib/env";
 import { AppError, ErrorCode } from "@/lib/errors";
+import { withSyncWorkerHeartbeat } from "@/server/modules/sync/heartbeat";
 import {
     getUserSyncSchedules,
     hasSyncResultProgress,
@@ -136,9 +137,11 @@ export async function runManualDataSourceSyncForUser(userId: string) {
     });
 
     try {
-        const result = await syncRecordingsForUser(userId, {
-            awaitTranscriptionQueue: true,
-        });
+        const result = await withSyncWorkerHeartbeat([userId], () =>
+            syncRecordingsForUser(userId, {
+                awaitTranscriptionQueue: true,
+            }),
+        );
         const finishedAt = new Date();
         const partialSuccess =
             result.errors.length > 0 && hasSyncResultProgress(result);

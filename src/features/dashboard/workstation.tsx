@@ -1,10 +1,7 @@
 "use client";
 
 import {
-    AlertCircle,
-    Bell,
     Check,
-    CheckCircle,
     CircleAlert,
     CloudDownload,
     EllipsisVertical,
@@ -23,26 +20,13 @@ import {
     X,
 } from "lucide-react";
 import Image from "next/image";
-import {
-    type KeyboardEvent as ReactKeyboardEvent,
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLanguage } from "@/components/language-provider";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-    Card,
-    CardAction,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
     DropdownMenu,
@@ -62,8 +46,18 @@ import {
     EmptyTitle,
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
+import {
+    type ActivityActionState,
+    ActivityCenter,
+    type ActivityItem,
+    buildActivityItems,
+    countPendingActivityItems,
+    getActivityPanelState,
+    getExpiredActivityDismissals,
+    hasActivityProblem,
+    isActivityWorkerDown,
+} from "@/features/dashboard/components/activity-overlay";
 import { DashboardRecordingPlayerControls } from "@/features/dashboard/components/dashboard-recording-player-controls";
 import {
     LibrarySearch,
@@ -194,6 +188,7 @@ import {
 } from "@/lib/recording-tags";
 import {
     getTranscriptionJobDisplayState,
+    getTranscriptionJobStateLabelKey,
     isActiveTranscriptionJob,
 } from "@/lib/transcription/job-display";
 import {
@@ -489,15 +484,6 @@ type SourceStatus =
     | "planned";
 type SyncButtonState = "idle" | "queued" | "running" | "success" | "error";
 
-type ActivityTone = "loading" | "error" | "warn" | "success" | "info";
-type ActivityItem = {
-    id: string;
-    tone: ActivityTone;
-    title: string;
-    body: string;
-    action?: "sync" | "settings" | "recording";
-    recordingId?: string;
-};
 type Translator = (
     key: string,
     replacements?: Record<string, string | number>,
@@ -623,51 +609,6 @@ const dashboardRecordingListScrollClassName =
 const dashboardRecordingListStateStyles = {
     root: "m-2",
     content: "mt-2",
-} as const;
-
-const dashboardSearchActivityClassNames = {
-    dashboardTopbarActions: "ml-auto flex items-center gap-2",
-    dashboardActivityAnchor:
-        "relative inline-flex size-[32px] items-center justify-center p-0",
-    dashboardActivityTrigger: "relative",
-    dashboardActivityBadge:
-        "pointer-events-none absolute right-0.5 top-0.5 min-w-4 px-1 text-[9.5px]",
-    dashboardActivityPanel:
-        "absolute right-0 top-[calc(100%+8px)] z-50 flex max-h-[520px] w-[380px] max-w-[calc(100vw-32px)] flex-col gap-0 min-[641px]:max-[860px]:fixed min-[641px]:max-[860px]:left-3 min-[641px]:max-[860px]:right-auto min-[641px]:max-[860px]:top-[72px] min-[641px]:max-[860px]:box-border min-[641px]:max-[860px]:max-h-[calc(100dvh-96px)] min-[641px]:max-[860px]:w-[min(380px,calc(100vw-24px))] min-[641px]:max-[860px]:max-w-[calc(100vw-24px)] max-[640px]:fixed max-[640px]:left-3 max-[640px]:right-3 max-[640px]:top-[72px] max-[640px]:box-border max-[640px]:max-h-[calc(100dvh-96px)] max-[640px]:w-[calc(100vw-24px)] max-[640px]:min-w-0 max-[640px]:max-w-none",
-    dashboardActivityHeader: "flex items-center gap-2.5 px-3.5 py-3",
-    dashboardActivityHeading: "flex flex-1 flex-col gap-0.5",
-    dashboardActivityTitle: "text-sm font-semibold text-foreground",
-    dashboardActivityCount:
-        "justify-normal p-0 font-mono text-xs font-medium text-muted-foreground",
-    dashboardActivityClose: "size-6",
-    dashboardActivityContent: "flex min-h-0 flex-1 flex-col p-0",
-    dashboardActivityStatus: "flex items-center gap-2.5 bg-muted px-3.5 py-2.5",
-    dashboardActivityStatusIndicator:
-        "size-2 flex-none rounded-full bg-primary data-[state=error]:bg-destructive data-[state=running]:animate-[bpulse_1.4s_ease-in-out_infinite] data-[state=syncing]:animate-[bpulse_1.4s_ease-in-out_infinite]",
-    dashboardActivityStatusCopy: "flex min-w-0 flex-1 flex-col gap-0.5",
-    dashboardActivityStatusLine: "text-xs font-semibold text-foreground",
-    dashboardActivityStatusSub:
-        "font-mono text-xs font-medium text-muted-foreground",
-    dashboardActivitySync:
-        "h-7 px-2.5 data-[action-state=error]:text-destructive disabled:cursor-not-allowed",
-    dashboardActivityItems:
-        "m-0 max-h-[340px] flex-1 list-none overflow-y-auto p-1 empty:hidden",
-    dashboardActivityItem:
-        "grid grid-cols-[26px_1fr_auto] items-start gap-2.5 rounded-lg p-2.5 [&+&]:rounded-none [&+&]:border-t [&+&]:border-border",
-    dashboardActivityItemIcon:
-        "inline-flex size-[26px] flex-none items-center justify-center rounded-[7px] border border-border bg-muted text-muted-foreground data-[kind=error]:border-destructive/30 data-[kind=error]:bg-destructive/10 data-[kind=error]:text-destructive data-[kind=info]:border-primary/30 data-[kind=info]:bg-primary/10 data-[kind=info]:text-primary data-[kind=partial-failed]:border-border data-[kind=partial-failed]:bg-secondary data-[kind=partial-failed]:text-secondary-foreground data-[kind=queued]:bg-muted data-[kind=queued]:text-muted-foreground data-[kind=success]:border-primary/30 data-[kind=success]:bg-primary/10 data-[kind=success]:text-primary data-[kind=warn]:border-border data-[kind=warn]:bg-secondary data-[kind=warn]:text-secondary-foreground",
-    dashboardActivityItemCopy: "flex min-w-0 flex-col gap-[3px]",
-    dashboardActivityItemTitle:
-        "m-0 text-sm font-semibold leading-snug text-foreground",
-    dashboardActivityItemBody:
-        "mt-0.5 mb-0 text-xs font-medium leading-normal text-muted-foreground",
-    dashboardActivityItemMeta:
-        "mt-1 font-mono text-xs font-medium leading-snug text-muted-foreground",
-    dashboardActivityItemActions: "mt-1.5 flex items-center gap-1.5",
-    dashboardActivityAction:
-        "h-7 px-2.5 data-[action-state=error]:text-destructive disabled:cursor-not-allowed",
-    dashboardActivityDismiss: "size-6 p-0",
-    dashboardActivityEmpty: "p-7 md:p-7 [&[hidden]]:hidden",
 } as const;
 
 const dashboardButtonClassNames = {
@@ -1194,9 +1135,10 @@ function getRecordingListStatus(
             tone: "err" satisfies PlayerStatusTone,
         };
     }
-    if (isActiveTranscriptionJob(job)) {
+    const activeStateKey = getTranscriptionJobStateLabelKey(job);
+    if (activeStateKey) {
         return {
-            label: t("recordingList.status.transcribing"),
+            label: t(activeStateKey),
             tone: "warn" satisfies PlayerStatusTone,
         };
     }
@@ -1387,20 +1329,6 @@ function syncSystemBannerState(
         return "permission-denied" as const;
     }
     return null;
-}
-
-function activityItemKind(item: ActivityItem) {
-    if (item.id === "worker-unavailable") return "worker-down";
-    if (item.id === "source-sync-error") return "sync-error";
-    if (item.id === "source-sync-queued") return "queued";
-    if (item.id === "source-sync-running") return "queued";
-    if (item.id === "source-sync-summary" && item.tone === "warn") {
-        return "partial-failed";
-    }
-    if (item.id.startsWith("transcription-active-")) return "transcription";
-    if (item.id.startsWith("transcription-failed-")) return "sync-error";
-    if (item.action === "settings") return "setup";
-    return item.tone;
 }
 
 function DashboardDetailEmptyIcon() {
@@ -1620,6 +1548,14 @@ export function Workstation({
     const [activityOpen, setActivityOpen] = useState(false);
     const [dismissedActivityIds, setDismissedActivityIds] = useState<
         Set<string>
+    >(() => new Set());
+    const [activityItemActionStates, setActivityItemActionStates] = useState<
+        ReadonlyMap<string, ActivityActionState>
+    >(() => new Map());
+    // Recordings whose transcription finished while this page was open; they
+    // surface as "transcription-resolved" Activity Center items.
+    const [resolvedTranscriptionIds, setResolvedTranscriptionIds] = useState<
+        ReadonlySet<string>
     >(() => new Set());
     const [activitySyncActionState, setActivitySyncActionState] = useState<
         "idle" | "busy" | "done" | "error"
@@ -2679,7 +2615,15 @@ export function Workstation({
     const syncStatusLabel =
         syncButtonState === "error" && partialSyncErrorCount > 0
             ? t("activityOverlay.status.partialUpdateFailedTitle")
-            : syncStateLabel(syncButtonState, t);
+            : syncButtonState === "error"
+              ? t("activityOverlay.status.lastUpdateFailed")
+              : syncButtonState === "idle"
+                ? t(
+                      autoSyncEnabled
+                          ? "activityOverlay.status.autoUpdate"
+                          : "activityOverlay.status.autoUpdatePaused",
+                  )
+                : syncStateLabel(syncButtonState, t);
     const syncSummary =
         syncButtonState === "error"
             ? partialSyncErrorCount > 0
@@ -2709,7 +2653,7 @@ export function Workstation({
                             ),
                         })
                       : t("activityOverlay.status.waitingForAutoUpdate")
-                  : t("activityOverlay.status.autoUpdatePaused");
+                  : t("activityOverlay.status.manualCheckAvailable");
 
     const requestedRecordingMissing = Boolean(
         detailOpen &&
@@ -3240,147 +3184,91 @@ export function Workstation({
             ),
         [liveRecordings],
     );
-    const activityItems = useMemo<ActivityItem[]>(() => {
-        const items: ActivityItem[] = [];
-
-        if (workerStatus?.isRunning || isAutoSyncing) {
-            items.push({
-                id: "source-sync-running",
-                tone: "loading",
-                title: t("activityOverlay.items.sourceUpdatingTitle"),
-                body: t("activityOverlay.items.sourceUpdatingBody"),
-                action: "sync",
-            });
-        } else if (workerStatus?.manualTriggerRequestedAt) {
-            items.push({
-                id: "source-sync-queued",
-                tone: "loading",
-                title: t("activityOverlay.items.updateQueuedTitle"),
-                body: t("activityOverlay.items.updateQueuedBody"),
-            });
-        }
-
-        if (lastSyncResult?.success === false) {
-            items.push({
-                id: "source-sync-error",
-                tone: "error",
-                title: t("activityOverlay.items.sourceUpdateFailedTitle"),
-                body:
-                    lastSyncResult.error ??
-                    t("activityOverlay.items.sourceUpdateFailedBody"),
-                action: "sync",
-            });
-        } else if (workerStatus && !workerStatus.healthy) {
-            items.push({
-                id: "worker-unavailable",
-                tone: "error",
-                title: t("activityOverlay.status.autoUpdateUnavailable"),
-                body:
-                    workerStatus.lastError ??
-                    t("activityOverlay.status.workerNotResponding"),
-                action: "settings",
-            });
-        }
-
-        if (
-            lastSyncResult?.success &&
-            (lastSyncResult.newRecordings ?? 0) > 0
-        ) {
-            items.push({
-                id: "source-sync-success",
-                tone: "success",
-                title: t("activityOverlay.items.sourceUpdateCompleteTitle"),
-                body: t("activityOverlay.items.importedRecordings", {
-                    count: lastSyncResult.newRecordings ?? 0,
-                }),
-            });
-        } else if (workerStatus?.lastSummary) {
-            const summary = workerStatus.lastSummary;
-            items.push({
-                id: "source-sync-summary",
-                tone: summary.errorCount > 0 ? "warn" : "success",
-                title: t(
-                    summary.errorCount > 0
-                        ? "activityOverlay.items.sourceUpdatePartialTitle"
-                        : "activityOverlay.items.lastUpdateCompleteTitle",
-                ),
-                body: t(
-                    summary.errorCount > 0
-                        ? "activityOverlay.items.syncPartialSummary"
-                        : "activityOverlay.items.syncSummary",
-                    {
-                        errors: summary.errorCount,
-                        new: summary.newRecordings,
-                        removed: summary.removedRecordings,
-                        updated: summary.updatedRecordings,
-                    },
-                ),
-                action: summary.errorCount > 0 ? "sync" : undefined,
-            });
-        }
-
-        for (const [recordingId, job] of liveJobs) {
-            const name =
-                recordingNameById.get(recordingId) ??
-                t("activityOverlay.items.untitledRecording");
-            if (isActiveTranscriptionJob(job)) {
-                items.push({
-                    id: `transcription-active-${recordingId}`,
-                    tone: "loading",
-                    title: name,
-                    body: t("activityOverlay.items.transcriptionActive", {
-                        status:
-                            t(
-                                `activityOverlay.remoteStatus.${job.remoteStatus ?? job.status}`,
-                            ) ||
-                            job.remoteStatus ||
-                            job.status,
-                    }),
-                    action: "recording",
-                    recordingId,
-                });
-                continue;
-            }
-            if (job.status === "failed") {
-                items.push({
-                    id: `transcription-failed-${recordingId}`,
-                    tone: "warn",
-                    title: t("activityOverlay.items.transcriptionFailedTitle", {
-                        name,
-                    }),
-                    body: t("activityOverlay.items.transcriptionFailedBody"),
-                    action: "recording",
-                    recordingId,
-                });
-            }
-        }
-
-        return items;
-    }, [
-        isAutoSyncing,
-        lastSyncResult,
-        liveJobs,
-        recordingNameById,
-        t,
-        workerStatus,
-    ]);
+    const activityItems = useMemo(
+        () =>
+            buildActivityItems({
+                isAutoSyncing,
+                lastSyncResult,
+                workerStatus,
+                liveJobs: liveJobs as ReadonlyMap<
+                    string,
+                    PublicTranscriptionJob
+                >,
+                resolvedRecordingIds: resolvedTranscriptionIds,
+                recordingNameById,
+                t,
+            }),
+        [
+            isAutoSyncing,
+            lastSyncResult,
+            liveJobs,
+            recordingNameById,
+            resolvedTranscriptionIds,
+            t,
+            workerStatus,
+        ],
+    );
     const visibleActivityItems = activityItems.filter(
         (item) => !dismissedActivityIds.has(item.id),
     );
-    const activityBadgeCount = visibleActivityItems.filter(
-        (item) => item.tone === "error" || item.tone === "warn" || item.action,
-    ).length;
-    const activityPanelState = visibleActivityItems.some(
-        (item) => item.tone === "loading",
-    )
-        ? "loading"
-        : visibleActivityItems.some(
-                (item) => item.tone === "error" || item.tone === "warn",
-            )
-          ? "error"
-          : visibleActivityItems.length > 0
-            ? "default"
-            : "empty";
+    const activityBadgeCount = countPendingActivityItems(visibleActivityItems);
+    const activityItemIdsKey = activityItems.map((item) => item.id).join("\n");
+    useEffect(() => {
+        // A retried failure leaves the list while the job runs; if it fails
+        // again later, its item must start from a fresh retry action.
+        const currentIds = new Set(activityItemIdsKey.split("\n"));
+        setActivityItemActionStates((states) => {
+            const stale = [...states.keys()].filter(
+                (id) => !currentIds.has(id),
+            );
+            if (stale.length === 0) return states;
+            const next = new Map(states);
+            for (const id of stale) next.delete(id);
+            return next;
+        });
+    }, [activityItemIdsKey]);
+    const activityIsSyncing = Boolean(
+        isAutoSyncing ||
+            workerStatus?.isRunning ||
+            workerStatus?.manualTriggerRequestedAt,
+    );
+    const activityWorkerHealthy = workerStatus?.healthy === true;
+    useEffect(() => {
+        setDismissedActivityIds((current) => {
+            const expired = getExpiredActivityDismissals(current, {
+                isSyncing: activityIsSyncing,
+                workerHealthy: activityWorkerHealthy,
+                liveJobs: liveJobs as ReadonlyMap<
+                    string,
+                    PublicTranscriptionJob
+                >,
+            });
+            if (expired.length === 0) return current;
+            const next = new Set(current);
+            for (const id of expired) next.delete(id);
+            return next;
+        });
+    }, [activityIsSyncing, activityWorkerHealthy, liveJobs]);
+    const restoreDismissedActivity = useCallback((ids: readonly string[]) => {
+        setDismissedActivityIds((current) => {
+            if (!ids.some((id) => current.has(id))) return current;
+            const next = new Set(current);
+            for (const id of ids) next.delete(id);
+            return next;
+        });
+    }, []);
+    // Dismissing a sync outcome covers that outcome only, so each new result
+    // notifies again. Results are compared by identity and finish time because
+    // a short background sync can fall between two status polls.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a new result is the trigger
+    useEffect(() => {
+        restoreDismissedActivity(["source-sync-error", "source-sync-success"]);
+    }, [lastSyncResult, restoreDismissedActivity]);
+    const lastSyncFinishedAt = workerStatus?.lastFinishedAt?.getTime();
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a finished sync is the trigger
+    useEffect(() => {
+        restoreDismissedActivity(["source-sync-summary"]);
+    }, [lastSyncFinishedAt, restoreDismissedActivity]);
 
     const loadSourceReport = useCallback(async () => {
         if (!selectedRecordingId || !selectedRecordingHasSource) {
@@ -3772,6 +3660,15 @@ export function Workstation({
                         return next;
                     });
 
+                    if (snapshot.state === "completed") {
+                        // This poll only runs for active jobs, so reaching
+                        // "completed" here means it finished during this visit.
+                        setResolvedTranscriptionIds((ids) =>
+                            ids.has(recordingId)
+                                ? ids
+                                : new Set(ids).add(recordingId),
+                        );
+                    }
                     setRecordingRetxState(
                         recordingId,
                         snapshot.state === "active"
@@ -4527,6 +4424,51 @@ export function Workstation({
         applyListMode("timeline");
     }
 
+    function dismissActivityItem(item: ActivityItem) {
+        setDismissedActivityIds((current) => {
+            if (current.has(item.id)) return current;
+            const next = new Set(current);
+            next.add(item.id);
+            return next;
+        });
+    }
+
+    function openActivityItem(item: ActivityItem) {
+        if (!item.recordingId) return;
+        if (item.dismissOnOpen) {
+            dismissActivityItem(item);
+        }
+        selectRecording(item.recordingId);
+        setActivityOpen(false);
+    }
+
+    async function retryActivityTranscription(
+        item: ActivityItem,
+        recordingId: string,
+    ) {
+        const recording = liveRecordings.find(
+            (candidate) => candidate.id === recordingId,
+        );
+        if (!recording?.audioUrl) {
+            setRecordingRetxState(recordingId, "unavailable");
+            toast.error(t("recordingDetail.retx.noAudio"));
+            return;
+        }
+        setDismissedCompletedRetxIds((items) => {
+            if (!items.has(recordingId)) return items;
+            const next = new Set(items);
+            next.delete(recordingId);
+            return next;
+        });
+        setActivityItemActionStates((states) =>
+            new Map(states).set(item.id, "busy"),
+        );
+        const queued = await runRecordingTranscription(recordingId);
+        setActivityItemActionStates((states) =>
+            new Map(states).set(item.id, queued ? "done" : "error"),
+        );
+    }
+
     async function runActivityAction(item: ActivityItem) {
         if (item.action === "sync") {
             await runManualSync();
@@ -4536,20 +4478,11 @@ export function Workstation({
             openSettings("data-sources");
             return;
         }
-        if (item.recordingId) {
-            selectRecording(item.recordingId);
-            setActivityOpen(false);
+        if (item.action === "retry-transcription" && item.recordingId) {
+            await retryActivityTranscription(item, item.recordingId);
+            return;
         }
-    }
-
-    function handleActivityItemKeyDown(
-        event: ReactKeyboardEvent,
-        item: ActivityItem,
-    ) {
-        if (!item.recordingId) return;
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        void runActivityAction(item);
+        openActivityItem(item);
     }
 
     function restoreRenameTriggerFocus() {
@@ -4761,7 +4694,10 @@ export function Workstation({
         reloadRecordingListQuietly();
     }
 
-    async function runRecordingTranscription(recordingId: string) {
+    /** Returns whether a transcription job is now queued or running. */
+    async function runRecordingTranscription(
+        recordingId: string,
+    ): Promise<boolean> {
         transcriptionRequestsRef.current.get(recordingId)?.controller.abort();
         const controller = new AbortController();
         const operationVersion = transcriptionOperationVersionRef.current + 1;
@@ -4783,7 +4719,7 @@ export function Workstation({
                 controller.signal.aborted ||
                 currentRequest?.operationVersion !== operationVersion
             ) {
-                return;
+                return false;
             }
 
             if (data.transcript) {
@@ -4838,6 +4774,7 @@ export function Workstation({
                 setRecordingRetxState(recordingId, "failed");
                 toast.error(t("recordingDetail.retx.submitFailed"));
             }
+            return Boolean(data.queued || isActiveTranscriptionJob(data.job));
         } catch {
             const currentRequest =
                 transcriptionRequestsRef.current.get(recordingId);
@@ -4848,6 +4785,7 @@ export function Workstation({
                 setRecordingRetxState(recordingId, "failed");
                 toast.error(t("recordingDetail.retx.submitFailed"));
             }
+            return false;
         } finally {
             const currentRequest =
                 transcriptionRequestsRef.current.get(recordingId);
@@ -5502,9 +5440,7 @@ export function Workstation({
                         </span>
                     </div>
                     <div
-                        className={
-                            dashboardSearchActivityClassNames.dashboardTopbarActions
-                        }
+                        className="ml-auto flex items-center gap-2"
                         data-part="dashboard-topbar-actions"
                     >
                         <LibrarySearch
@@ -5515,481 +5451,46 @@ export function Workstation({
                             onOpenRecording={selectRecording}
                             onQueryChange={setQuery}
                         />
-                        <div
-                            className={
-                                dashboardSearchActivityClassNames.dashboardActivityAnchor
+                        <ActivityCenter
+                            t={t}
+                            open={activityOpen}
+                            anchorRef={activityOverlayRef}
+                            triggerRef={activityTriggerRef}
+                            items={visibleActivityItems}
+                            pendingCount={activityBadgeCount}
+                            hasProblem={hasActivityProblem(activityItems)}
+                            panelState={getActivityPanelState(
+                                visibleActivityItems,
+                                syncButtonState,
+                                isActivityWorkerDown(activityItems),
+                            )}
+                            status={{
+                                state: syncButtonState,
+                                line: syncStatusLabel,
+                                sub: syncSummary,
+                            }}
+                            syncActionState={activitySyncActionState}
+                            syncBusy={syncButtonBusy}
+                            itemActionStates={activityItemActionStates}
+                            onToggle={() => {
+                                clearActivityFocusRestoreTimers();
+                                restoreActivityFocusRef.current = false;
+                                setSearchOpen(false);
+                                setMoreOpen(false);
+                                setTagOpen(false);
+                                setAiOpen(false);
+                                setActivityOpen((open) => !open);
+                            }}
+                            onClose={() =>
+                                closeActivityOverlay({ restoreFocus: true })
                             }
-                            data-part="dashboard-activity-anchor"
-                            ref={activityOverlayRef}
-                        >
-                            <Button
-                                ref={activityTriggerRef}
-                                variant="ghost"
-                                size="icon-sm"
-                                className={
-                                    dashboardSearchActivityClassNames.dashboardActivityTrigger
-                                }
-                                type="button"
-                                aria-label={t("activityOverlay.open")}
-                                aria-expanded={activityOpen}
-                                data-unread={String(activityBadgeCount)}
-                                data-control="dashboard-activity"
-                                data-state={activityOpen ? "open" : "idle"}
-                                data-pending-count={String(activityBadgeCount)}
-                                onClick={() => {
-                                    clearActivityFocusRestoreTimers();
-                                    restoreActivityFocusRef.current = false;
-                                    setSearchOpen(false);
-                                    setMoreOpen(false);
-                                    setTagOpen(false);
-                                    setAiOpen(false);
-                                    setActivityOpen((open) => !open);
-                                }}
-                            >
-                                <Bell data-icon="inline-start" />
-                                <Badge
-                                    variant="destructive"
-                                    className={cn(
-                                        dashboardSearchActivityClassNames.dashboardActivityBadge,
-                                        activityBadgeCount === 0 && "hidden",
-                                    )}
-                                    data-part="dashboard-activity-badge"
-                                >
-                                    {activityBadgeCount > 99
-                                        ? "99+"
-                                        : activityBadgeCount}
-                                </Badge>
-                            </Button>
-                            {activityOpen ? (
-                                <Card
-                                    hasNoPadding
-                                    variant="default"
-                                    className={
-                                        dashboardSearchActivityClassNames.dashboardActivityPanel
-                                    }
-                                    data-open="true"
-                                    data-state={activityPanelState}
-                                    data-panel="dashboard-activity"
-                                    data-item-count={String(
-                                        visibleActivityItems.length,
-                                    )}
-                                    role="dialog"
-                                    aria-label={t("activityOverlay.title")}
-                                >
-                                    <CardHeader
-                                        className={
-                                            dashboardSearchActivityClassNames.dashboardActivityHeader
-                                        }
-                                        data-part="dashboard-activity-header"
-                                    >
-                                        <div
-                                            className={
-                                                dashboardSearchActivityClassNames.dashboardActivityHeading
-                                            }
-                                            data-part="dashboard-activity-heading"
-                                        >
-                                            <CardTitle
-                                                className={
-                                                    dashboardSearchActivityClassNames.dashboardActivityTitle
-                                                }
-                                                data-part="dashboard-activity-title"
-                                            >
-                                                {t("activityOverlay.title")}
-                                            </CardTitle>
-                                            <Badge
-                                                variant="ghost"
-                                                className={
-                                                    dashboardSearchActivityClassNames.dashboardActivityCount
-                                                }
-                                                data-part="dashboard-activity-count"
-                                            >
-                                                {t(
-                                                    "activityOverlay.pendingCount",
-                                                    {
-                                                        count: activityBadgeCount,
-                                                    },
-                                                )}
-                                            </Badge>
-                                        </div>
-                                        <CardAction data-part="dashboard-activity-header-action">
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-xs"
-                                                className={
-                                                    dashboardSearchActivityClassNames.dashboardActivityClose
-                                                }
-                                                type="button"
-                                                aria-label={t(
-                                                    "activityOverlay.close",
-                                                )}
-                                                data-control="dashboard-activity-close"
-                                                onClick={() =>
-                                                    closeActivityOverlay({
-                                                        restoreFocus: true,
-                                                    })
-                                                }
-                                            >
-                                                <X data-icon="inline-start" />
-                                            </Button>
-                                        </CardAction>
-                                    </CardHeader>
-                                    <Separator data-part="dashboard-activity-header-separator" />
-                                    <CardContent
-                                        className={
-                                            dashboardSearchActivityClassNames.dashboardActivityContent
-                                        }
-                                        data-part="dashboard-activity-content"
-                                    >
-                                        <div
-                                            className={
-                                                dashboardSearchActivityClassNames.dashboardActivityStatus
-                                            }
-                                            data-state={syncButtonState}
-                                            data-part="dashboard-activity-status"
-                                        >
-                                            <span
-                                                className={
-                                                    dashboardSearchActivityClassNames.dashboardActivityStatusIndicator
-                                                }
-                                                data-part="dashboard-activity-status-indicator"
-                                                data-state={syncButtonState}
-                                                aria-hidden="true"
-                                            />
-                                            <div
-                                                className={
-                                                    dashboardSearchActivityClassNames.dashboardActivityStatusCopy
-                                                }
-                                                data-part="dashboard-activity-status-copy"
-                                            >
-                                                <div
-                                                    className={
-                                                        dashboardSearchActivityClassNames.dashboardActivityStatusLine
-                                                    }
-                                                    data-part="dashboard-activity-status-line"
-                                                >
-                                                    {syncStatusLabel}
-                                                </div>
-                                                <div
-                                                    className={
-                                                        dashboardSearchActivityClassNames.dashboardActivityStatusSub
-                                                    }
-                                                    data-format="mono"
-                                                    data-part="dashboard-activity-status-sub"
-                                                >
-                                                    {syncSummary}
-                                                </div>
-                                            </div>
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                className={
-                                                    dashboardSearchActivityClassNames.dashboardActivitySync
-                                                }
-                                                type="button"
-                                                aria-busy={syncButtonBusy}
-                                                disabled={syncButtonBusy}
-                                                data-action-state={
-                                                    activitySyncActionState
-                                                }
-                                                data-control="dashboard-activity-sync"
-                                                data-state={
-                                                    activitySyncActionState
-                                                }
-                                                onClick={() =>
-                                                    void runManualSync()
-                                                }
-                                            >
-                                                {activitySyncActionState ===
-                                                "busy"
-                                                    ? t(
-                                                          "activityOverlay.actions.updatingShort",
-                                                      )
-                                                    : activitySyncActionState ===
-                                                        "done"
-                                                      ? t(
-                                                            "activityOverlay.actions.queued",
-                                                        )
-                                                      : t(
-                                                            "activityOverlay.actions.update",
-                                                        )}
-                                            </Button>
-                                        </div>
-                                        <Separator data-part="dashboard-activity-status-separator" />
-                                        {visibleActivityItems.length > 0 ? (
-                                            <ul
-                                                className={
-                                                    dashboardSearchActivityClassNames.dashboardActivityItems
-                                                }
-                                                data-list="dashboard-activity-items"
-                                            >
-                                                {visibleActivityItems.map(
-                                                    (item) => (
-                                                        <li
-                                                            className={
-                                                                dashboardSearchActivityClassNames.dashboardActivityItem
-                                                            }
-                                                            data-kind={activityItemKind(
-                                                                item,
-                                                            )}
-                                                            role={
-                                                                item.recordingId
-                                                                    ? "button"
-                                                                    : undefined
-                                                            }
-                                                            tabIndex={
-                                                                item.recordingId
-                                                                    ? 0
-                                                                    : undefined
-                                                            }
-                                                            aria-label={t(
-                                                                "activityOverlay.itemAria",
-                                                                {
-                                                                    action: item.action
-                                                                        ? item.action ===
-                                                                          "settings"
-                                                                            ? t(
-                                                                                  "activityOverlay.actions.openDataSources",
-                                                                              )
-                                                                            : item.action ===
-                                                                                "recording"
-                                                                              ? t(
-                                                                                    "activityOverlay.actions.view",
-                                                                                )
-                                                                              : t(
-                                                                                    "activityOverlay.actions.retry",
-                                                                                )
-                                                                        : t(
-                                                                              "activityOverlay.allHandled",
-                                                                          ),
-                                                                    title: item.title,
-                                                                },
-                                                            )}
-                                                            data-action-state={
-                                                                item.action ===
-                                                                "sync"
-                                                                    ? activitySyncActionState
-                                                                    : "idle"
-                                                            }
-                                                            data-activity-action={
-                                                                item.action ??
-                                                                "none"
-                                                            }
-                                                            data-activity-id={
-                                                                item.id
-                                                            }
-                                                            data-clickable={
-                                                                item.recordingId
-                                                                    ? "true"
-                                                                    : "false"
-                                                            }
-                                                            data-action={
-                                                                item.action ??
-                                                                "none"
-                                                            }
-                                                            data-item="dashboard-activity-item"
-                                                            data-state={
-                                                                item.tone
-                                                            }
-                                                            data-tone={
-                                                                item.tone
-                                                            }
-                                                            key={item.id}
-                                                            onClick={(
-                                                                event,
-                                                            ) => {
-                                                                if (
-                                                                    !item.recordingId ||
-                                                                    (event.target instanceof
-                                                                        HTMLElement &&
-                                                                        event.target.closest(
-                                                                            "button",
-                                                                        ))
-                                                                ) {
-                                                                    return;
-                                                                }
-                                                                void runActivityAction(
-                                                                    item,
-                                                                );
-                                                            }}
-                                                            onKeyDown={(
-                                                                event,
-                                                            ) =>
-                                                                handleActivityItemKeyDown(
-                                                                    event,
-                                                                    item,
-                                                                )
-                                                            }
-                                                        >
-                                                            <span
-                                                                className={
-                                                                    dashboardSearchActivityClassNames.dashboardActivityItemIcon
-                                                                }
-                                                                data-kind={activityItemKind(
-                                                                    item,
-                                                                )}
-                                                                data-part="dashboard-activity-item-icon"
-                                                            >
-                                                                {item.tone ===
-                                                                "success" ? (
-                                                                    <CheckCircle aria-hidden="true" />
-                                                                ) : item.tone ===
-                                                                  "info" ? (
-                                                                    <Bell aria-hidden="true" />
-                                                                ) : (
-                                                                    <AlertCircle aria-hidden="true" />
-                                                                )}
-                                                            </span>
-                                                            <div
-                                                                className={
-                                                                    dashboardSearchActivityClassNames.dashboardActivityItemCopy
-                                                                }
-                                                                data-part="dashboard-activity-item-copy"
-                                                            >
-                                                                <div
-                                                                    className={
-                                                                        dashboardSearchActivityClassNames.dashboardActivityItemTitle
-                                                                    }
-                                                                    data-part="dashboard-activity-item-title"
-                                                                >
-                                                                    {item.title}
-                                                                </div>
-                                                                <div
-                                                                    className={
-                                                                        dashboardSearchActivityClassNames.dashboardActivityItemBody
-                                                                    }
-                                                                    data-part="dashboard-activity-item-body"
-                                                                >
-                                                                    {item.body}
-                                                                </div>
-                                                                <div
-                                                                    className={
-                                                                        dashboardSearchActivityClassNames.dashboardActivityItemMeta
-                                                                    }
-                                                                    data-part="dashboard-activity-item-meta"
-                                                                >
-                                                                    {t(
-                                                                        "activityOverlay.justNow",
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                            <div
-                                                                className={
-                                                                    dashboardSearchActivityClassNames.dashboardActivityItemActions
-                                                                }
-                                                                data-part="dashboard-activity-item-actions"
-                                                            >
-                                                                {item.action ? (
-                                                                    <Button
-                                                                        variant="ghost"
-                                                                        size="sm"
-                                                                        className={
-                                                                            dashboardSearchActivityClassNames.dashboardActivityAction
-                                                                        }
-                                                                        type="button"
-                                                                        data-action-state={
-                                                                            item.action ===
-                                                                            "sync"
-                                                                                ? activitySyncActionState
-                                                                                : "idle"
-                                                                        }
-                                                                        data-control="dashboard-activity-action"
-                                                                        data-state={
-                                                                            item.action ===
-                                                                            "sync"
-                                                                                ? activitySyncActionState
-                                                                                : "idle"
-                                                                        }
-                                                                        onClick={() =>
-                                                                            void runActivityAction(
-                                                                                item,
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        {item.action ===
-                                                                        "settings"
-                                                                            ? t(
-                                                                                  "activityOverlay.actions.openDataSources",
-                                                                              )
-                                                                            : item.action ===
-                                                                                "recording"
-                                                                              ? t(
-                                                                                    "activityOverlay.actions.view",
-                                                                                )
-                                                                              : t(
-                                                                                    "activityOverlay.actions.retry",
-                                                                                )}
-                                                                    </Button>
-                                                                ) : null}
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon-xs"
-                                                                    className={
-                                                                        dashboardSearchActivityClassNames.dashboardActivityDismiss
-                                                                    }
-                                                                    type="button"
-                                                                    aria-label={t(
-                                                                        "activityOverlay.dismissItem",
-                                                                        {
-                                                                            title: item.title,
-                                                                        },
-                                                                    )}
-                                                                    data-control="dashboard-activity-dismiss"
-                                                                    onClick={() =>
-                                                                        setDismissedActivityIds(
-                                                                            (
-                                                                                current,
-                                                                            ) => {
-                                                                                const next =
-                                                                                    new Set(
-                                                                                        current,
-                                                                                    );
-                                                                                next.add(
-                                                                                    item.id,
-                                                                                );
-                                                                                return next;
-                                                                            },
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    <X data-icon="inline-start" />
-                                                                </Button>
-                                                            </div>
-                                                        </li>
-                                                    ),
-                                                )}
-                                            </ul>
-                                        ) : (
-                                            <Empty
-                                                data-part="dashboard-activity-empty"
-                                                className={
-                                                    dashboardSearchActivityClassNames.dashboardActivityEmpty
-                                                }
-                                            >
-                                                <EmptyHeader>
-                                                    <EmptyMedia
-                                                        data-part="dashboard-activity-empty-icon"
-                                                        variant="icon"
-                                                        aria-hidden="true"
-                                                    >
-                                                        <CheckCircle />
-                                                    </EmptyMedia>
-                                                    <EmptyTitle data-part="dashboard-activity-empty-title">
-                                                        {t(
-                                                            "activityOverlay.emptyTitle",
-                                                        )}
-                                                    </EmptyTitle>
-                                                    <EmptyDescription data-part="dashboard-activity-empty-body">
-                                                        {t(
-                                                            "activityOverlay.emptyBody",
-                                                        )}
-                                                    </EmptyDescription>
-                                                </EmptyHeader>
-                                            </Empty>
-                                        )}
-                                    </CardContent>
-                                </Card>
-                            ) : null}
-                        </div>
+                            onSync={() => void runManualSync()}
+                            onItemAction={(item) =>
+                                void runActivityAction(item)
+                            }
+                            onOpenItem={openActivityItem}
+                            onDismissItem={dismissActivityItem}
+                        />
                         <SettingsDialog
                             open={settingsOpen}
                             user={user}

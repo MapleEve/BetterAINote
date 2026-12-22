@@ -5,6 +5,7 @@ import {
     processDueTranscriptionJobs,
     TRANSCRIPTION_JOB_POLL_MS,
 } from "@/server/modules/transcription/jobs";
+import { withSyncWorkerHeartbeat } from "./heartbeat";
 import {
     getUserSyncSchedules,
     hasSyncResultProgress,
@@ -126,10 +127,15 @@ class SyncWorker {
                 manualTriggerRequestedAt: null,
             });
 
-            const summary = await syncDueUsers(startedAt, runnableSchedules);
-            const searchSummary = externalSyncRunning
-                ? { processed: 0, succeeded: 0, failed: 0 }
-                : await processPendingSearchIndexJobs();
+            const { summary, searchSummary } = await withSyncWorkerHeartbeat(
+                allUserIds,
+                async () => ({
+                    summary: await syncDueUsers(startedAt, runnableSchedules),
+                    searchSummary: externalSyncRunning
+                        ? { processed: 0, succeeded: 0, failed: 0 }
+                        : await processPendingSearchIndexJobs(),
+                }),
+            );
             const blockingErrors = summary.results.flatMap(
                 ({ result, userId }) =>
                     hasSyncResultProgress(result)

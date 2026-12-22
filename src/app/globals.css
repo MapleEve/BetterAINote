@@ -928,6 +928,11 @@ select::-ms-expand {
     --color-accent-foreground: var(--accent-foreground);
     --color-destructive: var(--destructive);
     --color-destructive-foreground: var(--destructive-foreground);
+    --color-signal-success: var(--signal-success);
+    --color-signal-warning: var(--signal-warning);
+    --color-signal-warning-strong: var(--signal-warning-strong);
+    --color-signal-info: var(--signal-info);
+    --color-signal-danger: var(--signal-danger);
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);

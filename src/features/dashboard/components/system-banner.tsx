@@ -86,6 +86,8 @@ type SystemBannerIconProps = Omit<ComponentProps<typeof WifiOff>, "children">;
 
 interface SystemBannerProgressProps {
     indeterminate: boolean | undefined;
+    /** Accessible name; also the value text while the amount is unknown. */
+    label: string;
     value: number;
 }
 
@@ -338,18 +340,30 @@ function SystemBannerButton({
 
 function SystemBannerProgress({
     indeterminate,
+    label,
     value,
 }: SystemBannerProgressProps) {
+    // An unknown amount of work fills the track and pulses instead of
+    // claiming a percentage; assistive tech hears "processing".
     return (
         <Progress
-            aria-hidden="true"
-            className="min-w-[120px] flex-1"
+            aria-label={label}
+            {...(indeterminate
+                ? { "aria-valuenow": undefined, "aria-valuetext": label }
+                : {})}
+            className="h-1.5 w-full min-w-[120px] shrink-0 bg-muted-foreground/15"
+            getValueLabel={
+                indeterminate
+                    ? undefined
+                    : (current) => `${Math.round(current)}%`
+            }
             indicatorClassName={
                 indeterminate
-                    ? "w-[32%] animate-[sbn-sweep_1.4s_linear_infinite]"
-                    : undefined
+                    ? "animate-pulse bg-signal-info opacity-60"
+                    : "bg-signal-info"
             }
-            value={value}
+            value={indeterminate ? 100 : value}
+            data-state={indeterminate ? "indeterminate" : "determinate"}
         />
     );
 }
@@ -518,6 +532,15 @@ function SystemBannerItem({
                 {hasProgress ? (
                     <SystemBannerProgress
                         indeterminate={banner.indeterminate}
+                        label={
+                            banner.indeterminate
+                                ? isZh
+                                    ? "处理中"
+                                    : "Processing"
+                                : isZh
+                                  ? "进度"
+                                  : "Progress"
+                        }
                         value={progress ?? 0}
                     />
                 ) : null}
