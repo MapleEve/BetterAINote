@@ -286,10 +286,10 @@ function systemBanner(page: Page, state: string) {
     return page.locator(`[data-control="system-banner"][data-state="${state}"]`);
 }
 
-function activityItem(page: Page, id: string) {
-    return page.locator(
-        `[data-item="dashboard-activity-item"][data-activity-id="${id}"]`,
-    );
+function activityItem(page: Page, title: string) {
+    return page
+        .locator('[data-panel="dashboard-activity"] li')
+        .filter({ hasText: title });
 }
 
 async function openDashboard(page: Page) {
@@ -339,13 +339,13 @@ test("Activity and system banner render real SQLite worker states", async ({
         await seedWorkerState(userId, { manualTriggerRequested: true });
         await openDashboard(page);
         await openActivity(page);
-        await expect(activityItem(page, "source-sync-queued")).toBeVisible();
-        await expect(activityItem(page, "source-sync-running")).toHaveCount(0);
+        await expect(activityItem(page, "更新请求已加入队列")).toBeVisible();
+        await expect(activityItem(page, "正在更新来源")).toHaveCount(0);
 
         await seedWorkerState(userId, { running: true });
         await openDashboard(page);
         await openActivity(page);
-        await expect(activityItem(page, "source-sync-running")).toBeVisible();
+        await expect(activityItem(page, "正在更新来源")).toBeVisible();
 
         await seedWorkerState(userId, {
             lastSummary: {
@@ -357,7 +357,7 @@ test("Activity and system banner render real SQLite worker states", async ({
         });
         await openDashboard(page);
         await openActivity(page);
-        await expect(activityItem(page, "source-sync-summary")).toContainText(
+        await expect(activityItem(page, "最近一次更新完成")).toContainText(
             "新增 2，更新 3，移除 1。",
         );
 
@@ -403,7 +403,7 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
         expect((await retrySyncResponse).status()).toBe(400);
 
         await openActivity(page);
-        const retryItem = activityItem(page, "source-sync-error");
+        const retryItem = activityItem(page, "来源更新失败");
         await expect(retryItem).toBeVisible();
         const immediateUpdateButton = page.locator(
             '[data-control="dashboard-activity-sync"]',
@@ -473,10 +473,7 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
         }
 
         await openActivity(page);
-        const progressItem = activityItem(
-            page,
-            `transcription-active-${ACTIVITY_RECORDING_ID}`,
-        );
+        const progressItem = activityItem(page, "E2E Activity progress");
         await expect(progressItem).toBeVisible();
         await progressItem
             .getByRole("button", { name: "查看", exact: true })
@@ -489,10 +486,10 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
         await seedWorkerState(userId, { stale: true });
         await openDashboard(page);
         await openActivity(page);
-        const settingsItem = activityItem(page, "worker-unavailable");
+        const settingsItem = activityItem(page, "本地转写服务未响应");
         await expect(settingsItem).toBeVisible();
         await settingsItem
-            .getByRole("button", { name: "前往数据源设置", exact: true })
+            .getByRole("button", { name: "查看设置", exact: true })
             .click();
         await expect(page.getByRole("dialog", { name: "设置" })).toBeVisible();
         await expect(

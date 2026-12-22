@@ -202,7 +202,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 viewProgress: "查看进度",
                 retryUpdate: "重试更新",
                 recheck: "重新检查",
-                openDataSources: "前往数据源设置",
                 viewSettings: "查看设置",
                 retryTranscription: "重试转写",
                 retryTranscriptionBusy: "正在加入…",
@@ -236,15 +235,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 workerDownTitle: "本地转写服务未响应",
                 workerDownBody:
                     "私有部署的 VoScript 工作器无法连通，新转写任务暂停加入。",
-            },
-            remoteStatus: {
-                queued: "远端队列中",
-                converting: "正在转换音频",
-                denoising: "正在降噪",
-                transcribing: "正在转写音频",
-                identifying: "正在识别说话人",
-                pending: "本地队列中",
-                processing: "正在处理",
             },
         },
         dashboardFavorites: {
@@ -1034,7 +1024,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 viewProgress: "View progress",
                 retryUpdate: "Retry update",
                 recheck: "Recheck",
-                openDataSources: "Open data source settings",
                 viewSettings: "View settings",
                 retryTranscription: "Retry transcription",
                 retryTranscriptionBusy: "Adding…",
@@ -1074,15 +1063,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                     "Local transcription service is not responding",
                 workerDownBody:
                     "The self-hosted VoScript worker cannot be reached. New transcription jobs are paused.",
-            },
-            remoteStatus: {
-                queued: "Queued remotely",
-                converting: "Converting audio",
-                denoising: "Denoising",
-                transcribing: "Transcribing audio",
-                identifying: "Identifying speakers",
-                pending: "Queued locally",
-                processing: "Processing",
             },
         },
         dashboardFavorites: {

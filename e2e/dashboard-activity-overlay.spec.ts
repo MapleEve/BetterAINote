@@ -4,7 +4,13 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createClient } from "@libsql/client";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import {
+    expect,
+    test,
+    type Locator,
+    type Page,
+    type TestInfo,
+} from "@playwright/test";
 import { ensureSignedIn } from "./helpers/auth";
 import {
     SOT_COMPONENT_LIBRARY_URL,
@@ -1691,6 +1697,10 @@ function selectedRecordingTitle(page: Page, title: string | RegExp) {
     return page.getByRole("heading", { name: title });
 }
 
+function activityItem(panel: Locator, title: string | RegExp) {
+    return panel.locator("li").filter({ hasText: title });
+}
+
 async function openActivityOverlay(page: Page) {
     const surface = dashboardSurface(page);
     const trigger = surface.getByRole("button", {
@@ -1851,34 +1861,19 @@ test("activity overlay opens data source settings for worker-down notifications"
     const panel = await openActivityOverlay(page);
     await expectActivityPortalOverlay(page);
     await expectActivityAnchoredToTrigger(page);
-    await expect(
-        panel.locator('[data-part="dashboard-activity-heading"]'),
-    ).toBeVisible();
-    await expect(
-        panel.locator('[data-part="dashboard-activity-count"]'),
-    ).toContainText("1 项待处理");
+    await expect(panel).toHaveAttribute("data-state", "worker-down");
+    await expect(panel).toContainText("最近动态");
+    await expect(panel).toContainText("1 项待处理");
 
-    const item = panel.locator('[data-activity-id="worker-unavailable"]');
+    const item = activityItem(panel, "本地转写服务未响应");
     await expect(item).toBeVisible();
-    await expect(item).toHaveAttribute("data-kind", "worker-down");
-    await expect(item).toHaveAttribute("data-action-state", "idle");
-    await expect(
-        item.locator('[data-part="dashboard-activity-item-title"]'),
-    ).toContainText(
-        "自动更新暂时不可用",
+    await expect(item).toHaveAttribute("data-tone", "error");
+    await expect(item).toContainText(
+        "私有部署的 VoScript 工作器无法连通，新转写任务暂停加入。",
     );
-    await expect(
-        item.locator('[data-part="dashboard-activity-item-body"]'),
-    ).toContainText(
-        "本地更新服务未响应。",
-    );
-    await expect(
-        item.locator('[data-part="dashboard-activity-item-meta"]'),
-    ).toHaveText("刚刚");
+    await expect(item).toContainText("刚刚");
 
-    const action = item.getByRole("button", { name: "前往数据源设置" });
-    await expect(item).toHaveAttribute("data-action", "settings");
-    await expect(action).toContainText("前往数据源设置");
+    const action = item.getByRole("button", { name: "查看设置" });
     await action.click();
 
     const settingsShell = page.getByRole("dialog", { name: "设置" });
@@ -1908,31 +1903,20 @@ test("activity overlay dismisses actionable notifications into an empty state", 
     await expect(trigger).toHaveAttribute("data-unread", "1");
 
     const panel = await openActivityOverlay(page);
-    await expect(panel).toHaveAttribute("data-state", "error");
+    await expect(panel).toHaveAttribute("data-state", "worker-down");
     await expect(panel).toContainText("1 项待处理");
 
-    const item = panel.locator('[data-activity-id="worker-unavailable"]');
+    const item = activityItem(panel, "本地转写服务未响应");
     await expect(item).toBeVisible();
-    await item.getByRole("button", { name: "忽略 自动更新暂时不可用" }).click();
+    await item.getByRole("button", { name: "忽略 本地转写服务未响应" }).click();
 
     await expect(item).toHaveCount(0);
-    await expect(panel).toHaveAttribute("data-state", "empty");
+    // The worker is still down, so the status row keeps saying so.
+    await expect(panel).toHaveAttribute("data-state", "worker-down");
     await expect(panel).toContainText("全部已处理");
-    await expect(
-        panel.locator('[data-part="dashboard-activity-empty"]'),
-    ).toBeVisible();
-    await expect(
-        panel.locator('[data-part="dashboard-activity-empty-icon"]'),
-    ).toBeVisible();
-    await expect(
-        panel.locator('[data-part="dashboard-activity-empty-title"]'),
-    ).toContainText("没有新的动态");
-    await expect(
-        panel.locator('[data-part="dashboard-activity-empty-body"]'),
-    ).toContainText("来源更新与转写任务都在正常运行");
-    await expect(
-        panel.locator('[data-list="dashboard-activity-items"]'),
-    ).toHaveCount(0);
+    await expect(panel).toContainText("没有新的动态");
+    await expect(panel).not.toContainText("来源更新与转写任务都在正常运行");
+    await expect(panel.getByRole("list")).toHaveCount(0);
     await expect(trigger).toHaveAttribute("aria-label", "通知");
     await expect(trigger).toHaveAttribute("data-unread", "0");
     await expect(
@@ -1978,41 +1962,17 @@ test("activity overlay exposes default summary and syncing states without layout
 
     await openActivityOverlay(page);
     await expect(panel).toHaveAttribute("data-state", "default");
-    await expect(
-        panel.locator('[data-part="dashboard-activity-title"]'),
-    ).toHaveText("最近动态");
-    await expect(
-        panel.locator('[data-part="dashboard-activity-count"]'),
-    ).toContainText("0 项待处理");
+    await expect(panel).toContainText("最近动态");
+    await expect(panel).toContainText("全部已处理");
     const status = panel.locator(
         '[data-part="dashboard-activity-status"]',
     );
-    await expect(status).toHaveAttribute("data-state", "idle");
-    await expect(
-        status.locator('[data-part="dashboard-activity-status-line"]'),
-    ).toBeVisible();
-    await expect(
-        status.locator('[data-part="dashboard-activity-status-sub"]'),
-    ).toContainText("上次更新于");
-    const summaryItem = panel.locator(
-        '[data-activity-id="source-sync-summary"]',
-    );
+    await expect(status).toHaveAttribute("data-state", "ok");
+    await expect(status).toContainText("上次更新于");
+    const summaryItem = activityItem(panel, "最近一次更新完成");
     await expect(summaryItem).toBeVisible();
-    await expect(summaryItem).toHaveAttribute("data-kind", "success");
-    await expect(summaryItem).toContainText("最近一次更新完成");
+    await expect(summaryItem).toHaveAttribute("data-tone", "success");
     await expect(summaryItem).toContainText("新增 0，更新 0，移除 0。");
-    await expect(
-        summaryItem.locator(
-            '[data-part="dashboard-activity-item-title"]',
-        ),
-    ).toContainText(
-        "最近一次更新完成",
-    );
-    await expect(
-        summaryItem.locator('[data-part="dashboard-activity-item-body"]'),
-    ).toContainText(
-        "新增 0，更新 0，移除 0。",
-    );
     const summaryItemHeight = await summaryItem.evaluate((node) =>
         node.getBoundingClientRect().height,
     );
@@ -2025,35 +1985,14 @@ test("activity overlay exposes default summary and syncing states without layout
     statusMode = "partial-failed";
     await page.reload({ waitUntil: "domcontentloaded" });
     await openActivityOverlay(page);
-    await expect(panel).toHaveAttribute("data-state", "error");
+    await expect(panel).toHaveAttribute("data-state", "default");
     await expect(status).toHaveAttribute("data-state", "error");
-    await expect(
-        status.locator('[data-part="dashboard-activity-status-line"]'),
-    ).toHaveText("部分来源更新失败");
-    await expect(
-        status.locator('[data-part="dashboard-activity-status-sub"]'),
-    ).toContainText("2 个来源更新失败，稍后可重试。");
-    const partialSummaryItem = panel.locator(
-        '[data-activity-id="source-sync-summary"]',
-    );
+    await expect(status).toContainText("部分来源更新失败");
+    await expect(status).toContainText("2 个来源更新失败，稍后可重试。");
+    const partialSummaryItem = activityItem(panel, "部分来源更新失败");
     await expect(partialSummaryItem).toBeVisible();
-    await expect(partialSummaryItem).toHaveAttribute(
-        "data-kind",
-        "partial-failed",
-    );
-    await expect(partialSummaryItem).toHaveAttribute("data-state", "warn");
-    await expect(
-        partialSummaryItem.locator(
-            '[data-part="dashboard-activity-item-title"]',
-        ),
-    ).toContainText(
-        "部分来源更新失败",
-    );
-    await expect(
-        partialSummaryItem.locator(
-            '[data-part="dashboard-activity-item-body"]',
-        ),
-    ).toContainText(
+    await expect(partialSummaryItem).toHaveAttribute("data-tone", "warn");
+    await expect(partialSummaryItem).toContainText(
         "新增 3，更新 5，移除 1，失败 2。",
     );
     await expect(
@@ -2070,16 +2009,13 @@ test("activity overlay exposes default summary and syncing states without layout
     await page.reload({ waitUntil: "domcontentloaded" });
 
     await openActivityOverlay(page);
-    await expect(panel).toHaveAttribute("data-state", "loading");
-    await expect(
-        panel.locator('[data-part="dashboard-activity-status"]'),
-    ).toHaveAttribute("data-state", "running");
-    await expect(
-        panel.locator('[data-item="dashboard-activity-item"]').first(),
-    ).toContainText("正在更新来源");
-    await expect(
-        panel.locator('[data-item="dashboard-activity-item"]').first(),
-    ).toHaveAttribute("data-kind", "queued");
+    await expect(panel).toHaveAttribute("data-state", "syncing");
+    await expect(status).toHaveAttribute("data-state", "syncing");
+    await expect(status).toContainText("正在更新…");
+    await expect(activityItem(panel, "正在更新来源")).toHaveAttribute(
+        "data-tone",
+        "loading",
+    );
     await expectActivityPortalOverlay(page);
 
     await page.setViewportSize({ width: 390, height: 740 });
@@ -2167,49 +2103,34 @@ test("activity overlay shows backend-seeded partial-failed worker state across m
             );
             await expect(panel, viewport.name).toHaveAttribute(
                 "data-state",
+                "default",
+            );
+            const status = panel.locator(
+                '[data-part="dashboard-activity-status"]',
+            );
+            await expect(status, viewport.name).toHaveAttribute(
+                "data-state",
                 "error",
             );
-            await expect(
-                panel.locator('[data-part="dashboard-activity-status"]'),
-                viewport.name,
-            ).toHaveAttribute("data-state", "error");
-            await expect(
-                panel.locator(
-                    '[data-part="dashboard-activity-status-line"]',
-                ),
-                viewport.name,
-            ).toHaveText("部分来源更新失败");
-            await expect(
-                panel.locator(
-                    '[data-part="dashboard-activity-status-sub"]',
-                ),
-                viewport.name,
-            ).toContainText("2 个来源更新失败，稍后可重试。");
+            await expect(status, viewport.name).toContainText(
+                "部分来源更新失败",
+            );
+            await expect(status, viewport.name).toContainText(
+                "2 个来源更新失败，稍后可重试。",
+            );
 
-            const partialSummaryItem = panel.locator(
-                '[data-activity-id="source-sync-summary"]',
+            const partialSummaryItem = activityItem(
+                panel,
+                /部分来源更新失败|最近一次更新完成/,
             );
             await expect(partialSummaryItem, viewport.name).toBeVisible();
             await expect(partialSummaryItem, viewport.name).toHaveAttribute(
-                "data-kind",
-                "partial-failed",
-            );
-            await expect(partialSummaryItem, viewport.name).toHaveAttribute(
-                "data-state",
+                "data-tone",
                 "warn",
             );
-            await expect(
-                partialSummaryItem.locator(
-                    '[data-part="dashboard-activity-item-title"]',
-                ),
-                viewport.name,
-            ).toContainText("部分来源更新失败");
-            await expect(
-                partialSummaryItem.locator(
-                    '[data-part="dashboard-activity-item-body"]',
-                ),
-                viewport.name,
-            ).toContainText("新增 3，更新 5，移除 1，失败 2。");
+            await expect(partialSummaryItem, viewport.name).toContainText(
+                "新增 3，更新 5，移除 1，失败 2。",
+            );
 
             const retryAction = partialSummaryItem.locator(
                 '[data-control="dashboard-activity-action"]',
@@ -2325,7 +2246,7 @@ test("activity overlay shows backend-seeded partial-failed worker state across m
                 });
                 expect(runningWorkerState?.lastStartedAt).not.toBeNull();
                 await expect(retryAction).toHaveAttribute(
-                    "data-action-state",
+                    "data-state",
                     "busy",
                 );
 
@@ -2409,16 +2330,14 @@ test("activity overlay shows backend-seeded partial-failed worker state across m
                     "dashboard-activity-sync",
                 );
                 await expect(activitySyncAction).toHaveAttribute(
-                    "data-action-state",
+                    "data-state",
                     "done",
                 );
                 await expect(panel).toHaveAttribute("data-state", "default");
                 await expect(trigger).toHaveAttribute("data-unread", "0");
-                await expect(
-                    panel.locator('[data-part="dashboard-activity-status"]'),
-                ).toHaveAttribute("data-state", "idle");
+                await expect(status).toHaveAttribute("data-state", "ok");
                 await expect(partialSummaryItem).toHaveAttribute(
-                    "data-kind",
+                    "data-tone",
                     "success",
                 );
                 await expect(
@@ -2476,9 +2395,7 @@ test("activity overlay opens transcription items and runs the status sync action
 
         const panel = await openActivityOverlay(page);
 
-        const item = panel.locator(
-            `[data-activity-id="transcription-active-${ACTIVITY_RECORDING_ID}"]`,
-        );
+        const item = activityItem(panel, "E2E activity transcription");
         await expect(item).toBeVisible();
         await expect(item).toHaveAttribute("data-clickable", "true");
         await item.getByRole("button", { name: "查看" }).click();
@@ -2496,9 +2413,9 @@ test("activity overlay opens transcription items and runs the status sync action
         );
         await statusAction.click();
         await syncPostRequest;
-        await expect(statusAction).toHaveAttribute("data-action-state", "busy");
+        await expect(statusAction).toHaveAttribute("data-state", "busy");
         releasePost();
-        await expect(statusAction).toHaveAttribute("data-action-state", "done");
+        await expect(statusAction).toHaveAttribute("data-state", "done");
         await expect(
             panel.locator('[data-part="dashboard-activity-status"]'),
         ).toContainText("已加入更新");
@@ -2541,9 +2458,9 @@ test("activity overlay opens recording rows with keyboard activation", async ({
 
         const panel = await openActivityOverlay(page);
 
-        const activityRecordingRow = panel.locator(
-            `[data-activity-id="transcription-active-${ACTIVITY_RECORDING_ID}"][role="button"]`,
-        );
+        const activityRecordingRow = panel.getByRole("button", {
+            name: /^E2E activity transcription/,
+        });
         await expect(activityRecordingRow).toBeVisible();
         await expect(activityRecordingRow).toHaveAccessibleName(
             /E2E activity transcription/,
@@ -2596,9 +2513,7 @@ test("activity overlay follows display language for panel and status copy", asyn
 
         const panel = await openActivityOverlay(page);
         await expect(panel).toHaveAttribute("aria-label", "Recent activity");
-        await expect(
-            panel.locator('[data-part="dashboard-activity-title"]'),
-        ).toHaveText("Recent activity");
+        await expect(panel).toContainText("Recent activity");
         await expect(panel).toContainText("Last update complete");
         await expect(
             panel.locator('[data-part="dashboard-activity-status"]'),

@@ -9,6 +9,7 @@ import {
     buildActivityItems,
     countPendingActivityItems,
     getActivityPanelState,
+    getExpiredActivityDismissals,
     WORKER_UNAVAILABLE_ACTIVITY_ID,
 } from "@/features/dashboard/components/activity-overlay";
 import type { PublicTranscriptionJob } from "@/lib/transcription/job-state";
@@ -429,6 +430,8 @@ describe("dashboard search semantic regression", () => {
         expect(getActivityPanelState([], "running")).toBe("syncing");
         expect(getActivityPanelState([], "queued")).toBe("syncing");
         expect(getActivityPanelState([], "idle")).toBe("empty");
+        // Dismissing the outage notice does not end the outage.
+        expect(getActivityPanelState([], "idle", true)).toBe("worker-down");
         expect(
             getActivityPanelState(
                 [{ id: "x", tone: "info", title: "t", body: "b" }],
@@ -509,6 +512,48 @@ describe("dashboard search semantic regression", () => {
         );
         expect(syncing).toContain("activityOverlay.status.syncingLine");
         expect(syncing).toMatch(/<output[^>]*data-state="syncing"/);
+    });
+
+    it("lets a dismissed item return only when its condition recurs", () => {
+        const job = (
+            status: PublicTranscriptionJob["status"],
+        ): PublicTranscriptionJob => ({ status, remoteStatus: null });
+        const dismissed = new Set([
+            WORKER_UNAVAILABLE_ACTIVITY_ID,
+            "source-sync-error",
+            "source-sync-running",
+            "transcription-failed-rec-1",
+            "transcription-resolved-rec-1",
+            "transcription-active-rec-1",
+            "transcription-failed-off-page",
+        ]);
+        const expired = (
+            input: Partial<Parameters<typeof getExpiredActivityDismissals>[1]>,
+        ) =>
+            getExpiredActivityDismissals(dismissed, {
+                isSyncing: false,
+                workerHealthy: false,
+                liveJobs: new Map(),
+                ...input,
+            });
+
+        expect(expired({})).toEqual(["source-sync-running"]);
+        // A running sync still shows the previous outcome; keep it dismissed.
+        expect(expired({ isSyncing: true, workerHealthy: true })).toEqual([
+            WORKER_UNAVAILABLE_ACTIVITY_ID,
+        ]);
+        expect(
+            expired({
+                isSyncing: true,
+                liveJobs: new Map([["rec-1", job("processing")]]),
+            }),
+        ).toEqual([
+            "transcription-failed-rec-1",
+            "transcription-resolved-rec-1",
+        ]);
+        expect(
+            expired({ liveJobs: new Map([["rec-1", job("failed")]]) }),
+        ).toEqual(["source-sync-running", "transcription-active-rec-1"]);
     });
 
     it("opens the recording from the row and retries only from the button", () => {

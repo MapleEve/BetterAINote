@@ -119,20 +119,21 @@ export function buildActivityItems(input: {
     } = input;
     const items: ActivityItem[] = [];
 
-    if (workerStatus?.isRunning || isAutoSyncing) {
+    // isAutoSyncing also covers a queued request, so check for that first.
+    if (workerStatus?.manualTriggerRequestedAt && !workerStatus.isRunning) {
+        items.push({
+            id: "source-sync-queued",
+            tone: "loading",
+            title: t("activityOverlay.items.updateQueuedTitle"),
+            body: t("activityOverlay.items.updateQueuedBody"),
+        });
+    } else if (workerStatus?.isRunning || isAutoSyncing) {
         items.push({
             id: "source-sync-running",
             tone: "loading",
             title: t("activityOverlay.items.sourceUpdatingTitle"),
             body: t("activityOverlay.items.sourceUpdatingBody"),
             action: "sync",
-        });
-    } else if (workerStatus?.manualTriggerRequestedAt) {
-        items.push({
-            id: "source-sync-queued",
-            tone: "loading",
-            title: t("activityOverlay.items.updateQueuedTitle"),
-            body: t("activityOverlay.items.updateQueuedBody"),
         });
     }
 
@@ -248,6 +249,40 @@ export function buildActivityItems(input: {
     return items;
 }
 
+/**
+ * Dismissals that no longer apply because the condition behind them ended or
+ * restarted, so the next occurrence notifies again. An item that is merely
+ * absent (another list page, a filter) keeps its dismissal. Sync outcomes
+ * expire with each new result instead; see the workstation.
+ */
+export function getExpiredActivityDismissals(
+    dismissedIds: ReadonlySet<string>,
+    input: {
+        isSyncing: boolean;
+        workerHealthy: boolean;
+        liveJobs: ReadonlyMap<string, PublicTranscriptionJob>;
+    },
+): string[] {
+    const expired: string[] = [];
+    const expire = (id: string) => {
+        if (dismissedIds.has(id)) expired.push(id);
+    };
+    if (input.workerHealthy) expire(WORKER_UNAVAILABLE_ACTIVITY_ID);
+    if (!input.isSyncing) {
+        expire("source-sync-running");
+        expire("source-sync-queued");
+    }
+    for (const [recordingId, job] of input.liveJobs) {
+        if (isActiveTranscriptionJob(job)) {
+            expire(`transcription-failed-${recordingId}`);
+            expire(`transcription-resolved-${recordingId}`);
+        } else {
+            expire(`transcription-active-${recordingId}`);
+        }
+    }
+    return expired;
+}
+
 /** Items that still need attention and are counted on the bell badge. */
 export function countPendingActivityItems(items: readonly ActivityItem[]) {
     return items.filter(
@@ -258,11 +293,20 @@ export function countPendingActivityItems(items: readonly ActivityItem[]) {
     ).length;
 }
 
+export function isActivityWorkerDown(items: readonly ActivityItem[]) {
+    return items.some((item) => item.id === WORKER_UNAVAILABLE_ACTIVITY_ID);
+}
+
+/**
+ * `items` are the ones shown; dismissing the outage notice does not end the
+ * outage, so callers pass `workerDown` from the undismissed items.
+ */
 export function getActivityPanelState(
     items: readonly ActivityItem[],
     syncState: ActivitySyncState,
+    workerDown: boolean = isActivityWorkerDown(items),
 ): ActivityPanelState {
-    if (items.some((item) => item.id === WORKER_UNAVAILABLE_ACTIVITY_ID)) {
+    if (workerDown) {
         return "worker-down";
     }
     if (syncState === "running" || syncState === "queued") {
@@ -555,11 +599,14 @@ export function ActivityCenter({
                                             aria-label={t(
                                                 "activityOverlay.itemAria",
                                                 {
-                                                    action:
-                                                        actionLabel ||
-                                                        t(
-                                                            "activityOverlay.allHandled",
-                                                        ),
+                                                    action: item.recordingId
+                                                        ? t(
+                                                              "activityOverlay.actions.view",
+                                                          )
+                                                        : actionLabel ||
+                                                          t(
+                                                              "activityOverlay.allHandled",
+                                                          ),
                                                     title: item.title,
                                                 },
                                             )}
@@ -674,9 +721,11 @@ export function ActivityCenter({
                                     <EmptyTitle className="text-[13px] font-semibold">
                                         {t("activityOverlay.emptyTitle")}
                                     </EmptyTitle>
-                                    <EmptyDescription className="text-xs font-medium">
-                                        {t("activityOverlay.emptyBody")}
-                                    </EmptyDescription>
+                                    {panelState === "worker-down" ? null : (
+                                        <EmptyDescription className="text-xs font-medium">
+                                            {t("activityOverlay.emptyBody")}
+                                        </EmptyDescription>
+                                    )}
                                 </EmptyHeader>
                             </Empty>
                         )}

@@ -975,8 +975,8 @@ test("dashboard system banner responds to runtime events and offline state", asy
     await resetDisplayToChinese(page);
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
     await expect(
-        page.locator('[data-sot-surface="dashboard-workstation"]'),
-    ).toHaveAttribute("data-sot-state", "ready");
+        page.locator('[data-surface="dashboard-workstation"]'),
+    ).toHaveAttribute("data-state", "ready");
     await page.waitForLoadState("networkidle");
     await installSystemBannerActionRecorder(page);
 
@@ -1153,8 +1153,8 @@ test("dashboard system banner restores SOT progress, indeterminate, and stacked 
     await resetDisplayToChinese(page);
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
     await expect(
-        page.locator('[data-sot-surface="dashboard-workstation"]'),
-    ).toHaveAttribute("data-sot-state", "ready");
+        page.locator('[data-surface="dashboard-workstation"]'),
+    ).toHaveAttribute("data-state", "ready");
     await page.waitForLoadState("networkidle");
 
     const banners = systemBannerAlerts(page);
@@ -1207,10 +1207,11 @@ test("dashboard system banner restores SOT progress, indeterminate, and stacked 
     await expect(
         importBanner.locator('[data-slot="alert-description"]'),
     ).toHaveText("读取清单 · 解析校验和 · 暂未开始写入");
-    await expect(importProgress).toHaveAttribute("aria-valuenow", "0");
+    await expect(importProgress).not.toHaveAttribute("aria-valuenow", /.*/);
+    await expect(importProgress).toHaveAttribute("aria-valuetext", "处理中");
     await expect(
         importProgress.locator('[data-slot="progress-indicator"]'),
-    ).toHaveClass(/animate-\[sbn-sweep_1\.4s_linear_infinite\]/);
+    ).toHaveCSS("animation-name", "pulse");
     await expect(importBanner.getByRole("button", { name: "取消" })).toBeDisabled();
 
     await page.evaluate(() => {
@@ -1274,8 +1275,8 @@ test("dashboard system banner composes shadcn primitives without legacy visual w
         document.body.dataset.theme = "light";
     });
     await expect(
-        page.locator('[data-sot-surface="dashboard-workstation"]'),
-    ).toHaveAttribute("data-sot-state", "ready");
+        page.locator('[data-surface="dashboard-workstation"]'),
+    ).toHaveAttribute("data-state", "ready");
     await page.waitForLoadState("networkidle");
 
     const productBanners = systemBannerAlerts(page);
@@ -1366,15 +1367,23 @@ test("dashboard system banner composes shadcn primitives without legacy visual w
         page,
         "正在扫描备份包结构",
     );
+    const indeterminateProgress = indeterminateBanner.locator(
+        '[data-slot="progress"]',
+    );
     await expect(
-        indeterminateBanner.locator('[data-slot="progress-indicator"]'),
-    ).toHaveClass(/animate-\[sbn-sweep_1\.4s_linear_infinite\]/);
+        indeterminateProgress.locator('[data-slot="progress-indicator"]'),
+    ).toHaveCSS("animation-name", "pulse");
     await expect(
         indeterminateBanner.locator('[data-slot="alert-description"]'),
     ).toHaveText("读取清单 · 解析校验和 · 暂未开始写入");
-    await expect(
-        indeterminateBanner.locator('[data-slot="progress"]'),
-    ).toHaveAttribute("aria-valuenow", "0");
+    await expect(indeterminateProgress).not.toHaveAttribute(
+        "aria-valuenow",
+        /.*/,
+    );
+    await expect(indeterminateProgress).toHaveAttribute(
+        "aria-valuetext",
+        "处理中",
+    );
     const indeterminateButton = indeterminateBanner.locator(
         '[data-slot="button"]',
     );
@@ -1415,8 +1424,8 @@ test("dashboard system banner stacked state keeps shadcn alert hooks", async ({
         document.body.dataset.theme = "light";
     });
     await expect(
-        page.locator('[data-sot-surface="dashboard-workstation"]'),
-    ).toHaveAttribute("data-sot-state", "ready");
+        page.locator('[data-surface="dashboard-workstation"]'),
+    ).toHaveAttribute("data-state", "ready");
     await page.waitForLoadState("networkidle");
 
     const productBanners = systemBannerAlerts(page);

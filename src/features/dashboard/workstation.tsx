@@ -54,6 +54,8 @@ import {
     buildActivityItems,
     countPendingActivityItems,
     getActivityPanelState,
+    getExpiredActivityDismissals,
+    isActivityWorkerDown,
 } from "@/features/dashboard/components/activity-overlay";
 import { DashboardRecordingPlayerControls } from "@/features/dashboard/components/dashboard-recording-player-controls";
 import {
@@ -3213,6 +3215,48 @@ export function Workstation({
             return next;
         });
     }, [activityItemIdsKey]);
+    const activityIsSyncing = Boolean(
+        isAutoSyncing ||
+            workerStatus?.isRunning ||
+            workerStatus?.manualTriggerRequestedAt,
+    );
+    const activityWorkerHealthy = workerStatus?.healthy === true;
+    useEffect(() => {
+        setDismissedActivityIds((current) => {
+            const expired = getExpiredActivityDismissals(current, {
+                isSyncing: activityIsSyncing,
+                workerHealthy: activityWorkerHealthy,
+                liveJobs: liveJobs as ReadonlyMap<
+                    string,
+                    PublicTranscriptionJob
+                >,
+            });
+            if (expired.length === 0) return current;
+            const next = new Set(current);
+            for (const id of expired) next.delete(id);
+            return next;
+        });
+    }, [activityIsSyncing, activityWorkerHealthy, liveJobs]);
+    const restoreDismissedActivity = useCallback((ids: readonly string[]) => {
+        setDismissedActivityIds((current) => {
+            if (!ids.some((id) => current.has(id))) return current;
+            const next = new Set(current);
+            for (const id of ids) next.delete(id);
+            return next;
+        });
+    }, []);
+    // Dismissing a sync outcome covers that outcome only, so each new result
+    // notifies again. Results are compared by identity and finish time because
+    // a short background sync can fall between two status polls.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a new result is the trigger
+    useEffect(() => {
+        restoreDismissedActivity(["source-sync-error", "source-sync-success"]);
+    }, [lastSyncResult, restoreDismissedActivity]);
+    const lastSyncFinishedAt = workerStatus?.lastFinishedAt?.getTime();
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a finished sync is the trigger
+    useEffect(() => {
+        restoreDismissedActivity(["source-sync-summary"]);
+    }, [lastSyncFinishedAt, restoreDismissedActivity]);
 
     const loadSourceReport = useCallback(async () => {
         if (!selectedRecordingId || !selectedRecordingHasSource) {
@@ -5421,6 +5465,7 @@ export function Workstation({
                             panelState={getActivityPanelState(
                                 visibleActivityItems,
                                 syncButtonState,
+                                isActivityWorkerDown(activityItems),
                             )}
                             status={{
                                 state: syncButtonState,
