@@ -305,6 +305,8 @@ test("Escape in the mobile volume popover keeps the detail sheet open", async ({
     await page.locator(`[data-recording-id="${RECORDING_ID}"]`).click();
     const volumeButton = page.locator('[data-control="dashboard-player-volume"]');
     const popover = page.locator('[data-panel="dashboard-player-volume-popover"]');
+    // The streamed server copy can linger for a moment after hydration.
+    await expect(volumeButton).toHaveCount(1);
     await volumeButton.click();
     await expect(popover).toBeVisible();
 
