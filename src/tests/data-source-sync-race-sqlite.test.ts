@@ -549,6 +549,16 @@ describe("data source sync against concurrent changes", () => {
         expect((await readSyncTimes(provider)).last_sync).not.toBeNull();
     });
 
+    it("trusts a certain failure code even next to an empty list", async () => {
+        await connect("dingtalk-a1", "good");
+        reply = () => ({
+            body: { code: 401, data: { items: [] } },
+            status: 200,
+        });
+        await sync.syncRecordingsForUser(USER_ID);
+        expect((await readState("dingtalk-a1")).syncStatus).toBe("error");
+    });
+
     it("rejects a Plaud list whose status is anything but success", async () => {
         await connect("plaud", "good");
         reply = () => ({ body: { msg: "x", status: 1 }, status: 200 });
@@ -606,10 +616,16 @@ describe("data source sync against concurrent changes", () => {
         const imported = await readNote();
         expect(imported).toHaveLength(1);
 
-        reply = withDetail({ code: 401, msg: "login expired" });
-        await sync.syncRecordingsForUser(USER_ID);
-        expect((await readState("ticnote")).syncStatus).toBe("error");
-        expect(await readNote()).toEqual(imported);
+        for (const failure of [
+            { code: 401, msg: "login expired" },
+            { code: 401, data: {}, msg: "login expired" },
+            { data: {}, success: false },
+        ]) {
+            reply = withDetail(failure);
+            await sync.syncRecordingsForUser(USER_ID);
+            expect((await readState("ticnote")).syncStatus).toBe("error");
+            expect(await readNote()).toEqual(imported);
+        }
 
         // A detail without content is not an error by itself.
         reply = withDetail({ data: null });

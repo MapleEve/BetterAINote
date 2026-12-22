@@ -66,7 +66,7 @@ export function assertUpstreamReply(
     httpStatus: number,
 ) {
     const isEmptyList = Array.isArray(content) && content.length === 0;
-    if (content && !isEmptyList) return;
+    if (content && Object.keys(content).length > 0) return;
     if (payload === null || payload === undefined || Array.isArray(payload)) {
         return;
     }
