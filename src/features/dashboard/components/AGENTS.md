@@ -5,6 +5,7 @@
 
 ## 真实文件
 - `library-search.tsx`
+- `library-search-request.ts`
 - `recording-list.tsx`
 - `sync-status.tsx`
 - `system-banner.tsx`

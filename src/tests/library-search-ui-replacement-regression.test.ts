@@ -5,6 +5,7 @@ const languageState = vi.hoisted(() => ({ language: "zh-CN" }));
 
 const reactHarness = vi.hoisted(() => {
     type Slot = {
+        cleanup?: () => void;
         deps?: unknown[];
         kind: "effect" | "memo" | "ref" | "state";
         value: unknown;
@@ -32,12 +33,14 @@ const reactHarness = vi.hoisted(() => {
                     slot.kind === "effect" &&
                     typeof slot.value === "function"
                 ) {
-                    slot.value();
+                    slot.cleanup?.();
+                    slot.cleanup = slot.value() as (() => void) | undefined;
                     slot.value = undefined;
                 }
             }
         },
         reset() {
+            for (const slot of slots) slot.cleanup?.();
             cursor = 0;
             pending = false;
             slots = [];
@@ -46,7 +49,12 @@ const reactHarness = vi.hoisted(() => {
             const index = cursor++;
             const current = slots[index];
             if (!current || !hasEqualDeps(current.deps, deps)) {
-                slots[index] = { deps, kind: "effect", value: effect };
+                slots[index] = {
+                    cleanup: current?.cleanup,
+                    deps,
+                    kind: "effect",
+                    value: effect,
+                };
             }
         },
         useMemo<T>(factory: () => T, deps?: unknown[]) {
@@ -113,6 +121,8 @@ vi.mock("react", async (importOriginal) => {
     const actual = await importOriginal<typeof import("react")>();
     return {
         ...actual,
+        useCallback: <T>(callback: T, deps?: unknown[]) =>
+            reactHarness.useMemo(() => callback, deps),
         useEffect: reactHarness.useEffect,
         useMemo: reactHarness.useMemo,
         useRef: reactHarness.useRef,
@@ -197,16 +207,41 @@ async function waitForLibrarySearchRender(
     );
 }
 
+class TestElement {
+    isConnected = true;
+    focus = vi.fn();
+}
+
+function pressKey(key: string, modifiers: Record<string, boolean> = {}) {
+    const event = { key, preventDefault: vi.fn(), ...modifiers };
+    for (const listener of [...keydownListeners]) listener(event);
+    return event;
+}
+
+let keydownListeners: Set<(event: unknown) => void>;
+let testDocument: { activeElement: unknown; body: TestElement };
+
 describe("library search runtime interaction regression", () => {
     beforeEach(() => {
         reactHarness.reset();
         languageState.language = "zh-CN";
         vi.stubGlobal("Node", class TestNode {});
-        vi.stubGlobal("document", {
-            addEventListener: vi.fn(),
-            getElementById: vi.fn(() => null),
-            removeEventListener: vi.fn(),
-        });
+        vi.stubGlobal("HTMLElement", TestElement);
+        keydownListeners = new Set();
+        const body = new TestElement();
+        testDocument = { activeElement: body, body };
+        vi.stubGlobal(
+            "document",
+            Object.assign(testDocument, {
+                addEventListener: (type: string, listener: () => void) => {
+                    if (type === "keydown") keydownListeners.add(listener);
+                },
+                getElementById: vi.fn(() => null),
+                removeEventListener: (type: string, listener: () => void) => {
+                    if (type === "keydown") keydownListeners.delete(listener);
+                },
+            }),
+        );
         vi.stubGlobal("window", {
             setTimeout: (callback: () => void) => {
                 callback();
@@ -216,6 +251,7 @@ describe("library search runtime interaction regression", () => {
     });
 
     afterEach(() => {
+        reactHarness.reset();
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
     });
@@ -473,19 +509,25 @@ describe("library search runtime interaction regression", () => {
         );
         expect(fetchMock).toHaveBeenLastCalledWith(
             "/api/search?q=Alpha&limit=8&type=transcript",
+            expect.anything(),
         );
 
-        const dialog = findElement(
+        const input = findElement(
             view.tree,
-            (props) => props.role === "dialog",
+            (props) => props.role === "combobox",
         );
         const preventDefault = vi.fn();
         (
-            dialog?.props.onKeyDown as (event: {
+            input?.props.onKeyDown as (event: {
                 key: string;
+                nativeEvent: { isComposing: boolean };
                 preventDefault: () => void;
             }) => void
-        )({ key: "Enter", preventDefault });
+        )({
+            key: "Enter",
+            nativeEvent: { isComposing: false },
+            preventDefault,
+        });
         expect(preventDefault).toHaveBeenCalledOnce();
         expect(onOpenRecording).toHaveBeenCalledWith("rec-1");
         expect(onQueryChange).toHaveBeenCalledWith("");
@@ -559,13 +601,105 @@ describe("library search runtime interaction regression", () => {
         expect(reactHarness.consumePendingRender()).toBe(true);
         view.rerender();
         await vi.waitFor(() => {
-            expect(fetchMock).toHaveBeenLastCalledWith(
-                "/api/search?q=Alpha&limit=8&_retry=1",
-            );
+            expect(fetchMock).toHaveBeenCalledTimes(2);
         });
+        expect(fetchMock.mock.calls[1][0]).toBe(fetchMock.mock.calls[0][0]);
 
         (clear?.props.onClick as () => void)();
         expect(onQueryChange).toHaveBeenCalledWith("");
+    });
+
+    function renderOpenable(open: boolean, query = "") {
+        const props = {
+            onApplyFilter: vi.fn(),
+            onOpenChange: vi.fn(),
+            onOpenRecording: vi.fn(),
+            onQueryChange: vi.fn(),
+            open,
+            query,
+        };
+        return { props, view: renderLibrarySearch(props) };
+    }
+
+    it("toggles with the keyboard shortcut and leaves other keys alone", () => {
+        const { props, view } = renderOpenable(false);
+        for (const [key, modifiers] of [
+            ["k", {}],
+            ["j", { metaKey: true }],
+            ["k", { metaKey: true, shiftKey: true }],
+        ] as const) {
+            expect(pressKey(key, modifiers).preventDefault).not.toBeCalled();
+        }
+        expect(props.onOpenChange).not.toHaveBeenCalled();
+
+        expect(
+            pressKey("k", { metaKey: true }).preventDefault,
+        ).toHaveBeenCalledOnce();
+        expect(props.onOpenChange).toHaveBeenLastCalledWith(true);
+
+        props.open = true;
+        view.rerender();
+        pressKey("K", { ctrlKey: true });
+        expect(props.onOpenChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it("returns focus to the opener on Escape, but not while composing text", () => {
+        const opener = new TestElement();
+        testDocument.activeElement = opener;
+        const { props } = renderOpenable(true);
+
+        pressKey("Escape", { isComposing: true });
+        expect(props.onOpenChange).not.toHaveBeenCalled();
+
+        pressKey("Escape");
+        expect(props.onOpenChange).toHaveBeenCalledWith(false);
+        expect(opener.focus).toHaveBeenCalledOnce();
+    });
+
+    it("moves the active result with the arrow keys and applies it on Enter", async () => {
+        vi.stubGlobal("fetch", async () =>
+            Response.json({
+                results: ["rec-1", "rec-2"].map((id) => ({
+                    body: "Alpha",
+                    entityId: id,
+                    entityType: "recording",
+                    recordingId: id,
+                    source: null,
+                    speaker: null,
+                    title: id,
+                })),
+            }),
+        );
+        const { props, view } = renderOpenable(true, "Alpha");
+        const isLoading = () =>
+            findElement(view.tree, (item) => item.role === "dialog")?.props[
+                "data-state"
+            ];
+        // Typing must not flash "no results" before the first answer.
+        expect(isLoading()).toBe("loading");
+        await waitForLibrarySearchRender(view, (tree) =>
+            Boolean(findElement(tree, (item) => item.role === "option")),
+        );
+
+        const input = () =>
+            findElement(view.tree, (item) => item.role === "combobox")?.props;
+        const press = (key: string, isComposing = false) => {
+            (input()?.onKeyDown as (event: unknown) => void)({
+                key,
+                nativeEvent: { isComposing },
+                preventDefault: vi.fn(),
+            });
+            view.rerender();
+            return input()?.["aria-activedescendant"];
+        };
+        expect(press("ArrowDown")).toBe("library-search-result-1");
+        expect(press("ArrowDown")).toBe("library-search-result-1");
+        expect(press("ArrowUp")).toBe("library-search-result-0");
+        press("ArrowDown");
+        press("Enter", true);
+        expect(props.onOpenRecording).not.toHaveBeenCalled();
+        press("Enter");
+        expect(props.onOpenRecording).toHaveBeenCalledWith("rec-2");
     });
 
     it("keeps the indexing progress geometry and disabled search controls aligned with the SOT", async () => {

@@ -3,6 +3,7 @@
 import { Columns2, Search, X } from "lucide-react";
 import {
     type KeyboardEvent as ReactKeyboardEvent,
+    useCallback,
     useEffect,
     useMemo,
     useRef,
@@ -20,28 +21,14 @@ import {
     InputGroupInput,
 } from "@/components/ui/input-group";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+    type LibrarySearchOutcome,
+    type SearchResult,
+    type SearchResultType,
+    type SearchScope,
+    startLibrarySearch,
+} from "@/features/dashboard/components/library-search-request";
 
-type SearchResultType = "recording" | "transcript" | "speaker" | "tag";
-type SearchScope = "all" | SearchResultType;
-type SearchResult = {
-    entityType: SearchResultType;
-    entityId: string;
-    recordingId: string | null;
-    title: string | null;
-    body: string;
-    speaker: string | null;
-    source: string | null;
-    tags?: string[];
-    startMs?: number | null;
-    endMs?: number | null;
-};
-type SearchIndexingProgress = {
-    active: boolean;
-    pendingJobs: number;
-    indexingJobs: number;
-    completedJobs: number;
-    totalJobs: number;
-};
 type Translator = (
     key: string,
     replacements?: Record<string, string | number>,
@@ -74,6 +61,7 @@ const SEARCH_RESULT_TYPES: SearchResultType[] = [
     "speaker",
     "tag",
 ];
+const NO_SEARCH_RESULTS: SearchResult[] = [];
 const LIBRARY_SEARCH_DIALOG_ID = "library-search-dialog";
 const LIBRARY_SEARCH_RESULTS_ID = "library-search-results";
 
@@ -175,28 +163,33 @@ export function LibrarySearch({
 }: LibrarySearchProps) {
     const { language, t } = useLanguage();
     const [searchScope, setSearchScope] = useState<SearchScope>("all");
-    const [searchLoading, setSearchLoading] = useState(false);
-    const [searchError, setSearchError] = useState("");
-    const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-    const [searchIndexing, setSearchIndexing] =
-        useState<SearchIndexingProgress | null>(null);
+    const [search, setSearch] = useState<{
+        key: string;
+        outcome: LibrarySearchOutcome;
+    } | null>(null);
     const [activeSearchIndex, setActiveSearchIndex] = useState(0);
     const [searchRetry, setSearchRetry] = useState(0);
     const searchTriggerRef = useRef<HTMLButtonElement | null>(null);
     const searchOverlayRef = useRef<HTMLDivElement | null>(null);
     const searchInputRef = useRef<HTMLInputElement | null>(null);
+    const returnFocusRef = useRef<HTMLElement | null>(null);
 
-    const searchPanelState = searchIndexing?.active
-        ? "indexing"
-        : searchError
-          ? "error"
-          : searchLoading
-            ? "loading"
-            : query.trim()
-              ? searchResults.length
-                  ? "results"
-                  : "no-results"
-              : "no-query";
+    // An outcome only counts for the exact search that asked for it.
+    const searchKey = JSON.stringify([query, searchScope, searchRetry]);
+    const outcome = search?.key === searchKey ? search.outcome : null;
+    const searchResults =
+        outcome?.status === "results" ? outcome.results : NO_SEARCH_RESULTS;
+    const searchIndexing =
+        outcome?.status === "indexing" ? outcome.progress : null;
+    const searchPanelState = !query.trim()
+        ? "no-query"
+        : !outcome
+          ? "loading"
+          : outcome.status !== "results"
+            ? outcome.status
+            : searchResults.length
+              ? "results"
+              : "no-results";
     const groupedSearchResults = useMemo(() => {
         let index = 0;
         return SEARCH_RESULT_TYPES.map((type) => {
@@ -212,57 +205,23 @@ export function LibrarySearch({
     );
 
     useEffect(() => {
-        if (!open || query.trim().length === 0) {
-            setSearchResults([]);
-            setSearchError("");
-            setSearchIndexing(null);
-            return;
-        }
-        const timer = window.setTimeout(() => {
-            setSearchLoading(true);
-            setSearchError("");
-            setSearchIndexing(null);
-            const params = new URLSearchParams({
-                q: query,
-                limit: "8",
-            });
-            if (searchRetry > 0) {
-                params.set("_retry", String(searchRetry));
-            }
-            if (searchScope !== "all") {
-                params.set("type", searchScope);
-            }
-            fetch(`/api/search?${params.toString()}`)
-                .then((response) => {
-                    if (!response.ok) throw new Error("Search failed");
-                    return response.json();
-                })
-                .then(
-                    (data: {
-                        results?: SearchResult[];
-                        indexing?: SearchIndexingProgress;
-                    }) => {
-                        if (data.indexing?.active) {
-                            setSearchIndexing(data.indexing);
-                            setSearchResults([]);
-                            return;
-                        }
-                        setSearchIndexing(null);
-                        setSearchResults(data.results ?? []);
-                    },
-                )
-                .catch(() => {
-                    setSearchResults([]);
-                    setSearchIndexing(null);
-                    setSearchError("搜索暂时不可用");
-                })
-                .finally(() => setSearchLoading(false));
-        }, 180);
-        return () => window.clearTimeout(timer);
-    }, [open, query, searchRetry, searchScope]);
+        setActiveSearchIndex(0);
+        setSearch(null);
+        if (!open || query.trim().length === 0) return;
+        return startLibrarySearch({
+            query,
+            scope: searchScope,
+            onUpdate: (outcome) => setSearch({ key: searchKey, outcome }),
+        });
+    }, [open, query, searchKey, searchScope]);
 
     useEffect(() => {
         if (!open) return;
+        const opener = document.activeElement;
+        returnFocusRef.current =
+            opener instanceof HTMLElement && opener !== document.body
+                ? opener
+                : null;
         window.setTimeout(() => {
             searchInputRef.current?.focus({ preventScroll: true });
         }, 0);
@@ -277,16 +236,42 @@ export function LibrarySearch({
         }, 0);
     }, [activeSearchIndex, flatSearchResults.length, open]);
 
+    const closeAndRestoreFocus = useCallback(() => {
+        const opener = returnFocusRef.current;
+        onOpenChange(false);
+        (opener?.isConnected ? opener : searchTriggerRef.current)?.focus({
+            preventScroll: true,
+        });
+    }, [onOpenChange]);
+
+    useEffect(() => {
+        const handleShortcut = (event: KeyboardEvent) => {
+            if (!(event.metaKey || event.ctrlKey)) return;
+            if (event.shiftKey || event.altKey) return;
+            if (event.key.toLowerCase() !== "k") return;
+            // A modal dialog hides the rest of the page, including the topbar.
+            if (searchOverlayRef.current?.closest('[aria-hidden="true"]')) {
+                return;
+            }
+            event.preventDefault();
+            if (open) {
+                closeAndRestoreFocus();
+            } else {
+                onOpenChange(true);
+            }
+        };
+
+        document.addEventListener("keydown", handleShortcut);
+        return () => document.removeEventListener("keydown", handleShortcut);
+    }, [closeAndRestoreFocus, onOpenChange, open]);
+
     useEffect(() => {
         if (!open) return;
 
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== "Escape") return;
+            if (event.key !== "Escape" || event.isComposing) return;
             event.preventDefault();
-            onOpenChange(false);
-            window.setTimeout(() => {
-                searchTriggerRef.current?.focus({ preventScroll: true });
-            }, 0);
+            closeAndRestoreFocus();
         };
 
         const handlePointerDown = (event: PointerEvent) => {
@@ -303,7 +288,7 @@ export function LibrarySearch({
             document.removeEventListener("keydown", handleKeyDown);
             document.removeEventListener("pointerdown", handlePointerDown);
         };
-    }, [onOpenChange, open]);
+    }, [closeAndRestoreFocus, onOpenChange, open]);
 
     function applyLibrarySearchResult(result: SearchResult) {
         const action = searchResultAction(result);
@@ -314,27 +299,19 @@ export function LibrarySearch({
                 type: result.entityType === "speaker" ? "speaker" : "tag",
             });
             onQueryChange("");
-            setSearchResults([]);
-            onOpenChange(false);
+            closeAndRestoreFocus();
             return;
         }
         if (result.recordingId) {
             onOpenRecording(result.recordingId);
             onQueryChange("");
-            setSearchResults([]);
-            onOpenChange(false);
+            closeAndRestoreFocus();
         }
     }
 
     function handleLibrarySearchKeyDown(event: ReactKeyboardEvent) {
-        if (event.key === "Escape") {
-            event.preventDefault();
-            onOpenChange(false);
-            window.setTimeout(() => {
-                searchTriggerRef.current?.focus({ preventScroll: true });
-            }, 0);
-            return;
-        }
+        // Enter also confirms text in an input method; that is not a selection.
+        if (event.nativeEvent.isComposing) return;
         if (flatSearchResults.length === 0) return;
         if (event.key === "ArrowDown") {
             event.preventDefault();
@@ -372,7 +349,9 @@ export function LibrarySearch({
                 aria-controls={open ? LIBRARY_SEARCH_DIALOG_ID : undefined}
                 data-control="dashboard-search"
                 data-state={open ? "open" : "closed"}
-                onClick={() => onOpenChange(!open)}
+                onClick={() =>
+                    open ? closeAndRestoreFocus() : onOpenChange(true)
+                }
             >
                 <Search aria-hidden="true" />
             </Button>
@@ -386,7 +365,6 @@ export function LibrarySearch({
                     id={LIBRARY_SEARCH_DIALOG_ID}
                     role="dialog"
                     aria-label={t("librarySearch.dialogLabel")}
-                    onKeyDown={handleLibrarySearchKeyDown}
                 >
                     <InputGroup
                         variant="default"
@@ -422,10 +400,10 @@ export function LibrarySearch({
                             aria-disabled={searchPanelState === "indexing"}
                             aria-label={t("librarySearch.placeholder")}
                             autoComplete="off"
-                            onChange={(event) => {
-                                onQueryChange(event.target.value);
-                                setActiveSearchIndex(0);
-                            }}
+                            onChange={(event) =>
+                                onQueryChange(event.target.value)
+                            }
+                            onKeyDown={handleLibrarySearchKeyDown}
                             placeholder={t(
                                 searchPanelState === "no-query"
                                     ? "librarySearch.placeholder"
@@ -440,9 +418,6 @@ export function LibrarySearch({
                                 aria-label={t("librarySearch.clearSearch")}
                                 onClick={() => {
                                     onQueryChange("");
-                                    setSearchResults([]);
-                                    setSearchError("");
-                                    setSearchIndexing(null);
                                     window.setTimeout(() => {
                                         searchInputRef.current?.focus({
                                             preventScroll: true,
@@ -467,7 +442,6 @@ export function LibrarySearch({
                         onValueChange={(value) => {
                             if (!value) return;
                             setSearchScope(value as SearchScope);
-                            setActiveSearchIndex(0);
                             window.setTimeout(() => {
                                 searchInputRef.current?.focus({
                                     preventScroll: true,
@@ -524,7 +498,7 @@ export function LibrarySearch({
                                     })}
                                 </div>
                             </div>
-                        ) : searchLoading ? (
+                        ) : searchPanelState === "loading" ? (
                             <div
                                 className="block text-muted-foreground"
                                 aria-live="polite"
@@ -533,7 +507,7 @@ export function LibrarySearch({
                                     {t("librarySearch.loading")}
                                 </div>
                             </div>
-                        ) : searchError ? (
+                        ) : searchPanelState === "error" ? (
                             <Alert
                                 variant="destructive"
                                 density="default"

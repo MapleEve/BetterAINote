@@ -16,23 +16,12 @@ function readRepoSource(relativePath: string) {
 describe("dashboard search semantic regression", () => {
     it("keeps the search overlay feature-owned and disconnected from retired UI", () => {
         const workstation = readSource("features/dashboard/workstation.tsx");
-        const librarySearch = readSource(
-            "features/dashboard/components/library-search.tsx",
-        );
 
         expect(workstation).toContain("const [searchOpen, setSearchOpen]");
         expect(workstation).toContain("const [query, setQuery]");
         expect(workstation).toContain("<LibrarySearch");
         expect(workstation).not.toMatch(
             /<ActivityOverlay[\s/>]|<TopbarOverlayPortal[\s/>]|uikit-|glass-surface|glass-control/,
-        );
-        expect(librarySearch).toContain("const [searchScope, setSearchScope]");
-        expect(librarySearch).toContain(
-            "const [searchLoading, setSearchLoading]",
-        );
-        expect(librarySearch).toContain("const [searchError, setSearchError]");
-        expect(librarySearch).toContain(
-            "const [searchResults, setSearchResults]",
         );
     });
 
@@ -64,27 +53,6 @@ describe("dashboard search semantic regression", () => {
         expect(librarySearch).toContain("aria-activedescendant={");
         expect(librarySearch).toContain("aria-selected={");
         expect(librarySearch).toContain('aria-live="polite"');
-    });
-
-    it("keeps backend query, scope, keyboard, and result actions in the component", () => {
-        const librarySearch = readSource(
-            "features/dashboard/components/library-search.tsx",
-        );
-
-        expect(librarySearch).toMatch(
-            /fetch\(`\/api\/search\?\$\{params\.toString\(\)\}`\)/,
-        );
-        expect(librarySearch).toContain('params.set("type", searchScope)');
-        expect(librarySearch).toContain("onQueryChange(event.target.value)");
-        expect(librarySearch).toContain("onValueChange={(value) =>");
-        expect(librarySearch).toContain(
-            "applyLibrarySearchResult(activeResult)",
-        );
-        expect(librarySearch).toContain("onApplyFilter({");
-        expect(librarySearch).toContain("onOpenRecording(result.recordingId)");
-        for (const key of ["ArrowDown", "ArrowUp", "Enter", "Escape"]) {
-            expect(librarySearch).toContain(`event.key === "${key}"`);
-        }
     });
 
     it("keeps presentation ownership local and avoids global legacy selectors", () => {
@@ -137,37 +105,6 @@ describe("dashboard search semantic regression", () => {
         }
         expect(productGlobals).not.toMatch(/\.ls-[a-z0-9-]+(?![\w-])/);
         expect(productGlobals).not.toMatch(/\.search(?![\w-])/);
-    });
-
-    it("preserves the complete search state machine and retry path", () => {
-        const librarySearch = readSource(
-            "features/dashboard/components/library-search.tsx",
-        );
-
-        expect(librarySearch).toContain("const searchPanelState =");
-        for (const state of [
-            '"indexing"',
-            '"error"',
-            '"loading"',
-            '"results"',
-            '"no-results"',
-            '"no-query"',
-        ]) {
-            expect(librarySearch).toContain(state);
-        }
-        expect(librarySearch).toContain(
-            "if (!open || query.trim().length === 0)",
-        );
-        expect(librarySearch).toContain("setSearchResults([]);");
-        expect(librarySearch).toContain("data.indexing?.active");
-        expect(librarySearch).toContain("setSearchIndexing(data.indexing);");
-        expect(librarySearch).toContain('setSearchError("搜索暂时不可用")');
-        expect(librarySearch).toMatch(
-            /setSearchRetry\(\s*\(\s*value\s*\)\s*=>\s*value\s*\+\s*1\s*,?\s*\);/,
-        );
-        expect(librarySearch).toContain(
-            'params.set("_retry", String(searchRetry))',
-        );
     });
 
     it("keeps loading copy and semantic controls on the live backend contract", () => {
@@ -233,29 +170,6 @@ describe("dashboard search semantic regression", () => {
         );
     });
 
-    it("keeps search focus management and outside dismissal accessible", () => {
-        const librarySearch = readSource(
-            "features/dashboard/components/library-search.tsx",
-        );
-
-        expect(librarySearch).toContain("searchInputRef.current?.focus({");
-        expect(librarySearch).toContain(
-            "searchTriggerRef.current?.focus({ preventScroll: true })",
-        );
-        expect(librarySearch).toContain('event.key !== "Escape"');
-        expect(librarySearch).toContain("onOpenChange(false);");
-        expect(librarySearch).toContain(
-            "!searchOverlayRef.current?.contains(target)",
-        );
-        expect(librarySearch).toContain(
-            'document.addEventListener("pointerdown", handlePointerDown)',
-        );
-        expect(librarySearch).toContain('aria-haspopup="dialog"');
-        expect(librarySearch).toContain(
-            "aria-controls={open ? LIBRARY_SEARCH_DIALOG_ID : undefined}",
-        );
-    });
-
     it("preserves grouped result semantics for filters and recording navigation", () => {
         const librarySearch = readSource(
             "features/dashboard/components/library-search.tsx",
@@ -309,7 +223,9 @@ describe("dashboard search semantic regression", () => {
         expect(workstation).toContain(
             "onOpenChange={handleLibrarySearchOpenChange}",
         );
-        expect(workstation).toContain("onOpenRecording={selectRecording}");
+        expect(workstation).toContain(
+            "onOpenRecording={openSearchResultRecording}",
+        );
     });
 
     it("keeps activity items derived from sync and transcription state", () => {

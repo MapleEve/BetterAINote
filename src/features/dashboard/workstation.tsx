@@ -4523,6 +4523,25 @@ export function Workstation({
         applyListMode("timeline");
     }
 
+    function clearRecordingListFilters() {
+        selectFavorite("all");
+        selectSource("all");
+        setQuery("");
+        setLibrarySearchFilter(null);
+        setTimelineFilter("all");
+        selectTagFilter("all");
+    }
+
+    function openSearchResultRecording(recordingId: string) {
+        // The result may be filtered out of the list or sit on another page:
+        // drop filters that could hide it and load the page that contains it.
+        if (!listEligibleRecordings.some((item) => item.id === recordingId)) {
+            clearRecordingListFilters();
+        }
+        selectRecording(recordingId);
+        updateRequestedRecordingId(recordingId);
+    }
+
     async function runActivityAction(item: ActivityItem) {
         if (item.action === "sync") {
             await runManualSync();
@@ -5526,7 +5545,7 @@ export function Workstation({
                             query={query}
                             onApplyFilter={applyLibrarySearchFilter}
                             onOpenChange={handleLibrarySearchOpenChange}
-                            onOpenRecording={selectRecording}
+                            onOpenRecording={openSearchResultRecording}
                             onQueryChange={setQuery}
                         />
                         <div
@@ -6528,18 +6547,9 @@ export function Workstation({
                                                     size="sm"
                                                     type="button"
                                                     data-control="recording-list-clear-filters"
-                                                    onClick={() => {
-                                                        selectFavorite("all");
-                                                        selectSource("all");
-                                                        setQuery("");
-                                                        setLibrarySearchFilter(
-                                                            null,
-                                                        );
-                                                        setTimelineFilter(
-                                                            "all",
-                                                        );
-                                                        selectTagFilter("all");
-                                                    }}
+                                                    onClick={
+                                                        clearRecordingListFilters
+                                                    }
                                                 >
                                                     {t(
                                                         "recordingList.clearFilters",
