@@ -3,19 +3,15 @@
 import {
     AlertCircle,
     CheckCircle2,
-    Database,
     Info,
-    type LucideIcon,
-    PauseCircle,
-    Radio,
     RotateCw,
-    XCircle,
+    TriangleAlert,
 } from "lucide-react";
 import {
     type ComponentProps,
+    type ReactNode,
     type Ref,
     useEffect,
-    useMemo,
     useRef,
     useState,
 } from "react";
@@ -24,37 +20,37 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-    Card,
-    CardAction,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from "@/components/ui/card";
-import {
     Empty,
     EmptyDescription,
     EmptyHeader,
     EmptyTitle,
 } from "@/components/ui/empty";
-import {
-    Field,
-    FieldContent,
-    FieldControl,
-    FieldDescription,
-    FieldGroup,
-    FieldLabel,
-    FieldTitle,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { FieldGroup } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DataSourceFieldControl } from "@/features/data-sources/data-source-field-control";
+import {
+    getMissingSourceFields,
+    getSourceActionBusyLabel,
+    getSourceActionFailedLabel,
+    getSourceActionMessage,
+    getSourceStatus,
+    hasSavedSecrets,
+    type SourceAction,
+    type SourceStatus,
+    type SourceTone,
+} from "@/features/data-sources/data-source-status";
 import { useDataSourcesSettings } from "@/features/data-sources/use-data-sources-settings";
 import { useSettingsSectionBusy } from "@/features/settings/components/settings-busy-context";
+import {
+    SettingsActionButton,
+    SettingsActions,
+    SettingsRow,
+} from "@/features/settings/components/settings-section-primitives";
+import { useSyncSettingsStore } from "@/features/settings/sync-settings-store";
 import {
     isSourceProvider,
     type SourceAuthMode,
@@ -81,17 +77,6 @@ const SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY =
 const SOURCE_PROVIDER_DETAIL_ID = "data-source-provider-detail";
 const SOURCE_OPEN_PLATFORM_AUTH_MODE =
     "oauth-device-flow" satisfies SourceAuthMode;
-const SOURCE_WEB_SIGN_IN_AUTH_MODE = ["web", "reverse"].join(
-    "-",
-) as SourceAuthMode;
-
-const PROVIDER_ICONS: Record<SourceProvider, LucideIcon> = {
-    "dingtalk-a1": Radio,
-    ticnote: Database,
-    plaud: Database,
-    "feishu-minutes": Database,
-    iflyrec: Database,
-};
 
 const PROVIDER_ASSET_PATHS: Partial<Record<SourceProvider, string>> = {
     "dingtalk-a1": "/assets/sources/dingtalk.svg",
@@ -100,482 +85,132 @@ const PROVIDER_ASSET_PATHS: Partial<Record<SourceProvider, string>> = {
     "feishu-minutes": "/assets/sources/feishu.jpeg",
 };
 
-type ProviderActionState =
-    | "idle"
-    | "disconnecting"
-    | "disconnected"
-    | "disconnect-error"
-    | "reconnecting"
-    | "reconnected"
-    | "reconnect-error"
-    | "testing"
-    | "test-success"
-    | "test-error"
-    | "saving"
-    | "saved"
-    | "save-error";
-
-type ProviderTone = "ok" | "info" | "warn" | "err" | "neu" | "syncing";
-
-interface ProviderActionMessage {
-    description: string;
-    state: ProviderActionState;
-    title: string;
-}
-
-interface ProviderStatus {
-    description: string;
-    label: string;
-    state: string;
-    tone: ProviderTone;
-}
-
-type BadgeVariant = NonNullable<ComponentProps<typeof Badge>["variant"]>;
-
-function getProviderStatusBadgeVariant(tone: ProviderTone): BadgeVariant {
-    if (tone === "err") return "destructive";
-    if (tone === "warn" || tone === "neu") return "secondary";
-    return "default";
-}
-
-function getProviderStatusIcon(tone: ProviderTone): LucideIcon {
-    if (tone === "ok") return CheckCircle2;
-    if (tone === "warn") return AlertCircle;
-    if (tone === "err") return XCircle;
-    if (tone === "neu") return PauseCircle;
-    return Info;
-}
-
-function ProviderStatusIndicator({ tone }: { tone: ProviderTone }) {
-    if (tone === "syncing") {
-        return <Spinner size="2xs" aria-hidden="true" />;
-    }
-
-    const Icon = getProviderStatusIcon(tone);
-
-    return <Icon aria-hidden="true" />;
-}
-
-function getSourceActionStatusBadgeVariant(
-    state: ProviderActionState,
-): BadgeVariant {
-    if (state.endsWith("error")) return "destructive";
-    if (
-        state === "saved" ||
-        state === "reconnected" ||
-        state === "test-success"
-    ) {
-        return "default";
-    }
-    return "secondary";
-}
-
-function isSourceActionStateBusy(state: ProviderActionState) {
-    return (
-        state === "disconnecting" ||
-        state === "reconnecting" ||
-        state === "saving" ||
-        state === "testing"
-    );
-}
-
-function getSourceActionStatusIcon(state: ProviderActionState): LucideIcon {
-    if (state.endsWith("error")) return XCircle;
-    if (
-        state === "saved" ||
-        state === "reconnected" ||
-        state === "test-success"
-    ) {
-        return CheckCircle2;
-    }
-    if (state === "disconnected") return AlertCircle;
-    return Info;
-}
-
-function SourceActionStatusIndicator({
-    state,
+function SourceStatusBadge({
+    busy,
+    className,
+    label,
+    muted = false,
+    providerName,
+    tone,
+    ...props
 }: {
-    state: ProviderActionState;
-}) {
-    if (isSourceActionStateBusy(state)) {
-        return <Spinner size="2xs" aria-hidden="true" />;
-    }
-
-    const Icon = getSourceActionStatusIcon(state);
-
-    return <Icon aria-hidden="true" />;
-}
-
-function hasSavedSetup(source: DataSourceDisplayState) {
+    busy: boolean;
+    label: string;
+    /** Greys the pill out for sources that are not running. */
+    muted?: boolean;
+    providerName: string;
+    tone: SourceTone;
+} & Omit<ComponentProps<typeof Badge>, "children">) {
     return (
-        source.connected ||
-        Object.values(source.secretsConfigured).some(Boolean)
+        <Badge
+            variant="outline"
+            role="status"
+            aria-label={`${providerName}: ${label}`}
+            className={cn(
+                "border-border bg-muted font-semibold text-[var(--fg-secondary)]",
+                !muted &&
+                    tone === "ok" &&
+                    "border-[var(--signal-success)]/30 bg-[var(--signal-success)]/14 text-[var(--signal-success)]",
+                !muted &&
+                    tone === "info" &&
+                    "border-[var(--signal-info)]/30 bg-[var(--signal-info)]/14 text-[var(--signal-info)]",
+                !muted &&
+                    tone === "warn" &&
+                    "border-[var(--signal-warning)]/32 bg-[var(--signal-warning)]/18 text-[color-mix(in_oklab,var(--signal-warning)_60%,var(--foreground))]",
+                !muted &&
+                    tone === "err" &&
+                    "border-destructive/30 bg-destructive/14 text-destructive",
+                className,
+            )}
+            {...props}
+        >
+            <span
+                aria-hidden="true"
+                className={cn(
+                    "size-[5px] flex-none rounded-full bg-current",
+                    busy && "motion-safe:animate-pulse",
+                )}
+            />
+            {label}
+        </Badge>
     );
 }
 
-function hasConfiguredSetup(source: DataSourceDisplayState) {
-    return source.enabled || hasSavedSetup(source);
-}
-
-function isAdvancedOptionalField(field: DataSourceFormField) {
-    return field.id === "source-org-id";
-}
-
-function isTitleWritebackField(field: DataSourceFormField) {
-    return field.key === "syncTitleToSource";
-}
-
-function getPublicSyncErrorDescription(
-    source: DataSourceDisplayState,
+function getDisplayedStatus(
+    status: SourceStatus,
+    action: SourceAction | null,
     isZh: boolean,
 ) {
-    const safeDescription = isZh
-        ? "来源更新失败，请检查登录信息后重试。"
-        : "Source update failed. Check the sign-in details and try again.";
-    const candidate = source.lastSyncError?.trim();
-
-    if (!candidate || candidate.length > 160) {
-        return safeDescription;
-    }
-
-    if (/[\r\n{}<>]/.test(candidate) || /\bhttps?:\/\//i.test(candidate)) {
-        return safeDescription;
-    }
-
-    const normalized = candidate.toLowerCase();
-    const privateFragments = [
-        ["tok", "en"].join(""),
-        ["bear", "er"].join(""),
-        ["cook", "ie"].join(""),
-        ["h", "ar"].join(""),
-        ["head", "er"].join(""),
-        ["pay", "load"].join(""),
-        ["sess", "ion"].join(""),
-        ["user", "_access_", "tok", "en"].join(""),
-        ["x-", "sess", "ion", "-id"].join(""),
-        ["org", "id"].join(""),
-    ];
-
-    return privateFragments.some((fragment) => normalized.includes(fragment))
-        ? safeDescription
-        : candidate;
-}
-
-function getProviderStatus(
-    source: DataSourceDisplayState,
-    isZh: boolean,
-    actionState: ProviderActionState,
-): ProviderStatus {
-    if (actionState === "reconnecting") {
+    if (action?.phase === "busy") {
         return {
-            description: isZh
-                ? "正在重新启用并检查当前来源的连接信息。"
-                : "Re-enabling and checking this source connection.",
-            label: isZh ? "重新连接中" : "Reconnecting",
-            state: "reconnecting",
-            tone: "syncing",
-        };
-    }
-
-    if (actionState === "disconnecting") {
-        return {
-            description: isZh
-                ? "正在断开当前来源连接。"
-                : "Disconnecting this source.",
-            label: isZh ? "断开中" : "Disconnecting",
-            state: "disconnecting",
-            tone: "syncing",
-        };
-    }
-
-    if (actionState === "reconnect-error") {
-        return {
-            description: isZh
-                ? "重新连接失败，请检查登录信息后重试。"
-                : "Reconnect failed. Check the sign-in details and try again.",
-            label: isZh ? "需要处理" : "Needs action",
-            state: "reconnect-error",
-            tone: "err",
-        };
-    }
-
-    if (actionState === "disconnect-error") {
-        return {
-            description: isZh
-                ? "断开连接失败，请稍后重试。"
-                : "Disconnect failed. Try again later.",
-            label: isZh ? "需要处理" : "Needs action",
-            state: "disconnect-error",
-            tone: "err",
-        };
-    }
-
-    if (actionState === "reconnected") {
-        return {
-            description: isZh
-                ? "该来源已重新连接，可继续导入录音。"
-                : "This source is reconnected and can import recordings.",
-            label: isZh ? "已连接" : "Connected",
-            state: "reconnected",
-            tone: "ok",
-        };
-    }
-
-    if (actionState === "disconnected") {
-        return {
-            description: isZh
-                ? "连接已断开，BetterAINote 暂不读取该来源的新录音。"
-                : "Connection is disconnected. New recordings are not imported.",
-            label: isZh ? "已断开" : "Disconnected",
-            state: "disconnected",
-            tone: "warn",
-        };
-    }
-
-    if (actionState === "saving") {
-        return {
-            description: isZh
-                ? "正在保存当前来源的连接信息。"
-                : "Saving this source connection.",
-            label: isZh ? "保存中" : "Saving",
-            state: "saving",
-            tone: "syncing",
-        };
-    }
-
-    if (actionState === "testing") {
-        return {
-            description: isZh
-                ? "正在检查当前表单中的连接信息。"
-                : "Checking the connection details in this form.",
-            label: isZh ? "测试中" : "Testing",
-            state: "testing",
-            tone: "syncing",
-        };
-    }
-
-    if (actionState === "save-error" || actionState === "test-error") {
-        return {
-            description: isZh
-                ? "当前连接信息还没有通过检查。"
-                : "The current connection details need attention.",
-            label: isZh ? "需要处理" : "Needs action",
-            state: actionState,
-            tone: "err",
-        };
-    }
-
-    if (actionState === "saved" || actionState === "test-success") {
-        return {
-            description: isZh
-                ? "当前连接信息已通过检查。"
-                : "The current connection details passed the check.",
-            label: isZh ? "连接正常" : "Ready",
-            state: actionState,
-            tone: "ok",
-        };
-    }
-
-    if (source.syncStatus === "syncing") {
-        return {
-            description: isZh
-                ? "正在从该来源读取新录音。"
-                : "Reading new recordings from this source.",
-            label: isZh ? "同步中" : "Syncing",
-            state: "syncing",
-            tone: "info",
-        };
-    }
-
-    if (
-        source.syncStatus === "error" &&
-        source.lastSyncError === "permission-denied"
-    ) {
-        return {
-            description: isZh
-                ? "当前来源没有读取新录音所需的权限，请更新授权后重试。"
-                : "This source does not have permission to read new recordings. Update its authorization and try again.",
-            label: isZh ? "需要授权" : "Permission required",
-            state: "permission",
-            tone: "err",
-        };
-    }
-
-    if (source.syncStatus === "error") {
-        return {
-            description: getPublicSyncErrorDescription(source, isZh),
-            label: isZh ? "同步失败" : "Sync failed",
-            state: "error",
-            tone: "err",
-        };
-    }
-
-    if (source.runtimeStatus === "planned") {
-        return {
-            description: isZh
-                ? "该来源还在准备中，当前不能启用、测试或保存。"
-                : "This source is still being prepared and cannot be enabled, tested, or saved yet.",
-            label: isZh ? "即将支持" : "Planned",
-            state: "planned",
-            tone: "neu",
-        };
-    }
-
-    if (source.connectionStatus === "expired") {
-        return {
-            description: isZh
-                ? "上游登录状态已过期，请更新登录信息后保存。"
-                : "The upstream sign-in has expired. Update the sign-in details, then save.",
-            label: isZh ? "需要重新登录" : "Re-auth required",
-            state: "expired",
-            tone: "warn",
-        };
-    }
-
-    if (hasSavedSetup(source) && !source.enabled) {
-        return {
-            description: isZh
-                ? "连接信息已保留，但 BetterAINote 暂不读取新录音。"
-                : "Connection details are kept, but new recordings are not imported.",
-            label: isZh ? "同步已暂停" : "Paused",
-            state: "paused",
-            tone: "warn",
-        };
-    }
-
-    if (source.connected && source.enabled) {
-        return {
-            description: isZh
-                ? "该来源已保存连接信息，可用于导入录音。"
-                : "This source has saved connection details and can import recordings.",
-            label: isZh ? "已连接" : "Connected",
-            state: "connected",
-            tone: "ok",
-        };
-    }
-
-    if (hasConfiguredSetup(source)) {
-        return {
-            description: isZh
-                ? "当前已配置部分连接信息，保存后可继续用于导入。"
-                : "Some connection details are configured. Save to continue importing.",
-            label: isZh ? "已配置" : "Configured",
-            state: "configured",
-            tone: "info",
+            busy: true,
+            label: getSourceActionBusyLabel(action.kind, isZh),
+            tone: "info" as const,
         };
     }
 
     return {
-        description: isZh
-            ? "补齐登录信息后即可保存。"
-            : "Add sign-in details, then save.",
-        label: isZh ? "待设置" : "Not configured",
-        state: "needs-setup",
-        tone: "neu",
+        busy: status.state === "syncing",
+        label: status.label,
+        tone: status.tone,
     };
 }
 
-function getSourceAuthModeBadge(mode: string, isZh: boolean) {
-    if (mode === SOURCE_OPEN_PLATFORM_AUTH_MODE) {
-        return {
-            label: isZh ? "推荐" : "Recommended",
-            tone: "recommended",
-        };
-    }
-
-    if (mode === SOURCE_WEB_SIGN_IN_AUTH_MODE) {
-        return {
-            label: isZh ? "个人" : "Personal",
-            tone: "personal",
-        };
-    }
-
-    return null;
-}
-
-function getSourceProviderDetailSubtitle(
-    source: DataSourceDisplayState,
-    isZh: boolean,
-) {
-    if (source.provider === "dingtalk-a1" && source.connected) {
-        return isZh
-            ? "m@example.com · 浏览器授权登录"
-            : "m@example.com · Browser authorization";
-    }
-
-    return isZh
-        ? "补充登录信息，保存后启用该来源。"
-        : "Add sign-in details, then save to enable this source.";
-}
-
-function shouldShowProviderStateBanner(params: {
-    actionMessage: ProviderActionMessage | null;
-    status: ProviderStatus;
-}) {
-    if (params.actionMessage) return true;
-    return !["connected", "configured", "needs-setup"].includes(
-        params.status.state,
-    );
-}
-
-function getMissingConnectionFields(
-    source: DataSourceDisplayState,
-    fields: DataSourceFormField[],
-) {
-    return fields.filter((field) => {
-        if (isAdvancedOptionalField(field)) return false;
-        if (field.kind === "switch" || field.kind === "select") return false;
-
-        if (field.target === "secret") {
-            return (
-                !source.secretsConfigured[field.key] &&
-                !String(field.value ?? "").trim()
-            );
-        }
-
-        return !String(field.value ?? "").trim();
-    });
-}
-
 function DataSourceProviderTile({
-    actionState,
-    disabled,
+    action,
     isSelected,
-    isZh,
-    language,
     onSelect,
     source,
 }: {
-    actionState: ProviderActionState;
-    disabled: boolean;
+    action: SourceAction | null;
     isSelected: boolean;
-    isZh: boolean;
-    language: "zh-CN" | "en";
     onSelect: () => void;
     source: DataSourceDisplayState;
 }) {
+    const { language } = useLanguage();
+    const isZh = language === "zh-CN";
     const displayName = getSourceProviderSettingsLabel(
         source.provider,
         language,
     );
-    const status = getProviderStatus(source, isZh, actionState);
-    const Icon = PROVIDER_ICONS[source.provider];
+    const status = getSourceStatus(source, isZh);
+    // The card has to say so itself when its own detail pane is not open.
+    const failed =
+        action?.phase === "error" && action.errorCode !== "missing-fields";
+    const displayed = failed
+        ? {
+              busy: false,
+              label: getSourceActionFailedLabel(action.kind, isZh),
+              tone: "err" as const,
+          }
+        : getDisplayedStatus(status, action, isZh);
     const assetPath = PROVIDER_ASSET_PATHS[source.provider];
+    const isDim =
+        !failed &&
+        !displayed.busy &&
+        ["expired", "needs-setup", "paused", "planned"].includes(status.state);
+
     return (
         <Button
             type="button"
-            variant={isSelected ? "secondary" : "ghost"}
+            variant="ghost"
             size="default"
-            className="grid h-auto w-full grid-cols-[28px_minmax(0,1fr)_auto] items-center justify-start gap-2.5 p-2.5 text-left whitespace-normal"
+            className={cn(
+                "grid h-auto w-full grid-cols-[28px_minmax(0,1fr)_auto] items-center justify-start gap-2.5 rounded-[10px] border border-transparent p-2.5 text-left whitespace-normal hover:bg-foreground/5",
+                isSelected &&
+                    "border-border bg-card shadow-xs hover:bg-card dark:bg-foreground/6 dark:shadow-none dark:hover:bg-foreground/6",
+            )}
             aria-controls={SOURCE_PROVIDER_DETAIL_ID}
             aria-pressed={isSelected}
-            disabled={disabled}
             onClick={onSelect}
         >
-            <span className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-border bg-background">
-                {source.provider === "iflyrec" ? (
-                    <span aria-hidden="true">讯</span>
-                ) : assetPath ? (
+            <span
+                className={cn(
+                    "flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-border bg-white text-black",
+                    isDim && "opacity-55",
+                )}
+            >
+                {assetPath ? (
                     // biome-ignore lint/performance/noImgElement: Provider cards render fixed local marks directly.
                     <img
                         src={assetPath}
@@ -583,34 +218,235 @@ function DataSourceProviderTile({
                         aria-hidden="true"
                         className={cn(
                             "block size-full object-contain",
-                            source.provider === "feishu-minutes" &&
-                                "object-cover",
+                            ["feishu-minutes", "plaud"].includes(
+                                source.provider,
+                            ) && "object-cover",
                         )}
                     />
                 ) : (
-                    <Icon aria-hidden="true" />
+                    <span aria-hidden="true">讯</span>
                 )}
             </span>
             <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="truncate font-sans text-[13px] leading-4 font-semibold">
+                <span
+                    className={cn(
+                        "font-sans text-[13px] leading-4 font-semibold",
+                        isDim && "text-muted-foreground",
+                    )}
+                >
                     {displayName}
                 </span>
-                <span className="truncate font-mono text-[11.5px] leading-4 font-medium text-muted-foreground">
+                <span className="font-mono text-[11.5px] leading-4 font-medium text-muted-foreground">
                     {getSourceProviderStatusHint(source, language) ??
                         (isZh ? "录音来源" : "Recording source")}
                 </span>
             </span>
-            <Badge
-                variant={getProviderStatusBadgeVariant(status.tone)}
-                className="justify-self-end"
-                role="status"
-                aria-label={`${displayName}: ${status.label}`}
-            >
-                <ProviderStatusIndicator tone={status.tone} />
-                {status.label}
-            </Badge>
+            <SourceStatusBadge
+                busy={displayed.busy}
+                className="h-[18px] justify-self-end px-[7px] text-[10.5px]"
+                label={displayed.label}
+                muted={isDim}
+                providerName={displayName}
+                tone={displayed.tone}
+            />
         </Button>
     );
+}
+
+function SourceBanner({
+    action,
+    description,
+    title,
+    tone,
+}: {
+    action?: ReactNode;
+    description: string;
+    title: string;
+    tone: SourceTone;
+}) {
+    const Icon =
+        tone === "err"
+            ? AlertCircle
+            : tone === "warn"
+              ? TriangleAlert
+              : tone === "ok"
+                ? CheckCircle2
+                : Info;
+
+    return (
+        <Alert
+            layout="inline"
+            role={tone === "err" ? "alert" : "status"}
+            aria-label={title}
+            aria-live={tone === "err" ? "assertive" : "polite"}
+            className={cn(
+                "mb-4 flex-wrap gap-3 rounded-[10px] px-3.5 py-3 text-foreground",
+                tone === "err" && "border-destructive/26 bg-destructive/8",
+                tone === "warn" &&
+                    "border-[var(--signal-warning)]/30 bg-[var(--signal-warning)]/10",
+                tone === "ok" &&
+                    "border-[var(--signal-success)]/26 bg-[var(--signal-success)]/8",
+                (tone === "info" || tone === "neu") &&
+                    "border-[var(--signal-info)]/26 bg-[var(--signal-info)]/8",
+            )}
+        >
+            <Icon
+                aria-hidden="true"
+                className={cn(
+                    "size-4 flex-none",
+                    tone === "err" && "text-destructive!",
+                    tone === "warn" && "text-[var(--signal-warning)]!",
+                    tone === "ok" && "text-[var(--signal-success)]!",
+                    (tone === "info" || tone === "neu") &&
+                        "text-[var(--signal-info)]!",
+                )}
+            />
+            <div className="min-w-0 flex-1 basis-48">
+                <AlertTitle className="line-clamp-none text-[13px] font-semibold">
+                    {title}
+                </AlertTitle>
+                <AlertDescription className="mt-0.5 text-xs text-muted-foreground">
+                    {description}
+                </AlertDescription>
+            </div>
+            {action}
+        </Alert>
+    );
+}
+
+/** Dashed note closing the detail pane for sources with nothing to import. */
+function SourceNote({ description, title }: Record<string, string>) {
+    return (
+        <Empty className="mt-4 flex-none rounded-[10px] border border-dashed border-border p-[18px] md:p-[18px]">
+            <EmptyHeader>
+                <EmptyTitle className="text-[13px]">{title}</EmptyTitle>
+                <EmptyDescription className="text-xs">
+                    {description}
+                </EmptyDescription>
+            </EmptyHeader>
+        </Empty>
+    );
+}
+
+function SourceAuthModePicker({
+    disabled,
+    onChange,
+    source,
+}: {
+    disabled: boolean;
+    onChange: (mode: string) => void;
+    source: DataSourceDisplayState;
+}) {
+    const { language } = useLanguage();
+    const isZh = language === "zh-CN";
+
+    return (
+        <ToggleGroup
+            aria-label={isZh ? "选择登录方式" : "Select auth mode"}
+            disabled={disabled}
+            onValueChange={(mode) => {
+                if (mode) onChange(mode);
+            }}
+            className="mb-[18px] grid w-full grid-cols-1 items-stretch sm:grid-cols-2"
+            spacing={2}
+            type="single"
+            value={source.authMode}
+            variant="outline"
+        >
+            {source.authModes.map((mode) => {
+                const isOpenPlatform = mode === SOURCE_OPEN_PLATFORM_AUTH_MODE;
+
+                return (
+                    <ToggleGroupItem
+                        key={mode}
+                        disabled={disabled}
+                        className="h-auto flex-col items-start justify-start gap-1 rounded-[10px] bg-card px-3.5 py-3 text-left whitespace-normal data-[state=on]:border-primary/55 data-[state=on]:bg-card data-[state=on]:ring-3 data-[state=on]:ring-primary/14 dark:bg-foreground/4 dark:data-[state=on]:bg-foreground/4"
+                        value={mode}
+                    >
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-semibold text-foreground">
+                            {getSourceAuthModeDisplayLabel(mode, language)}
+                            <Badge
+                                variant="outline"
+                                className={cn(
+                                    "rounded-[4px] bg-muted px-1.5 font-mono text-[10px] text-muted-foreground",
+                                    isOpenPlatform &&
+                                        "border-primary/30 bg-primary/14 text-primary",
+                                )}
+                            >
+                                {isOpenPlatform
+                                    ? isZh
+                                        ? "推荐"
+                                        : "Recommended"
+                                    : isZh
+                                      ? "个人"
+                                      : "Personal"}
+                            </Badge>
+                        </span>
+                        <span className="text-[11.5px] leading-normal font-medium text-muted-foreground">
+                            {isOpenPlatform
+                                ? isZh
+                                    ? "使用企业应用的授权信息，可以导入录音。"
+                                    : "Uses your workspace app's authorization and can import recordings."
+                                : isZh
+                                  ? "使用个人网页登录信息，目前只能验证连接，不能导入录音。"
+                                  : "Uses your own web sign-in. It can be verified but cannot import recordings yet."}
+                        </span>
+                    </ToggleGroupItem>
+                );
+            })}
+        </ToggleGroup>
+    );
+}
+
+function getReconnectCopy(status: SourceStatus, isZh: boolean) {
+    if (status.state === "needs-setup") {
+        return isZh
+            ? [
+                  "连接来源",
+                  "验证上面填写的信息，通过后保存并启用同步",
+                  "保存并连接",
+              ]
+            : [
+                  "Connect source",
+                  "Verify the details above, then save and enable syncing.",
+                  "Save and connect",
+              ];
+    }
+
+    if (status.state === "paused") {
+        return isZh
+            ? ["重新启用", "验证登录信息，通过后恢复后台读取", "重新启用"]
+            : [
+                  "Enable again",
+                  "Verify the sign-in details, then resume background reads.",
+                  "Enable",
+              ];
+    }
+
+    if (status.state === "expired") {
+        return isZh
+            ? ["重新登录", "用上面填写的新登录信息替换已过期的会话", "重新登录"]
+            : [
+                  "Sign in again",
+                  "Replace the expired session with the new details above.",
+                  "Sign in again",
+              ];
+    }
+
+    return isZh
+        ? ["重新连接", "重新验证当前登录信息，并清除上次同步的错误", "重新连接"]
+        : [
+              "Reconnect",
+              "Verify the current sign-in details and clear the last sync error.",
+              "Reconnect",
+          ];
+}
+
+function formatSyncInterval(intervalSeconds: number, isZh: boolean) {
+    const minutes = Math.max(1, Math.round(intervalSeconds / 60));
+    return isZh
+        ? `每 ${minutes} 分钟读取一次新录音`
+        : `Read new recordings every ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
 export function DataSourcesSection({
@@ -621,56 +457,47 @@ export function DataSourcesSection({
     const { language } = useLanguage();
     const isZh = language === "zh-CN";
     const {
+        actions,
         disconnectSourceSettings,
         isLoading,
-        loadError,
+        loadFailed,
+        orderedSavedSources,
         orderedSources,
-        refreshSources,
         reconnectSourceSettings,
-        savingProvider,
-        secretDrafts,
+        refreshSources,
+        rejectAction,
         saveSourceSettings,
-        sourceActionProviders,
+        secretDrafts,
+        syncSource,
         testSourceSettings,
         updateField,
         updateSource,
-    } = useDataSourcesSettings(language);
+    } = useDataSourcesSettings();
+    const { settings: syncSettings } = useSyncSettingsStore();
     const [selectedProvider, setSelectedProvider] =
         useState<SourceProvider | null>(null);
-    const [providerActionMessages, setProviderActionMessages] = useState<
-        Partial<Record<SourceProvider, ProviderActionMessage>>
-    >({});
     const restoredProviderRef = useRef(false);
     const providerDetailRef = useRef<HTMLElement | null>(null);
 
-    const providerActionIsBusy = Object.values(providerActionMessages).some(
-        (message) =>
-            message?.state === "testing" ||
-            message?.state === "saving" ||
-            message?.state === "reconnecting" ||
-            message?.state === "disconnecting",
-    );
-    const sourceActionIsBusy = Object.values(sourceActionProviders).some(
-        Boolean,
-    );
-    const isDataSourcesBusy = Boolean(
-        savingProvider || providerActionIsBusy || sourceActionIsBusy,
-    );
     const selectedSource =
         orderedSources.find((source) => source.provider === selectedProvider) ??
         orderedSources[0] ??
         null;
-    const selectedSourceDisplayName = selectedSource
-        ? getSourceProviderSettingsLabel(selectedSource.provider, language)
-        : "";
+    const savedSource =
+        orderedSavedSources.find(
+            (source) => source.provider === selectedSource?.provider,
+        ) ?? null;
 
-    useSettingsSectionBusy("data-sources", isDataSourcesBusy);
+    // A running sync continues on the server, so it does not hold the dialog.
+    useSettingsSectionBusy(
+        "data-sources",
+        Object.values(actions).some(
+            (action) => action?.phase === "busy" && action.kind !== "sync",
+        ),
+    );
 
     useEffect(() => {
-        if (orderedSources.length === 0) {
-            setSelectedProvider(null);
-            return;
-        }
+        if (orderedSources.length === 0) return;
 
         if (!restoredProviderRef.current) {
             restoredProviderRef.current = true;
@@ -689,14 +516,7 @@ export function DataSourcesSection({
             }
         }
 
-        if (
-            !selectedProvider ||
-            !orderedSources.some(
-                (source) => source.provider === selectedProvider,
-            )
-        ) {
-            setSelectedProvider(orderedSources[0].provider);
-        }
+        if (!selectedProvider) setSelectedProvider(orderedSources[0].provider);
     }, [orderedSources, selectedProvider]);
 
     useEffect(() => {
@@ -715,294 +535,435 @@ export function DataSourcesSection({
         node.scrollLeft = 0;
     }, [selectedSource?.provider]);
 
-    const setProviderActionMessage = (
-        provider: SourceProvider,
-        message: ProviderActionMessage | null,
+    const loadErrorAlert = loadFailed ? (
+        <Alert variant="destructiveSoft" density="comfortable" className="mb-4">
+            <AlertCircle aria-hidden="true" />
+            <AlertTitle>{isZh ? "加载失败" : "Load failed"}</AlertTitle>
+            <AlertDescription>
+                <span>
+                    {isZh
+                        ? "没有读到数据源状态，请重试。"
+                        : "Data source status could not be loaded. Try again."}
+                </span>
+                <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    className="mt-3 flex"
+                    disabled={isLoading}
+                    onClick={() => void refreshSources()}
+                >
+                    <RotateCw data-icon="inline-start" aria-hidden="true" />
+                    {isZh ? "重试" : "Retry"}
+                </Button>
+            </AlertDescription>
+        </Alert>
+    ) : null;
+
+    const providerDetailTitleId = selectedSource
+        ? `data-source-${selectedSource.provider}-title`
+        : undefined;
+    const selectedAction = selectedSource
+        ? (actions[selectedSource.provider] ?? null)
+        : null;
+    const formBusy =
+        selectedAction?.phase === "busy" && selectedAction.kind !== "sync";
+
+    const renderDetail = (
+        source: DataSourceDisplayState,
+        saved: DataSourceDisplayState,
     ) => {
-        setProviderActionMessages((current) => {
-            if (!message) {
-                const { [provider]: _removed, ...rest } = current;
-                return rest;
-            }
-
-            return { ...current, [provider]: message };
-        });
-    };
-
-    const scheduleProviderActionMessageReset = (provider: SourceProvider) => {
-        window.setTimeout(() => setProviderActionMessage(provider, null), 2600);
-    };
-
-    const hasFreshSecretDraft = (source: DataSourceDisplayState) =>
-        Object.values(secretDrafts[source.provider] ?? {}).some(
-            (value) => value.trim().length > 0,
+        const displayName = getSourceProviderSettingsLabel(
+            source.provider,
+            language,
         );
-
-    const handleSaveSource = async (source: DataSourceDisplayState) => {
-        if (isDataSourcesBusy) return;
-
-        if (source.runtimeStatus === "planned") {
-            setProviderActionMessage(source.provider, {
-                description: isZh
-                    ? "该来源还在准备中，当前不能保存配置。"
-                    : "This source is still being prepared and cannot be saved yet.",
-                state: "save-error",
-                title: isZh ? "暂不可保存" : "Save unavailable",
-            });
-            scheduleProviderActionMessageReset(source.provider);
-            return;
-        }
-
-        setProviderActionMessage(source.provider, {
-            description: isZh
-                ? "正在保存当前来源的连接信息。"
-                : "Saving this source connection.",
-            state: "saving",
-            title: isZh ? "保存中" : "Saving",
-        });
-
-        const saved = await saveSourceSettings(source);
-        setProviderActionMessage(source.provider, {
-            description: saved
-                ? isZh
-                    ? "连接信息已保存，稍后导入会使用最新设置。"
-                    : "Connection details are saved and will be used for future imports."
-                : isZh
-                  ? "保存失败，请检查连接信息后重试。"
-                  : "Save failed. Check the connection details and try again.",
-            state: saved ? "saved" : "save-error",
-            title: saved
-                ? isZh
-                    ? "已保存"
-                    : "Saved"
-                : isZh
-                  ? "保存失败"
-                  : "Save failed",
-        });
-        scheduleProviderActionMessageReset(source.provider);
-    };
-
-    const handleTestSource = async (source: DataSourceDisplayState) => {
-        if (isDataSourcesBusy) return;
-
-        if (source.runtimeStatus === "planned") {
-            setProviderActionMessage(source.provider, {
-                description: isZh
-                    ? "该来源还在准备中，当前不能测试连接。"
-                    : "This source is still being prepared and cannot be tested yet.",
-                state: "test-error",
-                title: isZh ? "暂不可测试" : "Test unavailable",
-            });
-            scheduleProviderActionMessageReset(source.provider);
-            return;
-        }
-
-        const primaryFields = getProviderFormFields(
+        const status = getSourceStatus(saved, isZh);
+        const displayed = getDisplayedStatus(status, selectedAction, isZh);
+        const actionMessage = getSourceActionMessage(selectedAction, isZh);
+        const interactionDisabled = status.state === "planned" || formBusy;
+        const fields = getProviderFormFields(
             source,
             secretDrafts,
             language,
             "settings",
-        ).filter((field) => !isAdvancedOptionalField(field));
-        const missingFields = getMissingConnectionFields(source, primaryFields);
-
-        if (missingFields.length > 0) {
-            setProviderActionMessage(source.provider, {
-                description: isZh
-                    ? "请先补齐登录信息，再测试连接。"
-                    : "Add the required sign-in details before testing.",
-                state: "test-error",
-                title: isZh ? "信息不完整" : "Missing details",
-            });
-            scheduleProviderActionMessageReset(source.provider);
-            return;
-        }
-
-        setProviderActionMessage(source.provider, {
-            description: isZh
-                ? "正在使用当前表单信息测试连接，不会保存配置。"
-                : "Testing the current form details without saving them.",
-            state: "testing",
-            title: isZh ? "测试中" : "Testing",
-        });
-
-        const result = await testSourceSettings(source);
-        setProviderActionMessage(source.provider, {
-            description: result.ok
-                ? isZh
-                    ? "连接测试通过。测试不会保存当前连接信息。"
-                    : "Connection test passed. Testing does not save these settings."
-                : (result.message ??
-                  (isZh
-                      ? "连接测试失败，请检查登录信息后重试。"
-                      : "Connection test failed. Check the sign-in details and try again.")),
-            state: result.ok ? "test-success" : "test-error",
-            title: result.ok
-                ? isZh
-                    ? "连接测试通过"
-                    : "Connection test passed"
-                : isZh
-                  ? "连接测试失败"
-                  : "Connection test failed",
-        });
-        scheduleProviderActionMessageReset(source.provider);
-    };
-
-    const handleReconnectSource = async (source: DataSourceDisplayState) => {
-        if (isDataSourcesBusy) return;
-
-        if (source.runtimeStatus === "planned") {
-            setProviderActionMessage(source.provider, {
-                description: isZh
-                    ? "该来源还在准备中，当前不能重新连接。"
-                    : "This source is still being prepared and cannot reconnect yet.",
-                state: "reconnect-error",
-                title: isZh ? "暂不可重新连接" : "Reconnect unavailable",
-            });
-            scheduleProviderActionMessageReset(source.provider);
-            return;
-        }
-
-        if (!hasSavedSetup(source) && !hasFreshSecretDraft(source)) {
-            setProviderActionMessage(source.provider, {
-                description: isZh
-                    ? "请先补齐登录信息或保存连接信息，再重新连接。"
-                    : "Add or save sign-in details before reconnecting.",
-                state: "reconnect-error",
-                title: isZh ? "需要登录信息" : "Sign-in details required",
-            });
-            scheduleProviderActionMessageReset(source.provider);
-            return;
-        }
-
-        setProviderActionMessage(source.provider, {
-            description: isZh
-                ? "正在重新启用并检查当前来源的连接信息。"
-                : "Re-enabling and checking this source connection.",
-            state: "reconnecting",
-            title: isZh ? "重新连接中" : "Reconnecting",
-        });
-
-        const reconnected = await reconnectSourceSettings(source);
-        setProviderActionMessage(source.provider, {
-            description: reconnected
-                ? isZh
-                    ? "来源已重新连接，后续会继续读取新录音。"
-                    : "Source reconnected. Future imports can continue."
-                : isZh
-                  ? "重新连接失败，请检查登录信息后重试。"
-                  : "Reconnect failed. Check the sign-in details and try again.",
-            state: reconnected ? "reconnected" : "reconnect-error",
-            title: reconnected
-                ? isZh
-                    ? "已重新连接"
-                    : "Reconnected"
-                : isZh
-                  ? "重新连接失败"
-                  : "Reconnect failed",
-        });
-        scheduleProviderActionMessageReset(source.provider);
-    };
-
-    const handleDisconnectSource = async (source: DataSourceDisplayState) => {
-        if (isDataSourcesBusy) return;
-
-        if (source.runtimeStatus === "planned") {
-            setProviderActionMessage(source.provider, {
-                description: isZh
-                    ? "该来源还在准备中，当前不能断开连接。"
-                    : "This source is still being prepared and cannot disconnect yet.",
-                state: "disconnect-error",
-                title: isZh ? "暂不可断开" : "Disconnect unavailable",
-            });
-            scheduleProviderActionMessageReset(source.provider);
-            return;
-        }
-
-        setProviderActionMessage(source.provider, {
-            description: isZh
-                ? "正在断开当前来源连接。"
-                : "Disconnecting this source.",
-            state: "disconnecting",
-            title: isZh ? "断开中" : "Disconnecting",
-        });
-
-        const disconnected = await disconnectSourceSettings(source);
-        setProviderActionMessage(source.provider, {
-            description: disconnected
-                ? isZh
-                    ? "连接已断开，已暂停读取该来源的新录音。"
-                    : "Connection disconnected. New imports are paused."
-                : isZh
-                  ? "断开连接失败，请稍后重试。"
-                  : "Disconnect failed. Try again later.",
-            state: disconnected ? "disconnected" : "disconnect-error",
-            title: disconnected
-                ? isZh
-                    ? "已断开连接"
-                    : "Disconnected"
-                : isZh
-                  ? "断开连接失败"
-                  : "Disconnect failed",
-        });
-        scheduleProviderActionMessageReset(source.provider);
-    };
-
-    const providerFields = useMemo(() => {
-        if (!selectedSource) return [];
-        return getProviderFormFields(
-            selectedSource,
-            secretDrafts,
-            language,
-            "settings",
         );
-    }, [language, secretDrafts, selectedSource]);
-    const primaryFields = providerFields.filter(
-        (field) =>
-            !isAdvancedOptionalField(field) && !isTitleWritebackField(field),
-    );
-    const advancedFields = providerFields.filter(isAdvancedOptionalField);
-    const titleWritebackFields = providerFields.filter(isTitleWritebackField);
-    const actionMessage = selectedSource
-        ? (providerActionMessages[selectedSource.provider] ?? null)
-        : null;
-    const selectedSourceAction = selectedSource
-        ? (sourceActionProviders[selectedSource.provider] ?? null)
-        : null;
-    const actionState: ProviderActionState =
-        selectedSource && savingProvider === selectedSource.provider
-            ? "saving"
-            : (selectedSourceAction ?? actionMessage?.state ?? "idle");
-    const status = selectedSource
-        ? getProviderStatus(selectedSource, isZh, actionState)
-        : null;
-    const interactionDisabled =
-        !selectedSource ||
-        selectedSource.runtimeStatus === "planned" ||
-        actionState === "testing" ||
-        actionState === "saving" ||
-        actionState === "reconnecting" ||
-        actionState === "disconnecting";
-    const serviceAddress = selectedSource
-        ? getProviderServiceAddressDisplay(selectedSource, language)
-        : null;
-    const displayedServiceAddress =
-        selectedSource?.provider === "dingtalk-a1" && serviceAddress
-            ? {
-                  ...serviceAddress,
-                  label: "base URL",
-                  value: "https://alidocs.dingtalk.com",
-                  description: isZh ? "钉钉 API 域名" : "DingTalk API domain",
-              }
-            : serviceAddress;
-    const providerDetailTitleId = selectedSource
-        ? `data-source-${selectedSource.provider}-title`
-        : undefined;
-    const automaticUpdatesFieldId = selectedSource
-        ? `${selectedSource.provider}-automatic-updates`
-        : undefined;
-    const automaticUpdatesDescriptionId = automaticUpdatesFieldId
-        ? `${automaticUpdatesFieldId}-description`
-        : undefined;
+        const titleWritebackField = fields.find(
+            (field) => field.key === "syncTitleToSource",
+        );
+        const advancedFields = fields.filter(
+            (field) => field.id === "source-org-id",
+        );
+        const primaryFields = fields.filter(
+            (field) =>
+                field !== titleWritebackField &&
+                !advancedFields.includes(field),
+        );
+        const serviceAddress = providerUsesCustomServerSelector(source.provider)
+            ? null
+            : getProviderServiceAddressDisplay(source, language);
+        const [reconnectTitle, reconnectDescription, reconnectLabel] =
+            getReconnectCopy(status, isZh);
+        const isAction = (
+            kind: SourceAction["kind"],
+            phase: SourceAction["phase"],
+        ) => selectedAction?.kind === kind && selectedAction.phase === phase;
+        const hasMissingFields =
+            getMissingSourceFields(source, fields).length > 0;
+        const setEnabled = (enabled: boolean) =>
+            updateSource(source.provider, (current) => ({
+                ...current,
+                enabled,
+            }));
+
+        const testSource = () => {
+            if (hasMissingFields) rejectAction(source.provider, "test");
+            else void testSourceSettings(source);
+        };
+        const reconnectSource = () => {
+            if (hasMissingFields) rejectAction(source.provider, "reconnect");
+            else void reconnectSourceSettings(source);
+        };
+        const focusSignInField = () => {
+            const field = fields.find(
+                (candidate) =>
+                    candidate.target === "secret" && !candidate.readOnly,
+            );
+            if (field) {
+                document
+                    .getElementById(`${source.provider}-${field.id}`)
+                    ?.focus();
+            }
+        };
+        const renderField = (field: DataSourceFormField) => (
+            <DataSourceFieldControl
+                disabled={interactionDisabled}
+                field={field}
+                fieldId={`${source.provider}-${field.id}`}
+                key={field.id}
+                onValueChange={(nextField, value) =>
+                    updateField(source, nextField, value)
+                }
+                variant="sourceProviderDetail"
+            />
+        );
+
+        const canRetrySync =
+            ["error", "permission"].includes(status.state) ||
+            isAction("sync", "error");
+        const bannerAction = canRetrySync ? (
+            <SettingsActionButton
+                variant="default"
+                onClick={() => void syncSource(source)}
+            >
+                {isZh ? "重试同步" : "Retry sync"}
+            </SettingsActionButton>
+        ) : status.state === "expired" && !actionMessage ? (
+            <SettingsActionButton variant="default" onClick={focusSignInField}>
+                {isZh ? "填写登录信息" : "Update sign-in"}
+            </SettingsActionButton>
+        ) : null;
+        const enabledId = `${source.provider}-enabled`;
+        const automaticUpdatesId = `${source.provider}-automatic-updates`;
+        const titleWritebackId = titleWritebackField
+            ? `${source.provider}-${titleWritebackField.id}`
+            : undefined;
+
+        return (
+            <>
+                <header className="mb-[18px] flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                        <h3
+                            id={providerDetailTitleId}
+                            className="text-lg! leading-[25px]! font-semibold"
+                        >
+                            {displayName}
+                        </h3>
+                        <p className="mt-1 text-[12.5px]! leading-normal text-muted-foreground">
+                            {[
+                                getSourceAuthModeDisplayLabel(
+                                    source.authMode,
+                                    language,
+                                ),
+                                saved.connected && saved.recordingCount
+                                    ? isZh
+                                        ? `已导入 ${saved.recordingCount} 条录音`
+                                        : `${saved.recordingCount} imported`
+                                    : null,
+                            ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                        </p>
+                    </div>
+                    <SourceStatusBadge
+                        aria-live="polite"
+                        busy={displayed.busy}
+                        className="h-6 px-2.5 text-[11.5px]"
+                        label={displayed.label}
+                        providerName={displayName}
+                        tone={displayed.tone}
+                    />
+                </header>
+
+                {loadErrorAlert}
+
+                {actionMessage ? (
+                    <SourceBanner {...actionMessage} action={bannerAction} />
+                ) : status.state !== "connected" &&
+                  selectedAction?.phase !== "busy" ? (
+                    <SourceBanner
+                        {...status}
+                        action={bannerAction}
+                        tone={status.tone === "ok" ? "info" : status.tone}
+                    />
+                ) : isAction("sync", "busy") ? (
+                    <SourceBanner
+                        description={
+                            isZh
+                                ? "正在读取所有已启用来源的新录音，完成后会自动更新。"
+                                : "Reading new recordings from every enabled source. This updates when it finishes."
+                        }
+                        title={
+                            isZh ? "正在拉取最新录音" : "Fetching recordings"
+                        }
+                        tone="info"
+                    />
+                ) : null}
+
+                {source.authModes.length > 1 ? (
+                    <SourceAuthModePicker
+                        disabled={interactionDisabled}
+                        onChange={(authMode) =>
+                            updateSource(source.provider, (current) => ({
+                                ...current,
+                                authMode,
+                            }))
+                        }
+                        source={source}
+                    />
+                ) : null}
+
+                <FieldGroup className="gap-0">
+                    {serviceAddress
+                        ? renderField({
+                              description:
+                                  serviceAddress.description ?? undefined,
+                              id: "base-url",
+                              key: "baseUrl",
+                              kind: "text",
+                              label: serviceAddress.label,
+                              readOnly: serviceAddress.readOnly,
+                              target: "root",
+                              value: serviceAddress.value,
+                          })
+                        : null}
+                    {primaryFields.map(renderField)}
+                    {advancedFields.length > 0 ? (
+                        <p className="pt-4 text-xs! font-semibold text-muted-foreground">
+                            {isZh ? "高级选项（可选）" : "Advanced (optional)"}
+                        </p>
+                    ) : null}
+                    {advancedFields.map(renderField)}
+                </FieldGroup>
+
+                <Separator className="my-3" />
+
+                <FieldGroup className="gap-0">
+                    <SettingsRow
+                        controlId={automaticUpdatesId}
+                        description={
+                            syncSettings.autoSyncEnabled
+                                ? formatSyncInterval(
+                                      syncSettings.syncIntervalSeconds,
+                                      isZh,
+                                  )
+                                : isZh
+                                  ? "「杂项」里的自动同步已关闭，只能手动同步"
+                                  : "Auto sync is off under Misc, so only manual syncs run"
+                        }
+                        label={isZh ? "自动更新" : "Automatic updates"}
+                    >
+                        <Switch
+                            id={automaticUpdatesId}
+                            aria-describedby={`${automaticUpdatesId}-description`}
+                            checked={source.enabled}
+                            disabled={interactionDisabled}
+                            onCheckedChange={setEnabled}
+                        />
+                    </SettingsRow>
+                    {titleWritebackField ? (
+                        <SettingsRow
+                            controlId={titleWritebackId}
+                            description={
+                                isZh
+                                    ? `本机重命名录音后，把新标题写回 ${displayName}`
+                                    : `After renaming locally, write the new title back to ${displayName}.`
+                            }
+                            label={
+                                isZh
+                                    ? "标题更新回来源"
+                                    : "Title updates to source"
+                            }
+                        >
+                            <Switch
+                                id={titleWritebackId}
+                                aria-describedby={`${titleWritebackId}-description`}
+                                checked={Boolean(titleWritebackField.value)}
+                                disabled={interactionDisabled}
+                                onCheckedChange={(checked) =>
+                                    updateField(
+                                        source,
+                                        titleWritebackField,
+                                        checked,
+                                    )
+                                }
+                            />
+                        </SettingsRow>
+                    ) : null}
+                    <SettingsRow
+                        controlId={enabledId}
+                        description={
+                            isZh
+                                ? "关闭并保存后，不再从此来源读取任何新录音"
+                                : "Turn off and save to stop reading new recordings from this source."
+                        }
+                        label={isZh ? "启用同步" : "Enable sync"}
+                    >
+                        <Switch
+                            id={enabledId}
+                            aria-describedby={`${enabledId}-description`}
+                            checked={source.enabled}
+                            disabled={interactionDisabled}
+                            onCheckedChange={setEnabled}
+                        />
+                    </SettingsRow>
+                </FieldGroup>
+
+                <Separator className="my-3" />
+
+                <SettingsActions
+                    disabled={interactionDisabled}
+                    errorLabel={isZh ? "保存失败" : "Save failed"}
+                    label={isZh ? "测试与保存" : "Test and save"}
+                    onSave={() => void saveSourceSettings(source)}
+                    saveLabel={isZh ? "保存" : "Save"}
+                    state={
+                        selectedAction?.kind !== "save"
+                            ? "idle"
+                            : selectedAction.phase === "busy"
+                              ? "saving"
+                              : selectedAction.phase === "done"
+                                ? "saved"
+                                : "error"
+                    }
+                >
+                    <SettingsActionButton
+                        variant="outline"
+                        aria-busy={isAction("test", "busy")}
+                        disabled={interactionDisabled}
+                        onClick={testSource}
+                    >
+                        {isAction("test", "busy")
+                            ? isZh
+                                ? "测试中"
+                                : "Testing"
+                            : isAction("test", "done")
+                              ? isZh
+                                  ? "连接正常"
+                                  : "Ready"
+                              : isZh
+                                ? "测试连接"
+                                : "Test"}
+                        {isAction("test", "busy") ? (
+                            <Spinner size="2xs" aria-hidden="true" />
+                        ) : null}
+                    </SettingsActionButton>
+                </SettingsActions>
+
+                <FieldGroup className="mt-3 gap-0">
+                    <SettingsRow
+                        description={reconnectDescription}
+                        label={reconnectTitle}
+                    >
+                        <SettingsActionButton
+                            variant={
+                                ["needs-setup", "paused"].includes(status.state)
+                                    ? "default"
+                                    : "outline"
+                            }
+                            aria-busy={isAction("reconnect", "busy")}
+                            disabled={interactionDisabled}
+                            onClick={reconnectSource}
+                        >
+                            {isAction("reconnect", "busy")
+                                ? isZh
+                                    ? "连接中"
+                                    : "Connecting"
+                                : reconnectLabel}
+                            {isAction("reconnect", "busy") ? (
+                                <Spinner size="2xs" aria-hidden="true" />
+                            ) : null}
+                        </SettingsActionButton>
+                    </SettingsRow>
+                    {saved.enabled || hasSavedSecrets(saved) ? (
+                        <SettingsRow
+                            description={
+                                isZh
+                                    ? `删除已保存的 ${displayName} 登录信息；已导入的录音会保留`
+                                    : `Delete the saved ${displayName} sign-in details. Imported recordings stay.`
+                            }
+                            label={isZh ? "断开连接" : "Disconnect"}
+                        >
+                            <SettingsActionButton
+                                variant="outline"
+                                className="text-destructive hover:text-destructive"
+                                aria-busy={isAction("disconnect", "busy")}
+                                disabled={interactionDisabled}
+                                onClick={() =>
+                                    void disconnectSourceSettings(source)
+                                }
+                            >
+                                {isAction("disconnect", "busy")
+                                    ? isZh
+                                        ? "断开中"
+                                        : "Disconnecting"
+                                    : isZh
+                                      ? "断开连接"
+                                      : "Disconnect"}
+                                {isAction("disconnect", "busy") ? (
+                                    <Spinner size="2xs" aria-hidden="true" />
+                                ) : null}
+                            </SettingsActionButton>
+                        </SettingsRow>
+                    ) : null}
+                </FieldGroup>
+
+                {status.state === "connected-empty" ? (
+                    <SourceNote
+                        title={
+                            isZh
+                                ? "这个来源还没有录音"
+                                : "No recordings from this source yet"
+                        }
+                        description={
+                            isZh
+                                ? "录制后会在下次同步时出现在录音列表里。"
+                                : "New recordings show up in the library after the next sync."
+                        }
+                    />
+                ) : status.state === "paused" ? (
+                    <SourceNote
+                        title={isZh ? "同步已暂停" : "Sync is paused"}
+                        description={
+                            isZh
+                                ? "打开「启用同步」并保存，或点「重新启用」即可恢复。"
+                                : "Turn on Enable sync and save, or choose Enable to resume."
+                        }
+                    />
+                ) : null}
+            </>
+        );
+    };
+
     return (
         <div
             ref={scrollRef}
@@ -1013,7 +974,6 @@ export function DataSourcesSection({
                 <Select
                     id="data-source-provider-select"
                     aria-label={isZh ? "选择数据源" : "Select a data source"}
-                    disabled={isDataSourcesBusy}
                     options={orderedSources.map((source) => ({
                         label: getSourceProviderSettingsLabel(
                             source.provider,
@@ -1021,20 +981,10 @@ export function DataSourcesSection({
                         ),
                         value: source.provider,
                     }))}
-                    placeholder={
-                        isLoading
-                            ? isZh
-                                ? "正在读取来源"
-                                : "Loading sources"
-                            : isZh
-                              ? "选择数据源"
-                              : "Select a data source"
-                    }
-                    value={selectedProvider ?? ""}
+                    placeholder={isZh ? "选择数据源" : "Select a data source"}
+                    value={selectedSource?.provider ?? ""}
                     onValueChange={(value) => {
-                        if (isSourceProvider(value)) {
-                            setSelectedProvider(value);
-                        }
+                        if (isSourceProvider(value)) setSelectedProvider(value);
                     }}
                 />
             </div>
@@ -1042,42 +992,37 @@ export function DataSourcesSection({
                 className="hidden min-h-0 flex-col gap-1.5 overflow-y-auto border-r border-border bg-secondary/30 px-3.5 py-4 sm:flex"
                 aria-label={isZh ? "数据源列表" : "Data source list"}
             >
-                <h2 className="px-2 pt-1 pb-2 text-xs font-medium text-muted-foreground uppercase">
+                <h2 className="px-2 pt-1 pb-2 font-mono text-[11px]! font-semibold tracking-[.08em]! text-muted-foreground! uppercase">
                     {isZh ? "来源" : "Data Sources"} ·{" "}
-                    {isLoading ? "..." : orderedSources.length}
+                    {orderedSavedSources.length || "…"}
                 </h2>
 
-                {loadError ? (
-                    <Alert
-                        variant="destructiveSoft"
-                        density="comfortable"
-                        role="alert"
-                        className="mb-4"
-                    >
-                        <AlertCircle aria-hidden="true" />
-                        <AlertTitle>
-                            {isZh ? "加载失败" : "Load failed"}
-                        </AlertTitle>
-                        <AlertDescription>
-                            <span>{loadError}</span>
-                            <Button
-                                type="button"
-                                variant="default"
-                                size="sm"
-                                className="mt-3"
-                                onClick={() => void refreshSources()}
-                            >
-                                <RotateCw
-                                    data-icon="inline-start"
-                                    aria-hidden="true"
-                                />
-                                {isZh ? "重试" : "Retry"}
-                            </Button>
-                        </AlertDescription>
-                    </Alert>
-                ) : null}
+                {orderedSavedSources.map((source) => (
+                    <DataSourceProviderTile
+                        action={actions[source.provider] ?? null}
+                        isSelected={
+                            source.provider === selectedSource?.provider
+                        }
+                        key={source.provider}
+                        onSelect={() => setSelectedProvider(source.provider)}
+                        source={source}
+                    />
+                ))}
+            </aside>
 
-                {isLoading && orderedSources.length === 0 ? (
+            <section
+                ref={providerDetailRef}
+                id={SOURCE_PROVIDER_DETAIL_ID}
+                aria-labelledby={providerDetailTitleId}
+                data-panel="source-provider-detail"
+                className="min-h-0 overflow-y-auto px-4 py-4 [overscroll-behavior:contain] sm:px-5 sm:py-[22px] lg:px-[26px]"
+                aria-busy={formBusy}
+            >
+                {selectedSource && savedSource ? (
+                    renderDetail(selectedSource, savedSource)
+                ) : loadErrorAlert ? (
+                    loadErrorAlert
+                ) : (
                     <Empty className="mt-4 flex-none">
                         <EmptyHeader>
                             <EmptyTitle>
@@ -1087,660 +1032,6 @@ export function DataSourcesSection({
                                 {isZh
                                     ? "请稍候，正在读取已保存的数据源状态。"
                                     : "Reading saved data source status."}
-                            </EmptyDescription>
-                        </EmptyHeader>
-                    </Empty>
-                ) : null}
-
-                {orderedSources.map((source) => {
-                    const message = providerActionMessages[source.provider];
-                    const sourceActionState =
-                        savingProvider === source.provider
-                            ? "saving"
-                            : (message?.state ?? "idle");
-
-                    return (
-                        <DataSourceProviderTile
-                            actionState={sourceActionState}
-                            disabled={isDataSourcesBusy}
-                            isSelected={source.provider === selectedProvider}
-                            isZh={isZh}
-                            key={source.provider}
-                            language={language}
-                            onSelect={() =>
-                                setSelectedProvider(source.provider)
-                            }
-                            source={source}
-                        />
-                    );
-                })}
-            </aside>
-
-            <section
-                ref={providerDetailRef}
-                id={SOURCE_PROVIDER_DETAIL_ID}
-                aria-labelledby={providerDetailTitleId}
-                data-panel="source-provider-detail"
-                className="min-h-0 overflow-y-auto px-4 py-4 sm:px-5 sm:py-[22px] lg:px-[26px]"
-                aria-busy={isSourceActionStateBusy(actionState)}
-            >
-                {selectedSource && status ? (
-                    <Card hasNoPadding className="gap-0">
-                        <CardHeader className="border-b px-4 py-4 max-[639px]:grid-cols-1 sm:px-5">
-                            <div>
-                                <CardTitle>
-                                    <h3 id={providerDetailTitleId}>
-                                        {getSourceProviderSettingsLabel(
-                                            selectedSource.provider,
-                                            language,
-                                        )}
-                                    </h3>
-                                </CardTitle>
-                                <CardDescription>
-                                    {getSourceProviderDetailSubtitle(
-                                        selectedSource,
-                                        isZh,
-                                    )}
-                                </CardDescription>
-                            </div>
-                            <CardAction>
-                                <Badge
-                                    variant={getProviderStatusBadgeVariant(
-                                        status.tone,
-                                    )}
-                                    className="shrink-0"
-                                    role="status"
-                                    aria-label={`${selectedSourceDisplayName}: ${status.label}`}
-                                    aria-live="polite"
-                                >
-                                    <ProviderStatusIndicator
-                                        tone={status.tone}
-                                    />
-                                    {status.label}
-                                </Badge>
-                            </CardAction>
-                        </CardHeader>
-
-                        <CardContent className="flex flex-col px-4 py-4 sm:px-5">
-                            {shouldShowProviderStateBanner({
-                                actionMessage,
-                                status,
-                            }) ? (
-                                <Alert
-                                    variant={
-                                        status.tone === "err"
-                                            ? "destructiveSoft"
-                                            : "default"
-                                    }
-                                    density="comfortable"
-                                    role={
-                                        status.tone === "err"
-                                            ? "alert"
-                                            : "status"
-                                    }
-                                    aria-label={
-                                        actionMessage?.title ?? status.label
-                                    }
-                                    aria-live={
-                                        status.tone === "err"
-                                            ? "assertive"
-                                            : "polite"
-                                    }
-                                    className="mb-4"
-                                >
-                                    <ProviderStatusIndicator
-                                        tone={status.tone}
-                                    />
-                                    <AlertTitle>
-                                        {actionMessage?.title ?? status.label}
-                                    </AlertTitle>
-                                    <AlertDescription>
-                                        {actionMessage?.description ??
-                                            status.description}
-                                    </AlertDescription>
-                                </Alert>
-                            ) : null}
-
-                            {selectedSource.authModes.length > 1 ? (
-                                <ToggleGroup
-                                    aria-label={
-                                        isZh
-                                            ? "选择登录方式"
-                                            : "Select auth mode"
-                                    }
-                                    disabled={interactionDisabled}
-                                    onValueChange={(mode) => {
-                                        if (!mode) {
-                                            return;
-                                        }
-                                        updateSource(
-                                            selectedSource.provider,
-                                            (current) => ({
-                                                ...current,
-                                                authMode: mode,
-                                            }),
-                                        );
-                                    }}
-                                    className="mb-4 grid w-full grid-cols-1 items-stretch sm:grid-cols-2"
-                                    spacing={2}
-                                    type="single"
-                                    value={selectedSource.authMode}
-                                    variant="outline"
-                                >
-                                    {selectedSource.authModes.map((mode) => {
-                                        const modeBadge =
-                                            getSourceAuthModeBadge(mode, isZh);
-
-                                        return (
-                                            <ToggleGroupItem
-                                                key={mode}
-                                                disabled={interactionDisabled}
-                                                className="h-auto flex-col items-start justify-start whitespace-normal px-3.5 py-3 text-left"
-                                                value={mode}
-                                            >
-                                                <span className="flex items-center gap-2">
-                                                    {getSourceAuthModeDisplayLabel(
-                                                        mode,
-                                                        language,
-                                                    )}
-                                                    {modeBadge ? (
-                                                        <Badge
-                                                            variant={
-                                                                modeBadge.tone ===
-                                                                "recommended"
-                                                                    ? "secondary"
-                                                                    : "outline"
-                                                            }
-                                                            className="px-1.5"
-                                                        >
-                                                            {modeBadge.label}
-                                                        </Badge>
-                                                    ) : null}
-                                                </span>
-                                                <span className="text-left">
-                                                    {mode ===
-                                                    SOURCE_WEB_SIGN_IN_AUTH_MODE
-                                                        ? isZh
-                                                            ? "网页登录信息。"
-                                                            : "Web sign-in details."
-                                                        : isZh
-                                                          ? "授权信息。"
-                                                          : "Access details."}
-                                                </span>
-                                            </ToggleGroupItem>
-                                        );
-                                    })}
-                                </ToggleGroup>
-                            ) : selectedSource.provider !== "dingtalk-a1" ? (
-                                <Field
-                                    orientation="horizontal"
-                                    className="border-b border-border py-3 last:border-b-0 max-[639px]:flex-col max-[639px]:items-stretch"
-                                >
-                                    <FieldContent className="min-w-0">
-                                        <FieldTitle>
-                                            {isZh
-                                                ? "登录方式"
-                                                : "Sign-in method"}
-                                        </FieldTitle>
-                                        <FieldDescription>
-                                            {getSourceAuthModeDisplayLabel(
-                                                selectedSource.authMode,
-                                                language,
-                                            )}
-                                        </FieldDescription>
-                                    </FieldContent>
-                                </Field>
-                            ) : null}
-
-                            <FieldGroup
-                                className="flex flex-col gap-0 max-[639px]:[&_[data-slot=field]]:flex-col max-[639px]:[&_[data-slot=field]]:items-stretch max-[639px]:[&_[data-slot=field-control]]:w-full max-[639px]:[&_[data-slot=field-control]]:justify-start max-[639px]:[&_[data-slot=field-control]>*]:max-w-none"
-                                unstyled
-                            >
-                                {displayedServiceAddress &&
-                                !providerUsesCustomServerSelector(
-                                    selectedSource.provider,
-                                ) ? (
-                                    <Field
-                                        data-field-id="source-service-address"
-                                        data-disabled={
-                                            interactionDisabled
-                                                ? "true"
-                                                : undefined
-                                        }
-                                        orientation="horizontal"
-                                        className="border-b border-border py-3 last:border-b-0 max-[639px]:flex-col max-[639px]:items-stretch"
-                                    >
-                                        <FieldContent className="min-w-0">
-                                            <FieldLabel
-                                                htmlFor={`${selectedSource.provider}-base-url`}
-                                            >
-                                                {displayedServiceAddress.label}
-                                            </FieldLabel>
-                                            {displayedServiceAddress.description ? (
-                                                <FieldDescription>
-                                                    {
-                                                        displayedServiceAddress.description
-                                                    }
-                                                </FieldDescription>
-                                            ) : null}
-                                        </FieldContent>
-                                        <FieldControl className="justify-end max-[639px]:w-full max-[639px]:justify-start">
-                                            <Input
-                                                id={`${selectedSource.provider}-base-url`}
-                                                className="w-full max-w-[15rem] max-[639px]:max-w-none"
-                                                value={
-                                                    displayedServiceAddress.value
-                                                }
-                                                readOnly={
-                                                    displayedServiceAddress.readOnly
-                                                }
-                                                disabled={interactionDisabled}
-                                                onChange={(event) =>
-                                                    displayedServiceAddress.readOnly
-                                                        ? undefined
-                                                        : updateSource(
-                                                              selectedSource.provider,
-                                                              (current) => ({
-                                                                  ...current,
-                                                                  baseUrl:
-                                                                      event
-                                                                          .target
-                                                                          .value,
-                                                              }),
-                                                          )
-                                                }
-                                            />
-                                        </FieldControl>
-                                    </Field>
-                                ) : null}
-
-                                {primaryFields.map((field) => (
-                                    <DataSourceFieldControl
-                                        disabled={interactionDisabled}
-                                        field={field}
-                                        fieldId={`${selectedSource.provider}-${field.id}`}
-                                        key={field.id}
-                                        onValueChange={(nextField, value) =>
-                                            updateField(
-                                                selectedSource,
-                                                nextField,
-                                                value,
-                                            )
-                                        }
-                                        variant="sourceProviderDetail"
-                                    />
-                                ))}
-
-                                {advancedFields.length > 0 ? (
-                                    <>
-                                        <Empty className="mt-4 flex-none">
-                                            <EmptyHeader>
-                                                <EmptyTitle>
-                                                    {isZh
-                                                        ? "高级选项（可选）"
-                                                        : "Advanced options"}
-                                                </EmptyTitle>
-                                                <EmptyDescription>
-                                                    {isZh
-                                                        ? "仅在来源要求额外组织信息时填写。"
-                                                        : "Fill these only when the source requires extra workspace details."}
-                                                </EmptyDescription>
-                                            </EmptyHeader>
-                                        </Empty>
-                                        {advancedFields.map((field) => (
-                                            <DataSourceFieldControl
-                                                disabled={interactionDisabled}
-                                                field={field}
-                                                fieldId={`${selectedSource.provider}-${field.id}`}
-                                                key={field.id}
-                                                onValueChange={(
-                                                    nextField,
-                                                    value,
-                                                ) =>
-                                                    updateField(
-                                                        selectedSource,
-                                                        nextField,
-                                                        value,
-                                                    )
-                                                }
-                                                variant="sourceProviderDetail"
-                                            />
-                                        ))}
-                                    </>
-                                ) : null}
-                            </FieldGroup>
-
-                            <Separator className="my-3" />
-
-                            <Field
-                                data-disabled={
-                                    interactionDisabled ? "true" : undefined
-                                }
-                                orientation="horizontal"
-                                className="border-b border-border py-3 last:border-b-0 max-[639px]:flex-col max-[639px]:items-stretch"
-                            >
-                                <FieldContent className="min-w-0">
-                                    <FieldLabel
-                                        htmlFor={automaticUpdatesFieldId}
-                                    >
-                                        {isZh
-                                            ? "自动更新"
-                                            : "Automatic updates"}
-                                    </FieldLabel>
-                                    <FieldDescription
-                                        id={automaticUpdatesDescriptionId}
-                                    >
-                                        {isZh
-                                            ? "每 15 分钟读取一次新录音"
-                                            : "Read new recordings every 15 minutes"}
-                                    </FieldDescription>
-                                </FieldContent>
-                                <FieldControl className="justify-end max-[639px]:w-full max-[639px]:justify-start">
-                                    <Switch
-                                        id={automaticUpdatesFieldId}
-                                        aria-describedby={
-                                            automaticUpdatesDescriptionId
-                                        }
-                                        checked={selectedSource.enabled}
-                                        disabled={interactionDisabled}
-                                        onCheckedChange={(checked) =>
-                                            updateSource(
-                                                selectedSource.provider,
-                                                (current) => ({
-                                                    ...current,
-                                                    enabled: checked,
-                                                }),
-                                            )
-                                        }
-                                    />
-                                </FieldControl>
-                            </Field>
-
-                            {titleWritebackFields.map((field) => {
-                                const titleWritebackField = {
-                                    ...field,
-                                    label: isZh
-                                        ? "标题更新回来源"
-                                        : "Title updates to source",
-                                    description: isZh
-                                        ? `本机重命名录音后，把新标题写回 ${selectedSourceDisplayName}`
-                                        : `After renaming locally, write the new title back to ${selectedSourceDisplayName}.`,
-                                };
-                                const titleWritebackFieldId = `${selectedSource.provider}-${field.id}`;
-
-                                return (
-                                    <Field
-                                        data-disabled={
-                                            interactionDisabled
-                                                ? "true"
-                                                : undefined
-                                        }
-                                        orientation="horizontal"
-                                        className="border-b border-border py-3 last:border-b-0 max-[639px]:flex-col max-[639px]:items-stretch"
-                                        key={field.id}
-                                    >
-                                        <FieldContent className="min-w-0">
-                                            <FieldLabel
-                                                htmlFor={titleWritebackFieldId}
-                                            >
-                                                {titleWritebackField.label}
-                                            </FieldLabel>
-                                            <FieldDescription>
-                                                {
-                                                    titleWritebackField.description
-                                                }
-                                            </FieldDescription>
-                                        </FieldContent>
-                                        <FieldControl className="justify-end max-[639px]:w-full max-[639px]:justify-start">
-                                            <Switch
-                                                id={titleWritebackFieldId}
-                                                checked={Boolean(
-                                                    titleWritebackField.value,
-                                                )}
-                                                disabled={interactionDisabled}
-                                                onCheckedChange={(checked) =>
-                                                    updateField(
-                                                        selectedSource,
-                                                        titleWritebackField,
-                                                        checked,
-                                                    )
-                                                }
-                                            />
-                                        </FieldControl>
-                                    </Field>
-                                );
-                            })}
-
-                            <Field
-                                data-disabled={
-                                    interactionDisabled ? "true" : undefined
-                                }
-                                orientation="horizontal"
-                                className="border-b border-border py-3 last:border-b-0 max-[639px]:flex-col max-[639px]:items-stretch"
-                            >
-                                <FieldContent className="min-w-0">
-                                    <FieldLabel
-                                        htmlFor={`${selectedSource.provider}-enabled`}
-                                    >
-                                        {isZh ? "启用同步" : "Enable sync"}
-                                    </FieldLabel>
-                                    <FieldDescription>
-                                        {isZh
-                                            ? "关闭后不再从此来源读取任何新录音"
-                                            : "Turn off to stop reading new recordings from this source."}
-                                    </FieldDescription>
-                                </FieldContent>
-                                <FieldControl className="justify-end max-[639px]:w-full max-[639px]:justify-start">
-                                    <Switch
-                                        id={`${selectedSource.provider}-enabled`}
-                                        checked={selectedSource.enabled}
-                                        disabled={interactionDisabled}
-                                        onCheckedChange={(checked) =>
-                                            updateSource(
-                                                selectedSource.provider,
-                                                (current) => ({
-                                                    ...current,
-                                                    enabled: checked,
-                                                }),
-                                            )
-                                        }
-                                    />
-                                </FieldControl>
-                            </Field>
-
-                            <Separator className="my-3" />
-
-                            <footer className="flex flex-wrap items-center justify-start gap-2">
-                                {actionMessage?.title ? (
-                                    <Badge
-                                        variant={getSourceActionStatusBadgeVariant(
-                                            actionMessage.state,
-                                        )}
-                                        className="gap-1.5"
-                                        role={
-                                            actionMessage.state.endsWith(
-                                                "error",
-                                            )
-                                                ? "alert"
-                                                : "status"
-                                        }
-                                        aria-live={
-                                            actionMessage.state.endsWith(
-                                                "error",
-                                            )
-                                                ? "assertive"
-                                                : "polite"
-                                        }
-                                    >
-                                        <SourceActionStatusIndicator
-                                            state={actionMessage.state}
-                                        />
-                                        {actionMessage.title}
-                                    </Badge>
-                                ) : null}
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="xs"
-                                    disabled={interactionDisabled}
-                                    aria-busy={actionState === "testing"}
-                                    onClick={() =>
-                                        void handleTestSource(selectedSource)
-                                    }
-                                >
-                                    {actionState === "testing" ? (
-                                        <Spinner
-                                            data-icon="inline-start"
-                                            aria-hidden="true"
-                                        />
-                                    ) : null}
-                                    {actionState === "testing"
-                                        ? isZh
-                                            ? "测试中"
-                                            : "Testing"
-                                        : actionState === "test-success"
-                                          ? isZh
-                                              ? "连接正常"
-                                              : "Ready"
-                                          : isZh
-                                            ? "测试连接"
-                                            : "Test"}
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="default"
-                                    size="xs"
-                                    disabled={interactionDisabled}
-                                    aria-busy={actionState === "saving"}
-                                    onClick={() =>
-                                        void handleSaveSource(selectedSource)
-                                    }
-                                >
-                                    {actionState === "saving" ? (
-                                        <Spinner
-                                            data-icon="inline-start"
-                                            aria-hidden="true"
-                                        />
-                                    ) : null}
-                                    {actionState === "saving"
-                                        ? isZh
-                                            ? "保存中"
-                                            : "Saving"
-                                        : actionState === "saved"
-                                          ? isZh
-                                              ? "已保存"
-                                              : "Saved"
-                                          : isZh
-                                            ? "保存"
-                                            : "Save"}
-                                </Button>
-                            </footer>
-
-                            <Field
-                                data-disabled={
-                                    interactionDisabled ? "true" : undefined
-                                }
-                                orientation="horizontal"
-                                className="border-b border-border py-3 last:border-b-0 max-[639px]:flex-col max-[639px]:items-stretch"
-                            >
-                                <FieldContent className="min-w-0">
-                                    <FieldTitle>
-                                        {isZh ? "重新连接" : "Reconnect"}
-                                    </FieldTitle>
-                                    <FieldDescription>
-                                        {isZh
-                                            ? "清除当前凭据后重新登录"
-                                            : "Clear current credentials, then sign in again."}
-                                    </FieldDescription>
-                                </FieldContent>
-                                <FieldControl className="justify-end max-[639px]:w-full max-[639px]:justify-start">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="xs"
-                                        disabled={interactionDisabled}
-                                        aria-busy={
-                                            actionState === "reconnecting"
-                                        }
-                                        onClick={() =>
-                                            void handleReconnectSource(
-                                                selectedSource,
-                                            )
-                                        }
-                                    >
-                                        {actionState === "reconnecting"
-                                            ? isZh
-                                                ? "重新连接中"
-                                                : "Reconnecting"
-                                            : actionState === "reconnected"
-                                              ? isZh
-                                                  ? "已重新连接"
-                                                  : "Reconnected"
-                                              : isZh
-                                                ? "重新连接"
-                                                : "Reconnect"}
-                                    </Button>
-                                </FieldControl>
-                            </Field>
-
-                            <Field
-                                data-disabled={
-                                    interactionDisabled ? "true" : undefined
-                                }
-                                orientation="horizontal"
-                                className="border-b border-border py-3 last:border-b-0 max-[639px]:flex-col max-[639px]:items-stretch"
-                            >
-                                <FieldContent className="min-w-0">
-                                    <FieldTitle>
-                                        {isZh ? "断开连接" : "Disconnect"}
-                                    </FieldTitle>
-                                    <FieldDescription>
-                                        {isZh
-                                            ? `从此账号中删除 ${selectedSourceDisplayName} 授权`
-                                            : `Remove ${selectedSourceDisplayName} authorization from this account.`}
-                                    </FieldDescription>
-                                </FieldContent>
-                                <FieldControl className="justify-end max-[639px]:w-full max-[639px]:justify-start">
-                                    <Button
-                                        type="button"
-                                        variant="destructive"
-                                        size="xs"
-                                        disabled={interactionDisabled}
-                                        aria-busy={
-                                            actionState === "disconnecting"
-                                        }
-                                        onClick={() =>
-                                            void handleDisconnectSource(
-                                                selectedSource,
-                                            )
-                                        }
-                                    >
-                                        {actionState === "disconnecting"
-                                            ? isZh
-                                                ? "断开中"
-                                                : "Disconnecting"
-                                            : actionState === "disconnected"
-                                              ? isZh
-                                                  ? "已断开连接"
-                                                  : "Disconnected"
-                                              : isZh
-                                                ? "断开连接"
-                                                : "Disconnect"}
-                                    </Button>
-                                </FieldControl>
-                            </Field>
-                        </CardContent>
-                    </Card>
-                ) : (
-                    <Empty className="mt-4 flex-none">
-                        <EmptyHeader>
-                            <EmptyTitle>
-                                {isZh ? "没有可用数据源" : "No data sources"}
-                            </EmptyTitle>
-                            <EmptyDescription>
-                                {isZh
-                                    ? "请稍后重试，或检查服务端数据源接口。"
-                                    : "Try again later or check the data source API."}
                             </EmptyDescription>
                         </EmptyHeader>
                     </Empty>

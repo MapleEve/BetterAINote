@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/server/modules/sync/sync-recordings", () => ({
+    clearInterruptedSyncs: vi.fn(),
     getUserSyncSchedules: mocks.getUserSyncSchedules,
     hasSyncResultProgress: vi.fn(() => false),
     isUserDueForSync: vi.fn(() => true),

@@ -1,4 +1,6 @@
+import { summarizeSourceError } from "@/lib/data-sources/error-log";
 import { env } from "@/lib/env";
+import { getDataSourceSyncPublicReason } from "@/server/modules/data-sources/data-source-sync-public-errors";
 import { processDueRecordingDeletions } from "@/server/modules/recordings/delete-recording";
 import { processPendingSearchIndexJobs } from "@/server/modules/search";
 import {
@@ -7,6 +9,7 @@ import {
 } from "@/server/modules/transcription/jobs";
 import { withSyncWorkerHeartbeat } from "./heartbeat";
 import {
+    clearInterruptedSyncs,
     getUserSyncSchedules,
     hasSyncResultProgress,
     isUserDueForSync,
@@ -115,6 +118,12 @@ class SyncWorker {
                 .map((schedule) => schedule.userId);
 
             allUserIds = runnableSchedules.map((schedule) => schedule.userId);
+            await clearInterruptedSyncs(
+                schedules
+                    .filter((schedule) => schedule.isRunning)
+                    .map((schedule) => schedule.userId),
+                startedAt,
+            );
 
             await upsertSyncWorkerStateForUsers(allUserIds, {
                 lastHeartbeatAt: startedAt,
@@ -179,9 +188,11 @@ class SyncWorker {
                 `[worker] sync cycle done checked=${summary.checkedUsers} synced=${summary.syncedUsers} skipped=${summary.skippedUsers} errors=${summary.errors.length} searchJobs=${searchSummary.processed}/${searchSummary.succeeded}/${searchSummary.failed}`,
             );
         } catch (error) {
-            this.lastError =
-                error instanceof Error ? error.message : String(error);
-            console.error("[worker] sync cycle failed:", error);
+            this.lastError = getDataSourceSyncPublicReason(error);
+            console.error(
+                "[worker] sync cycle failed:",
+                summarizeSourceError(error),
+            );
 
             const finishedAt = new Date();
             const nextRunAt = new Date(finishedAt.getTime() + this.tickMs);

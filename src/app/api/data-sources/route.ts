@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { summarizeSourceError } from "@/lib/data-sources/error-log";
 import type { DataSourcesRequestBody } from "@/lib/data-sources/types";
 import {
     buildDataSourcesRouteErrorResponse,
@@ -27,7 +28,10 @@ export async function GET(request: Request) {
         const sources = await getDataSourcesStateForUser(session.user.id);
         return NextResponse.json({ sources });
     } catch (error) {
-        console.error("Error fetching data source settings:", error);
+        console.error(
+            "Error fetching data source settings:",
+            summarizeSourceError(error),
+        );
         return NextResponse.json(
             { error: "Failed to fetch data sources" },
             { status: 500 },
@@ -55,7 +59,10 @@ export async function PUT(request: Request) {
 
         return NextResponse.json({ success: true });
     } catch (error) {
-        console.error("Error saving data source settings:", error);
+        console.error(
+            "Error saving data source settings:",
+            summarizeSourceError(error),
+        );
         return buildDataSourcesRouteErrorResponse(error);
     }
 }

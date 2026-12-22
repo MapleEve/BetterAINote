@@ -1,4 +1,14 @@
-import { and, eq, inArray, ne, notInArray, or } from "drizzle-orm";
+import {
+    and,
+    eq,
+    inArray,
+    isNull,
+    lt,
+    ne,
+    notInArray,
+    or,
+    sql,
+} from "drizzle-orm";
 import { db } from "@/db";
 import { isDeletedRecordingWriteError } from "@/db/deleted-recordings";
 import {
@@ -19,6 +29,11 @@ import {
     sourceConnectionSupportsWorkerSync,
 } from "@/lib/data-sources";
 import { sourceProviderSupportsCapability } from "@/lib/data-sources/catalog";
+import { summarizeSourceError } from "@/lib/data-sources/error-log";
+import {
+    isSourcePermissionDenied,
+    isSourceSignInRejected,
+} from "@/lib/data-sources/providers/upstream-error";
 import { PUBLIC_DATA_SOURCE_IMPORT_ERROR } from "@/lib/data-sources/public-errors";
 import {
     buildSourceAudioArchivePlan,
@@ -30,6 +45,7 @@ import {
     resolveUniqueRecordingArchiveKey,
     uploadArchivedRecordingAudio,
 } from "@/lib/storage/recording-archive";
+import { DATA_SOURCE_SYNC_PUBLIC_REASON } from "@/server/modules/data-sources/data-source-sync-public-errors";
 import {
     hashStorageKey,
     isStorageKeyInUse,
@@ -82,61 +98,6 @@ export interface SyncUsersResult {
         userId: string;
         result: SyncResult;
     }>;
-}
-
-function redactSyncLogText(value: string) {
-    return value
-        .replace(/https?:\/\/\S+/gi, "[redacted-url]")
-        .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]")
-        .replace(
-            /([?&](?:X-Amz-[^=]+|token|access_token|signature|credential|security-token)=)[^&\s]+/gi,
-            "$1[redacted]",
-        );
-}
-
-function getSyncErrorField(error: unknown, field: string) {
-    if (!error || typeof error !== "object") {
-        return null;
-    }
-
-    const value = (error as Record<string, unknown>)[field];
-    return typeof value === "string" || typeof value === "number"
-        ? value
-        : null;
-}
-
-function summarizeSyncError(error: unknown): Record<string, unknown> {
-    if (error instanceof Error) {
-        const cause = (error as Error & { cause?: unknown }).cause;
-
-        return {
-            name: error.name,
-            message: redactSyncLogText(error.message),
-            code: getSyncErrorField(error, "code"),
-            cause: cause ? summarizeSyncError(cause) : undefined,
-        };
-    }
-
-    if (typeof error === "string") {
-        return { message: redactSyncLogText(error) };
-    }
-
-    if (error && typeof error === "object") {
-        return {
-            name: getSyncErrorField(error, "name"),
-            message:
-                typeof (error as Record<string, unknown>).message === "string"
-                    ? redactSyncLogText(
-                          (error as Record<string, unknown>).message as string,
-                      )
-                    : undefined,
-            code: getSyncErrorField(error, "code"),
-            status: getSyncErrorField(error, "status"),
-            host: getSyncErrorField(error, "host"),
-        };
-    }
-
-    return { message: String(error) };
 }
 
 async function isAudioStorageKeyTaken(
@@ -364,7 +325,7 @@ async function resolveDownloadedAudio(
             "Source audio unavailable; importing source artifacts only",
             {
                 provider: sourceRecording.sourceProvider,
-                error: summarizeSyncError(error),
+                error: summarizeSourceError(error),
             },
         );
         return {
@@ -560,7 +521,7 @@ async function processSourceRecording(
         }
         console.error("Failed to sync source recording:", {
             provider: sourceRecording.sourceProvider,
-            error: summarizeSyncError(error),
+            error: summarizeSourceError(error),
         });
         return {
             status: "error",
@@ -589,7 +550,7 @@ async function processSourceBatch(
         if (result.status === "rejected") {
             console.error(
                 "Source sync batch item failed:",
-                summarizeSyncError(result.reason),
+                summarizeSourceError(result.reason),
             );
             errors.push(PUBLIC_DATA_SOURCE_IMPORT_ERROR);
             continue;
@@ -662,11 +623,16 @@ async function cleanupUpstreamDeletedRecordings(
     return flagged.length;
 }
 
+/**
+ * Records a finished read. Like a failed one, it only applies to the connection
+ * the sync started from: a new account must not inherit this read.
+ */
 async function updateConnectionLastSync(
     userId: string,
     provider: ResolvedSourceConnection["provider"],
-    syncedAt: Date,
+    startedAt: Date,
 ) {
+    const syncedAt = new Date();
     await db
         .update(sourceConnections)
         .set({
@@ -674,14 +640,18 @@ async function updateConnectionLastSync(
             syncStatus: "idle",
             lastSyncError: null,
             lastSyncFinishedAt: syncedAt,
+            // A completed read proves the sign-in works again.
+            config: sql`json_remove(${sourceConnections.config}, '$.connectionStatus')`,
             updatedAt: syncedAt,
         })
         .where(
             and(
                 eq(sourceConnections.userId, userId),
                 eq(sourceConnections.provider, provider),
+                eq(sourceConnections.updatedAt, startedAt),
             ),
         );
+    await stopShowingAsSyncing(userId, provider, startedAt);
 }
 
 async function markConnectionSyncStarted(
@@ -701,41 +671,131 @@ async function markConnectionSyncStarted(
             and(
                 eq(sourceConnections.userId, userId),
                 eq(sourceConnections.provider, provider),
+                eq(sourceConnections.enabled, true),
             ),
         );
 }
 
+/**
+ * Records a failed read. Both writes only apply to the connection this sync
+ * started from: a source that was disconnected or saved again in the meantime
+ * keeps its new state and merely stops showing as syncing.
+ */
 async function markConnectionSyncError(
     userId: string,
     provider: ResolvedSourceConnection["provider"],
-    finishedAt: Date,
+    startedAt: Date,
+    error: unknown,
 ) {
+    const finishedAt = new Date();
+    const isConnection = and(
+        eq(sourceConnections.userId, userId),
+        eq(sourceConnections.provider, provider),
+    );
+
     await db
         .update(sourceConnections)
         .set({
             syncStatus: "error",
             lastSyncFinishedAt: finishedAt,
-            lastSyncError: PUBLIC_DATA_SOURCE_IMPORT_ERROR,
+            lastSyncError: isSourcePermissionDenied(error)
+                ? DATA_SOURCE_SYNC_PUBLIC_REASON.PERMISSION_DENIED
+                : PUBLIC_DATA_SOURCE_IMPORT_ERROR,
             updatedAt: finishedAt,
+            ...(isSourceSignInRejected(error)
+                ? {
+                      config: sql`json_set(coalesce(${sourceConnections.config}, '{}'), '$.connectionStatus', 'expired')`,
+                  }
+                : {}),
         })
+        .where(and(isConnection, eq(sourceConnections.updatedAt, startedAt)));
+    await stopShowingAsSyncing(userId, provider, startedAt);
+}
+
+/**
+ * Clears this run's syncing mark; a mark set by a newer run is left alone.
+ * Failing here must not fail a finished sync: the worker clears leftovers.
+ */
+async function stopShowingAsSyncing(
+    userId: string,
+    provider: ResolvedSourceConnection["provider"],
+    startedAt: Date,
+) {
+    try {
+        await db
+            .update(sourceConnections)
+            .set({ syncStatus: "idle" })
+            .where(
+                and(
+                    eq(sourceConnections.userId, userId),
+                    eq(sourceConnections.provider, provider),
+                    eq(sourceConnections.syncStatus, "syncing"),
+                    eq(sourceConnections.lastSyncStartedAt, startedAt),
+                ),
+            );
+    } catch (error) {
+        console.error("Failed to clear a source syncing mark:", {
+            provider,
+            error: summarizeSourceError(error),
+        });
+    }
+}
+
+/**
+ * Clears syncing marks whose process is gone, for example after the app quit
+ * mid-sync. Users with a live sync are skipped, and so is any sync that started
+ * after `before`, when the list of live syncs was read.
+ */
+export async function clearInterruptedSyncs(
+    runningUserIds: string[],
+    before: Date,
+) {
+    await db
+        .update(sourceConnections)
+        .set({ syncStatus: "idle" })
         .where(
             and(
-                eq(sourceConnections.userId, userId),
-                eq(sourceConnections.provider, provider),
+                eq(sourceConnections.syncStatus, "syncing"),
+                or(
+                    isNull(sourceConnections.lastSyncStartedAt),
+                    lt(sourceConnections.lastSyncStartedAt, before),
+                ),
+                runningUserIds.length > 0
+                    ? notInArray(sourceConnections.userId, runningUserIds)
+                    : undefined,
             ),
         );
 }
 
+async function getSyncableConnection(
+    userId: string,
+    provider: ResolvedSourceConnection["provider"],
+) {
+    return (await getEnabledSourceConnectionsForUser(userId)).find(
+        (candidate) =>
+            candidate.provider === provider &&
+            sourceConnectionSupportsWorkerSync(candidate),
+    );
+}
+
 async function syncProviderRecordings(
-    connection: ResolvedSourceConnection,
+    provider: ResolvedSourceConnection["provider"],
     context: SyncContext,
     storage: Awaited<ReturnType<typeof createUserStorageProvider>>,
-): Promise<SyncResult> {
-    await markConnectionSyncStarted(
-        context.userId,
-        connection.provider,
-        new Date(),
-    );
+    startedAt: Date,
+): Promise<SyncResult | null> {
+    // Earlier sources can take minutes, so this one may have changed since.
+    if (!(await getSyncableConnection(context.userId, provider))) return null;
+
+    await markConnectionSyncStarted(context.userId, provider, startedAt);
+
+    // Read the sign-in only after marking: a change from here on moves
+    // `updatedAt`, which keeps this run from judging the new sign-in.
+    const connection = await getSyncableConnection(context.userId, provider);
+    if (!connection) {
+        await stopShowingAsSyncing(context.userId, provider, startedAt);
+        return null;
+    }
 
     const client = createSourceProviderClient(connection);
     const sourceRecordings = await client.listRecordings();
@@ -783,7 +843,7 @@ async function syncProviderRecordings(
     await updateConnectionLastSync(
         context.userId,
         connection.provider,
-        new Date(),
+        startedAt,
     );
     return result;
 }
@@ -833,12 +893,15 @@ export async function syncRecordingsForUser(
         };
 
         for (const connection of workerSyncConnections) {
+            const startedAt = new Date();
             try {
                 const providerResult = await syncProviderRecordings(
-                    connection,
+                    connection.provider,
                     context,
                     storage,
+                    startedAt,
                 );
+                if (!providerResult) continue;
                 result.newRecordings += providerResult.newRecordings;
                 result.updatedRecordings += providerResult.updatedRecordings;
                 result.removedRecordings += providerResult.removedRecordings;
@@ -849,20 +912,21 @@ export async function syncRecordingsForUser(
             } catch (error) {
                 console.error("Source provider sync failed:", {
                     provider: connection.provider,
-                    error: summarizeSyncError(error),
+                    error: summarizeSourceError(error),
                 });
                 try {
                     await markConnectionSyncError(
                         context.userId,
                         connection.provider,
-                        new Date(),
+                        startedAt,
+                        error,
                     );
                 } catch (statusError) {
                     console.error(
                         "Failed to persist source provider sync status:",
                         {
                             provider: connection.provider,
-                            error: summarizeSyncError(statusError),
+                            error: summarizeSourceError(statusError),
                         },
                     );
                 }
@@ -880,14 +944,14 @@ export async function syncRecordingsForUser(
                 } catch (error) {
                     console.error(
                         "Failed to enqueue background transcriptions:",
-                        summarizeSyncError(error),
+                        summarizeSourceError(error),
                     );
                 }
             } else {
                 enqueueTranscriptionJobs(userId, pendingIds).catch((error) => {
                     console.error(
                         "Failed to enqueue background transcriptions:",
-                        summarizeSyncError(error),
+                        summarizeSourceError(error),
                     );
                 });
             }
@@ -895,7 +959,7 @@ export async function syncRecordingsForUser(
 
         return result;
     } catch (error) {
-        console.error("Data source sync failed:", summarizeSyncError(error));
+        console.error("Data source sync failed:", summarizeSourceError(error));
         result.errors.push(PUBLIC_DATA_SOURCE_IMPORT_ERROR);
         return result;
     }
@@ -1112,7 +1176,7 @@ export async function repullSourceRecordingForUser(
     } catch (error) {
         console.error("Source repull listing failed:", {
             provider: connection.provider,
-            error: summarizeSyncError(error),
+            error: summarizeSourceError(error),
         });
         throw new SourceRepullError("source-repull-failed");
     }

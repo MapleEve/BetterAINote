@@ -114,12 +114,18 @@ export type PreparedSourceDeviceWrite = {
 export class SourceProviderSettingsError extends Error {
     readonly status: number;
     readonly code: string;
+    /** Narrower cause for the UI when `code` alone is too coarse. */
+    readonly reason: string | null;
 
-    constructor(message: string, options?: { status?: number; code?: string }) {
+    constructor(
+        message: string,
+        options?: { status?: number; code?: string; reason?: string | null },
+    ) {
         super(message);
         this.name = "SourceProviderSettingsError";
         this.status = options?.status ?? 400;
         this.code = options?.code ?? "invalid-source-settings";
+        this.reason = options?.reason ?? null;
     }
 }
 
@@ -194,6 +200,8 @@ export interface SourceProviderClient {
     provider: SourceProvider;
     testConnection(): Promise<boolean>;
     getLastConnectionTestResult?(): SourceConnectionTestResult | null;
+    /** The error behind the last failed connection check, if any. */
+    getLastConnectionFailure?(): unknown;
     listRecordings(): Promise<SourceRecordingData[]>;
 }
 

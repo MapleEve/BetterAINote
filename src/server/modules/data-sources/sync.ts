@@ -180,7 +180,7 @@ export async function runManualDataSourceSyncForUser(userId: string) {
             lastFinishedAt: new Date(),
             manualTriggerRequestedAt: null,
             isRunning: false,
-            lastError: error instanceof Error ? error.message : String(error),
+            lastError: getDataSourceSyncPublicReason(error),
         });
         throw error;
     }

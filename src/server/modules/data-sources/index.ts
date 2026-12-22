@@ -1,6 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { sourceConnections } from "@/db/schema/core";
+import { recordings } from "@/db/schema/library";
 import { isSourceProvider } from "@/lib/data-sources/catalog";
 import {
     type DataSourcesRequestBody,
@@ -48,7 +49,20 @@ export async function getDataSourcesStateForUser(userId: string) {
         .from(sourceConnections)
         .where(eq(sourceConnections.userId, userId));
 
-    return serializeDataSources(rows).map((source) => {
+    const countRows = await db
+        .select({ provider: recordings.sourceProvider, total: count() })
+        .from(recordings)
+        .where(eq(recordings.userId, userId))
+        .groupBy(recordings.sourceProvider);
+    const recordingCounts = new Map(
+        countRows.map((row) => [row.provider, row.total]),
+    );
+
+    return serializeDataSources(rows).map((state) => {
+        const source = {
+            ...state,
+            recordingCount: recordingCounts.get(state.provider) ?? 0,
+        };
         if (
             source.provider !== "dingtalk-a1" ||
             source.authMode !== "device-signin" ||
@@ -89,11 +103,23 @@ export async function saveDataSourceForUser(
         )
         .limit(1);
 
+    const enabled = body.enabled === true;
+    const wasExpired =
+        clearExpiredConnectionStatus(existing?.config ?? null) !==
+        (existing?.config ?? null);
+    // A healthy source saves unchanged details without going online. After a
+    // refusal or a failed sync the sign-in has to be proven again.
+    const forceValidate =
+        enabled && (wasExpired || existing?.syncStatus === "error");
+    const replacesSecret = Object.values(
+        (body.secrets as Record<string, unknown> | null | undefined) ?? {},
+    ).some((value) => typeof value === "string" && value.trim().length > 0);
     const next = await prepareSourceConnectionWrite({
         userId,
         provider: body.provider,
         existing: existing ?? null,
         body,
+        ...(forceValidate ? { forceValidate } : {}),
     });
     const now = new Date();
 
@@ -104,8 +130,19 @@ export async function saveDataSourceForUser(
                 enabled: next.enabled,
                 authMode: next.authMode,
                 baseUrl: next.baseUrl,
-                config: next.config,
+                // Pausing proves nothing, so an expired sign-in stays expired.
+                config:
+                    wasExpired && !enabled
+                        ? { ...next.config, connectionStatus: "expired" }
+                        : next.config,
                 secretConfig: next.secretConfig,
+                // An earlier sync error no longer describes this sign-in.
+                ...(forceValidate || (enabled && replacesSecret)
+                    ? {
+                          lastSyncError: null,
+                          syncStatus: sql`case when ${sourceConnections.syncStatus} = 'error' then 'idle' else ${sourceConnections.syncStatus} end`,
+                      }
+                    : {}),
                 updatedAt: now,
             })
             .where(eq(sourceConnections.id, existing.id));

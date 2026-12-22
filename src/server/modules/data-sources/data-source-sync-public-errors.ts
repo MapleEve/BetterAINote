@@ -47,6 +47,12 @@ function collectErrorValues(
 export function getDataSourceSyncPublicReason(
     error: unknown,
 ): DataSourceSyncPublicReason {
+    // Worker state stores the reason itself instead of the raw message.
+    const storedReason = Object.values(DATA_SOURCE_SYNC_PUBLIC_REASON).find(
+        (reason) => reason === error,
+    );
+    if (storedReason) return storedReason;
+
     const values = collectErrorValues(error).map((value) =>
         value.toLowerCase(),
     );

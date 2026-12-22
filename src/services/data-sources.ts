@@ -35,6 +35,31 @@ interface SaveDataSourceOptions {
     fallbackMessage?: string;
 }
 
+/** Keeps the server's error code so callers can explain the failure. */
+export class DataSourceRequestError extends Error {
+    constructor(
+        message: string,
+        readonly code: string | null,
+    ) {
+        super(message);
+        this.name = "DataSourceRequestError";
+    }
+}
+
+function createRequestError(data: unknown, fallbackMessage: string) {
+    const body =
+        typeof data === "object" && data !== null
+            ? (data as { code?: unknown; reason?: unknown })
+            : {};
+    // The sync endpoint puts its specific cause in `reason`.
+    const code = body.reason ?? body.code;
+
+    return new DataSourceRequestError(
+        getErrorMessage(data, fallbackMessage),
+        typeof code === "string" ? code : null,
+    );
+}
+
 function getErrorMessage(data: unknown, fallbackMessage: string) {
     if (
         typeof data === "object" &&
@@ -67,7 +92,7 @@ export async function getDataSources(
     const data = await readResponseJson(response);
 
     if (!response.ok) {
-        throw new Error(getErrorMessage(data, "Failed to load data sources"));
+        throw createRequestError(data, "Failed to load data sources");
     }
 
     if (
@@ -94,12 +119,9 @@ export async function saveDataSource(
     const data = await readResponseJson(response);
 
     if (!response.ok) {
-        throw new Error(
-            getErrorMessage(
-                data,
-                options.fallbackMessage ??
-                    "Failed to save data source settings",
-            ),
+        throw createRequestError(
+            data,
+            options.fallbackMessage ?? "Failed to save data source settings",
         );
     }
 
@@ -121,12 +143,9 @@ export async function testDataSource(
     const data = await readResponseJson(response);
 
     if (!response.ok) {
-        throw new Error(
-            getErrorMessage(
-                data,
-                options.fallbackMessage ??
-                    "Failed to test data source connection",
-            ),
+        throw createRequestError(
+            data,
+            options.fallbackMessage ?? "Failed to test data source connection",
         );
     }
 
@@ -148,11 +167,9 @@ export async function disconnectDataSource(
     const data = await readResponseJson(response);
 
     if (!response.ok) {
-        throw new Error(
-            getErrorMessage(
-                data,
-                options.fallbackMessage ?? "Failed to disconnect data source",
-            ),
+        throw createRequestError(
+            data,
+            options.fallbackMessage ?? "Failed to disconnect data source",
         );
     }
 
@@ -174,11 +191,9 @@ export async function reconnectDataSource(
     const data = await readResponseJson(response);
 
     if (!response.ok) {
-        throw new Error(
-            getErrorMessage(
-                data,
-                options.fallbackMessage ?? "Failed to reconnect data source",
-            ),
+        throw createRequestError(
+            data,
+            options.fallbackMessage ?? "Failed to reconnect data source",
         );
     }
 
@@ -197,11 +212,9 @@ export async function runDataSourcesSync(
         data.success === false;
 
     if (!response.ok || syncFailed) {
-        throw new Error(
-            getErrorMessage(
-                data,
-                "Failed to sync recordings from your connected sources",
-            ),
+        throw createRequestError(
+            data,
+            "Failed to sync recordings from your connected sources",
         );
     }
 

@@ -9,6 +9,7 @@ import {
     safeNumber,
     toDateOrNull,
 } from "@/lib/data-sources/utils";
+import { assertUpstreamReply, SourceUpstreamError } from "../upstream-error";
 
 interface TicNoteChat {
     id?: string;
@@ -97,12 +98,13 @@ type TicNoteSummary = {
     md2?: string;
 };
 
-class TicNoteApiError extends Error {
+class TicNoteApiError extends SourceUpstreamError {
     constructor(
         message: string,
         readonly code: string,
+        status: number,
     ) {
-        super(message);
+        super(message, status);
         this.name = "TicNoteApiError";
     }
 }
@@ -407,9 +409,9 @@ function extractTicNoteChats(value: unknown): TicNoteChat[] | null {
     return null;
 }
 
-function extractTicNoteFileTree(value: unknown): TicNoteFileNode[] {
+function extractTicNoteFileTree(value: unknown): TicNoteFileNode[] | null {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
-        return [];
+        return null;
     }
 
     const payload = value as TicNoteFileTreePayload;
@@ -420,7 +422,7 @@ function extractTicNoteFileTree(value: unknown): TicNoteFileNode[] {
         return payload.fileTree;
     }
 
-    return [];
+    return null;
 }
 
 function normalizeSegments(
@@ -440,6 +442,9 @@ function normalizeSegments(
 }
 
 export class TicNoteClient {
+    /** Why the last connection check failed. */
+    lastFailure: unknown = null;
+
     constructor(private readonly connection: ResolvedSourceConnection) {}
 
     async discoverOrganizationIds(): Promise<string[]> {
@@ -482,6 +487,7 @@ export class TicNoteClient {
                 message: "TicNote connection validated.",
             };
         } catch (error) {
+            this.lastFailure = error;
             return {
                 ok: false,
                 code:
@@ -500,9 +506,9 @@ export class TicNoteClient {
         const chatsPayload = await this.requestJson<TicNoteChatsPayload>(
             "/v2/file-index/chats",
         );
-        const projectId = this.resolveRecordingsProjectId(
-            extractTicNoteChats(chatsPayload) ?? [],
-        );
+        const chats = extractTicNoteChats(chatsPayload);
+        assertUpstreamReply(chatsPayload, chats, 200);
+        const projectId = this.resolveRecordingsProjectId(chats ?? []);
         if (!projectId) {
             return [];
         }
@@ -510,9 +516,9 @@ export class TicNoteClient {
         const treePayload = await this.requestJson<TicNoteFileTreePayload>(
             `/v1/file-index/file-tree?rootId=${encodeURIComponent(projectId)}`,
         );
-        const nodes = flattenFileNodes(
-            extractTicNoteFileTree(treePayload),
-        ).filter(
+        const tree = extractTicNoteFileTree(treePayload);
+        assertUpstreamReply(treePayload, tree, 200);
+        const nodes = flattenFileNodes(tree ?? []).filter(
             (node): node is TicNoteFileNode & { id: string } =>
                 typeof node.id === "string",
         );
@@ -523,9 +529,11 @@ export class TicNoteClient {
                     await this.requestJson<TicNoteFileDetailPayload>(
                         `/v2/file-index/file-detail/${node.id}`,
                     );
+                // Importing a failed reply would blank out the recording.
+                assertUpstreamReply(detailPayload, detailPayload?.data, 200);
                 return this.buildRecordingSnapshot(
                     node,
-                    detailPayload.data ?? {},
+                    detailPayload?.data ?? {},
                 );
             }),
         );
@@ -571,6 +579,7 @@ export class TicNoteClient {
             throw new TicNoteApiError(
                 `TicNote rejected ${path} with HTTP ${response.status}. Response: ${summary}`,
                 "http-error",
+                response.status,
             );
         }
 
@@ -580,6 +589,7 @@ export class TicNoteClient {
             throw new TicNoteApiError(
                 `TicNote returned HTTP ${response.status}, but the response body was not valid JSON.`,
                 "invalid-json",
+                response.status,
             );
         }
     }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { summarizeSourceError } from "@/lib/data-sources/error-log";
 import { AppError, createErrorResponse, ErrorCode } from "@/lib/errors";
 import {
     getDataSourceSyncStatusForUser,
@@ -39,7 +40,10 @@ export async function GET(request: Request) {
             await getDataSourceSyncStatusForUser(session.user.id),
         );
     } catch (error) {
-        console.error("Error fetching data source sync status:", error);
+        console.error(
+            "Error fetching data source sync status:",
+            summarizeSourceError(error),
+        );
         const response = createSyncErrorResponse(error);
         return NextResponse.json(response.body, { status: response.status });
     }
@@ -68,7 +72,10 @@ export async function POST(request: Request) {
             await runManualDataSourceSyncForUser(session.user.id),
         );
     } catch (error) {
-        console.error("Error syncing data sources:", error);
+        console.error(
+            "Error syncing data sources:",
+            summarizeSourceError(error),
+        );
         const response = createSyncErrorResponse(error);
         return NextResponse.json(response.body, { status: response.status });
     }
