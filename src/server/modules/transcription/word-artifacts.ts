@@ -1,11 +1,12 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { type Client, createClient } from "@libsql/client";
+import type { Client } from "@libsql/client";
 import {
     CREATE_DELETED_RECORDINGS_TABLE_SQL,
     createDeletedRecordingGuardSql,
 } from "@/db/deleted-recordings";
+import { createSharedClient } from "@/db/shared-client";
 import { env } from "@/lib/env";
 import type {
     VoiceTranscribePayload,
@@ -136,9 +137,7 @@ function getWordsClient() {
         path.dirname(path.resolve(/* turbopackIgnore: true */ wordsPath)),
         { recursive: true },
     );
-    wordsClient = createClient({
-        url: resolveDatabaseUrl(wordsPath),
-    });
+    wordsClient = createSharedClient(resolveDatabaseUrl(wordsPath));
     return wordsClient;
 }
 
