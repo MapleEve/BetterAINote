@@ -620,7 +620,8 @@ const dashboardButtonClassNames = {
         "relative hidden h-[2px] w-[22.5px] px-[11.25px] py-px after:absolute after:-inset-[21px] after:content-[''] max-[860px]:inline-flex",
     sidebarCollapse:
         "absolute top-[18px] -left-[11px] z-[5] size-[22px] rounded-full border-border bg-sidebar p-0 text-muted-foreground hover:bg-accent hover:text-accent-foreground max-[860px]:hidden",
-    settingsAvatar: "rounded-full text-xs font-semibold",
+    settingsAvatar:
+        "size-[30px] rounded-full bg-linear-to-b from-(--steel-500) to-(--steel-700) text-xs font-semibold text-white shadow-(--shadow-xs) hover:scale-[1.04]",
     listPagination: "text-muted-foreground",
     headerIconButton: "text-muted-foreground",
     headerActionButton: "min-w-[103px]",

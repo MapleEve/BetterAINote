@@ -620,11 +620,19 @@ export function getProviderFormFields(
     context: "settings" | "onboarding",
 ): DataSourceFormField[] {
     const secretDraft = secretDrafts[state.provider] ?? {};
-    return SOURCE_PROVIDER_PRESENTATIONS[state.provider].getFields(
+    const fields = SOURCE_PROVIDER_PRESENTATIONS[state.provider].getFields(
         state,
         secretDraft,
         language,
         context,
+    );
+    return fields.map((field) =>
+        field.optional
+            ? {
+                  ...field,
+                  label: `${field.label}${language === "zh-CN" ? "（可选）" : " (optional)"}`,
+              }
+            : field,
     );
 }
 
