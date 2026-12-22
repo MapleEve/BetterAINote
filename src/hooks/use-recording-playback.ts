@@ -44,7 +44,12 @@ export function useRecordingPlayback({
     const hasAppliedDefaultsRef = useRef(false);
     const changedByUserRef = useRef({ speed: false, volume: false });
     const mutedFromVolumeRef = useRef<number | null>(null);
+    const handleEndedRef = useRef<(() => void) | undefined>(undefined);
     const audioSrc = audioUrl ?? "";
+
+    useEffect(() => {
+        handleEndedRef.current = autoPlayNext ? onEnded : undefined;
+    }, [autoPlayNext, onEnded]);
 
     useEffect(() => {
         if (!hasLoaded) {
@@ -124,6 +129,9 @@ export function useRecordingPlayback({
         mutedFromVolumeRef.current = null;
     }, [volume]);
 
+    // Binds once per source. `onEnded` is a new function on every render of the
+    // caller, and this effect sets state: depending on it would let each render
+    // schedule the next one until React stops with "Maximum update depth".
     useEffect(() => {
         const audio = audioRef.current;
         if (!audio) {
@@ -142,9 +150,7 @@ export function useRecordingPlayback({
         };
         const handlePlaybackEnded = () => {
             setIsPlaying(false);
-            if (autoPlayNext && onEnded) {
-                onEnded();
-            }
+            handleEndedRef.current?.();
         };
         const handleSeeked = () => {
             isSeekingRef.current = false;
@@ -169,7 +175,7 @@ export function useRecordingPlayback({
             audio.removeEventListener("ended", handlePlaybackEnded);
             audio.removeEventListener("seeked", handleSeeked);
         };
-    }, [audioSrc, autoPlayNext, onEnded]);
+    }, [audioSrc]);
 
     const togglePlayPause = useCallback(() => {
         const audio = audioRef.current;

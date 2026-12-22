@@ -259,14 +259,26 @@ describe("dashboard search semantic regression", () => {
         const t = makeTranslator();
         const items = buildActivityItems({
             isAutoSyncing: true,
-            lastSyncResult: { success: false, error: "Plaud update failed" },
+            lastSyncResult: {
+                success: false,
+                error: "Plaud update failed",
+                finishedAt: new Date("2026-04-18T11:00:00.000Z"),
+            },
             workerStatus: null,
             liveJobs: new Map<string, PublicTranscriptionJob>([
                 [
                     "rec-active",
                     { status: "processing", remoteStatus: "transcribing" },
                 ],
-                ["rec-failed", { status: "failed", remoteStatus: null }],
+                [
+                    "rec-failed",
+                    {
+                        status: "failed",
+                        remoteStatus: null,
+                        completedAt: "2026-04-18T09:00:00.000Z",
+                        failureReason: "unauthorized",
+                    },
+                ],
                 [
                     "rec-done",
                     { status: "succeeded", remoteStatus: "completed" },
@@ -289,6 +301,15 @@ describe("dashboard search semantic regression", () => {
             ["transcription-failed-rec-failed", "warn", "retry-transcription"],
             ["transcription-resolved-rec-done", "success", "recording"],
         ]);
+        // Each item carries when it happened, or nothing when that is unknown.
+        expect(items.map((item) => item.occurredAt ?? null)).toEqual([
+            null,
+            new Date("2026-04-18T11:00:00.000Z"),
+            null,
+            "2026-04-18T09:00:00.000Z",
+            null,
+        ]);
+        expect(items[3]?.body).toBe("transcriptionFailure.unauthorized");
         // Only jobs that finished during this visit surface as resolved.
         expect(items.some((item) => item.recordingId === "rec-old")).toBe(
             false,
@@ -313,6 +334,8 @@ describe("dashboard search semantic regression", () => {
                 healthy: false,
                 isRunning: false,
                 lastHeartbeatAt: new Date("2026-04-18T10:00:00.000Z"),
+                lastStartedAt: null,
+                lastFinishedAt: null,
                 manualTriggerRequestedAt: null,
                 lastSummary: null,
             },
@@ -338,11 +361,16 @@ describe("dashboard search semantic regression", () => {
         expect(
             buildActivityItems({
                 isAutoSyncing: false,
-                lastSyncResult: { success: false },
+                lastSyncResult: {
+                    success: false,
+                    finishedAt: new Date("2026-04-18T11:00:00.000Z"),
+                },
                 workerStatus: {
                     healthy: false,
                     isRunning: false,
                     lastHeartbeatAt: new Date("2026-04-18T10:00:00.000Z"),
+                    lastStartedAt: null,
+                    lastFinishedAt: null,
                     manualTriggerRequestedAt: null,
                     lastSummary: null,
                 },
@@ -361,6 +389,8 @@ describe("dashboard search semantic regression", () => {
                     healthy: false,
                     isRunning: false,
                     lastHeartbeatAt: null,
+                    lastStartedAt: null,
+                    lastFinishedAt: null,
                     manualTriggerRequestedAt: null,
                     lastSummary: null,
                 },
@@ -387,6 +417,7 @@ describe("dashboard search semantic regression", () => {
         const t = makeTranslator();
         const baseProps = {
             t,
+            language: "zh-CN" as const,
             open: true,
             anchorRef: null,
             triggerRef: null,
@@ -470,6 +501,25 @@ describe("dashboard search semantic regression", () => {
         expect(workerDown).toContain('aria-busy="true"');
         expect(workerDown).toMatch(/<output[^>]*data-state="error"/);
 
+        // No time is shown for an item whose time is not known.
+        expect(workerDown).not.toContain("dashboard-activity-time");
+        const dated = renderToStaticMarkup(
+            createElement(ActivityCenter, {
+                ...baseProps,
+                items: [
+                    {
+                        id: "transcription-failed-rec-1",
+                        tone: "warn",
+                        title: "failed title",
+                        body: "failed body",
+                        occurredAt: new Date(Date.now() - 3 * 3_600_000),
+                    },
+                ],
+                panelState: "default",
+            }),
+        );
+        expect(dated).toContain("3小时前");
+
         const syncing = renderToStaticMarkup(
             createElement(ActivityCenter, {
                 ...baseProps,
@@ -537,6 +587,7 @@ describe("dashboard search semantic regression", () => {
         };
         const tree = ActivityCenter({
             t,
+            language: "zh-CN",
             open: true,
             anchorRef: null,
             triggerRef: null,
@@ -607,6 +658,7 @@ describe("dashboard search semantic regression", () => {
             renderToStaticMarkup(
                 createElement(ActivityCenter, {
                     t: makeTranslator(),
+                    language: "zh-CN",
                     open: true,
                     anchorRef: null,
                     triggerRef: null,

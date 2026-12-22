@@ -505,11 +505,13 @@ export function TranscriptionPanel({
                     role="status"
                     aria-live="polite"
                     className="mx-5 mt-4 [&[hidden]]:hidden"
-                    hidden={retranscription.state !== "completed"}
+                    hidden={
+                        retranscription.state !== "completed" ||
+                        !retranscription.refreshedLabel
+                    }
                     data-part="dashboard-retranscription-refresh-marker"
                 >
-                    {retranscription.refreshedLabel ??
-                        t("transcriptionPanel.refreshedJustNow")}
+                    {retranscription.refreshedLabel}
                 </Badge>
                 <section
                     id="dashboard-transcription-pane-transcript"

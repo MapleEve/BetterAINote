@@ -529,6 +529,7 @@ describe("Read-only transcript routes", () => {
         expect(json.job).toEqual({
             status: "failed",
             remoteStatus: "failed",
+            failureReason: "unknown",
         });
         expect(json.job).not.toHaveProperty("lastError");
         expect(json.job).not.toHaveProperty("updatedAt");

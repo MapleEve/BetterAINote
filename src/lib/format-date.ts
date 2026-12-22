@@ -41,6 +41,27 @@ export function formatCalendarDayShort(date: Date) {
     );
 }
 
+/** "5 minutes ago", or the date once it is a week old. */
+export function formatTimeAgo(
+    date: Date | string,
+    language: UiLanguage,
+    justNow: string,
+): string {
+    const dateObj = typeof date === "string" ? new Date(date) : date;
+    const minutes = Math.floor((Date.now() - dateObj.getTime()) / 60_000);
+    if (Number.isNaN(minutes)) return "";
+    if (minutes < 1) return justNow;
+
+    const relative = new Intl.RelativeTimeFormat(language);
+    if (minutes < 60) return relative.format(-minutes, "minute");
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return relative.format(-hours, "hour");
+    const days = Math.floor(hours / 24);
+    return days < 7
+        ? relative.format(-days, "day")
+        : formatDateTime(dateObj, "absolute", language);
+}
+
 export function formatDateTime(
     date: Date | string,
     formatType: DateTimeFormat = "relative",
