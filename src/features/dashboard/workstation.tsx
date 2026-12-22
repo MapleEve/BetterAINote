@@ -1551,8 +1551,15 @@ export function Workstation({
     });
     const [recordingListLoading, setRecordingListLoading] = useState(false);
     const [recordingListError, setRecordingListError] = useState(false);
+    const recordingListPendingRef = useRef(false);
+    const quietRecordingListReloadRef = useRef(false);
     const [recordingListRequestVersion, setRecordingListRequestVersion] =
         useState(0);
+    // Re-reads the page and its totals in place, without the loading skeleton.
+    const reloadRecordingListQuietly = useCallback(() => {
+        quietRecordingListReloadRef.current = true;
+        setRecordingListRequestVersion((version) => version + 1);
+    }, []);
     const [recordingFacets, setRecordingFacets] =
         useState<RecordingListFacets | null>(null);
     const [detailTab, setDetailTab] = useState<DetailTab>("transcript");
@@ -1887,6 +1894,7 @@ export function Workstation({
                 toast.success(t("recordingDetail.syncQueued"));
                 return;
             }
+            if (newRecordings) reloadRecordingListQuietly();
             toast.success(
                 newRecordings && newRecordings > 0
                     ? t("recordingDetail.syncNewRecordings", {
@@ -1899,6 +1907,35 @@ export function Workstation({
             toast.error(error || t("recordingDetail.syncFailed"));
         },
     });
+    const syncFinishedAt = workerStatus?.lastFinishedAt?.getTime() ?? null;
+    const lastSyncSummary = workerStatus?.lastSummary;
+    const syncChangedLibrary = Boolean(
+        lastSyncSummary &&
+            lastSyncSummary.newRecordings +
+                lastSyncSummary.updatedRecordings +
+                lastSyncSummary.removedRecordings >
+                0,
+    );
+    const observedSyncFinishedAtRef = useRef<number | null | undefined>(
+        undefined,
+    );
+    useEffect(() => {
+        if (!workerStatus) return;
+        const previous = observedSyncFinishedAtRef.current;
+        observedSyncFinishedAtRef.current = syncFinishedAt;
+        if (
+            previous !== undefined &&
+            previous !== syncFinishedAt &&
+            syncChangedLibrary
+        ) {
+            reloadRecordingListQuietly();
+        }
+    }, [
+        reloadRecordingListQuietly,
+        syncChangedLibrary,
+        syncFinishedAt,
+        workerStatus,
+    ]);
     const syncSystemBannerKind = syncSystemBannerState(
         workerStatus?.lastErrorReason ?? lastSyncResult?.reason,
         workerStatus?.lastError ?? lastSyncResult?.error,
@@ -2007,8 +2044,15 @@ export function Workstation({
             timeline: timelineFilter,
         });
 
-        setRecordingListLoading(true);
-        setRecordingListError(false);
+        const quiet =
+            quietRecordingListReloadRef.current &&
+            !recordingListPendingRef.current;
+        quietRecordingListReloadRef.current = false;
+        if (!quiet) {
+            recordingListPendingRef.current = true;
+            setRecordingListLoading(true);
+            setRecordingListError(false);
+        }
         void (async () => {
             try {
                 const response = await fetch(
@@ -2036,6 +2080,7 @@ export function Workstation({
                     reconcileTranscriptionMaps(current, nextTranscriptions),
                 );
                 setLiveJobs(nextJobs);
+                setRecordingListError(false);
                 setRecordingPage(payload.pagination);
                 setRecordingFacets(adaptRecordingListFacets(payload.facets));
                 setListPage(payload.pagination.page);
@@ -2061,10 +2106,11 @@ export function Workstation({
                           }) ?? ""),
                 );
             } catch {
-                if (controller.signal.aborted) return;
+                if (controller.signal.aborted || quiet) return;
                 setRecordingListError(true);
             } finally {
-                if (!controller.signal.aborted) {
+                if (!controller.signal.aborted && !quiet) {
+                    recordingListPendingRef.current = false;
                     setRecordingListLoading(false);
                 }
             }
@@ -3141,8 +3187,9 @@ export function Workstation({
             setRecordingFacets((facets) =>
                 applyRecordingTagAssignmentToFacets(facets, previousTags, tags),
             );
+            reloadRecordingListQuietly();
         },
-        [favorite, listMode, selectedTagFilter],
+        [favorite, listMode, reloadRecordingListQuietly, selectedTagFilter],
     );
     const applyDashboardTagCatalog = useCallback((catalog: RecordingTag[]) => {
         const removedTag = availableTagsRef.current.some(
@@ -3721,6 +3768,9 @@ export function Workstation({
                                 ? "failed"
                                 : "idle",
                     );
+                    if (snapshot.state === "completed") {
+                        reloadRecordingListQuietly();
+                    }
                 },
             })
                 .catch(() => {
@@ -3746,7 +3796,12 @@ export function Workstation({
                     }
                 });
         }
-    }, [activeTranscriptionRecordingIdsKey, setRecordingRetxState, t]);
+    }, [
+        activeTranscriptionRecordingIdsKey,
+        reloadRecordingListQuietly,
+        setRecordingRetxState,
+        t,
+    ]);
 
     useEffect(() => {
         const polls = transcriptionPollsRef.current;
@@ -4674,6 +4729,7 @@ export function Workstation({
         });
         setSelectedId("");
         setMoreOpen(false);
+        reloadRecordingListQuietly();
         toast.success(t("recordingDetail.delete.success"));
     }
 
@@ -4719,6 +4775,7 @@ export function Workstation({
                     next.set(recordingId, merged);
                     return next;
                 });
+                reloadRecordingListQuietly();
             }
 
             const nextJob = data.job;
@@ -4936,21 +4993,7 @@ export function Workstation({
                     </div>
                     {FAVORITES.map((item) => {
                         const Icon = item.icon;
-                        const count =
-                            item.value === "all"
-                                ? liveRecordings.length
-                                : item.value === "transcribed"
-                                  ? liveRecordings.filter((recording) =>
-                                        hasTranscript(
-                                            recording,
-                                            liveTranscriptions,
-                                        ),
-                                    ).length
-                                  : new Set(
-                                        liveRecordings.flatMap((recording) =>
-                                            recording.tags.map((tag) => tag.id),
-                                        ),
-                                    ).size;
+                        const count = recordingFacets?.favorites?.[item.value];
                         return (
                             <Button
                                 variant="ghost"
@@ -4972,7 +5015,7 @@ export function Workstation({
                                         ? "selected"
                                         : "idle"
                                 }
-                                data-count-badge={String(count)}
+                                data-count-badge={count}
                                 key={item.value}
                                 onClick={() => {
                                     selectFavorite(item.value);
@@ -4994,25 +5037,27 @@ export function Workstation({
                                 >
                                     {getFavoriteLabel(item.value, t)}
                                 </span>
-                                <Badge
-                                    variant={
-                                        favorite === item.value
-                                            ? "secondary"
-                                            : "outline"
-                                    }
-                                    className={cn(
-                                        dashboardNavClassNames.favoriteCount,
-                                        dashboardSidebarCollapseClassNames.hidden,
-                                    )}
-                                    data-part="dashboard-favorite-count"
-                                    data-state={
-                                        favorite === item.value
-                                            ? "selected"
-                                            : "idle"
-                                    }
-                                >
-                                    {count}
-                                </Badge>
+                                {count === undefined ? null : (
+                                    <Badge
+                                        variant={
+                                            favorite === item.value
+                                                ? "secondary"
+                                                : "outline"
+                                        }
+                                        className={cn(
+                                            dashboardNavClassNames.favoriteCount,
+                                            dashboardSidebarCollapseClassNames.hidden,
+                                        )}
+                                        data-part="dashboard-favorite-count"
+                                        data-state={
+                                            favorite === item.value
+                                                ? "selected"
+                                                : "idle"
+                                        }
+                                    >
+                                        {count}
+                                    </Badge>
+                                )}
                             </Button>
                         );
                     })}

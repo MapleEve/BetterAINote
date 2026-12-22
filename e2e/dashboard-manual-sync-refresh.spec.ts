@@ -331,6 +331,7 @@ async function restoreSyncWorkerState(
 async function seedSyncWorkerState(
     userId: string,
     mode: SyncWorkerStateMode,
+    newRecordings = 0,
 ) {
     const core = createClient({ url: databaseUrl(CORE_DB) });
     const now = Date.now();
@@ -374,7 +375,7 @@ async function seedSyncWorkerState(
                     isRunning ? 1 : 0,
                     lastError,
                     JSON.stringify({
-                        newRecordings: 0,
+                        newRecordings,
                         updatedRecordings: 0,
                         removedRecordings: 0,
                         errorCount: mode === "error" ? 1 : 0,
@@ -450,6 +451,60 @@ test("manual dashboard sync refreshes real dashboard data through the real statu
             workerStatus: { healthy: true, isRunning: false },
         });
 
+        await expectNewRecordingBeforeOld(page);
+    } finally {
+        await cleanupManualSyncSeeds(userId ?? undefined);
+        if (userId) {
+            await restoreSyncWorkerState(userId, workerState);
+        }
+    }
+});
+
+test("a finished background sync adds recordings to the list and favorites total without a reload", async ({
+    page,
+}) => {
+    let userId: string | null = null;
+    let workerState: SyncWorkerStateSnapshot = null;
+
+    try {
+        await ensureSignedIn(page);
+        userId = await getPlaywrightUserId();
+        workerState = await snapshotSyncWorkerState(userId);
+        await resetDisplayToNewestChinese(page);
+        await cleanupManualSyncSeeds(userId);
+        await seedManualSyncRecording({
+            id: OLD_RECORDING_ID,
+            userId,
+            title: OLD_RECORDING_TITLE,
+            startTime: Date.now() - 10 * 60_000,
+        });
+        await seedSyncWorkerState(userId, "success");
+
+        const initialStatus = page.waitForResponse(
+            (response) =>
+                response.url().includes("/api/data-sources/sync") &&
+                response.request().method() === "GET",
+        );
+        await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+        await initialStatus;
+        const allCount = page.locator(
+            '[data-favorite="all"] [data-part="dashboard-favorite-count"]',
+        );
+        await expect(allCount).toHaveText(/^\d+$/);
+        const before = Number(await allCount.textContent());
+
+        await seedManualSyncRecording({
+            id: NEW_RECORDING_ID,
+            userId,
+            title: NEW_RECORDING_TITLE,
+            startTime: Date.now() + 60_000,
+        });
+        await seedSyncWorkerState(userId, "success", 1);
+
+        // The dashboard polls worker status every 30 seconds.
+        await expect(allCount).toHaveText(String(before + 1), {
+            timeout: 45_000,
+        });
         await expectNewRecordingBeforeOld(page);
     } finally {
         await cleanupManualSyncSeeds(userId ?? undefined);
