@@ -36,6 +36,7 @@ import { usePlaybackSettingsStore } from "@/features/settings/playback-settings-
 import { useSyncSettingsStore } from "@/features/settings/sync-settings-store";
 import { useTitleGenerationSettingsStore } from "@/features/settings/title-generation-settings-store";
 import { useTranscriptionSettingsStore } from "@/features/settings/transcription-settings-store";
+import { isTitleGenerationConfigured } from "@/lib/ai/title-generation-config";
 import type { UiLanguage } from "@/lib/i18n";
 import type {
     DisplayDensity,
@@ -678,10 +679,7 @@ function TitleGenerationSettingsPanel({
 
     // Reflect the settings store, not the unsaved draft, so typing alone does
     // not hide the notice.
-    const serviceConfigured = Boolean(
-        settings.titleGenerationApiKeySet &&
-            settings.titleGenerationModel?.trim(),
-    );
+    const serviceConfigured = isTitleGenerationConfigured(settings);
     const saveButtonLabel =
         saveState === "saving"
             ? isZh
@@ -723,8 +721,8 @@ function TitleGenerationSettingsPanel({
                     </AlertTitle>
                     <AlertDescription>
                         {isZh
-                            ? "重命名模型或 API key 缺失，录音详情里的 AI 重命名将无法生成标题。填好下面字段并保存后即可使用。"
-                            : "The rename model or API key is missing, so AI rename cannot generate titles. Fill in these fields and save to enable it."}
+                            ? "缺少 API key，录音详情里的 AI 重命名将无法生成标题。填好并保存后即可使用。"
+                            : "The API key is missing, so AI rename cannot generate titles. Add it and save to enable it."}
                     </AlertDescription>
                 </Alert>
             )}

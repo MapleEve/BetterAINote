@@ -1,10 +1,15 @@
-import { and, eq, inArray } from "drizzle-orm";
-import { db } from "@/db";
+import { and, eq } from "drizzle-orm";
+import { nanoid } from "nanoid";
+import { db, searchDb } from "@/db";
 import { searchIndexJobs, searchTombstones } from "@/db/schema/search";
 import {
     sourceArtifactSegments,
     transcriptSegments,
 } from "@/db/schema/transcripts";
+import {
+    buildSearchIndexingProgressQuery,
+    buildSearchIndexJobBatchId,
+} from "./queries";
 import {
     buildSourceArtifactSegmentRows,
     buildTranscriptSegmentRows,
@@ -77,6 +82,7 @@ export async function enqueueSearchIndexJob(params: {
             entityType: params.entityType,
             entityId: params.entityId,
             idempotencyKey: params.idempotencyKey,
+            batchId: buildSearchIndexJobBatchId(params.userId, nanoid()),
             action: params.action ?? "upsert",
             status: "pending",
             scheduledAt: new Date(),
@@ -128,30 +134,26 @@ export async function enqueueSearchDeleteJob(params: {
 export async function getSearchIndexingProgress(params: {
     userId: string;
 }): Promise<SearchIndexingProgress> {
-    const activeJobs = await db
-        .select({ status: searchIndexJobs.status })
-        .from(searchIndexJobs)
-        .where(
-            and(
-                eq(searchIndexJobs.userId, params.userId),
-                inArray(searchIndexJobs.status, ["pending", "indexing"]),
-            ),
-        );
-
-    const pendingJobs = activeJobs.filter(
-        (job) => job.status === "pending",
-    ).length;
-    const indexingJobs = activeJobs.filter(
-        (job) => job.status === "indexing",
-    ).length;
-    const totalJobs = pendingJobs + indexingJobs;
+    const [row] = (await searchDb.all(
+        buildSearchIndexingProgressQuery(params.userId),
+    )) as Array<{
+        pendingJobs: number;
+        indexingJobs: number;
+        finishedJobs: number;
+    }>;
+    const pendingJobs = Number(row?.pendingJobs ?? 0);
+    const indexingJobs = Number(row?.indexingJobs ?? 0);
+    // Jobs that failed for good are finished too, so progress still reaches
+    // the total.
+    const completedJobs = Number(row?.finishedJobs ?? 0);
+    const activeJobs = pendingJobs + indexingJobs;
 
     return {
-        active: totalJobs > 0,
+        active: activeJobs > 0,
         pendingJobs,
         indexingJobs,
-        completedJobs: 0,
-        totalJobs,
+        completedJobs,
+        totalJobs: activeJobs + completedJobs,
     };
 }
 
