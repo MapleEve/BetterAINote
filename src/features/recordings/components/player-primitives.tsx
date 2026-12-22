@@ -91,16 +91,18 @@ const PLAYER_SOURCE_ICON_IMAGE_CLASS =
     "block h-4 w-auto max-w-none object-contain";
 
 const PLAYER_TAG_COLOR_CLASS: Record<RecordingTag["color"], string> = {
-    blue: "text-chart-1",
-    green: "text-chart-3",
-    orange: "text-chart-4",
-    purple: "text-chart-5",
-    red: "text-destructive",
-    slate: "text-muted-foreground",
+    blue: "[--tag-c:var(--tag-blue)]",
+    green: "[--tag-c:var(--tag-green)]",
+    orange: "[--tag-c:var(--tag-amber)]",
+    purple: "[--tag-c:var(--tag-violet)]",
+    red: "[--tag-c:var(--tag-rose)]",
+    slate: "[--tag-c:var(--tag-slate)]",
 };
 
-const PLAYER_TAG_CHIP_CLASS = "max-w-[160px] justify-start gap-1.5";
-const PLAYER_TAG_OVERFLOW_CLASS = "border-dashed";
+const PLAYER_TAG_CHIP_CLASS =
+    "h-6 max-w-[160px] justify-start gap-[5px] rounded-[6px] border border-[color-mix(in_srgb,var(--tag-c)_32%,transparent)] bg-[color-mix(in_srgb,var(--tag-c)_12%,var(--bg-elevated))] py-0 pr-[9px] pl-[7px] text-[11.5px] font-semibold text-[color-mix(in_srgb,var(--tag-c)_72%,var(--foreground))] shadow-xs hover:bg-[color-mix(in_srgb,var(--tag-c)_18%,var(--bg-elevated))] has-[>svg]:pr-[9px] has-[>svg]:pl-[7px] dark:border-[color-mix(in_srgb,var(--tag-c)_36%,transparent)] dark:bg-[color-mix(in_srgb,var(--tag-c)_18%,transparent)] dark:text-[color-mix(in_srgb,var(--tag-c)_30%,var(--foreground))] [&_svg]:size-[11px]";
+const PLAYER_TAG_OVERFLOW_CLASS =
+    "h-6 rounded-[6px] border-dashed border-border bg-muted px-2 text-[11px] font-semibold text-muted-foreground shadow-none hover:border-[var(--line-strong)] hover:text-foreground";
 
 export function PlayerSourceTag({
     label,
@@ -349,22 +351,35 @@ export function PlayerNoAudioAlert({
             variant="default"
             density="comfortable"
             layout="inline"
-            className={cn("mb-3", className)}
+            className={cn(
+                "mb-3 gap-[10px] rounded-[10px] border-[color-mix(in_srgb,var(--signal-warning)_28%,transparent)] bg-[color-mix(in_srgb,var(--signal-warning)_8%,var(--bg-elevated))] px-3 py-2.5 text-[var(--fg-primary)]",
+                className,
+            )}
             data-part={part}
             data-state={playbackDisabled ? "visible" : "hidden"}
             hidden={!playbackDisabled}
             role="status"
         >
-            <VolumeX data-icon="inline-start" data-part={iconPart} />
+            <span
+                aria-hidden="true"
+                className="inline-grid size-[26px] shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--signal-warning)_18%,transparent)] text-[var(--signal-warning)]"
+                data-part={iconPart}
+            >
+                <VolumeX className="size-3.5" />
+            </span>
             <span
                 className={PLAYER_NO_AUDIO_TEXT_CLASS}
                 data-player-no-audio-text=""
                 data-part={textPart}
             >
-                <AlertTitle data-part={titlePart}>
+                <AlertTitle
+                    className="min-h-0 line-clamp-none text-[12.5px] leading-normal font-semibold tracking-normal text-[var(--fg-primary)]"
+                    data-part={titlePart}
+                >
                     {t("recordingDetail.player.noAudioTitle")}
                 </AlertTitle>
                 <AlertDescription
+                    className="text-[11.5px] leading-[17.25px] font-medium text-muted-foreground"
                     density="comfortable"
                     data-part={descriptionPart}
                 >

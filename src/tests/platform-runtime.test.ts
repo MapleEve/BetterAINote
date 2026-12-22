@@ -67,4 +67,39 @@ describe("platform runtime helpers", () => {
         mutableEnv.NODE_ENV = "test";
         expect(runtime.isTestRuntime()).toBe(true);
     });
+
+    it("leaves keys to the control, dialog or button that owns them", async () => {
+        class FakeElement {
+            constructor(private readonly matches: string[] = []) {}
+            closest(selector: string) {
+                return selector
+                    .split(", ")
+                    .some((part) => this.matches.includes(part))
+                    ? this
+                    : null;
+            }
+        }
+        vi.stubGlobal("Element", FakeElement);
+        const { isBrowserKeyHandledElsewhere } = await import(
+            "@/lib/platform/browser-shell"
+        );
+        const press = (
+            key: string,
+            matches: string[] = [],
+            defaultPrevented = false,
+        ) =>
+            isBrowserKeyHandledElsewhere({
+                key,
+                defaultPrevented,
+                target: new FakeElement(matches),
+            } as unknown as KeyboardEvent);
+
+        expect(press("ArrowUp")).toBe(false);
+        expect(press("ArrowUp", [], true)).toBe(true);
+        expect(press("ArrowUp", ['[role="dialog"]'])).toBe(true);
+        expect(press("ArrowUp", ['[role="alertdialog"]'])).toBe(true);
+        expect(press("ArrowUp", ["button"])).toBe(false);
+        expect(press(" ", ["button"])).toBe(true);
+        expect(press(" ")).toBe(false);
+    });
 });

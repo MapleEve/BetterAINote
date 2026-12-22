@@ -75,7 +75,7 @@ describe("recording player semantic regression", () => {
         expect(source).toContain("onValueChange={seekToSliderValue}");
         expect(source).toContain("onValueCommit={seekToSliderValue}");
         expect(source).toContain("onClick={cyclePlaybackSpeed}");
-        expect(source).toContain("setVolume(volumeMuted ? 70 : 0)");
+        expect(source).toContain("onClick={toggleMute}");
         expect(source).toContain("setVolume(nextValue[0] ?? volume)");
         for (const key of ["ArrowLeft", "ArrowRight", "Home", "End"]) {
             expect(source).toContain(`event.key === "${key}"`);
@@ -115,14 +115,13 @@ describe("recording player semantic regression", () => {
         expect(source).toContain("recording.sourceProvider");
         expect(source).toContain('recording.sourceProvider === "dingtalk-a1"');
         expect(source).toContain("const primaryTag = tags[0]");
-        expect(source).toContain("!primaryTag && onToggleTagManager");
-        expect(source).toContain("primaryTag ?");
-        expect(source).toContain("tags.length > 1");
-        expect(source).toContain("onToggleTagManager");
-        expect(source).toContain("aria-expanded={isTagManagerOpen}");
+        expect(source).toContain("<PlayerTagChip");
+        expect(source).toContain("count={tags.length}");
+        expect(source).toContain("onClick={onToggleTagManager}");
+        expect(source).toContain('state={isTagManagerOpen ? "open" : "idle"}');
+        expect(source).toContain("trigger={Boolean(onToggleTagManager)}");
         expect(source).toContain('data-control="player-status"');
         expect(source).toContain('data-tone="ok"');
-        expect(source).toContain('<Plus aria-hidden="true" />');
     });
 
     it("keeps the seek thumb aligned with the SOT white surface without replacing Radix focus behavior", () => {

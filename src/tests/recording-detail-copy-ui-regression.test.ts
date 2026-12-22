@@ -2729,6 +2729,7 @@ describe("recording detail copy and title action UI regressions", () => {
                             onSeekBySeconds: vi.fn(),
                             onSeekToPercent: vi.fn(),
                             onTogglePlayPause: vi.fn(),
+                            onToggleMute: vi.fn(),
                             onVolumeChange: vi.fn(),
                             onVolumeOpenChange: vi.fn(),
                             playbackDisabled: false,
