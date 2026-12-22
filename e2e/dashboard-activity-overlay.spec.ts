@@ -1482,8 +1482,9 @@ async function seedActivityRecording(
                 2048,
                 "e2e-activity",
                 "local",
-                "",
-                null,
+                // Only recordings with local audio can have an active job.
+                "e2e/activity-transcription.m4a",
+                now,
                 0,
                 0,
                 now,

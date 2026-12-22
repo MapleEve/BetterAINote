@@ -266,6 +266,19 @@ async function seedActiveRecording(userId: string) {
     }
 }
 
+/** Only recordings with local audio can have an active transcription job. */
+async function giveActiveRecordingAudio() {
+    const library = createClient({ url: databaseUrl(LIBRARY_DB) });
+    try {
+        await library.execute({
+            sql: "UPDATE recordings SET storage_path = ? WHERE id = ?",
+            args: ["e2e/activity-progress.m4a", ACTIVITY_RECORDING_ID],
+        });
+    } finally {
+        await library.close();
+    }
+}
+
 async function clearActiveRecording() {
     const library = createClient({ url: databaseUrl(LIBRARY_DB) });
     try {
@@ -472,6 +485,8 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
             expect(response.status()).toBe(400);
         }
 
+        await giveActiveRecordingAudio();
+        await openDashboard(page);
         await openActivity(page);
         const progressItem = activityItem(page, "E2E Activity progress");
         await expect(progressItem).toBeVisible();
