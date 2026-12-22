@@ -178,6 +178,26 @@ test("theme and language apply at once and the next document is already English"
     ).toBeVisible();
 });
 
+test("a second open tab follows a theme change instead of reverting it", async ({
+    context,
+    page,
+}) => {
+    const panel = await openSection(page, "appearance", "显示设置");
+    const other = await context.newPage();
+    await openSection(other, "misc", "杂项");
+    await expect(other.locator("html")).toHaveAttribute("data-theme", "light");
+
+    await panel.getByRole("radio", { name: "深色" }).click();
+    await expect(status(page)).toHaveText("已保存");
+    await expect(other.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(status(page)).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(panel.getByRole("radio", { name: "深色" })).toBeChecked();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await other.close();
+});
+
 test("the dashboard top bar never covers the settings header", async ({
     page,
 }) => {

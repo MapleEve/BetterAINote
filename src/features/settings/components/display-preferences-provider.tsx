@@ -2,7 +2,7 @@
 
 import { useTheme } from "next-themes";
 import type * as React from "react";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { LanguageProvider } from "@/components/language-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import {
@@ -42,9 +42,14 @@ function DisplayThemeSync() {
         hasLoaded,
     } = useDisplaySettingsStore();
 
+    // next-themes replaces setTheme whenever another tab changes the theme.
+    // Re-running on that would write this tab's older value back over it.
+    const setThemeRef = useRef(setTheme);
+    setThemeRef.current = setTheme;
+
     useEffect(() => {
-        synchronizeDisplayTheme(hasLoaded, theme, setTheme);
-    }, [hasLoaded, setTheme, theme]);
+        synchronizeDisplayTheme(hasLoaded, theme, setThemeRef.current);
+    }, [hasLoaded, theme]);
 
     return null;
 }
