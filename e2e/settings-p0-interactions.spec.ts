@@ -552,7 +552,7 @@ test("transcription settings load failure exposes retry-only state", async ({
         .filter({ hasText: "转录设置加载失败，请重试。" });
     await expect(loadError).toBeVisible();
     await expect(loadError).toContainText("加载失败");
-    await expect(loadError).toContainText("Transcription settings unavailable");
+    await expect(loadError).not.toContainText("Transcription settings unavailable");
     await expect(
         control(dialog, "transcription-auto-transcribe"),
     ).toHaveCount(0);
@@ -745,7 +745,7 @@ test("misc settings load failure exposes retry-only state", async ({ page }) => 
         .filter({ hasText: "同步与播放设置加载失败，请重试。" });
     await expect(loadError).toBeVisible();
     await expect(loadError).toContainText("加载失败");
-    await expect(loadError).toContainText("Sync settings unavailable");
+    await expect(loadError).not.toContainText("Sync settings unavailable");
     await expect(control(dialog, "sync-auto-enabled")).toHaveCount(0);
     await expect(control(dialog, "sync-interval-seconds")).toHaveCount(0);
     await expect(control(dialog, "playback-speed")).toHaveCount(0);

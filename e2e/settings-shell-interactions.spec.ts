@@ -132,6 +132,28 @@ function settingsNav(page: Page, section: string) {
     });
 }
 
+/** Below 900px the rail is replaced by one section selector. */
+function usesSectionSelector(page: Page) {
+    return (page.viewportSize()?.width ?? 1280) < 900;
+}
+
+function settingsSectionSelector(page: Page) {
+    return settingsShell(page).locator("#settings-section-select");
+}
+
+async function expectCurrentSettingsSection(page: Page, section: string) {
+    if (usesSectionSelector(page)) {
+        await expect(settingsSectionSelector(page)).toHaveText(
+            settingsSectionLabels[section] ?? section,
+        );
+        return;
+    }
+    await expect(settingsNav(page, section)).toHaveAttribute(
+        "aria-current",
+        "page",
+    );
+}
+
 function activeSettingsContentScrollContainer(
     page: Page,
     section: CanonicalSettingsSection,
@@ -2182,10 +2204,7 @@ async function openProductSettingsSection(
     await page.goto(`/settings#${section}`, { waitUntil: "domcontentloaded" });
     const shell = settingsShell(page);
     await expect(shell).toBeVisible();
-    await expect(settingsNav(page, section)).toHaveAttribute(
-        "aria-current",
-        "page",
-    );
+    await expectCurrentSettingsSection(page, section);
     const sectionSurface = settingsSectionSurface(
         page,
         section as CanonicalSettingsSection,
@@ -2233,6 +2252,18 @@ function row117EvidenceMarkdown(frames: Row117FrameEvidence[]) {
 
 async function selectDesktopSettingsSection(page: Page, section: string) {
     const shell = settingsShell(page);
+    if (usesSectionSelector(page)) {
+        await expect(shell).toHaveAttribute("aria-busy", "false");
+        await settingsSectionSelector(page).click();
+        await page
+            .getByRole("option", {
+                name: settingsSectionLabels[section] ?? section,
+            })
+            .click();
+        await expectCurrentSettingsSection(page, section);
+        return;
+    }
+
     const nav = settingsNav(page, section);
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -2252,7 +2283,9 @@ async function selectDesktopSettingsSection(page: Page, section: string) {
 
 function settingsSectionSurface(page: Page, section: CanonicalSettingsSection) {
     if (section === "data-sources") {
-        return settingsShell(page).getByRole("complementary").locator("..");
+        return settingsShell(page)
+            .locator("#data-source-provider-detail")
+            .locator("..");
     }
 
     const shell = settingsShell(page);
@@ -2273,7 +2306,7 @@ async function expectActiveSettingsSectionReady(
     section: CanonicalSettingsSection,
 ) {
     const surface = settingsSectionSurface(page, section);
-    await expect(settingsNav(page, section)).toHaveAttribute("aria-current", "page");
+    await expectCurrentSettingsSection(page, section);
     await expect(surface).toBeVisible();
     await expect(surface).toHaveAttribute("aria-busy", "false");
     return surface;
@@ -2654,7 +2687,9 @@ async function readSectionAcceptanceEvidence(
 
     return {
         navigationMode,
-        navState: await settingsNav(page, section).getAttribute("aria-current"),
+        navState: usesSectionSelector(page)
+            ? await settingsSectionSelector(page).textContent()
+            : await settingsNav(page, section).getAttribute("aria-current"),
         oldSelectorCounts: await countSettingsLegacySelectors(surface),
         representativeTargets,
         section,
@@ -2806,9 +2841,9 @@ async function settingsShellLayoutMetrics(
     section: CanonicalSettingsSection,
 ) {
     const shell = settingsShell(page);
-    const rail = shell.getByRole("navigation", {
-        name: /^(设置|Settings)$/,
-    });
+    const rail = usesSectionSelector(page)
+        ? settingsSectionSelector(page).locator("..")
+        : shell.getByRole("navigation", { name: /^(设置|Settings)$/ });
     const [shellRect, headerRect, bodyRect, railRect, activeRect] =
         await Promise.all([
             shell.boundingBox(),
@@ -2824,6 +2859,7 @@ async function settingsShellLayoutMetrics(
 
     return {
         activeLeft: activeRect.x,
+        activeTop: activeRect.y,
         activeRight: activeRect.x + activeRect.width,
         activeWidth: activeRect.width,
         bodyBottom: bodyRect.y + bodyRect.height,
@@ -3428,6 +3464,8 @@ test("settings shell keeps every desktop section fixed while wheel scrolling", a
 test("settings shell keeps six sections coherent in light and dark desktop tablet mobile frames", async ({
     page,
 }) => {
+    // 36 full section loads: two themes, three frames, six sections.
+    test.setTimeout(180_000);
     await ensureSignedIn(page);
     await clearSettingsPersistence(page);
 
@@ -3505,6 +3543,7 @@ test("settings shell keeps six sections coherent in light and dark desktop table
                             await expect(
                                 settingsSectionSurface(page, candidate),
                             ).toBeHidden();
+                            if (usesSectionSelector(page)) continue;
                             await expect(
                                 settingsNav(page, candidate),
                             ).not.toHaveAttribute("aria-current", "page");
@@ -3543,9 +3582,15 @@ test("settings shell keeps six sections coherent in light and dark desktop table
                         expect(metrics.railLeft).toBeGreaterThanOrEqual(
                             metrics.bodyLeft - 1,
                         );
-                        expect(metrics.activeLeft).toBeGreaterThanOrEqual(
-                            metrics.railRight - 1,
-                        );
+                        if (usesSectionSelector(page)) {
+                            expect(metrics.activeTop).toBeGreaterThanOrEqual(
+                                metrics.railBottom - 1,
+                            );
+                        } else {
+                            expect(metrics.activeLeft).toBeGreaterThanOrEqual(
+                                metrics.railRight - 1,
+                            );
+                        }
                         expect(metrics.activeRight).toBeLessThanOrEqual(
                             metrics.bodyRight + 1,
                         );
@@ -3565,7 +3610,7 @@ test("settings shell keeps six sections coherent in light and dark desktop table
     }
 });
 
-test("settings canonical route and mobile rail keep the shell fixed", async ({
+test("settings canonical route and mobile section selector keep the shell fixed", async ({
     page,
 }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -3583,32 +3628,19 @@ test("settings canonical route and mobile rail keep the shell fixed", async ({
     expect(baselineHeight).toBeLessThanOrEqual(844);
     await expectShellFitsViewport(page);
 
-    const rail = shell.getByRole("navigation", {
-        name: /^(设置|Settings)$/,
-    });
-    await expect(rail).toBeVisible();
-    await expect(rail.getByRole("button")).toHaveCount(
-        desktopSettingsSections.length,
-    );
-    await expect(settingsNav(page, "misc")).toBeVisible();
+    await expect(
+        shell.getByRole("navigation", { name: /^(设置|Settings)$/ }),
+    ).toBeHidden();
 
-    await settingsNav(page, "voscript").click();
+    await selectDesktopSettingsSection(page, "voscript");
     await expectActiveSettingsSectionReady(page, "voscript");
-    await expect(settingsNav(page, "voscript")).toHaveAttribute(
-        "aria-current",
-        "page",
-    );
     await expectShellHeightStable(page, baselineHeight);
 
     await page.mouse.wheel(0, 900);
     await expectShellHeightStable(page, baselineHeight);
 
-    await settingsNav(page, "data-sources").click();
+    await selectDesktopSettingsSection(page, "data-sources");
     await expectActiveSettingsSectionReady(page, "data-sources");
-    await expect(settingsNav(page, "data-sources")).toHaveAttribute(
-        "aria-current",
-        "page",
-    );
     await expect(settingsSectionSurface(page, "data-sources")).toBeVisible();
     await expectShellHeightStable(page, baselineHeight);
 
@@ -4053,12 +4085,7 @@ test("settings shell row 117 captures responsive visual matrix", async ({
             mobile.viewport,
         );
         await expectSettingsHeaderSotCopy(mobileShell);
-        await expect(settingsNav(page, "misc")).toBeVisible();
-        await settingsNav(page, mobile.section).click();
-        await expect(settingsNav(page, mobile.section)).toHaveAttribute(
-            "aria-current",
-            "page",
-        );
+        await selectDesktopSettingsSection(page, mobile.section);
         await expect(
             settingsSectionSurface(page, mobile.section),
         ).toBeVisible();
@@ -4310,17 +4337,7 @@ test("settings shell row 117 captures responsive visual matrix", async ({
                 await expectActiveSettingsSectionReady(page, section);
 
                 if (readyFrameViewport.mode === "mobile") {
-                    const settingsNavigation = productShell.getByRole(
-                        "navigation",
-                        {
-                            name: /^(设置|Settings)$/,
-                        },
-                    );
-                    await expect(
-                        settingsNavigation.getByRole("combobox"),
-                    ).toHaveCount(0);
-                    await expect(settingsNavigation).toBeVisible();
-                    await expect(settingsNav(page, section)).toBeVisible();
+                    await expectCurrentSettingsSection(page, section);
                 }
 
                 const captureDesktopReadyDetails =

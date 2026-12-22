@@ -186,3 +186,23 @@ test("the dashboard top bar never covers the settings header", async ({
         expect(box.y).toBeGreaterThanOrEqual(0);
     }
 });
+
+test("a default provider without a connected source is rejected and changes nothing", async ({
+    page,
+}) => {
+    const endpoint = "/api/settings/transcription";
+    const sources = (await (
+        await page.request.get("/api/data-sources")
+    ).json()) as { sources: Array<{ connected: boolean; provider: string }> };
+    expect(
+        sources.sources.find((source) => source.provider === "dingtalk-a1")
+            ?.connected,
+    ).toBe(false);
+    const before = await (await page.request.get(endpoint)).json();
+
+    const response = await page.request.put(endpoint, {
+        data: { defaultTranscriptionProvider: "dingtalk-a1" },
+    });
+    expect(response.status()).toBe(400);
+    expect(await (await page.request.get(endpoint)).json()).toEqual(before);
+});

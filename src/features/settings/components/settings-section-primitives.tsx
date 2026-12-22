@@ -122,11 +122,11 @@ export function SettingsPanel({
             aria-busy={busy}
             className="min-h-0 overflow-y-auto px-4 py-4 [overscroll-behavior:contain] sm:px-[26px] sm:py-[22px]"
         >
-            <h3 className="mb-[18px] text-lg font-semibold text-foreground">
+            <h3 className="pb-[18px] text-lg! leading-[25px]! font-semibold text-foreground">
                 {title}
             </h3>
             {description ? (
-                <FieldDescription className="-mt-2 mb-[18px] max-w-2xl text-xs leading-[18px]">
+                <FieldDescription className="-mt-2! max-w-2xl pb-[18px] text-xs! leading-[18px]!">
                     {description}
                 </FieldDescription>
             ) : null}
@@ -198,13 +198,11 @@ export function SettingsGroup({
                 <div className="min-w-0">
                     <h4
                         id={headingId}
-                        className="text-[17px] leading-[23px] font-semibold text-foreground"
+                        className="font-semibold text-foreground"
                     >
                         {title}
                     </h4>
-                    <p className="text-[15px] leading-[23px] text-[var(--fg-secondary)]">
-                        {description}
-                    </p>
+                    <p>{description}</p>
                 </div>
                 <SettingsSaveStatus state={saveState} />
             </header>
@@ -251,7 +249,7 @@ export function SettingsRow({
                         {label}
                     </FieldTitle>
                 )}
-                <FieldDescription className="text-xs leading-[18px]">
+                <FieldDescription className="text-xs! leading-[18px]! text-muted-foreground!">
                     {description}
                 </FieldDescription>
             </FieldContent>
@@ -289,7 +287,7 @@ export function SettingsSegmentedControl<Value extends string>({
             {options.map((option) => (
                 <ToggleGroupItem
                     key={option.value}
-                    className="h-[27px] min-w-[52px] rounded-[6px] px-3.5 text-xs font-semibold text-[var(--fg-secondary)] hover:bg-transparent data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-xs dark:data-[state=on]:bg-accent"
+                    className="h-[27px] min-w-[52px] rounded-[6px] px-3.5 text-xs font-semibold text-[var(--fg-secondary)] hover:bg-transparent data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-xs dark:data-[state=on]:bg-foreground/8"
                     disabled={busy}
                     value={option.value}
                 >
