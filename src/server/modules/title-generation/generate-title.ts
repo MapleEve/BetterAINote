@@ -147,10 +147,10 @@ export async function generateTitleForTranscription(
             ? { status: "generated", title: cleanedTitle }
             : { status: "failed" };
     } catch (error) {
-        // Log the HTTP status only: provider messages can echo request content.
-        // No status means the request never got a response.
+        // Never log the message: provider errors can echo request content.
         const status = (error as { status?: unknown } | null)?.status;
         console.error("Error generating title:", {
+            type: error instanceof Error ? error.constructor.name : "unknown",
             status: typeof status === "number" ? status : null,
         });
         return { status: "failed" };

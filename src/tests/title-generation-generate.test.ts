@@ -119,6 +119,7 @@ describe("generateTitleForTranscription", () => {
         await generateTitleForTranscription("user-1", "Speaker 1: hello");
 
         expect(consoleError).toHaveBeenCalledWith("Error generating title:", {
+            type: "Error",
             status: 401,
         });
         consoleError.mockRestore();
