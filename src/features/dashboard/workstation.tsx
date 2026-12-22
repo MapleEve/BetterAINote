@@ -3193,6 +3193,21 @@ export function Workstation({
         (item) => !dismissedActivityIds.has(item.id),
     );
     const activityBadgeCount = countPendingActivityItems(visibleActivityItems);
+    const activityItemIdsKey = activityItems.map((item) => item.id).join("\n");
+    useEffect(() => {
+        // A retried failure leaves the list while the job runs; if it fails
+        // again later, its item must start from a fresh retry action.
+        const currentIds = new Set(activityItemIdsKey.split("\n"));
+        setActivityItemActionStates((states) => {
+            const stale = [...states.keys()].filter(
+                (id) => !currentIds.has(id),
+            );
+            if (stale.length === 0) return states;
+            const next = new Map(states);
+            for (const id of stale) next.delete(id);
+            return next;
+        });
+    }, [activityItemIdsKey]);
 
     const loadSourceReport = useCallback(async () => {
         if (!selectedRecordingId || !selectedRecordingHasSource) {
@@ -4360,6 +4375,42 @@ export function Workstation({
         });
     }
 
+    function openActivityItem(item: ActivityItem) {
+        if (!item.recordingId) return;
+        if (item.dismissOnOpen) {
+            dismissActivityItem(item);
+        }
+        selectRecording(item.recordingId);
+        setActivityOpen(false);
+    }
+
+    async function retryActivityTranscription(
+        item: ActivityItem,
+        recordingId: string,
+    ) {
+        const recording = liveRecordings.find(
+            (candidate) => candidate.id === recordingId,
+        );
+        if (!recording?.audioUrl) {
+            setRecordingRetxState(recordingId, "unavailable");
+            toast.error(t("recordingDetail.retx.noAudio"));
+            return;
+        }
+        setDismissedCompletedRetxIds((items) => {
+            if (!items.has(recordingId)) return items;
+            const next = new Set(items);
+            next.delete(recordingId);
+            return next;
+        });
+        setActivityItemActionStates((states) =>
+            new Map(states).set(item.id, "busy"),
+        );
+        const queued = await runRecordingTranscription(recordingId);
+        setActivityItemActionStates((states) =>
+            new Map(states).set(item.id, queued ? "done" : "error"),
+        );
+    }
+
     async function runActivityAction(item: ActivityItem) {
         if (item.action === "sync") {
             await runManualSync();
@@ -4370,23 +4421,10 @@ export function Workstation({
             return;
         }
         if (item.action === "retry-transcription" && item.recordingId) {
-            const recordingId = item.recordingId;
-            setActivityItemActionStates((states) =>
-                new Map(states).set(item.id, "busy"),
-            );
-            await runRecordingTranscription(recordingId);
-            setActivityItemActionStates((states) =>
-                new Map(states).set(item.id, "done"),
-            );
+            await retryActivityTranscription(item, item.recordingId);
             return;
         }
-        if (item.recordingId) {
-            if (item.dismissOnOpen) {
-                dismissActivityItem(item);
-            }
-            selectRecording(item.recordingId);
-            setActivityOpen(false);
-        }
+        openActivityItem(item);
     }
 
     function restoreRenameTriggerFocus() {
@@ -4611,7 +4649,10 @@ export function Workstation({
         toast.success(t("recordingDetail.delete.success"));
     }
 
-    async function runRecordingTranscription(recordingId: string) {
+    /** Returns whether a transcription job is now queued or running. */
+    async function runRecordingTranscription(
+        recordingId: string,
+    ): Promise<boolean> {
         transcriptionRequestsRef.current.get(recordingId)?.controller.abort();
         const controller = new AbortController();
         const operationVersion = transcriptionOperationVersionRef.current + 1;
@@ -4633,7 +4674,7 @@ export function Workstation({
                 controller.signal.aborted ||
                 currentRequest?.operationVersion !== operationVersion
             ) {
-                return;
+                return false;
             }
 
             if (data.transcript) {
@@ -4688,6 +4729,7 @@ export function Workstation({
                 setRecordingRetxState(recordingId, "failed");
                 toast.error(t("recordingDetail.retx.submitFailed"));
             }
+            return Boolean(data.queued || isActiveTranscriptionJob(data.job));
         } catch {
             const currentRequest =
                 transcriptionRequestsRef.current.get(recordingId);
@@ -4698,6 +4740,7 @@ export function Workstation({
                 setRecordingRetxState(recordingId, "failed");
                 toast.error(t("recordingDetail.retx.submitFailed"));
             }
+            return false;
         } finally {
             const currentRequest =
                 transcriptionRequestsRef.current.get(recordingId);
@@ -5398,6 +5441,7 @@ export function Workstation({
                             onItemAction={(item) =>
                                 void runActivityAction(item)
                             }
+                            onOpenItem={openActivityItem}
                             onDismissItem={dismissActivityItem}
                         />
                         <SettingsDialog

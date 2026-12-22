@@ -522,6 +522,9 @@ export function LibrarySearch({
                                         !searchIndexing?.totalJobs &&
                                             "animate-pulse",
                                     )}
+                                    {...(searchIndexing?.totalJobs
+                                        ? {}
+                                        : { "aria-valuenow": undefined })}
                                     max={searchIndexing?.totalJobs || 100}
                                     value={
                                         searchIndexing?.totalJobs

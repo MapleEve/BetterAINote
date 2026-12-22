@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
     ActivityCenter,
     buildActivityItems,
@@ -452,6 +452,7 @@ describe("dashboard search semantic regression", () => {
             onClose: () => {},
             onSync: () => {},
             onItemAction: () => {},
+            onOpenItem: () => {},
             onDismissItem: () => {},
             status: {
                 state: "idle" as const,
@@ -508,6 +509,84 @@ describe("dashboard search semantic regression", () => {
         );
         expect(syncing).toContain("activityOverlay.status.syncingLine");
         expect(syncing).toMatch(/<output[^>]*data-state="syncing"/);
+    });
+
+    it("opens the recording from the row and retries only from the button", () => {
+        const t = makeTranslator();
+        const onOpenItem = vi.fn();
+        const onItemAction = vi.fn();
+        const failedItem = {
+            id: "transcription-failed-rec-1",
+            tone: "warn" as const,
+            title: "Market review · failed",
+            body: "retry body",
+            action: "retry-transcription" as const,
+            recordingId: "rec-1",
+        };
+        const tree = ActivityCenter({
+            t,
+            open: true,
+            anchorRef: null,
+            triggerRef: null,
+            items: [failedItem],
+            pendingCount: 1,
+            panelState: "default",
+            status: { state: "idle", line: "line", sub: "sub" },
+            syncActionState: "idle",
+            syncBusy: false,
+            itemActionStates: new Map(),
+            onToggle: () => {},
+            onClose: () => {},
+            onSync: () => {},
+            onItemAction,
+            onOpenItem,
+            onDismissItem: () => {},
+        });
+        type Node = {
+            type?: unknown;
+            props?: Record<string, unknown> & { children?: unknown };
+        };
+        const find = (node: unknown, match: (n: Node) => boolean): Node[] => {
+            if (!node || typeof node !== "object") return [];
+            if (Array.isArray(node)) {
+                return node.flatMap((child) => find(child, match));
+            }
+            const element = node as Node;
+            const own = match(element) ? [element] : [];
+            return [...own, ...find(element.props?.children, match)];
+        };
+        const [row] = find(tree, (node) => node.type === "li");
+        const rowCurrent = {};
+        (row?.props?.onClick as (event: unknown) => void)({
+            target: rowCurrent,
+        });
+        expect(onOpenItem).toHaveBeenCalledWith(failedItem);
+        expect(onItemAction).not.toHaveBeenCalled();
+
+        const preventDefault = vi.fn();
+        (row?.props?.onKeyDown as (event: unknown) => void)({
+            key: "Enter",
+            target: rowCurrent,
+            currentTarget: rowCurrent,
+            preventDefault,
+        });
+        expect(onOpenItem).toHaveBeenCalledTimes(2);
+        // Enter on an inner button belongs to that button, not to the row.
+        (row?.props?.onKeyDown as (event: unknown) => void)({
+            key: "Enter",
+            target: {},
+            currentTarget: rowCurrent,
+            preventDefault,
+        });
+        expect(onOpenItem).toHaveBeenCalledTimes(2);
+
+        const [retryButton] = find(
+            row,
+            (node) =>
+                node.props?.["data-control"] === "dashboard-activity-action",
+        );
+        (retryButton?.props?.onClick as () => void)();
+        expect(onItemAction).toHaveBeenCalledWith(failedItem);
     });
 
     it("shares Escape and pointer dismissal behavior across dashboard overlays", () => {

@@ -339,7 +339,10 @@ export interface ActivityCenterProps {
     onToggle: () => void;
     onClose: () => void;
     onSync: () => void;
+    /** The item's button: sync, settings, view or retry. */
     onItemAction: (item: ActivityItem) => void;
+    /** Clicking or pressing Enter on the row only opens its recording. */
+    onOpenItem: (item: ActivityItem) => void;
     onDismissItem: (item: ActivityItem) => void;
 }
 
@@ -350,6 +353,7 @@ export function ActivityCenter({
     onClose,
     onDismissItem,
     onItemAction,
+    onOpenItem,
     onSync,
     onToggle,
     open,
@@ -388,10 +392,12 @@ export function ActivityCenter({
         event: ReactKeyboardEvent,
         item: ActivityItem,
     ) => {
+        // Keys pressed on the row's own buttons belong to those buttons.
+        if (event.target !== event.currentTarget) return;
         if (!item.recordingId) return;
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
-        onItemAction(item);
+        onOpenItem(item);
     };
 
     return (
@@ -447,9 +453,11 @@ export function ActivityCenter({
                                 {t("activityOverlay.title")}
                             </CardTitle>
                             <span className="font-mono text-[11px] font-medium text-muted-foreground">
-                                {t("activityOverlay.pendingCount", {
-                                    count: pendingCount,
-                                })}
+                                {pendingCount > 0
+                                    ? t("activityOverlay.pendingCount", {
+                                          count: pendingCount,
+                                      })
+                                    : t("activityOverlay.allHandled")}
                             </span>
                         </div>
                         <CardAction>
@@ -556,17 +564,19 @@ export function ActivityCenter({
                                                 },
                                             )}
                                             onClick={(event) => {
+                                                // Clicks on the row's buttons are handled by them.
+                                                const target = event.target as {
+                                                    closest?: (
+                                                        selector: string,
+                                                    ) => unknown;
+                                                };
                                                 if (
                                                     !item.recordingId ||
-                                                    (event.target instanceof
-                                                        HTMLElement &&
-                                                        event.target.closest(
-                                                            "button",
-                                                        ))
+                                                    target.closest?.("button")
                                                 ) {
                                                     return;
                                                 }
-                                                onItemAction(item);
+                                                onOpenItem(item);
                                             }}
                                             onKeyDown={(event) =>
                                                 handleItemKeyDown(event, item)
