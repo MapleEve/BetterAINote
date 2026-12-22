@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     getUserSyncSchedules: vi.fn(),
@@ -69,6 +69,116 @@ describe("sync worker", () => {
         expect(mocks.syncDueUsers).toHaveBeenCalledWith(expect.any(Date), []);
         expect(mocks.processDueTranscriptionJobs).not.toHaveBeenCalled();
         expect(mocks.processPendingSearchIndexJobs).not.toHaveBeenCalled();
+    });
+
+    describe("heartbeat", () => {
+        const beatsFor = () =>
+            mocks.upsertSyncWorkerStateForUsers.mock.calls.filter(
+                ([, patch]) =>
+                    Object.keys(patch).length === 1 && patch.lastHeartbeatAt,
+            );
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+            mocks.getUserSyncSchedules.mockResolvedValue([
+                {
+                    userId: "user-1",
+                    lastSync: null,
+                    syncInterval: 300000,
+                    autoSyncEnabled: true,
+                    manualTriggerRequestedAt: null,
+                    isRunning: false,
+                },
+            ]);
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("stays fresh during a long sync and stops with it", async () => {
+            let finishSync: (value: unknown) => void = () => {};
+            mocks.syncDueUsers.mockReturnValue(
+                new Promise((resolve) => {
+                    finishSync = resolve;
+                }),
+            );
+
+            const run = syncWorker.trigger();
+            await vi.advanceTimersByTimeAsync(5 * 60_000);
+
+            const beats = beatsFor();
+            expect(beats.length).toBeGreaterThan(0);
+            expect(beats.every(([userIds]) => userIds[0] === "user-1")).toBe(
+                true,
+            );
+            const latest = beats.at(-1)?.[1].lastHeartbeatAt as Date;
+            // Status and healthcheck report an outage after 60s at the earliest.
+            expect(Date.now() - latest.getTime()).toBeLessThan(30_000);
+
+            finishSync({
+                checkedUsers: 1,
+                syncedUsers: 0,
+                skippedUsers: 1,
+                errors: [],
+                results: [],
+            });
+            await run;
+            expect(
+                mocks.upsertSyncWorkerStateForUsers,
+            ).toHaveBeenLastCalledWith(
+                ["user-1"],
+                expect.objectContaining({ isRunning: false }),
+            );
+
+            const total = beatsFor().length;
+            await vi.advanceTimersByTimeAsync(5 * 60_000);
+            expect(beatsFor()).toHaveLength(total);
+        });
+
+        it("stops when the sync fails", async () => {
+            const consoleError = vi
+                .spyOn(console, "error")
+                .mockImplementation(() => {});
+            mocks.syncDueUsers.mockRejectedValue(new Error("sync failed"));
+
+            await syncWorker.trigger();
+            await vi.advanceTimersByTimeAsync(5 * 60_000);
+
+            expect(beatsFor()).toHaveLength(0);
+            consoleError.mockRestore();
+        });
+
+        it("does not fail the sync when a heartbeat write fails", async () => {
+            const consoleError = vi
+                .spyOn(console, "error")
+                .mockImplementation(() => {});
+            mocks.upsertSyncWorkerStateForUsers.mockImplementation(
+                async (_userIds, patch) => {
+                    if (Object.keys(patch).length === 1) {
+                        throw new Error("database is locked");
+                    }
+                },
+            );
+            mocks.syncDueUsers.mockImplementation(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 40_000));
+                return {
+                    checkedUsers: 1,
+                    syncedUsers: 1,
+                    skippedUsers: 0,
+                    errors: [],
+                    results: [],
+                };
+            });
+
+            const run = syncWorker.trigger();
+            await vi.advanceTimersByTimeAsync(40_000);
+            await run;
+
+            expect(beatsFor()).toHaveLength(2);
+            expect(syncWorker.status().lastError).toBeNull();
+            consoleError.mockRestore();
+        });
     });
 
     it("runs transcription jobs on a separate worker tick", async () => {

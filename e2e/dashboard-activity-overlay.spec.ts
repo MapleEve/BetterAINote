@@ -1916,7 +1916,7 @@ test("activity overlay dismisses actionable notifications into an empty state", 
     await expect(panel).toHaveAttribute("data-state", "worker-down");
     await expect(panel).toContainText("全部已处理");
     await expect(panel).toContainText("没有新的动态");
-    await expect(panel).not.toContainText("来源更新与转写任务都在正常运行");
+    await expect(panel).not.toContainText("来源同步与转写任务都在正常运行");
     await expect(panel.getByRole("list")).toHaveCount(0);
     await expect(trigger).toHaveAttribute("aria-label", "通知");
     await expect(trigger).toHaveAttribute("data-unread", "0");

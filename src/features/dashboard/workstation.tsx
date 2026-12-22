@@ -55,6 +55,7 @@ import {
     countPendingActivityItems,
     getActivityPanelState,
     getExpiredActivityDismissals,
+    hasActivityProblem,
     isActivityWorkerDown,
 } from "@/features/dashboard/components/activity-overlay";
 import { DashboardRecordingPlayerControls } from "@/features/dashboard/components/dashboard-recording-player-controls";
@@ -2650,7 +2651,7 @@ export function Workstation({
                             ),
                         })
                       : t("activityOverlay.status.waitingForAutoUpdate")
-                  : t("activityOverlay.status.autoUpdatePaused");
+                  : t("activityOverlay.status.manualCheckAvailable");
 
     const requestedRecordingMissing = Boolean(
         detailOpen &&
@@ -5472,6 +5473,7 @@ export function Workstation({
                             triggerRef={activityTriggerRef}
                             items={visibleActivityItems}
                             pendingCount={activityBadgeCount}
+                            hasProblem={hasActivityProblem(activityItems)}
                             panelState={getActivityPanelState(
                                 visibleActivityItems,
                                 syncButtonState,

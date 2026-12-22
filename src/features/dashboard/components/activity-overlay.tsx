@@ -147,13 +147,11 @@ export function buildActivityItems(input: {
                 t("activityOverlay.items.sourceUpdateFailedBody"),
             action: "sync",
         });
-    } else if (
-        workerStatus &&
-        !workerStatus.healthy &&
-        workerStatus.lastHeartbeatAt
-    ) {
+    }
+    if (workerStatus && !workerStatus.healthy && workerStatus.lastHeartbeatAt) {
         // The worker runs both source updates and transcription jobs; keep it
-        // separate from sync errors so users do not blame the source. It only
+        // separate from sync errors so users do not blame the source, and list
+        // it next to them so an old failure cannot hide an outage. It only
         // heartbeats for users it serves, so a missing heartbeat is not an
         // outage; a stale one is.
         items.push({
@@ -293,6 +291,11 @@ export function countPendingActivityItems(items: readonly ActivityItem[]) {
     ).length;
 }
 
+/** Problems persist after their notice is dismissed; pass all items. */
+export function hasActivityProblem(items: readonly ActivityItem[]) {
+    return items.some((item) => item.tone === "error" || item.tone === "warn");
+}
+
 export function isActivityWorkerDown(items: readonly ActivityItem[]) {
     return items.some((item) => item.id === WORKER_UNAVAILABLE_ACTIVITY_ID);
 }
@@ -371,6 +374,8 @@ export interface ActivityCenterProps {
     triggerRef: Ref<HTMLButtonElement>;
     items: readonly ActivityItem[];
     pendingCount: number;
+    /** Whether anything is wrong, including dismissed items. */
+    hasProblem: boolean;
     panelState: ActivityPanelState;
     status: {
         state: ActivitySyncState;
@@ -392,6 +397,7 @@ export interface ActivityCenterProps {
 
 export function ActivityCenter({
     anchorRef,
+    hasProblem,
     itemActionStates,
     items,
     onClose,
@@ -721,7 +727,8 @@ export function ActivityCenter({
                                     <EmptyTitle className="text-[13px] font-semibold">
                                         {t("activityOverlay.emptyTitle")}
                                     </EmptyTitle>
-                                    {panelState === "worker-down" ? null : (
+                                    {hasProblem ||
+                                    statusState === "error" ? null : (
                                         <EmptyDescription className="text-xs font-medium">
                                             {t("activityOverlay.emptyBody")}
                                         </EmptyDescription>

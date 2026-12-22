@@ -233,6 +233,41 @@ describe("Data sources sync route", () => {
         });
     });
 
+    it("keeps the heartbeat fresh while a manual sync is still running", async () => {
+        vi.useFakeTimers();
+        try {
+            (getEnabledSourceConnectionsForUser as Mock).mockResolvedValue([
+                { provider: "plaud" },
+            ]);
+            (syncRecordingsForUser as Mock).mockImplementation(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 5 * 60_000));
+                return {
+                    newRecordings: 0,
+                    updatedRecordings: 0,
+                    removedRecordings: 0,
+                    pendingTranscriptionIds: [],
+                    errors: [],
+                };
+            });
+
+            const pending = POST(makeRequest("POST"));
+            await vi.advanceTimersByTimeAsync(4 * 60_000);
+
+            const [userIds, patch] = (
+                upsertSyncWorkerStateForUsers as Mock
+            ).mock.calls.at(-1) as [string[], { lastHeartbeatAt: Date }];
+            expect(userIds).toEqual(["user-1"]);
+            expect(Date.now() - patch.lastHeartbeatAt.getTime()).toBeLessThan(
+                30_000,
+            );
+
+            await vi.advanceTimersByTimeAsync(60_000);
+            expect((await pending).status).toBe(200);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("treats imported recordings with provider errors as partial success", async () => {
         (getEnabledSourceConnectionsForUser as Mock).mockResolvedValue([
             { provider: "plaud" },
