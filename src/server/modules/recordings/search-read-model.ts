@@ -125,6 +125,25 @@ export function buildSpeakerSearchDocument(
     };
 }
 
+/** A name spoken in one recording that has no speaker profile. */
+export function buildRecordingSpeakerSearchDocument(speaker: {
+    userId: string;
+    recordingId: string;
+    startTime: Date;
+    name: string;
+}): SearchDocumentDraft {
+    return {
+        userId: speaker.userId,
+        entityType: "speaker",
+        entityId: `${speaker.recordingId}:${speaker.name}`,
+        recordingId: speaker.recordingId,
+        title: speaker.name,
+        body: speaker.name,
+        speaker: speaker.name,
+        sortSeqMs: speaker.startTime.getTime(),
+    };
+}
+
 export function buildTagSearchDocument(
     tag: TagSearchSource,
 ): SearchDocumentDraft {

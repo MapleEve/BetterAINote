@@ -10,6 +10,7 @@
 - `migrate.ts`
 - `paths.ts`
 - `schema.ts`
+- `search-index-version.ts`
 
 ## 下级入口
 - `src/db/migrations/`

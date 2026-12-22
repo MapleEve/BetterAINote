@@ -7,6 +7,7 @@ import {
     eq,
     gte,
     inArray,
+    isNull,
     like,
     lt,
     lte,
@@ -421,7 +422,7 @@ async function resolveRecordingCandidateSets(
 ): Promise<RecordingCandidateSets> {
     const queryText = filters.query?.trim();
     const speaker = filters.speaker?.trim();
-    const [queryRows, filterRows] = await Promise.all([
+    const [queryRows, filterRows, sourceSpeakerRows] = await Promise.all([
         queryText
             ? db
                   .select({ recordingId: transcriptions.recordingId })
@@ -442,20 +443,48 @@ async function resolveRecordingCandidateSets(
                           eq(transcriptions.userId, userId),
                           ...(speaker
                               ? [
-                                    like(
-                                        transcriptions.speakerMap,
-                                        `%${speaker}%`,
+                                    or(
+                                        like(
+                                            transcriptions.speakerMap,
+                                            `%${speaker}%`,
+                                        ),
+                                        // Recognized names nobody edited yet.
+                                        and(
+                                            isNull(transcriptions.speakerMap),
+                                            sql`instr(${transcriptions.providerPayload}, ${`Name":${JSON.stringify(speaker)}`}) > 0`,
+                                        ),
                                     ),
                                 ]
                               : []),
                       ),
                   )
             : Promise.resolve([]),
+        // A source transcript is not a local one, which this filter asks for.
+        speaker && filters.favorite !== "transcribed"
+            ? db
+                  .select({
+                      recordingId: transcriptSegments.recordingId,
+                  })
+                  .from(transcriptSegments)
+                  .where(
+                      and(
+                          eq(transcriptSegments.userId, userId),
+                          eq(transcriptSegments.rawSpeakerLabel, speaker),
+                      ),
+                  )
+                  .groupBy(transcriptSegments.recordingId)
+            : Promise.resolve([]),
     ]);
 
     return {
         queryTranscriptIds: queryRows.map((row) => row.recordingId),
-        transcriptFilterIds: filterRows.map((row) => row.recordingId),
+        transcriptFilterIds: [
+            ...new Set(
+                [...filterRows, ...sourceSpeakerRows].map(
+                    (row) => row.recordingId,
+                ),
+            ),
+        ],
     };
 }
 

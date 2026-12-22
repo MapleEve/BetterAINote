@@ -529,6 +529,9 @@ test("library search uses the real /api/search route against the seeded local re
     );
     await expect(transcriptResult).toContainText(SEARCH_TARGET_TITLE);
     await expect(transcriptResult).toContainText(SEARCH_BODY);
+    await expect(transcriptResult).toContainText(
+        `${SEARCH_TARGET_TITLE} · 00:04 – 00:07`,
+    );
 
     await transcriptResult.click();
     await expect(panel).toBeHidden();

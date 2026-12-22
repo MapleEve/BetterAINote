@@ -7,6 +7,9 @@ vi.mock("@/db", () => ({
     },
 }));
 
+const enqueueSearchIndexJob = vi.hoisted(() => vi.fn());
+vi.mock("@/server/modules/search/indexer", () => ({ enqueueSearchIndexJob }));
+
 vi.mock("@/server/modules/recordings/ownership", () => ({
     findOwnedRecording: vi.fn(),
 }));
@@ -157,6 +160,12 @@ describe("recording speaker-map module", () => {
             ).resolves.toEqual({
                 success: true,
                 speakerMap,
+            });
+            // Search shows and finds the transcript's speaker names.
+            expect(enqueueSearchIndexJob).toHaveBeenCalledWith({
+                userId: "user-1",
+                entityType: "recording",
+                entityId: "rec-1",
             });
 
             expect(set).toHaveBeenCalledWith({ speakerMap });

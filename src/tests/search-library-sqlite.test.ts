@@ -33,6 +33,7 @@ const RECORDINGS = {
     pieces: "客服，服培，培训",
     mixed: "总结第3季度OKR复盘",
     japanese: "定例ミーティング議事録",
+    vowelMark: "新サーバー移行計画",
     korean: "주간회의 정리",
     numeric: "2026 Q2 roadmap",
     loneCharacter: "会 agenda",
@@ -40,6 +41,8 @@ const RECORDINGS = {
 };
 
 let library: Client;
+let transcripts: Client;
+let voiceprints: Client;
 let search: Client;
 let searchModule: typeof import("@/server/modules/search");
 let writer: typeof import("@/server/modules/search/index-writer");
@@ -51,7 +54,9 @@ function openShard(shard: string) {
     });
 }
 
-async function applyBaseline(shard: "library" | "voiceprints" | "search") {
+async function applyBaseline(
+    shard: "library" | "transcripts" | "voiceprints" | "search",
+) {
     const client = openShard(shard);
     const baseline = readFileSync(
         path.join(
@@ -82,7 +87,8 @@ function requestSearch(query: string) {
 describe("library search on real SQLite", () => {
     beforeAll(async () => {
         library = await applyBaseline("library");
-        (await applyBaseline("voiceprints")).close();
+        transcripts = await applyBaseline("transcripts");
+        voiceprints = await applyBaseline("voiceprints");
         search = await applyBaseline("search");
         searchModule = await import("@/server/modules/search");
         writer = await import("@/server/modules/search/index-writer");
@@ -139,6 +145,8 @@ describe("library search on real SQLite", () => {
 
     afterAll(() => {
         library.close();
+        transcripts.close();
+        voiceprints.close();
         search.close();
         rmSync(testDir, { force: true, recursive: true });
     });
@@ -185,6 +193,10 @@ describe("library search on real SQLite", () => {
         ["ミーティング", ["japanese"]],
         ["定例ミーティング", ["japanese"]],
         ["議事録", ["japanese"]],
+        ["サーバー", ["vowelMark"]],
+        ["サーバー移行", ["vowelMark"]],
+        ["バー", ["vowelMark"]],
+        ["サーバ", ["vowelMark"]],
         ["주간회의", ["korean"]],
         ["간회의", ["korean"]],
         ['"评审会议"', ["symbols"]],
