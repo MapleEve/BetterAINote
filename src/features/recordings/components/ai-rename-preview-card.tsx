@@ -93,7 +93,7 @@ export function AiRenamePreviewCard({
                 alignOffset={0}
                 side="bottom"
                 sideOffset={8}
-                avoidCollisions={false}
+                collisionPadding={16}
                 onOpenAutoFocus={(event) => event.preventDefault()}
                 onEscapeKeyDown={(event) => {
                     if (!onCancel) {
@@ -104,7 +104,7 @@ export function AiRenamePreviewCard({
                     onCancel();
                 }}
                 className={cn(
-                    "w-[min(360px,calc(100vw-32px))] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 [box-shadow:var(--card-popover-shadow)]",
+                    "z-[var(--z-modal)] w-[min(360px,calc(100vw-32px))] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 [box-shadow:var(--card-popover-shadow)]",
                     className,
                 )}
                 aria-labelledby={titleId}

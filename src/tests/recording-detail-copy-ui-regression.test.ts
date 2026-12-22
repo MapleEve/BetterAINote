@@ -396,7 +396,7 @@ const AI_RENAME_PREVIEW_FEATURE_OWNER_CLASS_SNIPPETS = [
         snippets: [
             "flex flex-col p-3.5",
             "min-h-20",
-            "text-[12.5px] leading-[1.5] font-medium text-muted-foreground",
+            "text-[12.5px]! leading-[1.5]! font-medium text-muted-foreground!",
         ],
     },
     {

@@ -1,5 +1,7 @@
-import path from "node:path";
 import { existsSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createClient } from "@libsql/client";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
@@ -9,6 +11,7 @@ const PLAYWRIGHT_USER_EMAIL = "playwright-admin@example.com";
 const RECORDING_PREFIX = "e2e-ai-rename-real-";
 const UNAVAILABLE_RECORDING_ID = `${RECORDING_PREFIX}unavailable`;
 const PROVIDER_ERROR_RECORDING_ID = `${RECORDING_PREFIX}provider-error`;
+const APPLY_RECORDING_ID = `${RECORDING_PREFIX}apply`;
 const E2E_ROOT_MARKER = ".betterainote-e2e-root";
 
 function requireIsolatedE2ERoot() {
@@ -362,12 +365,12 @@ test("AI rename surfaces a real unreachable-provider error and retries through t
         );
     });
     await trigger.click();
-    expect((await firstResponse).status()).toBe(500);
+    expect((await firstResponse).status()).toBe(502);
 
     const panel = aiRenamePanel(page);
     await expect(panel).toHaveAttribute("data-state", "error");
     await expect(panel.getByRole("alert")).toContainText(
-        "Failed to generate filename",
+        "这次没拿到结果，可能是转写太短或模型暂时不可用。",
     );
     await expect(
         panel.getByRole("button", { name: "应用", exact: true }),
@@ -383,7 +386,118 @@ test("AI rename surfaces a real unreachable-provider error and retries through t
         );
     });
     await panel.getByRole("button", { name: "重试", exact: true }).click();
-    expect((await retryResponse).status()).toBe(500);
+    expect((await retryResponse).status()).toBe(502);
     await expect(panel).toHaveAttribute("data-state", "error");
     expect(autoRenameRequestCount).toBe(2);
 });
+
+async function startTitleProvider(title: string) {
+    const server = createServer((request, response) => {
+        request.resume();
+        request.on("end", () => {
+            const found = request.url?.endsWith("/chat/completions");
+            response.writeHead(found ? 200 : 404, {
+                "content-type": "application/json",
+            });
+            response.end(
+                JSON.stringify({
+                    id: "e2e-title",
+                    object: "chat.completion",
+                    created: 0,
+                    model: "e2e-title-model",
+                    choices: [
+                        {
+                            index: 0,
+                            finish_reason: "stop",
+                            message: { role: "assistant", content: title },
+                        },
+                    ],
+                }),
+            );
+        });
+    });
+    await new Promise<void>((resolve) =>
+        server.listen(0, "127.0.0.1", () => resolve()),
+    );
+    return {
+        baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
+        close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    };
+}
+
+for (const surface of ["dashboard", "standalone"] as const) {
+    test(`AI rename on ${surface} saves only after review and survives reload`, async ({
+        page,
+    }) => {
+        const original = "E2E original title";
+        const generated = "E2E generated title";
+        const provider = await startTitleProvider(generated);
+
+        try {
+            await ensureSignedIn(page);
+            const userId = await getPlaywrightUserId();
+            await cleanupAiRenameSeeds();
+            await seedRecording(userId, APPLY_RECORDING_ID, original);
+            const saved = await putJsonWithRetry(
+                page,
+                "/api/settings/title-generation",
+                {
+                    titleGenerationApiKey: "e2e-local-title-key",
+                    titleGenerationBaseUrl: provider.baseUrl,
+                    titleGenerationModel: "e2e-title-model",
+                },
+            );
+            expect(saved.ok()).toBe(true);
+
+            const url =
+                surface === "dashboard"
+                    ? `/dashboard?recording=${APPLY_RECORDING_ID}`
+                    : `/recordings/${APPLY_RECORDING_ID}`;
+            await page.goto(url, { waitUntil: "domcontentloaded" });
+            await expect(
+                page.locator(
+                    surface === "dashboard"
+                        ? '[data-surface="dashboard-workstation"]'
+                        : '[data-surface="recording-workstation"]',
+                ),
+            ).toHaveAttribute("data-state", "ready");
+            const heading = page.getByRole("heading", { name: generated });
+            let saves = 0;
+            page.on("request", (request) => {
+                if (
+                    request.method() === "PATCH" &&
+                    new URL(request.url()).pathname ===
+                        `/api/recordings/${APPLY_RECORDING_ID}/rename`
+                ) {
+                    saves += 1;
+                }
+            });
+
+            const trigger = aiRenameTrigger(page);
+            await expect(trigger).toHaveAttribute("data-state", "idle");
+            await trigger.click();
+            const panel = aiRenamePanel(page);
+            const apply = panel.getByRole("button", {
+                name: "应用",
+                exact: true,
+            });
+            await expect(panel).toHaveAttribute("data-state", "preview");
+            await expect(panel).toContainText(generated);
+
+            await apply.click();
+            await expect(panel).toHaveAttribute("data-state", "review");
+            await expect(panel).toContainText(original);
+            expect(saves).toBe(0);
+
+            await apply.click();
+            await expect(panel).toHaveCount(0);
+            await expect(heading).toBeVisible();
+            expect(saves).toBe(1);
+
+            await page.reload({ waitUntil: "domcontentloaded" });
+            await expect(heading).toBeVisible();
+        } finally {
+            await provider.close();
+        }
+    });
+}
