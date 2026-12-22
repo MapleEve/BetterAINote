@@ -110,16 +110,22 @@ describe("dashboard search semantic regression", () => {
                 .map((name) => name.trim())
                 .filter(Boolean)
                 .sort(),
-        ).toEqual(["Columns2", "Search", "X"]);
+        ).toEqual([
+            "File",
+            "ListFilter",
+            "MessageSquare",
+            "Search",
+            "Tag",
+            "User",
+            "X",
+            "type LucideIcon",
+        ]);
         expect(librarySearch).not.toContain("createLucideIcon");
         expect(librarySearch).not.toContain("IconNode");
         expect(librarySearch).toMatch(
             /<Search\s+aria-hidden="true"\s+className="!size-\[15px\]"\s+size=\{15\}\s+strokeWidth=\{1\.8\}\s*\/>/,
         );
         expect(librarySearch).not.toContain("[&_svg]:stroke-2");
-        expect(librarySearch).toMatch(
-            /<Columns2\s+className="!size-\[11px\]"\s+aria-hidden="true"\s+size=\{\s*11\s*\}\s+strokeWidth=\{\s*2\s*\}\s*\/>/,
-        );
         expect(workstation).toContain("data-workspace-provider={item.key}");
         for (const source of [workstation, librarySearch]) {
             expect(source).not.toMatch(/\b(?:data-sot|sot-)/i);

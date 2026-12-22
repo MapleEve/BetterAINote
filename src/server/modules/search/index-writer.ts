@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, or, type SQL, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db, searchDb, withShardWriteTransaction } from "@/db";
 import {
@@ -11,6 +11,7 @@ import {
     searchName2Id,
     searchTombstones,
 } from "@/db/schema/search";
+import { SEARCH_INDEX_VERSION } from "@/db/search-index-version";
 import { buildFtsIndexText } from "@/lib/search/tokenization";
 import type { SearchDocumentDraft } from "@/server/modules/recordings/search-read-model";
 import { chunkSearchText, hashSearchContent } from "./segmenter";
@@ -429,6 +430,7 @@ async function writeSearchDocument(input: SearchDocumentDraft) {
             endMs: input.endMs ?? null,
             sortSeqMs: input.sortSeqMs ?? 0,
             contentHash,
+            indexVersion: SEARCH_INDEX_VERSION,
             indexedAt: new Date(),
             updatedAt: new Date(),
         })
@@ -451,6 +453,7 @@ async function writeSearchDocument(input: SearchDocumentDraft) {
                 endMs: input.endMs ?? null,
                 sortSeqMs: input.sortSeqMs ?? 0,
                 contentHash,
+                indexVersion: SEARCH_INDEX_VERSION,
                 indexedAt: new Date(),
                 updatedAt: new Date(),
                 deletedAt: null,
@@ -509,32 +512,11 @@ async function writeSearchDocument(input: SearchDocumentDraft) {
     }
 }
 
-export async function deleteSearchDocumentsForEntity(params: {
-    userId: string;
-    entityType: SearchDocumentDraft["entityType"];
-    entityId: string;
-}) {
+async function deleteDocumentsWhere(where: SQL | undefined) {
     const rows = await db
         .select({ rowid: searchDocuments.rowid })
         .from(searchDocuments)
-        .where(
-            params.entityType === "recording"
-                ? and(
-                      eq(searchDocuments.userId, params.userId),
-                      or(
-                          and(
-                              eq(searchDocuments.entityType, params.entityType),
-                              eq(searchDocuments.entityId, params.entityId),
-                          ),
-                          eq(searchDocuments.recordingId, params.entityId),
-                      ),
-                  )
-                : and(
-                      eq(searchDocuments.userId, params.userId),
-                      eq(searchDocuments.entityType, params.entityType),
-                      eq(searchDocuments.entityId, params.entityId),
-                  ),
-        );
+        .where(where);
 
     for (const row of rows) {
         await deleteChunksForDocument(row.rowid);
@@ -550,4 +532,45 @@ export async function deleteSearchDocumentsForEntity(params: {
     }
 
     return rows.length;
+}
+
+/** Removes speaker entries bound to one recording, or to any recording. */
+export async function deleteRecordingSpeakerDocuments(params: {
+    userId: string;
+    recordingId?: string;
+}) {
+    return deleteDocumentsWhere(
+        and(
+            eq(searchDocuments.userId, params.userId),
+            eq(searchDocuments.entityType, "speaker"),
+            params.recordingId
+                ? eq(searchDocuments.recordingId, params.recordingId)
+                : isNotNull(searchDocuments.recordingId),
+        ),
+    );
+}
+
+export async function deleteSearchDocumentsForEntity(params: {
+    userId: string;
+    entityType: SearchDocumentDraft["entityType"];
+    entityId: string;
+}) {
+    return deleteDocumentsWhere(
+        params.entityType === "recording"
+            ? and(
+                  eq(searchDocuments.userId, params.userId),
+                  or(
+                      and(
+                          eq(searchDocuments.entityType, params.entityType),
+                          eq(searchDocuments.entityId, params.entityId),
+                      ),
+                      eq(searchDocuments.recordingId, params.entityId),
+                  ),
+              )
+            : and(
+                  eq(searchDocuments.userId, params.userId),
+                  eq(searchDocuments.entityType, params.entityType),
+                  eq(searchDocuments.entityId, params.entityId),
+              ),
+    );
 }

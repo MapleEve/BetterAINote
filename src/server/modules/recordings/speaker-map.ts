@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { recordings } from "@/db/schema/library";
 import { transcriptions } from "@/db/schema/transcripts";
+import { enqueueSearchIndexJob } from "@/server/modules/search/indexer";
 import { findOwnedRecording } from "./ownership";
 
 export class RecordingSpeakerMapError extends Error {
@@ -104,6 +105,11 @@ export async function updateRecordingSpeakerMap(
         .update(transcriptions)
         .set({ speakerMap })
         .where(eq(transcriptions.id, transcription.id));
+    await enqueueSearchIndexJob({
+        userId,
+        entityType: "recording",
+        entityId: recordingId,
+    });
 
     return {
         success: true as const,

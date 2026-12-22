@@ -23,6 +23,7 @@ import {
     deleteOrphanedFtsRows,
     upsertSearchDocument,
 } from "./index-writer";
+import { indexRecordingSpeakers } from "./recording-speakers";
 
 async function clearSearchIndexForUser(userId: string) {
     const chunkRows = await db
@@ -153,6 +154,7 @@ export async function rebuildSearchIndexForUser(userId: string) {
     for (const speaker of speakerRows) {
         await upsertSearchDocument(buildSpeakerSearchDocument(speaker));
     }
+    await indexRecordingSpeakers({ userId });
 
     for (const tag of tagRows) {
         await upsertSearchDocument(buildTagSearchDocument(tag));
