@@ -139,6 +139,7 @@ vi.mock("@/features/data-sources/use-onboarding-data-source", () => ({
         setAuthMode: vi.fn(),
         setBaseUrl: vi.fn(),
         sourceLabel: "Plaud",
+        unsavedProviders: [],
         updateField: vi.fn(),
         usesCustomServerSelector: true,
     }),

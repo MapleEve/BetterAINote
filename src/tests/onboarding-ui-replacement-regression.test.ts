@@ -39,6 +39,7 @@ vi.mock("@/features/data-sources/use-onboarding-data-source", () => ({
         setAuthMode: vi.fn(),
         setBaseUrl: vi.fn(),
         sourceLabel: "Plaud",
+        unsavedProviders: [],
         updateField: vi.fn(),
         usesCustomServerSelector: true,
     }),
@@ -114,7 +115,7 @@ function renderFinishStep(
             onFinish: noop,
             speakerName: "",
             speakerState: "idle",
-            pendingSourceLabel: null,
+            pendingSources: [],
             transcriptionChanged: false,
             ...props,
         }),
@@ -182,9 +183,9 @@ describe("onboarding runtime render", () => {
         expect(renderFinishStep({ transcriptionChanged: true })).toContain(
             "，待保存",
         );
-        expect(renderFinishStep({ pendingSourceLabel: "钉钉" })).toContain(
-            "钉钉，待保存",
-        );
+        expect(
+            renderFinishStep({ pendingSources: ["ticnote", "dingtalk-a1"] }),
+        ).toMatch(/TicNote，待保存.*钉钉[^，]*，待保存/);
     });
 
     it("renders every step in English without leftover Chinese", () => {

@@ -80,6 +80,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         useState<DefaultTranscriptionSource | null>(null);
     const [speakerName, setSpeakerName] = useState("");
     const [speakerVoiceprint, setSpeakerVoiceprint] = useState("");
+    const [voiceprintEdited, setVoiceprintEdited] = useState(false);
     const [speakerState, setSpeakerState] = useState<
         "idle" | "saving" | "saved" | "error"
     >("idle");
@@ -99,6 +100,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         connectSource,
         currentDraft,
         currentProviderCatalog,
+        drafts,
         isSaving,
         provider,
         providerFields,
@@ -108,6 +110,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         setBaseUrl,
         setConnectedProviders,
         sourceLabel,
+        unsavedProviders,
         updateField,
         usesCustomServerSelector,
     } = useOnboardingDataSource({
@@ -283,14 +286,12 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         setActiveStep(step);
     };
 
-    // Saved credentials are cleared from the draft, so anything left is new.
-    const hasNewCredentials = providerFields.some(
-        (field) => field.target === "secret" && String(field.value).trim(),
-    );
-
-    const saveSource = async () => {
-        if (!(await connectSource())) return false;
-        setConnectedSource({ provider, authMode: currentDraft.authMode });
+    const saveSource = async (target: SourceProvider) => {
+        if (!(await connectSource(target))) return false;
+        setConnectedSource({
+            provider: target,
+            authMode: drafts[target].authMode,
+        });
         return true;
     };
 
@@ -298,9 +299,9 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         setFinishError(null);
         // Without new credentials a returning user keeps the connected source.
         const needsSave =
-            hasNewCredentials ||
+            unsavedProviders.includes(provider) ||
             (!connectedSource && connectedProviders.length === 0);
-        if (needsSave && !(await saveSource())) {
+        if (needsSave && !(await saveSource(provider))) {
             setFinishError(t("onboarding.source.connectFailed"));
             return;
         }
@@ -375,7 +376,11 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     displayName: trimmedName,
-                    voiceprintRef: speakerVoiceprint.trim() || null,
+                    // Left out, the server keeps what an existing speaker of
+                    // this name already has.
+                    ...(voiceprintEdited
+                        ? { voiceprintRef: speakerVoiceprint.trim() || null }
+                        : {}),
                 }),
             });
 
@@ -383,10 +388,13 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                 throw new Error("Failed to save the speaker profile");
             }
 
-            setSavedSpeaker({
-                name: trimmedName,
-                voiceprint: speakerVoiceprint.trim(),
-            });
+            const { profile } = (await response.json()) as {
+                profile?: { voiceprintRef?: string | null };
+            };
+            const voiceprint = profile?.voiceprintRef?.trim() ?? "";
+            setSavedSpeaker({ name: trimmedName, voiceprint });
+            setSpeakerVoiceprint(voiceprint);
+            setVoiceprintEdited(false);
             setSpeakerState("saved");
         } catch (error) {
             setSpeakerState("error");
@@ -394,9 +402,10 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         }
     };
 
-    const editSpeaker = (name: string, voiceprint: string) => {
+    const editSpeaker = (name: string, voiceprint: string, edited: boolean) => {
         setSpeakerName(name);
         setSpeakerVoiceprint(voiceprint);
+        setVoiceprintEdited(edited);
         // Undoing an edit leaves nothing to save.
         setSpeakerState(
             savedSpeaker?.name === name.trim() &&
@@ -406,32 +415,28 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         );
     };
 
+    const showSavedSpeaker = () =>
+        editSpeaker(
+            savedSpeaker?.name ?? "",
+            savedSpeaker?.voiceprint ?? "",
+            false,
+        );
+
     const renameSpeaker = (name: string) => {
-        let voiceprint = speakerVoiceprint;
-        if (savedSpeaker?.voiceprint) {
-            // Another name creates another person, who must not inherit the
-            // saved voice profile; typing the saved name again brings it back.
-            const isSavedName = name.trim() === savedSpeaker.name;
-            if (isSavedName && !voiceprint.trim()) {
-                voiceprint = savedSpeaker.voiceprint;
-            } else if (
-                !isSavedName &&
-                voiceprint.trim() === savedSpeaker.voiceprint
-            ) {
-                voiceprint = "";
-            }
+        if (voiceprintEdited && speakerVoiceprint.trim()) {
+            editSpeaker(name, speakerVoiceprint, true);
+            return;
         }
-        editSpeaker(name, voiceprint);
+        // The saved voice profile belongs to the saved name only.
+        const isSavedName = savedSpeaker?.name === name.trim();
+        editSpeaker(name, isSavedName ? savedSpeaker.voiceprint : "", false);
     };
 
     const continueFromSpeakers = async (skip: boolean) => {
         setFinishError(null);
         if (skip) {
             // Skipping drops the draft, not a speaker that is already saved.
-            editSpeaker(
-                savedSpeaker?.name ?? "",
-                savedSpeaker?.voiceprint ?? "",
-            );
+            showSavedSpeaker();
             setActiveStep("finish");
             return;
         }
@@ -459,7 +464,9 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
 
         try {
             // The step bar can skip a step's own save button.
-            if (hasNewCredentials && !(await saveSource())) {
+            for (const target of unsavedProviders) {
+                if (await saveSource(target)) continue;
+                selectProvider(target);
                 setFinishError(t("onboarding.source.connectFailed"));
                 setActiveStep("source");
                 return;
@@ -673,7 +680,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                 onSkip={() => void continueFromSpeakers(true)}
                                 setSpeakerName={renameSpeaker}
                                 setSpeakerVoiceprint={(value) =>
-                                    editSpeaker(speakerName, value)
+                                    editSpeaker(speakerName, value, true)
                                 }
                                 speakerName={speakerName}
                                 speakerState={speakerState}
@@ -694,9 +701,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                 onFinish={() => void handleFinish()}
                                 speakerName={speakerName}
                                 speakerState={speakerState}
-                                pendingSourceLabel={
-                                    hasNewCredentials ? sourceLabel : null
-                                }
+                                pendingSources={unsavedProviders}
                                 transcriptionChanged={transcriptionChanged}
                             />
                         ) : null}
@@ -1284,7 +1289,7 @@ export function FinishStep({
     onBack,
     onFinish,
     speakerName,
-    pendingSourceLabel,
+    pendingSources,
     speakerState,
     transcriptionChanged,
 }: {
@@ -1297,8 +1302,8 @@ export function FinishStep({
     onFinish: () => void;
     speakerName: string;
     speakerState: "idle" | "saving" | "saved" | "error";
-    /** A source whose credentials were typed but not saved yet. */
-    pendingSourceLabel: string | null;
+    /** Sources whose credentials were typed but not saved yet. */
+    pendingSources: SourceProvider[];
     transcriptionChanged: boolean;
 }) {
     const { language, t } = useLanguage();
@@ -1321,12 +1326,12 @@ export function FinishStep({
                                   language,
                               )
                             : notConnected}
-                        {pendingSourceLabel ? (
-                            <span className="block">
-                                {pendingSourceLabel}
+                        {pendingSources.map((source) => (
+                            <span className="block" key={source}>
+                                {getSourceProviderLabel(source, language)}
                                 {t("onboarding.finish.pending")}
                             </span>
-                        ) : null}
+                        ))}
                     </dd>
                 </dl>
                 <dl className="m-0 flex min-h-8 items-baseline gap-2 border-b border-dashed border-border py-1.5">

@@ -47,12 +47,12 @@ function isWorkspaceRegisteredError(error: unknown) {
 
 export function LoginForm({
     intent = "login",
-    linkInvalid = false,
+    returnError,
     registrationOpen = false,
 }: {
     intent?: "login" | "setup";
-    /** The visitor came back from a sign-in link that no longer works. */
-    linkInvalid?: boolean;
+    /** Why the visitor came back here from a sign-in link. */
+    returnError?: "link-invalid" | "failed";
     registrationOpen?: boolean;
 }) {
     const router = useBrowserRouteController();
@@ -66,7 +66,16 @@ export function LoginForm({
         kind: "error" | "success";
         message: string;
     } | null>(
-        linkInvalid ? { kind: "error", message: t("auth.linkInvalid") } : null,
+        returnError
+            ? {
+                  kind: "error",
+                  message: t(
+                      returnError === "link-invalid"
+                          ? "auth.linkInvalid"
+                          : "auth.signInFailed",
+                  ),
+              }
+            : null,
     );
 
     useEffect(() => {

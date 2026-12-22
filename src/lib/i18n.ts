@@ -65,6 +65,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             linkSent: "登录链接已发送",
             linkFailed: "登录链接发送失败",
             linkInvalid: "登录链接无效或已过期，请重新获取",
+            signInFailed: "登录失败，请重试",
             workspaceRegistered: "此工作空间已完成注册，请使用已注册的邮箱登录",
             localPrefix: "或",
             localUse: "仅本地使用",
@@ -1049,6 +1050,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             linkFailed: "Could not send the sign-in link",
             linkInvalid:
                 "This sign-in link is invalid or has expired. Request a new one.",
+            signInFailed: "Could not sign you in. Try again.",
             workspaceRegistered:
                 "This workspace is already registered. Sign in with the registered email.",
             localPrefix: "or",

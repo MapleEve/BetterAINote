@@ -184,76 +184,85 @@ export function useOnboardingDataSource({
         [provider, updateDraft],
     );
 
-    const connectSource = useCallback(async () => {
-        const missingSecret = providerFields.find(
-            (field) => field.target === "secret" && !String(field.value).trim(),
-        );
-
-        if (missingSecret) {
-            toast.error(
-                isZh
-                    ? `请填写${missingSecret.label}`
-                    : `Please enter ${missingSecret.label}`,
-            );
-            return false;
-        }
-
-        const payload = buildDataSourceSavePayload(
-            currentState,
-            {
-                [provider]: currentDraft.secrets,
-            },
-            language,
-        );
-
-        setIsSaving(true);
-        try {
-            await saveDataSource(payload, {
-                endpoint,
-                fallbackMessage: isZh
-                    ? "保存数据源失败"
-                    : "Failed to save data source",
-            });
-
-            setConnectedProvider(provider);
-            // Saved credentials must not be sent again by a later step.
-            updateDraft(provider, (draft) => ({
-                ...draft,
-                secrets: Object.fromEntries(
-                    Object.keys(draft.secrets).map((key) => [key, ""]),
+    // Saved credentials are cleared from the draft, so anything left is new.
+    const unsavedProviders = useMemo(
+        () =>
+            DATA_SOURCE_PROVIDERS.filter((item) =>
+                Object.values(drafts[item].secrets).some((value) =>
+                    value.trim(),
                 ),
-            }));
-            setConnectedProviders((current) =>
-                current.includes(provider) ? current : [...current, provider],
+            ),
+        [drafts],
+    );
+
+    const connectSource = useCallback(
+        async (target: SourceProvider = provider) => {
+            const draft = drafts[target];
+            const state = buildOnboardingSourceState(target, draft);
+            const secrets = { [target]: draft.secrets };
+            const missingSecret = getProviderFormFields(
+                state,
+                secrets,
+                language,
+                "onboarding",
+            ).find(
+                (field) =>
+                    field.target === "secret" && !String(field.value).trim(),
             );
-            toast.success(
-                isZh
-                    ? `${getSourceProviderLabel(provider, language)} 已连接`
-                    : `${getSourceProviderLabel(provider, language)} connected`,
+
+            if (missingSecret) {
+                toast.error(
+                    isZh
+                        ? `请填写${missingSecret.label}`
+                        : `Please enter ${missingSecret.label}`,
+                );
+                return false;
+            }
+
+            const payload = buildDataSourceSavePayload(
+                state,
+                secrets,
+                language,
             );
-            return true;
-        } catch (error) {
-            toast.error(
-                error instanceof Error
-                    ? error.message
-                    : isZh
-                      ? "保存数据源失败"
-                      : "Failed to save data source",
-            );
-            return false;
-        } finally {
-            setIsSaving(false);
-        }
-    }, [
-        currentDraft.secrets,
-        currentState,
-        endpoint,
-        isZh,
-        language,
-        provider,
-        providerFields,
-        updateDraft,
-    ]);
+
+            setIsSaving(true);
+            try {
+                await saveDataSource(payload, {
+                    endpoint,
+                    fallbackMessage: isZh
+                        ? "保存数据源失败"
+                        : "Failed to save data source",
+                });
+
+                setConnectedProvider(target);
+                // Saved credentials must not be sent again by a later step.
+                updateDraft(target, (current) => ({
+                    ...current,
+                    secrets: Object.fromEntries(
+                        Object.keys(current.secrets).map((key) => [key, ""]),
+                    ),
+                }));
+                setConnectedProviders((current) =>
+                    current.includes(target) ? current : [...current, target],
+                );
+                const label = getSourceProviderLabel(target, language);
+                toast.success(isZh ? `${label} 已连接` : `${label} connected`);
+                return true;
+            } catch (error) {
+                toast.error(
+                    error instanceof Error
+                        ? error.message
+                        : isZh
+                          ? "保存数据源失败"
+                          : "Failed to save data source",
+                );
+                return false;
+            } finally {
+                setIsSaving(false);
+            }
+        },
+        [drafts, endpoint, isZh, language, provider, updateDraft],
+    );
 
     return {
         connectedProvider,
@@ -262,6 +271,7 @@ export function useOnboardingDataSource({
         connectSource,
         currentDraft,
         currentProviderCatalog,
+        drafts,
         isSaving,
         provider,
         providerFields,
@@ -271,6 +281,7 @@ export function useOnboardingDataSource({
         setConnectedProviders,
         selectProvider,
         sourceLabel,
+        unsavedProviders,
         updateField,
         usesCustomServerSelector: providerUsesCustomServerSelector(provider),
     };

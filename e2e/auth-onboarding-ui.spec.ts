@@ -3127,3 +3127,154 @@ test("onboarding finish saves a newly typed source, a cleared default, and keeps
         }),
     ]);
 });
+
+test("onboarding never clears the voice profile of a speaker that already exists", async ({
+    page,
+}) => {
+    await resetAuthUsers();
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await resetOnboardingBackendPersistenceState(userId);
+    await seedConnectedDingTalk(page, userId);
+    for (const [displayName, voiceprintRef] of [
+        ["林梅", "voiceprint-lin"],
+        ["王安", "voiceprint-wang"],
+    ]) {
+        const created = await page.request.post("/api/speakers/profiles", {
+            data: { displayName, voiceprintRef },
+        });
+        expect(created.ok()).toBe(true);
+    }
+    const voiceprints = async () => {
+        const { profiles } = (await (
+            await page.request.get("/api/speakers/profiles")
+        ).json()) as {
+            profiles: Array<{
+                displayName: string;
+                voiceprintRef: string | null;
+            }>;
+        };
+        return Object.fromEntries(
+            profiles.map((item) => [item.displayName, item.voiceprintRef]),
+        );
+    };
+    const name = sotControl(page, "speaker-name");
+    const voiceprint = sotControl(page, "speaker-voiceprint");
+    const saveSpeaker = async () => {
+        await page
+            .getByRole("button", { exact: true, name: "保存并继续" })
+            .click();
+        await expectOnboardingState(page, "finish");
+        await onboardingStep(page, "speakers").click();
+        await expectOnboardingState(page, "speakers");
+        // The step focuses the name on the next frame; `fill("")` presses
+        // Delete, which must not land there.
+        await expect(name).toBeFocused();
+    };
+
+    await gotoOnboardingPage(page);
+    await expectOnboardingState(page, "finish");
+    await onboardingStep(page, "speakers").click();
+    const restoredName = await name.inputValue();
+    expect(["林梅", "王安"]).toContain(restoredName);
+    const otherName = restoredName === "林梅" ? "王安" : "林梅";
+
+    // A new person, then back to the first one after that save.
+    await name.fill("陈一");
+    await expect(voiceprint).toHaveValue("");
+    await saveSpeaker();
+    await name.fill(restoredName);
+    await saveSpeaker();
+    // The name of another existing speaker.
+    await name.fill(otherName);
+    await saveSpeaker();
+    expect(await voiceprints()).toEqual({
+        林梅: "voiceprint-lin",
+        王安: "voiceprint-wang",
+        陈一: null,
+    });
+
+    // Clearing the field is a real edit and is saved as one.
+    await expect(voiceprint).not.toHaveValue("");
+    await voiceprint.fill("");
+    await saveSpeaker();
+    expect((await voiceprints())[otherName]).toBeNull();
+    expect((await voiceprints())[restoredName]).not.toBeNull();
+});
+
+test("onboarding finish saves every typed source once and returns to the one that failed", async ({
+    page,
+}) => {
+    await resetAuthUsers();
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await resetOnboardingBackendPersistenceState(userId);
+    await seedTicnoteFallbackConnectionForOnboarding(userId);
+    const saves: string[] = [];
+    page.on("request", (request) => {
+        if (
+            new URL(request.url()).pathname === "/api/data-sources" &&
+            request.method() === "PUT"
+        ) {
+            saves.push(request.postDataJSON().provider);
+        }
+    });
+
+    await gotoOnboardingPage(page);
+    await expectOnboardingState(page, "source");
+    await onboardingProvider(page, "TicNote").click();
+    await page.locator("#source-secret").fill(ONBOARDING_BACKEND_TICNOTE_TOKEN);
+    await onboardingProvider(page, /钉钉/).click();
+    // Nothing listens there, so the connection check fails without the network.
+    await page.locator("#source-base-url").fill("http://127.0.0.1:9");
+    await page.locator("#source-secret").fill(ONBOARDING_SOT_DINGTALK_TOKEN);
+    await onboardingProvider(page, "Plaud").click();
+
+    await onboardingStep(page, "finish").click();
+    const summary = sotList(page, "finish-summary");
+    await expect(summary).toContainText("TicNote，待保存");
+    await expect(summary).toContainText(/钉钉[^，]*，待保存/);
+    await sotControl(page, "save-enter").click();
+
+    await expectOnboardingState(page, "source");
+    await expect(onboardingProvider(page, /钉钉/)).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
+    await expect(page.locator("#onboarding-finish-error")).toContainText(
+        "来源连接失败",
+    );
+    await expect(page.locator("#source-secret")).toHaveValue(
+        ONBOARDING_SOT_DINGTALK_TOKEN,
+    );
+    expect(saves).toEqual(["ticnote", "dingtalk-a1"]);
+
+    // Dropping the failed draft lets the rest finish; TicNote is not resent.
+    await page.locator("#source-secret").fill("");
+    await onboardingStep(page, "finish").click();
+    await expect(summary).toContainText("TicNote");
+    await expect(summary).not.toContainText("待保存");
+    await sotControl(page, "save-enter").click();
+    await expect(page).toHaveURL(/\/dashboard/);
+    expect(saves).toEqual(["ticnote", "dingtalk-a1"]);
+    const { sources } = (await (
+        await page.request.get("/api/data-sources")
+    ).json()) as { sources: Array<{ connected: boolean; provider: string }> };
+    expect(
+        sources
+            .filter((source) => source.connected)
+            .map((source) => source.provider),
+    ).toEqual(["ticnote"]);
+});
+
+test("login only calls a link expired when the link was the problem", async ({
+    page,
+}) => {
+    const alert = authForm(page).getByRole("alert");
+    for (const error of ["INVALID_TOKEN", "EXPIRED_TOKEN", "ATTEMPTS_EXCEEDED"]) {
+        await page.goto(`/login?error=${error}`);
+        await expect(alert).toHaveText("登录链接无效或已过期，请重新获取");
+    }
+    await page.goto("/login?error=failed_to_create_session");
+    await expect(alert).toHaveText("登录失败，请重试");
+});

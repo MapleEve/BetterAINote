@@ -96,7 +96,7 @@ describe("auth UI runtime semantics", () => {
     });
 
     it("explains an expired sign-in link next to the email field", () => {
-        const html = renderLogin({ linkInvalid: true });
+        const html = renderLogin({ returnError: "link-invalid" });
 
         expect(html).toContain("登录链接无效或已过期，请重新获取");
         expect(html).toContain('role="alert"');
