@@ -30,7 +30,10 @@ import {
     resolveUniqueRecordingArchiveKey,
     uploadArchivedRecordingAudio,
 } from "@/lib/storage/recording-archive";
-import { hashStorageKey } from "@/server/modules/recordings/delete-recording";
+import {
+    hashStorageKey,
+    isStorageKeyInUse,
+} from "@/server/modules/recordings/delete-recording";
 import { replaceSourceArtifactSegmentsForArtifact } from "@/server/modules/search/indexer";
 import { enqueueTranscriptionJobs } from "@/server/modules/transcription/jobs";
 import { isPersistedSyncWorkerRunning } from "./worker-state";
@@ -176,12 +179,7 @@ async function discardUnusedAudio(
     userId: string,
     storageKey: string,
 ) {
-    const [used] = await db
-        .select({ id: recordings.id })
-        .from(recordings)
-        .where(eq(recordings.storagePath, storageKey))
-        .limit(1);
-    if (!used) {
+    if (!(await isStorageKeyInUse(userId, storageKey))) {
         await storage.deleteOwnedFile(userId, storageKey);
     }
 }

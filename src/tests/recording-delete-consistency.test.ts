@@ -4,6 +4,7 @@ import {
     existsSync,
     mkdirSync,
     readFileSync,
+    renameSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -603,6 +604,51 @@ describe("interrupted deletions", () => {
         expect(audioExists(target.storagePath)).toBe(true);
         await deleteRecordingForUser(USER, other.id);
         expect(audioExists(target.storagePath)).toBe(false);
+    });
+});
+
+describe("deletion details", () => {
+    it("keeps a new file whose name differs only in case or accents", async () => {
+        const target = await seedRecording({
+            storagePath: `${USER}/ticnote/Caf\u00e9 Standup.mp3`,
+        });
+        await deleteRecordingForUser(USER, target.id);
+        const variant = await seedRecording({
+            storagePath: `${USER}/ticnote/cafe\u0301 standup.mp3`,
+        });
+        await makeDue(target.id);
+        await processDueRecordingDeletions();
+        expect(audioExists(variant.storagePath)).toBe(true);
+    });
+
+    it("does not mistake an unmounted storage for a deleted file", async () => {
+        const target = await seedRecording();
+        const mounted = path.join(STORAGE, USER);
+        renameSync(mounted, `${mounted}-away`);
+        try {
+            expect(
+                await failure(deleteRecordingForUser(USER, target.id)),
+            ).toMatchObject({ code: "storage-unavailable" });
+        } finally {
+            renameSync(`${mounted}-away`, mounted);
+        }
+        expect(await remaining(target.id)).toHaveLength(CONTENT.length + 1);
+    });
+
+    it("reports a database error after the commit as unfinished cleanup", async () => {
+        const target = await seedRecording();
+        await clients.library.execute(
+            "CREATE TRIGGER fail_outbox BEFORE UPDATE ON recording_deletions BEGIN SELECT RAISE(ABORT, 'forced'); END",
+        );
+        try {
+            expect(
+                await failure(deleteRecordingForUser(USER, target.id)),
+            ).toMatchObject({ code: "cleanup-pending", status: 503 });
+        } finally {
+            await clients.library.execute("DROP TRIGGER fail_outbox");
+        }
+        await deleteRecordingForUser(USER, target.id);
+        expect((await deletionRow(target.id))?.completed_at).not.toBeNull();
     });
 });
 

@@ -140,8 +140,8 @@ export class LocalStorage implements StorageProvider {
             throw new StoragePathError();
         }
 
-        // A missing root means the storage is not mounted, not that the file
-        // is gone, so let that error through.
+        // A missing root or user folder means the storage is not mounted, not
+        // that the file is gone, so let that error through.
         const root = await realpath(this.baseDir);
         let current = root;
         for (const [index, segment] of segments.entries()) {
@@ -150,7 +150,7 @@ export class LocalStorage implements StorageProvider {
             try {
                 entry = await lstat(current);
             } catch (error) {
-                if (isMissingFileError(error)) {
+                if (index > 0 && isMissingFileError(error)) {
                     return null;
                 }
                 throw error;

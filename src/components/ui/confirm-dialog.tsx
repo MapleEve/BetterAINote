@@ -88,7 +88,7 @@ const ConfirmDialogContext = createContext<{
 const CONFIRM_DIALOG_CONTENT_CLASS = "sm:max-w-[460px]";
 
 const CONFIRM_DIALOG_RETRANSCRIBE_CONTENT_CLASS =
-    "my-3 block overflow-hidden [border-color:var(--glass-border)] bg-[color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] [box-shadow:0_22px_56px_rgb(0_0_0_/_0.5)]!";
+    "my-3 block overflow-hidden border-(--line-hairline) bg-(--bg-elevated) p-0 [box-shadow:var(--shadow-md)]! dark:border-(--glass-border) dark:bg-[color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] dark:[box-shadow:0_22px_56px_rgb(0_0_0_/_0.5)]!";
 
 const CONFIRM_DIALOG_RETRANSCRIBE_HEADER_CLASS =
     "block flex-row gap-[normal] px-5 pt-4 pb-1";
@@ -106,7 +106,7 @@ const CONFIRM_DIALOG_RETRANSCRIBE_DETAIL_ITEM_CLASS =
     "flex items-center gap-1.5 [font-family:var(--font-sans)] ![font-size:12.5px] ![line-height:1.55] font-medium [color:var(--fg-secondary)]";
 
 const CONFIRM_DIALOG_RETRANSCRIBE_FOOTER_CLASS =
-    "flex-row border-t [border-color:var(--glass-border-soft)] bg-[color-mix(in_srgb,white_3%,transparent)] px-4 pt-3 pb-4";
+    "mt-1 flex-row justify-end border-t border-(--line-hairline) bg-(--bg-recessed) px-4 pt-3 pb-4 dark:border-(--glass-border-soft) dark:bg-[color-mix(in_srgb,white_3%,transparent)]";
 
 const CONFIRM_DIALOG_RETRANSCRIBE_BUTTON_CLASS =
     "h-[26px] rounded-[7px] px-2.5 ![font-size:12px] font-semibold transition-none";
@@ -349,7 +349,10 @@ export function ConfirmDialogProvider({
                                         className={cn(
                                             state?.surface ===
                                                 "recording-retranscribe" &&
-                                                CONFIRM_DIALOG_RETRANSCRIBE_DESCRIPTION_CLASS,
+                                                cn(
+                                                    CONFIRM_DIALOG_RETRANSCRIBE_DESCRIPTION_CLASS,
+                                                    "-mt-2 pt-0",
+                                                ),
                                             warningSlotProps?.className,
                                         )}
                                     >

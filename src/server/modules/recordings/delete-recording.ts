@@ -80,8 +80,25 @@ const FINAL_SWEEP_DELAY_MS = 60 * 60 * 1000;
 const RETRY_BASE_MS = 30 * 1000;
 const RETRY_MAX_MS = 60 * 60 * 1000;
 
+/** Some volumes treat keys that differ only in case or accents as one file. */
+function canonicalStorageKey(storageKey: string) {
+    return storageKey.normalize("NFC").toLowerCase();
+}
+
 export function hashStorageKey(storageKey: string) {
-    return createHash("sha256").update(storageKey).digest("hex");
+    return createHash("sha256")
+        .update(canonicalStorageKey(storageKey))
+        .digest("hex");
+}
+
+/** Whether any of the user's recordings still points at this file. */
+export async function isStorageKeyInUse(userId: string, storageKey: string) {
+    const rows = await db
+        .select({ storagePath: recordings.storagePath })
+        .from(recordings)
+        .where(eq(recordings.userId, userId));
+    const key = canonicalStorageKey(storageKey);
+    return rows.some((row) => canonicalStorageKey(row.storagePath) === key);
 }
 
 function purgeContentShard(
@@ -107,12 +124,7 @@ async function deleteAudioFile(deletion: RecordingDeletion) {
     if (!deletion.storagePath.trim()) {
         return;
     }
-    const [stillUsed] = await db
-        .select({ id: recordings.id })
-        .from(recordings)
-        .where(eq(recordings.storagePath, deletion.storagePath))
-        .limit(1);
-    if (stillUsed) {
+    if (await isStorageKeyInUse(deletion.userId, deletion.storagePath)) {
         return;
     }
     const storage = await createUserStorageProvider(deletion.userId);
@@ -347,15 +359,31 @@ export async function deleteRecordingForUser(
         );
     }
 
-    const deletion = await findDeletion(userId, recordingId);
-    if (!deletion) {
-        throw new RecordingDeleteError("not-found");
+    let removed = Boolean(recording);
+    try {
+        const deletion = await runWithSqliteBusyRetry(() =>
+            findDeletion(userId, recordingId),
+        );
+        if (!deletion) {
+            throw new RecordingDeleteError("not-found");
+        }
+        removed = true;
+        if (!deletion.completedAt && !(await runCleanup(deletion))) {
+            throw new RecordingDeleteError("cleanup-pending");
+        }
+        return { success: true };
+    } catch (error) {
+        // The recording is already gone, so any trouble from here on is an
+        // unfinished cleanup and not a failed deletion.
+        if (removed && !(error instanceof RecordingDeleteError)) {
+            console.error("[recordings] deletion cleanup interrupted", {
+                recordingId,
+                error: error instanceof Error ? error.name : "unknown",
+            });
+            throw new RecordingDeleteError("cleanup-pending");
+        }
+        throw error;
     }
-    if (!deletion.completedAt && !(await runCleanup(deletion))) {
-        throw new RecordingDeleteError("cleanup-pending");
-    }
-
-    return { success: true };
 }
 
 /** Finishes deletions that were interrupted or failed part-way. */
