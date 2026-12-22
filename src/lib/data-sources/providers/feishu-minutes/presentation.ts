@@ -50,9 +50,8 @@ function buildFeishuFields(
                 id: "source-web-token",
                 target: "secret",
                 key: "webToken",
-                label: zh
-                    ? "补充校验信息（可选）"
-                    : "Additional verification (optional)",
+                optional: true,
+                label: zh ? "补充校验信息" : "Additional verification",
                 value: secretDraft.webToken ?? "",
                 rows: 2,
                 className: "font-mono text-sm",

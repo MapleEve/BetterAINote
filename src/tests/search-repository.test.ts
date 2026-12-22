@@ -35,6 +35,7 @@ describe("search repository", () => {
         expect(storage.search).toHaveBeenCalledWith({
             userId: "user-1",
             matchQuery: "动画 payload",
+            phrases: ["动画"],
             entityTypes: ["recording", "transcript", "speaker", "tag"],
             limit: 10,
         });
@@ -85,6 +86,7 @@ describe("search repository", () => {
         expect(storage.search).toHaveBeenCalledWith({
             userId: "user-1",
             matchQuery: "demo",
+            phrases: [],
             entityTypes: ["recording", "tag"],
             limit: 100,
         });

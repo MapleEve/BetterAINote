@@ -139,6 +139,7 @@ vi.mock("@/features/data-sources/use-onboarding-data-source", () => ({
         setAuthMode: vi.fn(),
         setBaseUrl: vi.fn(),
         sourceLabel: "Plaud",
+        unsavedProviders: [],
         updateField: vi.fn(),
         usesCustomServerSelector: true,
     }),
@@ -918,7 +919,7 @@ describe("full UI replacement regression coverage", () => {
 
         expect(html).toContain('data-slot="card"');
         expect(html).toContain('data-slot="input"');
-        expect(html).toContain('<form aria-busy="false">');
+        expect(html).toContain('<form noValidate="" aria-busy="false">');
         expect(html).toContain("发送登录链接");
         expect(html).toContain("仅本地使用");
         const local = capturedButton("仅本地使用");

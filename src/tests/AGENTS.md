@@ -56,8 +56,10 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `search-index-writer.test.ts`
 - `search-indexer.test.ts`
 - `search-job-processor.test.ts`
+- `search-library-sqlite.test.ts`
 - `search-read-model.test.ts`
 - `search-repository.test.ts`
+- `search-result-details.test.ts`
 - `search-route.test.ts`
 - `search-segmenter.test.ts`
 - `search-tokenization.test.ts`
@@ -91,6 +93,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `voice-transcribe-provider.test.ts`
 - `voice-transcribe-service.test.ts`
 - `voiceprints.test.ts`
+- `voscript-messages.test.ts`
 - `voscript-settings-store.test.ts`
 - `voscript-test-route.test.ts`
 - `word-artifacts.test.ts`

@@ -1,4 +1,4 @@
-import { and, asc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, eq, lte, type SQL, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { searchIndexJobs } from "@/db/schema/search";
 import type { SearchEntityType } from "./search-repository";
@@ -6,6 +6,8 @@ import type { SearchEntityType } from "./search-repository";
 export type SearchRowsQueryInput = {
     userId: string;
     matchQuery: string;
+    /** Text the matched chunk has to contain as written. */
+    phrases?: string[];
     entityTypes: SearchEntityType[];
     limit: number;
     excludedRecordingIds?: string[];
@@ -15,10 +17,13 @@ export function buildSearchRowsQuery(input: SearchRowsQueryInput) {
     const excludedIds = (input.excludedRecordingIds ?? []).map(
         (recordingId) => sql`${recordingId}`,
     );
-    const exclusionSql =
+    const excludeRecordings = (recordingId: SQL) =>
         excludedIds.length > 0
-            ? sql`AND coalesce(d.recording_id, '') NOT IN (${sql.join(excludedIds, sql`, `)})`
+            ? sql`AND coalesce(${recordingId}, '') NOT IN (${sql.join(excludedIds, sql`, `)})`
             : sql``;
+    const phraseSql = (input.phrases ?? []).map(
+        (phrase) => sql`AND instr(c.body, ${phrase}) > 0`,
+    );
     const entityTypeSql = input.entityTypes.map(
         (entityType) => sql`${entityType}`,
     );
@@ -34,7 +39,7 @@ export function buildSearchRowsQuery(input: SearchRowsQueryInput) {
             c.body AS body,
             f.speaker AS speaker,
             f.tags AS tags,
-            f.source AS source,
+            d.source_provider AS source,
             c.start_ms AS startMs,
             c.end_ms AS endMs,
             c.sort_seq_ms AS sortSeqMs,
@@ -45,8 +50,24 @@ export function buildSearchRowsQuery(input: SearchRowsQueryInput) {
         WHERE d.user_id = ${input.userId}
             AND d.deleted_at IS NULL
             AND d.entity_type IN (${sql.join(entityTypeSql, sql`, `)})
-            ${exclusionSql}
+            ${excludeRecordings(sql`d.recording_id`)}
+            -- A name bound to several recordings counts as one result.
+            AND NOT (
+                d.entity_type = 'speaker'
+                AND d.recording_id IS NOT NULL
+                AND EXISTS (
+                    SELECT 1
+                    FROM search_documents newer
+                    WHERE newer.user_id = d.user_id
+                        AND newer.entity_type = 'speaker'
+                        AND newer.recording_id IS NOT NULL
+                        AND newer.title = d.title
+                        ${excludeRecordings(sql`newer.recording_id`)}
+                        AND (newer.sort_seq_ms, newer.rowid) > (d.sort_seq_ms, d.rowid)
+                )
+            )
             AND search_content_fts MATCH ${input.matchQuery}
+            ${sql.join(phraseSql, sql` `)}
         ORDER BY rank ASC, d.sort_seq_ms DESC, c.chunk_index ASC
         LIMIT ${input.limit}
     `;

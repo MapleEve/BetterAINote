@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useLanguage } from "@/components/language-provider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +27,7 @@ import {
     useBrowserRouteController,
 } from "@/lib/platform/browser-router";
 
-function resolveAuthError(error: unknown, fallback: string) {
+function isWorkspaceRegisteredError(error: unknown) {
     const errorRecord =
         error && typeof error === "object"
             ? (error as Record<string, unknown>)
@@ -38,35 +39,61 @@ function resolveAuthError(error: unknown, fallback: string) {
               ? errorRecord.message
               : undefined;
 
-    if (
+    return (
         errorRecord?.status === 403 ||
         serverMessage === "Registration is disabled"
-    ) {
-        return "此工作空间已完成注册，请使用已注册的邮箱登录";
-    }
-
-    return fallback;
+    );
 }
 
 export function LoginForm({
     intent = "login",
+    returnError,
     registrationOpen = false,
 }: {
     intent?: "login" | "setup";
+    /** Why the visitor came back here from a sign-in link. */
+    returnError?: "link-invalid" | "failed";
     registrationOpen?: boolean;
 }) {
     const router = useBrowserRouteController();
+    const { t } = useLanguage();
+    const emailRef = useRef<HTMLInputElement>(null);
+    const shouldFocusEmailRef = useRef(false);
     const [isLoading, setIsLoading] = useState(false);
     const [isLocalLoading, setIsLocalLoading] = useState(false);
     const [isMounted, setIsMounted] = useState(false);
     const [formState, setFormState] = useState<{
         kind: "error" | "success";
         message: string;
-    } | null>(null);
+    } | null>(
+        returnError
+            ? {
+                  kind: "error",
+                  message: t(
+                      returnError === "link-invalid"
+                          ? "auth.linkInvalid"
+                          : "auth.signInFailed",
+                  ),
+              }
+            : null,
+    );
 
     useEffect(() => {
         setIsMounted(true);
     }, []);
+
+    useEffect(() => {
+        // The input is disabled while sending, which drops its focus.
+        if (isLoading || !shouldFocusEmailRef.current) return;
+        shouldFocusEmailRef.current = false;
+        emailRef.current?.focus();
+    }, [isLoading]);
+
+    function resolveAuthError(error: unknown, fallbackKey: string) {
+        return isWorkspaceRegisteredError(error)
+            ? t("auth.workspaceRegistered")
+            : t(fallbackKey);
+    }
 
     async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -74,6 +101,20 @@ export function LoginForm({
 
         const formData = new FormData(event.currentTarget);
         const emailValue = String(formData.get("email") ?? "").trim();
+        const validity = emailRef.current?.validity;
+        if (validity && !validity.valid) {
+            setFormState({
+                kind: "error",
+                message: t(
+                    validity.valueMissing
+                        ? "auth.emailRequired"
+                        : "auth.emailInvalid",
+                ),
+            });
+            emailRef.current?.focus();
+            return;
+        }
+
         setIsLoading(true);
         setFormState(null);
 
@@ -87,17 +128,19 @@ export function LoginForm({
             if (result.error) {
                 const message = resolveAuthError(
                     result.error,
-                    "登录链接发送失败",
+                    "auth.linkFailed",
                 );
+                shouldFocusEmailRef.current = true;
                 setFormState({ kind: "error", message });
                 toast.error(message);
                 return;
             }
-            const message = "登录链接已发送";
+            const message = t("auth.linkSent");
             setFormState({ kind: "success", message });
             toast.success(message);
         } catch (error) {
-            const message = resolveAuthError(error, "登录链接发送失败");
+            const message = resolveAuthError(error, "auth.linkFailed");
+            shouldFocusEmailRef.current = true;
             setFormState({ kind: "error", message });
             toast.error(message);
         } finally {
@@ -116,16 +159,16 @@ export function LoginForm({
             if (result.error) {
                 const message = resolveAuthError(
                     result.error,
-                    "本地工作空间启动失败",
+                    "auth.localFailed",
                 );
                 setFormState({ kind: "error", message });
                 toast.error(message);
                 return;
             }
-            toast.success("已进入本地工作空间");
+            toast.success(t("auth.localStarted"));
             navigateAndRefreshBrowserRoute(router, "/dashboard");
         } catch (error) {
-            const message = resolveAuthError(error, "本地工作空间启动失败");
+            const message = resolveAuthError(error, "auth.localFailed");
             setFormState({ kind: "error", message });
             toast.error(message);
         } finally {
@@ -135,40 +178,42 @@ export function LoginForm({
 
     const isBusy = isLoading || isLocalLoading;
     const invalid = formState?.kind === "error";
-    const title = intent === "setup" ? "设置同步身份" : "登录 BetterAINote";
-    const cardHeading =
-        intent === "setup" ? "上手 / Sign in" : "登录 / Sign in";
-    const subtitle =
-        intent === "setup" && registrationOpen
-            ? "首次使用可发送邮箱链接创建同步身份，也可以只在本地工作空间继续。"
-            : "登录是可选的，仅用于多端同步";
+    const isSetup = intent === "setup";
+    const title = t(isSetup ? "auth.setupTitle" : "auth.loginTitle");
+    const cardHeading = t(isSetup ? "auth.setupHeading" : "auth.loginHeading");
+    const subtitle = t(
+        isSetup && registrationOpen
+            ? "auth.setupSubtitle"
+            : "auth.loginSubtitle",
+    );
     return (
         <main className="grid min-h-svh place-items-center bg-background px-6 py-10 text-foreground">
             <Card className="w-full max-w-sm">
-                <form onSubmit={handleSubmit} aria-busy={isBusy}>
+                <form noValidate onSubmit={handleSubmit} aria-busy={isBusy}>
                     <CardHeader>
                         <CardTitle>{cardHeading}</CardTitle>
-                        <CardDescription>
-                            邮箱 + 链接 · 不要密码
-                        </CardDescription>
+                        <CardDescription>{t("auth.method")}</CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-col items-center text-center">
                         <Image
-                            className="mb-4 size-9"
+                            className="mt-6 mb-3.5 size-9"
                             src="/assets/logo-mark-steel.svg"
                             alt=""
                             width={36}
                             height={36}
                             unoptimized
-                        />{" "}
-                        <CardTitle>{title}</CardTitle>
-                        <CardDescription>{subtitle}</CardDescription>
-                        <FieldGroup className="mx-auto w-full max-w-xs">
+                        />
+                        <CardTitle className="mb-1 text-lg">{title}</CardTitle>
+                        <CardDescription className="mb-4.5 text-xs">
+                            {subtitle}
+                        </CardDescription>
+                        <FieldGroup className="mx-auto w-full max-w-xs gap-3">
                             <Field>
                                 <FieldLabel htmlFor="email" className="sr-only">
-                                    邮箱
+                                    {t("auth.email")}
                                 </FieldLabel>
                                 <Input
+                                    ref={emailRef}
                                     id="email"
                                     name="email"
                                     type="email"
@@ -224,14 +269,14 @@ export function LoginForm({
                                     {isLoading ? (
                                         <>
                                             <Spinner aria-hidden="true" />
-                                            发送中...
+                                            {t("auth.sendingLink")}
                                         </>
                                     ) : (
-                                        "发送登录链接"
+                                        t("auth.sendLink")
                                     )}
                                 </Button>
                                 <FieldDescription className="text-center">
-                                    或{" "}
+                                    {t("auth.localPrefix")}{" "}
                                     <Button
                                         type="button"
                                         disabled={!isMounted || isBusy}
@@ -242,10 +287,10 @@ export function LoginForm({
                                         {isLocalLoading ? (
                                             <>
                                                 <Spinner aria-hidden="true" />
-                                                启动中...
+                                                {t("auth.localStarting")}
                                             </>
                                         ) : (
-                                            "仅本地使用"
+                                            t("auth.localUse")
                                         )}
                                     </Button>
                                 </FieldDescription>

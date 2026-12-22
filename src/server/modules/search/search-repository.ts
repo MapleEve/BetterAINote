@@ -1,8 +1,9 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { db, searchDb } from "@/db";
 import { recordingDeletions } from "@/db/schema/library";
-import { buildFtsMatchQuery } from "@/lib/search/tokenization";
+import { buildCjkPhrases, buildFtsMatchQuery } from "@/lib/search/tokenization";
 import { buildSearchRowsQuery } from "./queries";
+import { withResultDetails } from "./result-details";
 
 export const SEARCH_ENTITY_TYPES = [
     "recording",
@@ -56,6 +57,8 @@ export type SearchStorageRow = {
 export type SearchStorageInput = {
     userId: string;
     matchQuery: string;
+    /** CJK runs of the query that a result has to contain unbroken. */
+    phrases: string[];
     entityTypes: SearchEntityType[];
     limit: number;
     /** Recordings being deleted; their index rows may still exist. */
@@ -147,6 +150,7 @@ export function createSearchRepository(
             const rows = await storage.search({
                 userId: params.userId,
                 matchQuery,
+                phrases: buildCjkPhrases(params.query),
                 entityTypes,
                 limit: clampLimit(params.limit),
             });
@@ -157,5 +161,8 @@ export function createSearchRepository(
 }
 
 export async function searchLibrary(params: SearchLibraryParams) {
-    return createSearchRepository().search(params);
+    return withResultDetails(
+        params.userId,
+        await createSearchRepository().search(params),
+    );
 }

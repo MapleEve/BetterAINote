@@ -1,3 +1,5 @@
+import type { RecordingTagColor, RecordingTagIcon } from "@/lib/recording-tags";
+
 export type SearchResultType = "recording" | "transcript" | "speaker" | "tag";
 export type SearchScope = "all" | SearchResultType;
 export type SearchResult = {
@@ -9,6 +11,12 @@ export type SearchResult = {
     speaker: string | null;
     source: string | null;
     tags?: string[];
+    recording?: { title: string; durationMs: number; startTime: string };
+    recordingCount?: number;
+    sourceCount?: number;
+    segmentCount?: number;
+    tagColor?: RecordingTagColor;
+    tagIcon?: RecordingTagIcon;
     startMs?: number | null;
     endMs?: number | null;
 };

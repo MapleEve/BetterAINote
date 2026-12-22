@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    buildCjkPhrases,
     buildFtsIndexText,
     buildFtsMatchQuery,
     buildSearchTerms,
@@ -22,6 +23,23 @@ describe("search tokenization", () => {
             "画音",
             "音频",
         ]);
+    });
+
+    it("matches a CJK run through its bigrams and keeps the run as a phrase", () => {
+        expect(buildFtsMatchQuery("动画音频")).toBe("动画 画音 音频");
+        expect(buildCjkPhrases("动画音频 v2 动画音频")).toEqual(["动画音频"]);
+        expect(buildFtsMatchQuery("动")).toBe("动");
+        expect(buildFtsMatchQuery("第3季度")).toBe("3 季度");
+        expect(buildCjkPhrases("第3季度")).toEqual(["第", "季度"]);
+    });
+
+    it.each([
+        ["サーバー", "サー ーバ バー"],
+        ["ｻｰﾊﾞｰ", "ｻｰ ｰﾊ ﾊﾞ ﾞｰ"],
+        ["ミーティング", "ミー ーテ ティ ィン ング"],
+    ])("keeps the long vowel mark inside %s", (word, query) => {
+        expect(buildCjkPhrases(word)).toEqual([word]);
+        expect(buildFtsMatchQuery(word)).toBe(query);
     });
 
     it("stores CJK fallback terms alongside the original index text", () => {
