@@ -108,6 +108,11 @@ import {
     parseDashboardSourceFilter,
     resolveConnectedSourceStatus,
 } from "@/features/dashboard/source-filter-state";
+import {
+    type AiRenameState,
+    aiRenameApplyStep,
+    aiRenameFailureFromResponse,
+} from "@/features/recordings/ai-rename-flow";
 import { AiRenamePreviewCard as AiRenamePreview } from "@/features/recordings/components/ai-rename-preview-card";
 import {
     formatPlayerDate,
@@ -405,7 +410,6 @@ type RecordingListState =
     | "no-match"
     | "timeline-empty"
     | "tag-empty";
-type AiRenameState = "loading" | "review" | "error" | "unavailable";
 type RetxState =
     | "idle"
     | "queued"
@@ -1098,16 +1102,6 @@ function getUserDisplayName(user: WorkstationProps["user"]) {
     return user?.name?.trim() || user?.email?.split("@")[0] || "BetterAINote";
 }
 
-function hasTranscript(
-    recording: Recording,
-    transcriptions: Map<string, TranscriptionData>,
-) {
-    const transcription = transcriptions.get(recording.id);
-    return Boolean(
-        transcription?.hasTranscript || hasTranscriptContent(transcription),
-    );
-}
-
 function hasTranscriptContent(
     transcription: TranscriptionData | null | undefined,
 ) {
@@ -1455,6 +1449,8 @@ export function Workstation({
     const { favorite, listMode, selectedTagFilter } = dashboardFilterState;
     const [source, setSource] = useState<DashboardSourceFilter>("all");
     const [selectedId, setSelectedId] = useState(recordings[0]?.id ?? "");
+    const selectedIdRef = useRef(selectedId);
+    selectedIdRef.current = selectedId;
     const [requestedRecordingId, setRequestedRecordingId] = useState<
         string | null
     >(null);
@@ -1476,8 +1472,16 @@ export function Workstation({
     });
     const [recordingListLoading, setRecordingListLoading] = useState(false);
     const [recordingListError, setRecordingListError] = useState(false);
+    const recordingListPendingRef = useRef(false);
+    const quietRecordingListReloadRef = useRef(false);
+    const loadedRecordingListQueryRef = useRef<string | null>(null);
     const [recordingListRequestVersion, setRecordingListRequestVersion] =
         useState(0);
+    // Re-reads the page and its totals in place, without the loading skeleton.
+    const reloadRecordingListQuietly = useCallback(() => {
+        quietRecordingListReloadRef.current = true;
+        setRecordingListRequestVersion((version) => version + 1);
+    }, []);
     const [recordingFacets, setRecordingFacets] =
         useState<RecordingListFacets | null>(null);
     const [detailTab, setDetailTab] = useState<DetailTab>("transcript");
@@ -1501,6 +1505,8 @@ export function Workstation({
     const [aiState, setAiState] = useState<AiRenameState>("loading");
     const [aiPreviewTitle, setAiPreviewTitle] = useState("");
     const [aiError, setAiError] = useState("");
+    const aiRequestIdRef = useRef(0);
+    const aiServerUnavailableRef = useRef(false);
     const [aiApplying, setAiApplying] = useState(false);
     const [titleGenerationConfigured, setTitleGenerationConfigured] = useState<
         boolean | null
@@ -1820,6 +1826,7 @@ export function Workstation({
                 toast.success(t("recordingDetail.syncQueued"));
                 return;
             }
+            if (newRecordings) reloadRecordingListQuietly();
             toast.success(
                 newRecordings && newRecordings > 0
                     ? t("recordingDetail.syncNewRecordings", {
@@ -1832,6 +1839,22 @@ export function Workstation({
             toast.error(error || t("recordingDetail.syncFailed"));
         },
     });
+    const syncFinishedAt = workerStatus?.lastFinishedAt?.getTime() ?? null;
+    const observedSyncFinishedAtRef = useRef<number | null | undefined>(
+        undefined,
+    );
+    useEffect(() => {
+        if (!workerStatus) return;
+        const previous = observedSyncFinishedAtRef.current;
+        observedSyncFinishedAtRef.current = syncFinishedAt;
+        if (
+            previous !== undefined &&
+            previous !== syncFinishedAt &&
+            syncFinishedAt !== null
+        ) {
+            reloadRecordingListQuietly();
+        }
+    }, [reloadRecordingListQuietly, syncFinishedAt, workerStatus]);
     const syncSystemBannerKind = syncSystemBannerState(
         workerStatus?.lastErrorReason ?? lastSyncResult?.reason,
         workerStatus?.lastError ?? lastSyncResult?.error,
@@ -1940,8 +1963,22 @@ export function Workstation({
             timeline: timelineFilter,
         });
 
-        setRecordingListLoading(true);
-        setRecordingListError(false);
+        const listQuery = params.toString();
+        const quiet =
+            quietRecordingListReloadRef.current &&
+            !recordingListPendingRef.current &&
+            loadedRecordingListQueryRef.current === listQuery;
+        quietRecordingListReloadRef.current = false;
+        loadedRecordingListQueryRef.current = listQuery;
+        // A quiet reload must not swap the open recording for another one.
+        const heldRecordingId =
+            quiet && !requestedRecordingId ? selectedIdRef.current : "";
+        if (heldRecordingId) params.set("anchorRecordingId", heldRecordingId);
+        if (!quiet) {
+            recordingListPendingRef.current = true;
+            setRecordingListLoading(true);
+            setRecordingListError(false);
+        }
         void (async () => {
             try {
                 const response = await fetch(
@@ -1960,6 +1997,23 @@ export function Workstation({
                 const payload =
                     (await response.json()) as RecordingQueryResponse;
                 if (controller.signal.aborted) return;
+                const openRecordingId = selectedIdRef.current;
+                if (
+                    heldRecordingId &&
+                    typeof payload.anchorPage === "number" &&
+                    (payload.anchorPage !== listPage ||
+                        !payload.recordings.some(
+                            (recording) => recording.id === openRecordingId,
+                        ))
+                ) {
+                    // It moved to another page: keep the rows, refresh totals.
+                    setRecordingListError(false);
+                    setRecordingPage({ ...payload.pagination, page: listPage });
+                    setRecordingFacets(
+                        adaptRecordingListFacets(payload.facets),
+                    );
+                    return;
+                }
                 const {
                     transcriptions: nextTranscriptions,
                     transcriptionJobs: nextJobs,
@@ -1969,6 +2023,7 @@ export function Workstation({
                     reconcileTranscriptionMaps(current, nextTranscriptions),
                 );
                 setLiveJobs(nextJobs);
+                setRecordingListError(false);
                 setRecordingPage(payload.pagination);
                 setRecordingFacets(adaptRecordingListFacets(payload.facets));
                 setListPage(payload.pagination.page);
@@ -1994,10 +2049,11 @@ export function Workstation({
                           }) ?? ""),
                 );
             } catch {
-                if (controller.signal.aborted) return;
+                if (controller.signal.aborted || quiet) return;
                 setRecordingListError(true);
             } finally {
-                if (!controller.signal.aborted) {
+                if (!controller.signal.aborted && !quiet) {
+                    recordingListPendingRef.current = false;
                     setRecordingListLoading(false);
                 }
             }
@@ -3037,9 +3093,6 @@ export function Workstation({
               ? t("recordingDetail.ai.serviceUnavailable")
               : ""
         : t("recordingDetail.ai.selectRecording");
-    const aiUnavailableHint = aiUnavailableIsService
-        ? t("recordingDetail.ai.serviceHint")
-        : null;
     const liveRecordingsRef = useRef(liveRecordings);
     liveRecordingsRef.current = liveRecordings;
     const availableTagsRef = useRef(availableTags);
@@ -3074,8 +3127,9 @@ export function Workstation({
             setRecordingFacets((facets) =>
                 applyRecordingTagAssignmentToFacets(facets, previousTags, tags),
             );
+            reloadRecordingListQuietly();
         },
-        [favorite, listMode, selectedTagFilter],
+        [favorite, listMode, reloadRecordingListQuietly, selectedTagFilter],
     );
     const applyDashboardTagCatalog = useCallback((catalog: RecordingTag[]) => {
         const removedTag = availableTagsRef.current.some(
@@ -3550,6 +3604,9 @@ export function Workstation({
                                 ? "failed"
                                 : "idle",
                     );
+                    if (snapshot.state === "completed") {
+                        reloadRecordingListQuietly();
+                    }
                 },
             })
                 .catch(() => {
@@ -3575,7 +3632,12 @@ export function Workstation({
                     }
                 });
         }
-    }, [activeTranscriptionRecordingIdsKey, setRecordingRetxState, t]);
+    }, [
+        activeTranscriptionRecordingIdsKey,
+        reloadRecordingListQuietly,
+        setRecordingRetxState,
+        t,
+    ]);
 
     useEffect(() => {
         const polls = transcriptionPollsRef.current;
@@ -3815,6 +3877,8 @@ export function Workstation({
             window.clearTimeout(copyFeedbackTimerRef.current);
             copyFeedbackTimerRef.current = null;
         }
+        aiRequestIdRef.current += 1;
+        setAiOpen(false);
         setAiState("loading");
         setAiPreviewTitle("");
         setAiError("");
@@ -4064,14 +4128,16 @@ export function Workstation({
         }
     }, [detailMobileViewport, detailOpen]);
 
+    // Runs on mount and again whenever the settings dialog closes, so a service
+    // configured there is usable without a reload.
     useEffect(() => {
+        if (settingsOpen) return;
         let active = true;
-        fetch("/api/settings/title-generation")
+        fetch("/api/settings/title-generation", { cache: "no-store" })
             .then((response) => (response.ok ? response.json() : null))
             .then(
                 (
                     data: {
-                        titleGenerationBaseUrl?: string | null;
                         titleGenerationModel?: string | null;
                         titleGenerationApiKeySet?: boolean;
                     } | null,
@@ -4079,8 +4145,7 @@ export function Workstation({
                     if (!active) return;
                     setTitleGenerationConfigured(
                         Boolean(
-                            data?.titleGenerationBaseUrl &&
-                                data?.titleGenerationModel &&
+                            data?.titleGenerationModel?.trim() &&
                                 data?.titleGenerationApiKeySet,
                         ),
                     );
@@ -4092,7 +4157,7 @@ export function Workstation({
         return () => {
             active = false;
         };
-    }, []);
+    }, [settingsOpen]);
 
     useEffect(() => {
         if (!selectedRecordingId || titleGenerationConfigured === null) return;
@@ -4103,7 +4168,8 @@ export function Workstation({
             }
             return;
         }
-        if (aiState === "unavailable") {
+        // Keep the panel open when the server itself reported the gap.
+        if (aiState === "unavailable" && !aiServerUnavailableRef.current) {
             setAiOpen(false);
             setAiState("loading");
             setAiError("");
@@ -4397,46 +4463,71 @@ export function Workstation({
             setAiApplying(false);
             return;
         }
+        const recordingId = selectedRecording.id;
+        const requestId = aiRequestIdRef.current + 1;
+        aiRequestIdRef.current = requestId;
+        aiServerUnavailableRef.current = false;
+        const isStale = () =>
+            aiRequestIdRef.current !== requestId ||
+            selectedRecordingIdRef.current !== recordingId;
         setAiOpen(true);
         setAiState("loading");
         setAiPreviewTitle("");
         setAiError("");
         setAiApplying(false);
-        const response = await fetch(
-            `/api/recordings/${selectedRecording.id}/rename/auto`,
-            {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ mode: "preview" }),
-            },
-        );
-        if (!response.ok) {
-            const error = await readResponseError(
-                response,
-                t("recordingDetail.ai.noResult"),
+        const fail = (code: string | null) => {
+            if (isStale()) return;
+            const failure = aiRenameFailureFromResponse(code);
+            setAiError(
+                failure.state === "error"
+                    ? t("recordingDetail.ai.noResult")
+                    : failure.reason === "transcript"
+                      ? t("recordingDetail.ai.needsTranscript")
+                      : t("recordingDetail.ai.serviceUnavailable"),
             );
-            toast.error(error);
-            if (response.status === 400) {
-                setAiError(t("recordingDetail.ai.serviceUnavailable"));
-                setAiState("unavailable");
-            } else {
-                setAiError(t("recordingDetail.ai.noResult"));
-                setAiState("error");
+            aiServerUnavailableRef.current = failure.state === "unavailable";
+            setAiState(failure.state);
+        };
+        try {
+            const response = await fetch(
+                `/api/recordings/${recordingId}/rename/auto`,
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ mode: "preview" }),
+                },
+            );
+            const data = (await response.json().catch(() => null)) as {
+                filename?: string;
+                code?: string;
+            } | null;
+            if (isStale()) return;
+            if (!response.ok || !data?.filename?.trim()) {
+                fail(data?.code ?? null);
+                return;
             }
-            return;
+            setAiPreviewTitle(data.filename.trim());
+            setAiState("preview");
+        } catch {
+            fail(null);
         }
-        const data = (await response.json()) as { filename?: string };
-        setAiPreviewTitle(data.filename ?? "");
-        setAiState("review");
     }
 
     async function applyAiRename() {
         if (!selectedRecording || !aiPreviewTitle.trim()) return;
+        const recordingId = selectedRecording.id;
+        const isCurrent = () => selectedRecordingIdRef.current === recordingId;
+        const step = aiRenameApplyStep(aiState);
+        if (step === "review") {
+            setAiState("review");
+            return;
+        }
+        if (step !== "commit") return;
         const filename = aiPreviewTitle.trim();
         setAiApplying(true);
         try {
             const response = await fetch(
-                `/api/recordings/${selectedRecording.id}/rename`,
+                `/api/recordings/${recordingId}/rename`,
                 {
                     method: "PATCH",
                     headers: { "Content-Type": "application/json" },
@@ -4448,26 +4539,26 @@ export function Workstation({
                     response,
                     t("recordingDetail.ai.writebackFailed"),
                 );
-                setAiError(error);
                 toast.error(error);
-                setAiState("review");
                 return;
             }
             setLiveRecordings((items) =>
                 items.map((item) =>
-                    item.id === selectedRecording.id
-                        ? { ...item, filename }
-                        : item,
+                    item.id === recordingId ? { ...item, filename } : item,
                 ),
             );
+            toast.success(t("recordingDetail.ai.applied"));
+            // The user may have moved on while this was saving.
+            if (!isCurrent()) return;
             setDraftTitle(filename);
             setAiOpen(false);
             setAiState("loading");
             setAiPreviewTitle("");
             setAiError("");
-            toast.success(t("recordingDetail.ai.applied"));
+        } catch {
+            toast.error(t("recordingDetail.ai.writebackFailed"));
         } finally {
-            setAiApplying(false);
+            if (isCurrent()) setAiApplying(false);
         }
     }
 
@@ -4516,6 +4607,7 @@ export function Workstation({
         });
         setSelectedId("");
         setMoreOpen(false);
+        reloadRecordingListQuietly();
         toast.success(t("recordingDetail.delete.success"));
     }
 
@@ -4561,6 +4653,7 @@ export function Workstation({
                     next.set(recordingId, merged);
                     return next;
                 });
+                reloadRecordingListQuietly();
             }
 
             const nextJob = data.job;
@@ -4778,21 +4871,7 @@ export function Workstation({
                     </div>
                     {FAVORITES.map((item) => {
                         const Icon = item.icon;
-                        const count =
-                            item.value === "all"
-                                ? liveRecordings.length
-                                : item.value === "transcribed"
-                                  ? liveRecordings.filter((recording) =>
-                                        hasTranscript(
-                                            recording,
-                                            liveTranscriptions,
-                                        ),
-                                    ).length
-                                  : new Set(
-                                        liveRecordings.flatMap((recording) =>
-                                            recording.tags.map((tag) => tag.id),
-                                        ),
-                                    ).size;
+                        const count = recordingFacets?.favorites?.[item.value];
                         return (
                             <Button
                                 variant="ghost"
@@ -4814,7 +4893,7 @@ export function Workstation({
                                         ? "selected"
                                         : "idle"
                                 }
-                                data-count-badge={String(count)}
+                                data-count-badge={count}
                                 key={item.value}
                                 onClick={() => {
                                     selectFavorite(item.value);
@@ -4836,25 +4915,27 @@ export function Workstation({
                                 >
                                     {getFavoriteLabel(item.value, t)}
                                 </span>
-                                <Badge
-                                    variant={
-                                        favorite === item.value
-                                            ? "secondary"
-                                            : "outline"
-                                    }
-                                    className={cn(
-                                        dashboardNavClassNames.favoriteCount,
-                                        dashboardSidebarCollapseClassNames.hidden,
-                                    )}
-                                    data-part="dashboard-favorite-count"
-                                    data-state={
-                                        favorite === item.value
-                                            ? "selected"
-                                            : "idle"
-                                    }
-                                >
-                                    {count}
-                                </Badge>
+                                {count === undefined ? null : (
+                                    <Badge
+                                        variant={
+                                            favorite === item.value
+                                                ? "secondary"
+                                                : "outline"
+                                        }
+                                        className={cn(
+                                            dashboardNavClassNames.favoriteCount,
+                                            dashboardSidebarCollapseClassNames.hidden,
+                                        )}
+                                        data-part="dashboard-favorite-count"
+                                        data-state={
+                                            favorite === item.value
+                                                ? "selected"
+                                                : "idle"
+                                        }
+                                    >
+                                        {count}
+                                    </Badge>
+                                )}
                             </Button>
                         );
                     })}
@@ -6132,8 +6213,14 @@ export function Workstation({
                                                     filename={aiPreviewTitle}
                                                     hint={
                                                         aiState ===
-                                                        "unavailable"
-                                                            ? aiUnavailableHint
+                                                            "unavailable" &&
+                                                        aiError ===
+                                                            t(
+                                                                "recordingDetail.ai.serviceUnavailable",
+                                                            )
+                                                            ? t(
+                                                                  "recordingDetail.ai.serviceHint",
+                                                              )
                                                             : null
                                                     }
                                                     isApplying={aiApplying}
@@ -6150,10 +6237,16 @@ export function Workstation({
                                                               ? t(
                                                                     "recordingDetail.ai.reviewHint",
                                                                 )
-                                                              : aiError
+                                                              : aiState ===
+                                                                  "preview"
+                                                                ? t(
+                                                                      "recordingDetail.ai.previewHint",
+                                                                  )
+                                                                : aiError
                                                     }
                                                     onApply={applyAiRename}
                                                     onCancel={() => {
+                                                        aiRequestIdRef.current += 1;
                                                         setAiOpen(false);
                                                         setAiApplying(false);
                                                     }}
@@ -6169,7 +6262,7 @@ export function Workstation({
                                                             : aiState ===
                                                                 "loading"
                                                               ? t(
-                                                                    "recordingDetail.ai.generating",
+                                                                    "recordingDetail.ai.generatingShort",
                                                                 )
                                                               : t(
                                                                     "transcription.aiRenameRegenerate",

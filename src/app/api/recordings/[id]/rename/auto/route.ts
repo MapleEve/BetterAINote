@@ -41,7 +41,9 @@ export async function POST(
     } catch (error) {
         if (error instanceof RecordingRenameError) {
             return NextResponse.json(
-                { error: error.message },
+                error.code
+                    ? { error: error.message, code: error.code }
+                    : { error: error.message },
                 { status: error.status },
             );
         }

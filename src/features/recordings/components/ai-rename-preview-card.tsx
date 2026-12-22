@@ -90,10 +90,10 @@ export function AiRenamePreviewCard({
             </PopoverAnchor>
             <PopoverContent
                 align="end"
-                alignOffset={18}
+                alignOffset={0}
                 side="bottom"
                 sideOffset={8}
-                avoidCollisions={false}
+                collisionPadding={16}
                 onOpenAutoFocus={(event) => event.preventDefault()}
                 onEscapeKeyDown={(event) => {
                     if (!onCancel) {
@@ -101,10 +101,13 @@ export function AiRenamePreviewCard({
                     }
 
                     event.preventDefault();
+                    if (isApplying) {
+                        return;
+                    }
                     onCancel();
                 }}
                 className={cn(
-                    "w-[min(360px,calc(100vw-32px))] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 [box-shadow:var(--card-popover-shadow)]",
+                    "z-[var(--z-modal)] w-[min(360px,calc(100vw-32px))] gap-0 overflow-hidden rounded-xl border-border bg-card p-0 [box-shadow:var(--card-popover-shadow)]",
                     className,
                 )}
                 aria-labelledby={titleId}
@@ -159,10 +162,10 @@ export function AiRenamePreviewCard({
                     {state === "loading" ? (
                         <div className="flex flex-col items-stretch gap-2">
                             <Spinner
-                                className="text-primary"
+                                className="mx-auto mb-1.5 size-4 text-primary"
                                 aria-hidden="true"
                             />
-                            <p className="m-0 break-words text-[12.5px] leading-[1.5] font-medium text-muted-foreground">
+                            <p className="m-0 break-words text-[12.5px]! leading-[1.5]! font-medium text-muted-foreground!">
                                 {message ?? title}
                             </p>
                         </div>
@@ -173,18 +176,37 @@ export function AiRenamePreviewCard({
                             }
                             density="spacious"
                             layout="centered"
+                            className={cn(
+                                "gap-2 rounded-none border-0 bg-transparent shadow-none",
+                                state === "error" ? "p-0" : "px-1 py-2",
+                            )}
                         >
-                            <ErrorIcon aria-hidden="true" />
+                            <span
+                                className={cn(
+                                    "mb-1.5 inline-grid size-7 place-items-center rounded-full",
+                                    state === "error"
+                                        ? "bg-destructive/15 text-destructive"
+                                        : "bg-chart-4/15 text-chart-4",
+                                )}
+                                aria-hidden="true"
+                            >
+                                <ErrorIcon className="size-3.5" />
+                            </span>
                             <AlertTitle className="sr-only">{title}</AlertTitle>
                             <AlertDescription
                                 density="comfortable"
-                                className="grid min-w-0 justify-items-center gap-1"
+                                className={cn(
+                                    "grid min-w-0 gap-2",
+                                    state === "error"
+                                        ? "w-full justify-items-start text-left"
+                                        : "justify-items-center",
+                                )}
                             >
-                                <p className="m-0 break-words text-[12.5px] leading-[1.5] font-medium text-muted-foreground">
+                                <p className="m-0 break-words text-[12.5px]! leading-[1.5]! font-medium text-muted-foreground!">
                                     {message ?? title}
                                 </p>
                                 {hint ? (
-                                    <p className="m-0 max-w-full break-words text-pretty text-[11.5px] leading-[1.5] font-medium text-muted-foreground">
+                                    <p className="m-0 max-w-full break-words text-pretty text-[11.5px]! leading-[1.5]! font-medium text-muted-foreground!">
                                         {hint}
                                     </p>
                                 ) : null}
@@ -196,8 +218,8 @@ export function AiRenamePreviewCard({
                                 {stateLabel}
                             </div>
                             {state === "review" ? (
-                                <div className="mt-1.5 mb-0.5 flex flex-col gap-1.5">
-                                    <div className="flex min-w-0 items-baseline gap-2 rounded-lg border border-border bg-muted px-2.5 py-[7px]">
+                                <div className="my-1.5 flex flex-col gap-1.5">
+                                    <div className="flex min-w-0 items-baseline gap-2 rounded-lg border border-border bg-muted px-2.5 py-2">
                                         <Badge
                                             variant="ghost"
                                             className="min-w-14 justify-start rounded-none border-0 bg-transparent p-0 text-[10.5px] font-semibold text-muted-foreground uppercase tracking-[0.04em] shadow-none"
@@ -210,7 +232,7 @@ export function AiRenamePreviewCard({
                                             {reviewOldTitle}
                                         </span>
                                     </div>
-                                    <div className="flex min-w-0 items-baseline gap-2 rounded-lg border border-border bg-muted px-2.5 py-[7px]">
+                                    <div className="flex min-w-0 items-baseline gap-2 rounded-lg border border-border bg-muted px-2.5 py-2">
                                         <Badge
                                             variant="ghost"
                                             className="min-w-14 justify-start rounded-none border-0 bg-transparent p-0 text-[10.5px] font-semibold text-primary uppercase tracking-[0.04em] shadow-none"
@@ -223,7 +245,7 @@ export function AiRenamePreviewCard({
                                     </div>
                                 </div>
                             ) : filename ? (
-                                <div className="min-w-0 rounded-lg border border-border bg-muted px-2.5 py-2 text-[15px] leading-[1.4] font-semibold text-foreground">
+                                <div className="mt-1 mb-1.5 min-w-0 rounded-lg border border-border bg-muted px-2.5 py-2 text-[15px] leading-[1.4] font-semibold text-foreground">
                                     {filename}
                                 </div>
                             ) : null}
@@ -231,8 +253,8 @@ export function AiRenamePreviewCard({
                                 <p
                                     className={
                                         state === "review"
-                                            ? "m-0 max-w-full break-words text-[11px] leading-[1.5] font-medium text-muted-foreground min-[390px]:whitespace-nowrap"
-                                            : "m-0 max-w-full break-words text-pretty text-[11.5px] leading-[1.5] font-medium text-muted-foreground"
+                                            ? "m-0 max-w-full break-words text-[11px]! leading-[1.5]! font-medium text-muted-foreground! min-[390px]:whitespace-nowrap"
+                                            : "m-0 max-w-full break-words text-pretty text-[11.5px]! leading-[1.5]! font-medium text-muted-foreground!"
                                     }
                                 >
                                     {message}
@@ -243,7 +265,7 @@ export function AiRenamePreviewCard({
                 </CardContent>
 
                 {showRegenerate || showCancel || showApply ? (
-                    <CardFooter className="min-h-12 gap-1.5 border-t border-border bg-muted px-3.5 py-2.5 !pt-2.5">
+                    <CardFooter className="min-h-[47px] gap-1.5 border-t border-border bg-muted px-3.5 py-2.5 !pt-2.5">
                         {showRegenerate ? (
                             <Button
                                 type="button"
@@ -289,6 +311,13 @@ export function AiRenamePreviewCard({
                                 variant="outline"
                                 size="xs"
                                 className="shrink-0 text-[11.5px]"
+                                // Ignore the second click of a double-click so
+                                // it cannot confirm the review it just opened.
+                                onClickCapture={(event) => {
+                                    if (event.detail > 1) {
+                                        event.stopPropagation();
+                                    }
+                                }}
                                 onClick={onApply}
                                 disabled={isBusy || !canAct}
                                 aria-disabled={
