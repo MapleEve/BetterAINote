@@ -55,6 +55,7 @@ type TranscriptsDb = ReturnType<typeof drizzle<typeof transcriptsSchema>>;
 type QueryResponse = {
     anchorPage: number | null;
     facets: {
+        sources: Record<string, number>;
         timeline: {
             all: number;
             today: number;
@@ -532,6 +533,7 @@ describe("recording query route with real isolated SQLite", () => {
     it("returns global timeline and multi-tag facets with self-filter semantics", async () => {
         const all = await query("/api/recordings/query?pageSize=10");
         expect(all.facets).toEqual({
+            sources: { manual: 24, plaud: 3 },
             timeline: {
                 all: 27,
                 today: 23,
@@ -567,6 +569,13 @@ describe("recording query route with real isolated SQLite", () => {
         expect(selectedTag.pagination.total).toBe(2);
         expect(selectedTag.facets.timeline.all).toBe(2);
         expect(selectedTag.facets.tags).toEqual(all.facets.tags);
+
+        const plaudOnly = await query(
+            "/api/recordings/query?source=plaud&pageSize=10",
+        );
+        expect(plaudOnly.pagination.total).toBe(3);
+        expect(plaudOnly.facets.sources).toEqual(all.facets.sources);
+        expect(selectedTag.facets.sources).toEqual({ manual: 1, plaud: 1 });
 
         const favoriteTags = await query(
             "/api/recordings/query?favorite=tags&pageSize=10",

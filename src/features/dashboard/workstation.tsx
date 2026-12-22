@@ -682,7 +682,7 @@ const dashboardSourceClassNames = {
 const sourceFilterClassNames = {
     clear: "size-4 rounded-full p-0 text-(--fg-tertiary) hover:bg-(--bg-recessed) hover:text-(--fg-primary) [&_svg]:size-[9px] [&_svg]:[stroke-width:2]",
     librarySearchFilterClear: "size-4 p-0 text-muted-foreground",
-    action: "ml-auto h-auto rounded-[4px] px-1.5 py-0.5 text-[11px] leading-[normal] font-semibold text-current hover:bg-transparent hover:underline",
+    action: "ml-auto h-auto gap-1 rounded-[4px] px-1.5 py-0.5 text-[11px] leading-[normal] font-semibold text-current hover:bg-transparent hover:underline [&_svg]:size-3",
     clearAll:
         "h-auto rounded-[4px] px-1.5 py-0.5 text-[11px] leading-[normal] font-semibold text-(--accent) no-underline hover:bg-(--accent-soft) hover:no-underline",
 } as const;
@@ -2079,6 +2079,14 @@ export function Workstation({
 
     const sourceCounts = useMemo(() => {
         const counts = new Map<string, number>();
+        if (recordingFacets?.sources) {
+            for (const [provider, total] of Object.entries(
+                recordingFacets.sources,
+            )) {
+                counts.set(provider, total);
+            }
+            return counts;
+        }
         for (const recording of liveRecordings) {
             counts.set(
                 recording.sourceProvider,
@@ -2086,7 +2094,14 @@ export function Workstation({
             );
         }
         return counts;
-    }, [liveRecordings]);
+    }, [liveRecordings, recordingFacets]);
+
+    const libraryRecordingTotal = recordingFacets?.sources
+        ? Object.values(recordingFacets.sources).reduce(
+              (total, value) => total + value,
+              0,
+          )
+        : liveRecordings.length;
 
     const filteredRecordings = useMemo(() => {
         const normalizedQuery = query.trim().toLocaleLowerCase();
@@ -5973,9 +5988,9 @@ export function Workstation({
                                                     sourceFilterStackClassNames.infoStrong
                                                 }
                                             >
-                                                {filteredRecordings.length}
+                                                {recordingPage.total}
                                             </b>{" "}
-                                            / {liveRecordings.length}
+                                            / {libraryRecordingTotal}
                                         </span>
                                         <Button
                                             variant="link"

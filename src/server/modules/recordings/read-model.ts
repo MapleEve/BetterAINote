@@ -66,6 +66,8 @@ type RecordingListFilters = {
 };
 
 export type RecordingListFacets = {
+    /** Per-provider totals under every active filter except the source filter. */
+    sources: Record<string, number>;
     timeline: Record<RecordingTimelineFilter, number>;
     tags: {
         all: number;
@@ -169,7 +171,7 @@ const transcriptSegmentSelection = {
     text: transcriptSegments.text,
 };
 
-type RecordingFacetDimension = "timeline" | "tags";
+type RecordingFacetDimension = "timeline" | "tags" | "source";
 type RecordingCandidateSets = {
     queryTranscriptIds?: string[];
     transcriptFilterIds?: string[];
@@ -244,7 +246,7 @@ function buildRecordingClauses(
         eq(recordings.upstreamTrashed, false),
     ];
 
-    if (filters.source?.trim()) {
+    if (filters.source?.trim() && omitDimension !== "source") {
         clauses.push(eq(recordings.sourceProvider, filters.source.trim()));
     }
 
@@ -475,6 +477,21 @@ async function getRecordingListFacets(
         timelineBoundaries,
         "tags",
     );
+    const sourceClauses = buildRecordingClauses(
+        userId,
+        filters,
+        candidates,
+        timelineBoundaries,
+        "source",
+    );
+    const sourceRows = await database
+        .select({
+            count: count(),
+            provider: recordings.sourceProvider,
+        })
+        .from(recordings)
+        .where(and(...sourceClauses))
+        .groupBy(recordings.sourceProvider);
     const { last7Start, today, yesterday } = timelineBoundaries;
     const [timelineRow] = await database
         .select({
@@ -534,6 +551,9 @@ async function getRecordingListFacets(
     const [tagTotalRow] = tagTotals;
 
     return {
+        sources: Object.fromEntries(
+            sourceRows.map((row) => [row.provider, Number(row.count)]),
+        ),
         timeline: {
             all: Number(timelineRow?.all ?? 0),
             today: Number(timelineRow?.today ?? 0),

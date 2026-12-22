@@ -17,6 +17,7 @@ export type RecordingListTagFacet = {
 };
 
 export type RecordingListFacets = {
+    sources: Record<string, number> | null;
     timeline: Record<RecordingListTimelineFilter, number>;
     tags: {
         all: number;
@@ -109,7 +110,18 @@ export function adaptRecordingListFacets(
           })
         : [];
 
+    const rawSources = recordValue(raw.sources);
+    const sources = rawSources
+        ? Object.fromEntries(
+              Object.entries(rawSources).flatMap(([provider, value]) => {
+                  const total = finiteCount(value);
+                  return total === null ? [] : [[provider, total]];
+              }),
+          )
+        : null;
+
     return {
+        sources,
         timeline: timelineCounts(raw.timeline),
         tags: {
             all: finiteCount(rawTags?.all) ?? 0,
