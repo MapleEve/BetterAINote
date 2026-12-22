@@ -1,3 +1,11 @@
+/** A storage key that does not resolve to a plain file in the user's folder. */
+export class StoragePathError extends Error {
+    constructor() {
+        super("Storage key is outside the user's storage folder");
+        this.name = "StoragePathError";
+    }
+}
+
 /**
  * Storage provider interface
  * Abstracts the mounted local recordings directory
@@ -36,6 +44,25 @@ export interface StorageProvider {
      * @param key - The storage key/path
      */
     deleteFile(key: string): Promise<void>;
+
+    /**
+     * Check that a user's file could be deleted, without changing anything.
+     * Resolves when the file is already gone.
+     * @throws StoragePathError when the key is not inside the user's folder
+     */
+    assertOwnedFileDeletable(userId: string, key: string): Promise<void>;
+
+    /**
+     * Delete a file from the user's own folder. Deleting a file that is
+     * already gone succeeds, so retries are safe.
+     * @throws StoragePathError when the key is not inside the user's folder
+     */
+    deleteOwnedFile(userId: string, key: string): Promise<void>;
+
+    /**
+     * Whether two keys resolve to the same existing file.
+     */
+    isSameFile(firstKey: string, secondKey: string): Promise<boolean>;
 
     /**
      * Test storage connection

@@ -7,16 +7,6 @@ function readProjectFile(relativePath: string) {
 }
 
 describe("search writeback integration", () => {
-    it("records deleted recordings as search tombstones and delete jobs", () => {
-        const source = readProjectFile(
-            "src/server/modules/recordings/delete-recording.ts",
-        );
-
-        expect(source).toContain("enqueueSearchDeleteJob");
-        expect(source).toContain('entityType: "recording"');
-        expect(source).toContain("recordingId");
-    });
-
     it("queues recording and tag reindexing after tag writes change search-visible data", () => {
         const source = readProjectFile(
             "src/server/modules/recording-tags/index.ts",

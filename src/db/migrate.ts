@@ -3,6 +3,14 @@ import path from "node:path";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
+import {
+    CREATE_DELETED_RECORDINGS_TABLE_SQL,
+    createDeletedRecordingGuardSql,
+    createSearchTombstoneGuardSql,
+    SEARCH_RECORDING_TABLES,
+    TRANSCRIPT_RECORDING_TABLES,
+    VOICEPRINT_RECORDING_TABLES,
+} from "./deleted-recordings";
 import { getDatabaseLayout, resolveDatabaseUrl } from "./paths";
 
 // Migration boundary:
@@ -129,6 +137,26 @@ async function ensureLibraryCompatibility(databasePath: string) {
                 FOREIGN KEY (job_id) REFERENCES transcription_jobs(id) ON UPDATE no action ON DELETE cascade
             )
         `);
+
+        await client.execute(`
+            CREATE TABLE IF NOT EXISTS recording_deletions (
+                recording_id text PRIMARY KEY NOT NULL,
+                user_id text NOT NULL,
+                storage_path text DEFAULT '' NOT NULL,
+                storage_key_hash text,
+                attempts integer DEFAULT 0 NOT NULL,
+                last_error text,
+                next_attempt_at integer,
+                created_at integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL,
+                completed_at integer
+            )
+        `);
+        await client.execute(
+            "CREATE INDEX IF NOT EXISTS recording_deletions_next_attempt_at_idx ON recording_deletions (next_attempt_at)",
+        );
+        await client.execute(
+            "CREATE INDEX IF NOT EXISTS recording_deletions_storage_key_hash_idx ON recording_deletions (storage_key_hash)",
+        );
     } finally {
         await client.close();
     }
@@ -171,6 +199,11 @@ async function ensureTranscriptsCompatibility(databasePath: string) {
             await client.execute("ROLLBACK");
             throw error;
         }
+
+        await client.execute(CREATE_DELETED_RECORDINGS_TABLE_SQL);
+        for (const table of TRANSCRIPT_RECORDING_TABLES) {
+            await client.execute(createDeletedRecordingGuardSql(table));
+        }
     } finally {
         await client.close();
     }
@@ -199,6 +232,11 @@ async function ensureVoiceprintsCompatibility(databasePath: string) {
         await client.execute(
             "CREATE INDEX IF NOT EXISTS speaker_profile_retry_authorizations_user_expiry_idx ON speaker_profile_retry_authorizations (user_id, expires_at)",
         );
+
+        await client.execute(CREATE_DELETED_RECORDINGS_TABLE_SQL);
+        for (const table of VOICEPRINT_RECORDING_TABLES) {
+            await client.execute(createDeletedRecordingGuardSql(table));
+        }
     } finally {
         await client.close();
     }
@@ -236,6 +274,10 @@ async function ensureSearchCompatibility(databasePath: string) {
         await client.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS search_index_jobs_idempotency_key_unique ON search_index_jobs (idempotency_key)",
         );
+
+        for (const table of SEARCH_RECORDING_TABLES) {
+            await client.execute(createSearchTombstoneGuardSql(table));
+        }
     } finally {
         await client.close();
     }

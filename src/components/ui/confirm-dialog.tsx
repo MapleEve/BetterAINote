@@ -12,6 +12,7 @@ import {
     useState,
 } from "react";
 
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -21,6 +22,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 interface ConfirmDialogOptions {
@@ -32,6 +34,12 @@ interface ConfirmDialogOptions {
     surface?: "default" | "recording-retranscribe";
     details?: string[];
     warning?: string;
+    /**
+     * Runs while the dialog stays open and busy. Resolve with null to close it
+     * as confirmed, or with a message to show and let the user try again.
+     */
+    onConfirm?: () => Promise<string | null>;
+    retryLabel?: string;
 }
 
 type DataAttributes = {
@@ -80,7 +88,7 @@ const ConfirmDialogContext = createContext<{
 const CONFIRM_DIALOG_CONTENT_CLASS = "sm:max-w-[460px]";
 
 const CONFIRM_DIALOG_RETRANSCRIBE_CONTENT_CLASS =
-    "my-3 block overflow-hidden [border-color:var(--glass-border)] bg-[color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] [box-shadow:0_22px_56px_rgb(0_0_0_/_0.5)]!";
+    "my-3 block overflow-hidden border-(--line-hairline) bg-(--bg-elevated) p-0 [box-shadow:var(--shadow-md)]! dark:border-(--glass-border) dark:bg-[color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] dark:[box-shadow:0_22px_56px_rgb(0_0_0_/_0.5)]!";
 
 const CONFIRM_DIALOG_RETRANSCRIBE_HEADER_CLASS =
     "block flex-row gap-[normal] px-5 pt-4 pb-1";
@@ -98,7 +106,7 @@ const CONFIRM_DIALOG_RETRANSCRIBE_DETAIL_ITEM_CLASS =
     "flex items-center gap-1.5 [font-family:var(--font-sans)] ![font-size:12.5px] ![line-height:1.55] font-medium [color:var(--fg-secondary)]";
 
 const CONFIRM_DIALOG_RETRANSCRIBE_FOOTER_CLASS =
-    "flex-row border-t [border-color:var(--glass-border-soft)] bg-[color-mix(in_srgb,white_3%,transparent)] px-4 pt-3 pb-4";
+    "mt-1 flex-row justify-end border-t border-(--line-hairline) bg-(--bg-recessed) px-4 pt-3 pb-4 dark:border-(--glass-border-soft) dark:bg-[color-mix(in_srgb,white_3%,transparent)]";
 
 const CONFIRM_DIALOG_RETRANSCRIBE_BUTTON_CLASS =
     "h-[26px] rounded-[7px] px-2.5 ![font-size:12px] font-semibold transition-none";
@@ -129,10 +137,14 @@ export function ConfirmDialogProvider({
         null,
     );
     const returnFocusRef = useRef<HTMLElement | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [failure, setFailure] = useState<string | null>(null);
+    // Read synchronously, so a second click before the re-render is ignored.
+    const busyRef = useRef(false);
 
     const close = useCallback((confirmed: boolean) => {
         const resolve = pendingResolveRef.current;
-        if (!resolve) return;
+        if (!resolve || busyRef.current) return;
         pendingResolveRef.current = null;
         setState(null);
         resolve(confirmed);
@@ -162,9 +174,36 @@ export function ConfirmDialogProvider({
                 document.activeElement instanceof HTMLElement
                     ? document.activeElement
                     : null;
+            busyRef.current = false;
+            setBusy(false);
+            setFailure(null);
             setState(options);
         });
     }, []);
+
+    const handleConfirm = async () => {
+        if (busyRef.current) return;
+        const action = state?.onConfirm;
+        if (!action) {
+            close(true);
+            return;
+        }
+
+        const request = pendingResolveRef.current;
+        busyRef.current = true;
+        setBusy(true);
+        setFailure(null);
+        const message = await action();
+        // Another dialog may have replaced this one in the meantime.
+        if (pendingResolveRef.current !== request) return;
+        busyRef.current = false;
+        setBusy(false);
+        if (message === null) {
+            close(true);
+        } else {
+            setFailure(message);
+        }
+    };
 
     const value = useMemo(() => ({ confirm }), [confirm]);
     const confirmButtonVariant = state?.confirmVariant ?? "destructive";
@@ -307,12 +346,36 @@ export function ConfirmDialogProvider({
                                 {state.warning ? (
                                     <p
                                         {...warningSlotProps}
-                                        className={warningSlotProps?.className}
+                                        className={cn(
+                                            state?.surface ===
+                                                "recording-retranscribe" &&
+                                                cn(
+                                                    CONFIRM_DIALOG_RETRANSCRIBE_DESCRIPTION_CLASS,
+                                                    "-mt-2 pt-0",
+                                                ),
+                                            warningSlotProps?.className,
+                                        )}
                                     >
                                         {state.warning}
                                     </p>
                                 ) : null}
                             </div>
+                        ) : null}
+                        {failure ? (
+                            <Alert
+                                className={cn(
+                                    state?.surface ===
+                                        "recording-retranscribe" &&
+                                        "mx-5 w-auto",
+                                )}
+                                density="comfortable"
+                                layout="inline"
+                                variant="destructiveSoft"
+                            >
+                                <AlertTitle className="min-h-0 flex-1 line-clamp-none">
+                                    {failure}
+                                </AlertTitle>
+                            </Alert>
                         ) : null}
                     </div>
                     <DialogFooter
@@ -329,6 +392,7 @@ export function ConfirmDialogProvider({
                             type="button"
                             variant="outline"
                             size="sm"
+                            disabled={busy}
                             onClick={() => close(false)}
                             className={cn(
                                 state?.surface === "recording-retranscribe" &&
@@ -345,8 +409,12 @@ export function ConfirmDialogProvider({
                             type="button"
                             variant={confirmButtonVariant}
                             size="sm"
-                            onClick={() => close(true)}
+                            // Stays focusable so keyboard focus is not lost.
+                            aria-disabled={busy || undefined}
+                            aria-busy={busy || undefined}
+                            onClick={() => void handleConfirm()}
                             className={cn(
+                                "aria-disabled:pointer-events-none aria-disabled:opacity-50",
                                 state?.surface === "recording-retranscribe" &&
                                     CONFIRM_DIALOG_RETRANSCRIBE_BUTTON_CLASS,
                                 state?.surface === "recording-retranscribe" &&
@@ -354,7 +422,12 @@ export function ConfirmDialogProvider({
                                 confirmButtonSlotProps?.className,
                             )}
                         >
-                            {state?.confirmLabel}
+                            {busy ? (
+                                <Spinner size="2xs" aria-hidden="true" />
+                            ) : null}
+                            {failure && state?.retryLabel
+                                ? state.retryLabel
+                                : state?.confirmLabel}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

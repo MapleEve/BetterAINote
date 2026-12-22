@@ -126,6 +126,7 @@ await executeStatements(layout.library, [
     "DELETE FROM `recording_tags`",
     "DELETE FROM `recordings`",
     "DELETE FROM `source_devices`",
+    "DELETE FROM `recording_deletions`",
 ]);
 
 await executeStatements(layout.transcripts, [
@@ -133,11 +134,13 @@ await executeStatements(layout.transcripts, [
     "DELETE FROM `transcript_segments`",
     "DELETE FROM `source_artifacts`",
     "DELETE FROM `transcriptions`",
+    "DELETE FROM `deleted_recordings`",
 ]);
 
 await executeStatements(layout.voiceprints, [
     "DELETE FROM `recording_speakers`",
     "DELETE FROM `speaker_profiles`",
+    "DELETE FROM `deleted_recordings`",
 ]);
 
 await executeStatements(layout.search, [

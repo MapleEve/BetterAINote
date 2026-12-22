@@ -1757,7 +1757,7 @@ describe("recording detail copy and title action UI regressions", () => {
             ),
         ).toHaveLength(1);
         expect(dashboardWorkstation).toMatch(
-            /const payload =[\s\S]{0,2500}const requestedIdFound = Boolean\([\s\S]{0,300}if \(requestedId && requestedIdFound\) \{\s*updateRequestedRecordingId\(null\);\s*\} else if \(requestedId && payload\.anchorPage === null\) \{\s*settleMissingRequestedRecordingId\(requestedId\);/,
+            /const payload =[\s\S]{0,2500}const requestedIdFound = Boolean\([\s\S]{0,300}if \(requestedId && requestedIdFound\) \{\s*updateRequestedRecordingId\(null\);\s*\} else if \(requestedId && payload\.anchorPage === null\) \{[\s\S]{0,700}settleMissingRequestedRecordingId\(requestedId\);/,
         );
         expect(dashboardWorkstation).toContain(
             "anchorRecordingId: requestedRecordingId",
@@ -2808,7 +2808,6 @@ describe("recording detail copy and title action UI regressions", () => {
             "recordingDetail.shell.closeDetail",
             "recordingDetail.shell.moreActions",
             "recordingDetail.ai.reviewHint",
-            "recordingDetail.delete.title",
             "recordingDetail.retx.completedDescription",
             "sourceReport.errorTitle",
             "sourceReport.transcriptMissing",

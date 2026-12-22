@@ -188,6 +188,34 @@ export const transcriptionJobFinalizations = sqliteTable(
     },
 );
 
+// Outbox for deleting a recording's local copy: the row is written in the same
+// transaction that removes the recording, and stays due until every shard and
+// the audio file are cleaned up.
+export const recordingDeletions = sqliteTable(
+    "recording_deletions",
+    {
+        recordingId: text("recording_id").primaryKey(),
+        userId: text("user_id").notNull(),
+        /** Cleared once the final sweep is done: it contains the title. */
+        storagePath: text("storage_path").notNull().default(""),
+        /** Kept forever so a later import never reuses the deleted path. */
+        storageKeyHash: text("storage_key_hash"),
+        attempts: integer("attempts").notNull().default(0),
+        lastError: text("last_error"),
+        nextAttemptAt: timestampMs("next_attempt_at"),
+        createdAt: timestampMs("created_at").notNull().defaultNow(),
+        completedAt: timestampMs("completed_at"),
+    },
+    (table) => ({
+        nextAttemptAtIdx: index("recording_deletions_next_attempt_at_idx").on(
+            table.nextAttemptAt,
+        ),
+        storageKeyHashIdx: index("recording_deletions_storage_key_hash_idx").on(
+            table.storageKeyHash,
+        ),
+    }),
+);
+
 export const librarySchema = {
     sourceDevices,
     recordings,
@@ -195,4 +223,5 @@ export const librarySchema = {
     recordingTagAssignments,
     transcriptionJobs,
     transcriptionJobFinalizations,
+    recordingDeletions,
 };

@@ -7,6 +7,7 @@
 - `account-menu.tsx`
 - `activity-overlay.tsx`
 - `library-search.tsx`
+- `library-search-request.ts`
 - `recording-list.tsx`
 - `sync-status.tsx`
 - `system-banner.tsx`

@@ -83,7 +83,7 @@ export async function DELETE(
     } catch (error) {
         if (error instanceof RecordingDeleteError) {
             return NextResponse.json(
-                { error: error.message },
+                { error: error.message, code: error.code },
                 { status: error.status },
             );
         }

@@ -51,6 +51,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `rename-auto-route.test.ts`
 - `rename-route.test.ts`
 - `repetition-detection.test.ts`
+- `library-search-request.test.ts`
 - `search-bm25-sqlite-boundary.test.ts`
 - `search-fts-maintenance.test.ts`
 - `search-index-writer.test.ts`
@@ -63,6 +64,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `search-tokenization.test.ts`
 - `search-write-path-contract.test.ts`
 - `search-writeback-integration.test.ts`
+- `sync-worker-liveness.test.ts`
 - `service-url.test.ts`
 - `services-and-settings-coverage.test.ts`
 - `settings-section-routes.test.ts`

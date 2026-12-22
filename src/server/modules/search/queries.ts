@@ -8,9 +8,17 @@ export type SearchRowsQueryInput = {
     matchQuery: string;
     entityTypes: SearchEntityType[];
     limit: number;
+    excludedRecordingIds?: string[];
 };
 
 export function buildSearchRowsQuery(input: SearchRowsQueryInput) {
+    const excludedIds = (input.excludedRecordingIds ?? []).map(
+        (recordingId) => sql`${recordingId}`,
+    );
+    const exclusionSql =
+        excludedIds.length > 0
+            ? sql`AND coalesce(d.recording_id, '') NOT IN (${sql.join(excludedIds, sql`, `)})`
+            : sql``;
     const entityTypeSql = input.entityTypes.map(
         (entityType) => sql`${entityType}`,
     );
@@ -37,6 +45,7 @@ export function buildSearchRowsQuery(input: SearchRowsQueryInput) {
         WHERE d.user_id = ${input.userId}
             AND d.deleted_at IS NULL
             AND d.entity_type IN (${sql.join(entityTypeSql, sql`, `)})
+            ${exclusionSql}
             AND search_content_fts MATCH ${input.matchQuery}
         ORDER BY rank ASC, d.sort_seq_ms DESC, c.chunk_index ASC
         LIMIT ${input.limit}
