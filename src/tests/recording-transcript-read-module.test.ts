@@ -140,6 +140,7 @@ describe("recording transcript read module", () => {
                 job: {
                     status: "failed",
                     remoteStatus: null,
+                    failureReason: "unknown",
                 },
             },
         });

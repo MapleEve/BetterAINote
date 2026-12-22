@@ -129,6 +129,7 @@ describe("transcription jobs", () => {
         ).toEqual({
             status: "pending",
             remoteStatus: null,
+            requestedAt: "2026-04-18T10:00:00.000Z",
         });
     });
 

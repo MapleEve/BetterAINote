@@ -250,6 +250,7 @@ async function signInAndNavigate(
                 name: "Image Diagnostics",
                 password: "ImageDiagnostics123!",
             },
+            timeout: 0,
         },
     );
     if (!signUp.ok() && signUp.status() !== 403) {
@@ -275,6 +276,18 @@ async function signInAndNavigate(
     }
 
     await seedTicNoteRecording(databasePath, storageDir);
+    // The dev server compiles a page on its first request. Do that here, under
+    // the test's own limit, so a busy machine cannot use up the 30 seconds a
+    // navigation gets.
+    for (const route of [
+        "/dashboard",
+        "/recordings/image-diagnostics-recording",
+    ]) {
+        const compiled = await page.request.get(`${server.url}${route}`, {
+            timeout: 0,
+        });
+        expect(compiled.status(), route).toBe(200);
+    }
     await page.goto(`${server.url}/dashboard`, {
         waitUntil: "domcontentloaded",
     });

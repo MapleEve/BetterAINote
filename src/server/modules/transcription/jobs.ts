@@ -9,7 +9,6 @@ import {
 import { transcriptions } from "@/db/schema/transcripts";
 import { isConnectionNeverEstablished } from "@/lib/platform/network-errors";
 import { createUserStorageProvider } from "@/lib/storage/factory";
-import { normalizePublicTranscriptionRemoteStatus } from "@/lib/transcription/job-state";
 import type { TranscriptionResult } from "@/lib/transcription/providers/types";
 import {
     getVoiceTranscribeResult,
@@ -17,6 +16,7 @@ import {
     pollVoiceTranscribeJob,
     submitVoiceTranscribeJob,
 } from "@/lib/transcription/providers/voice-transcribe-provider";
+import { serializePublicTranscriptionJob } from "@/lib/transcription/public-job";
 import { hasAnyTranscriptionCredential } from "@/server/modules/api-credentials/default-transcription";
 import {
     getConfiguredPrivateTranscriptionBaseUrl,
@@ -97,16 +97,7 @@ function mapRemoteStatusToJobStatus(
 }
 
 export function serializeTranscriptionJob(job: TranscriptionJobRow | null) {
-    if (!job) {
-        return null;
-    }
-
-    return {
-        status: job.status,
-        remoteStatus: normalizePublicTranscriptionRemoteStatus(
-            job.remoteStatus,
-        ),
-    };
+    return job ? serializePublicTranscriptionJob(job) : null;
 }
 
 export async function getTranscriptionJobForRecording(

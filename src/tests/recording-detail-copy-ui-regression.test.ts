@@ -966,11 +966,18 @@ describe("recording detail copy and title action UI regressions", () => {
                 remoteStatus: "failed",
                 lastError:
                     "upstream 500 token=secret-token cookie=session recording id rec-raw",
+                providerJobId: "remote-job-1",
+                submissionState: null,
+                requestedAt: new Date("2026-05-30T23:50:00.000Z"),
+                completedAt: new Date("2026-05-31T00:00:00.000Z"),
                 updatedAt: new Date("2026-05-31T00:00:00.000Z"),
             }),
         ).toEqual({
             status: "failed",
             remoteStatus: "failed",
+            requestedAt: "2026-05-30T23:50:00.000Z",
+            completedAt: "2026-05-31T00:00:00.000Z",
+            failureReason: "service-failed",
         });
     });
 

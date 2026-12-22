@@ -69,9 +69,9 @@ export function formatPlayerDate(value: string) {
     return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} · ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 }
 
+/** Takes seconds, as the audio element reports them. */
 export function formatPlayerTime(value: number) {
-    const seconds =
-        value > 10_000 ? Math.floor(value / 1000) : Math.floor(value);
+    const seconds = Math.floor(value);
     if (!Number.isFinite(seconds) || seconds <= 0) return "0:00";
     const minutes = Math.floor(seconds / 60);
     const secs = seconds % 60;
