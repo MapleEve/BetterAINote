@@ -67,6 +67,7 @@ import { env } from "@/lib/env";
 import { isBuildRuntime, isTestRuntime } from "@/lib/platform/runtime";
 import { configureCoreDatabaseReadiness } from "./core-ready";
 import { getDatabaseLayout, resolveDatabaseUrl } from "./paths";
+import { createSharedClient } from "./shared-client";
 
 // Boundary note:
 // - The shard schema imports below are the runtime source-of-truth.
@@ -148,7 +149,7 @@ if (layout) {
 }
 
 const coreClient = layout
-    ? createClient({ url: resolveDatabaseUrl(layout.core) })
+    ? createSharedClient(resolveDatabaseUrl(layout.core))
     : null;
 configureCoreDatabaseReadiness(coreClient);
 
@@ -161,7 +162,7 @@ export const coreDb = coreClient
 const libraryDatabaseUrl = layout ? resolveDatabaseUrl(layout.library) : null;
 
 export const libraryDb = libraryDatabaseUrl
-    ? drizzle(createClient({ url: libraryDatabaseUrl }), {
+    ? drizzle(createSharedClient(libraryDatabaseUrl), {
           schema: librarySchema,
       })
     : ({} as ReturnType<typeof drizzle<typeof librarySchema>>);
@@ -484,7 +485,7 @@ export async function withLibraryWriteTransaction<T>(
 }
 
 export const transcriptsDb = layout
-    ? drizzle(createClient({ url: resolveDatabaseUrl(layout.transcripts) }), {
+    ? drizzle(createSharedClient(resolveDatabaseUrl(layout.transcripts)), {
           schema: transcriptsSchema,
       })
     : ({} as ReturnType<typeof drizzle<typeof transcriptsSchema>>);
@@ -493,7 +494,7 @@ const voiceprintsDatabaseUrl = layout
     ? resolveDatabaseUrl(layout.voiceprints)
     : null;
 const voiceprintsClient = voiceprintsDatabaseUrl
-    ? createClient({ url: voiceprintsDatabaseUrl })
+    ? createSharedClient(voiceprintsDatabaseUrl)
     : null;
 
 export const voiceprintsDb = voiceprintsClient
@@ -558,7 +559,7 @@ export async function withVoiceprintsWriteTransaction<T>(
 }
 
 export const searchDb = layout
-    ? drizzle(createClient({ url: resolveDatabaseUrl(layout.search) }), {
+    ? drizzle(createSharedClient(resolveDatabaseUrl(layout.search)), {
           schema: searchSchema,
       })
     : ({} as ReturnType<typeof drizzle<typeof searchSchema>>);
