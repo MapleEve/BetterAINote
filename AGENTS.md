@@ -17,6 +17,7 @@ BetterAINote 是隐私优先、可自托管、provider 中立的多平台录音�
 - `src/lib/AGENTS.md`：共享领域工具、provider 抽象、设置、存储、平台封装和公开错误映射。
 - `src/db/AGENTS.md`：schema、迁移、数据库路径和迁移入口。
 - `src/tests/AGENTS.md`：Vitest 覆盖、架构护栏和公开发布卫生测试。
+- `electron/AGENTS.md`：桌面客户端主进程、本机服务入口和打包。
 - `.github/AGENTS.md`：GitHub 模板、workflow 和公开自动化边界。
 - `scripts/AGENTS.md`：已跟踪脚本和安全本地自动化规则。
 

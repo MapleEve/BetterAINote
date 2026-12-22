@@ -30,7 +30,8 @@ export default function createBuilderConfig({ appDir, serverDir, output }) {
         productName: "BetterAINote",
         electronVersion: devDependencies.electron,
         directories: { app: appDir, output: path.join(output, "dist") },
-        files: ["main.cjs", "package.json"],
+        // Without the exclusion the repository's own node_modules is added.
+        files: ["main.cjs", "package.json", "!**/node_modules/**"],
         extraResources: [
             { from: serverDir, to: "server", filter: ["**/*"] },
             // electron-builder leaves out a node_modules folder it finds at

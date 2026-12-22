@@ -17,7 +17,7 @@ const DATABASE_SUFFIXES = [
 /** Returns null when nothing is configured and the default applies. */
 export function readConfiguredDataDir(
     argv: readonly string[],
-    env: NodeJS.ProcessEnv,
+    env: Record<string, string | undefined>,
 ) {
     const argument = argv.find((value) => value.startsWith(DATA_DIR_SWITCH));
     const configured =

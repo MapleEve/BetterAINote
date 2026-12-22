@@ -143,6 +143,7 @@ import {
     enqueueTranscriptionJobs,
     processDueTranscriptionJobs,
     serializeTranscriptionJob,
+    stopTranscriptionJobs,
 } from "@/server/modules/transcription/jobs";
 import {
     persistTranscriptionResult,
@@ -793,5 +794,23 @@ describe("durable transcription job claims", () => {
             last_error: null,
         });
         expect(await countFinalizations()).toBe(1);
+    });
+
+    // Keep this last: a stopped worker module does not start jobs again.
+    it("hands back jobs claimed during shutdown without sending them", async () => {
+        harness.privateBaseUrl = "http://transcribe.example.test";
+        await insertJob({});
+
+        const run = processDueTranscriptionJobs(1);
+        await stopTranscriptionJobs(2000);
+        await run;
+
+        expect(submitVoiceTranscribeJob).not.toHaveBeenCalled();
+        expect(await readJob()).toMatchObject({
+            status: "pending",
+            submission_state: null,
+            claim_token: null,
+            claim_expires_at: null,
+        });
     });
 });

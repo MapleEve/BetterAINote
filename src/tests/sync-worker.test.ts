@@ -188,6 +188,58 @@ describe("sync worker", () => {
         });
     });
 
+    describe("drain", () => {
+        const finishedSync = {
+            checkedUsers: 1,
+            syncedUsers: 1,
+            skippedUsers: 0,
+            errors: [],
+            results: [],
+        };
+
+        beforeEach(() => vi.useFakeTimers());
+        afterEach(() => vi.useRealTimers());
+
+        it("waits for the sync in progress and starts nothing new", async () => {
+            mocks.syncDueUsers.mockImplementation(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 3_000));
+                return finishedSync;
+            });
+            syncWorker.start();
+            await vi.advanceTimersByTimeAsync(0);
+            // Queued behind the running sync; must not start after it.
+            void syncWorker.trigger();
+
+            const drained = syncWorker.drain(8_000);
+            await vi.advanceTimersByTimeAsync(3_000);
+
+            await expect(drained).resolves.toBe(true);
+            expect(syncWorker.status().polling).toBe(false);
+            await vi.advanceTimersByTimeAsync(10 * 60_000);
+            await syncWorker.trigger();
+            expect(mocks.syncDueUsers).toHaveBeenCalledTimes(1);
+        });
+
+        it("gives up at the time limit", async () => {
+            let finish = () => {};
+            mocks.syncDueUsers.mockImplementation(async () => {
+                await new Promise<void>((resolve) => {
+                    finish = resolve;
+                });
+                return finishedSync;
+            });
+            syncWorker.start();
+            await vi.advanceTimersByTimeAsync(0);
+
+            const drained = syncWorker.drain(8_000);
+            await vi.advanceTimersByTimeAsync(8_000);
+            await expect(drained).resolves.toBe(false);
+
+            finish();
+            await vi.advanceTimersByTimeAsync(0);
+        });
+    });
+
     it("runs transcription jobs on a separate worker tick", async () => {
         vi.useFakeTimers();
 

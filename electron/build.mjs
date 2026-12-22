@@ -67,8 +67,11 @@ function removeBuildPaths(directory) {
         }
         const file = path.join(entry.parentPath, entry.name);
         const contents = readFileSync(file, "utf8");
-        if (contents.includes(root)) {
-            writeFileSync(file, contents.replaceAll(root, "/app"));
+        const cleaned = contents
+            .replaceAll(root, "/app")
+            .replaceAll(encodeURIComponent(root), encodeURIComponent("/app"));
+        if (cleaned !== contents) {
+            writeFileSync(file, cleaned);
         }
     }
 }
