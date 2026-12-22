@@ -6,6 +6,12 @@ type TranslationTree = {
 
 export const DEFAULT_UI_LANGUAGE: UiLanguage = "zh-CN";
 export const UI_LANGUAGE_STORAGE_KEY = "betterainote-ui-language";
+/** Lets the server render the first paint in the last used language. */
+export const UI_LANGUAGE_COOKIE = "betterainote-ui-language";
+
+export function resolveUiLanguage(value: string | null | undefined) {
+    return value === "en" || value === "zh-CN" ? value : DEFAULT_UI_LANGUAGE;
+}
 
 export const translations: Record<UiLanguage, TranslationTree> = {
     "zh-CN": {
@@ -44,6 +50,36 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             noAccountYet: "还没有账号？",
             goToRegister: "创建首个账号",
             registrationDisabled: "当前为单用户部署，注册入口已关闭。",
+        },
+        appShell: {
+            navigation: "主导航",
+            workspace: "工作空间",
+            privateWorkspace: "私人工作空间",
+            library: "录音库",
+            onboarding: "开始配置",
+            settings: "设置",
+            homeLink: "BetterAINote 录音库",
+            openNavigation: "打开主导航",
+            closeNavigation: "关闭主导航",
+            expandSidebar: "展开侧边栏",
+            collapseSidebar: "折叠侧边栏",
+            toLightTheme: "切换到浅色主题",
+            toDarkTheme: "切换到深色主题",
+            themeSaveFailed: "主题未保存，请重试",
+            appNavigation: "应用导航",
+            currentPage: "当前页面",
+            loadingDashboard: "正在加载仪表盘",
+            loadingRecording: "正在加载录音详情",
+            recordingLoading: "录音加载中",
+            backToWorkspace: "返回工作台",
+            recordingErrorTitle: "录音详情加载失败",
+            recordingErrorDescription:
+                "录音详情暂时无法加载，可以重试或返回工作台。",
+            loadFailed: "加载失败",
+            recordingMissingTitle: "录音不存在或已删除",
+            recordingMissing: "录音不存在",
+            recordingMissingDescription:
+                "这条录音不存在或已经被删除，返回工作台后可以继续查看其他录音。",
         },
         settingsDialog: {
             title: "设置",
@@ -379,10 +415,25 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 originalTitle: "原标题",
                 newTitle: "新标题",
             },
+            page: {
+                navigation: "录音详情导航",
+                recordings: "录音",
+                current: "当前录音",
+                opened: "已打开",
+                titleField: "录音标题",
+                rename: "重命名",
+                saveTitle: "保存新标题",
+                saveTitleHint: "保存（Enter）",
+                cancelTitleHint: "取消（Esc）",
+                deleteLocal: "删除本地副本",
+                upstreamDeleted: "上游已删除",
+                sourceOwned: "来源持有正本",
+            },
             delete: {
                 title: "删除本地副本？",
                 description:
                     "这条录音在来源系统中已被删除，本地仅留存缓存副本。",
+                localOnlyDescription: "这条录音只保存在本地。",
                 warning: "删除后转写、标签与 AI 标题都会一并清除，且无法恢复。",
                 confirm: "永久删除",
                 failed: "删除失败",
@@ -839,6 +890,36 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             registrationDisabled:
                 "Single-user deployment. Registration is disabled.",
         },
+        appShell: {
+            navigation: "Main navigation",
+            workspace: "Workspace",
+            privateWorkspace: "Private workspace",
+            library: "Library",
+            onboarding: "Setup",
+            settings: "Settings",
+            homeLink: "BetterAINote library",
+            openNavigation: "Open main navigation",
+            closeNavigation: "Close main navigation",
+            expandSidebar: "Expand sidebar",
+            collapseSidebar: "Collapse sidebar",
+            toLightTheme: "Switch to light theme",
+            toDarkTheme: "Switch to dark theme",
+            themeSaveFailed: "Theme was not saved. Try again.",
+            appNavigation: "App navigation",
+            currentPage: "Current page",
+            loadingDashboard: "Loading dashboard",
+            loadingRecording: "Loading recording details",
+            recordingLoading: "Loading recording",
+            backToWorkspace: "Back to workspace",
+            recordingErrorTitle: "Recording could not be loaded",
+            recordingErrorDescription:
+                "Recording details are unavailable right now. Try again or go back to the workspace.",
+            loadFailed: "Load failed",
+            recordingMissingTitle: "Recording not found or deleted",
+            recordingMissing: "Recording not found",
+            recordingMissingDescription:
+                "This recording does not exist or was deleted. Go back to the workspace to view other recordings.",
+        },
         settingsDialog: {
             title: "Settings",
             close: "Close settings",
@@ -1211,10 +1292,26 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 originalTitle: "Original title",
                 newTitle: "New title",
             },
+            page: {
+                navigation: "Recording details navigation",
+                recordings: "Recordings",
+                current: "Current recording",
+                opened: "Open",
+                titleField: "Recording title",
+                rename: "Rename",
+                saveTitle: "Save new title",
+                saveTitleHint: "Save (Enter)",
+                cancelTitleHint: "Cancel (Esc)",
+                deleteLocal: "Delete local copy",
+                upstreamDeleted: "Deleted at source",
+                sourceOwned: "Source keeps the original",
+            },
             delete: {
                 title: "Delete local copy?",
                 description:
                     "This recording was deleted from its source and only a cached local copy remains.",
+                localOnlyDescription:
+                    "This recording is stored only on this device.",
                 warning:
                     "Deleting it also removes its transcript, tags, and AI title. This cannot be undone.",
                 confirm: "Delete permanently",

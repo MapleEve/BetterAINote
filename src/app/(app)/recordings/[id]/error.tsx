@@ -2,6 +2,7 @@
 
 import { Music2 } from "lucide-react";
 import Link from "next/link";
+import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { Empty } from "@/components/ui/empty";
 import {
@@ -10,9 +11,10 @@ import {
 } from "../../route-chrome";
 
 export default function RecordingError({ reset }: { reset: () => void }) {
+    const { t } = useLanguage();
     return (
         <RouteFallbackChrome
-            current="录音详情加载失败"
+            current={t("appShell.recordingErrorTitle")}
             data-panel="route-workspace"
             data-shell="recording-route-error"
             workspaceVariant="single"
@@ -23,12 +25,12 @@ export default function RecordingError({ reset }: { reset: () => void }) {
                 contentPanel={<Empty data-panel="recording-route-empty" />}
                 title={
                     <span data-part="recording-route-empty-title">
-                        加载失败
+                        {t("appShell.loadFailed")}
                     </span>
                 }
                 description={
                     <span data-part="recording-route-empty-description">
-                        录音详情暂时无法加载，可以重试或返回工作台。
+                        {t("appShell.recordingErrorDescription")}
                     </span>
                 }
                 icon={
@@ -47,10 +49,12 @@ export default function RecordingError({ reset }: { reset: () => void }) {
                             type="button"
                             onClick={reset}
                         >
-                            重试
+                            {t("common.retry")}
                         </Button>
                         <Button asChild variant="ghost" size="default">
-                            <Link href="/dashboard">返回工作台</Link>
+                            <Link href="/dashboard">
+                                {t("appShell.backToWorkspace")}
+                            </Link>
                         </Button>
                     </>
                 }

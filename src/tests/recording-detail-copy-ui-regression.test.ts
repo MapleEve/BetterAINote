@@ -3262,13 +3262,13 @@ describe("recording detail copy and title action UI regressions", () => {
         expect(detailWorkstation).toContain('state="unavailable"');
         expect(detailWorkstation).toContain("aria-busy={isAutoRenaming}");
         expect(detailWorkstation).toContain("aria-busy={isSavingRename}");
-        expect(detailWorkstation).toContain('aria-label="保存新标题"');
+        expect(detailWorkstation).toContain('"recordingDetail.page.saveTitle"');
         expect(detailWorkstation).toContain('title="保存（Enter）"');
         expect(detailWorkstation).toContain(
             'aria-label={t("recording.cancelRename")}',
         );
-        expect(detailWorkstation).toContain('aria-label="重命名"');
-        expect(detailWorkstation).toContain('title="重命名"');
+        expect(detailWorkstation).toContain('"recordingDetail.page.rename"');
+        expect(detailWorkstation).toContain('"recordingDetail.page.rename"');
 
         expect(dashboardWorkstation).toContain("previewAutoRename");
         expect(dashboardWorkstation).toContain("applyAiRename");

@@ -549,7 +549,7 @@ test("transcription settings load failure exposes retry-only state", async ({
     releaseInitialLoad?.();
     const loadError = dialog
         .getByRole("alert")
-        .filter({ hasText: "Transcription settings unavailable" });
+        .filter({ hasText: "转录设置加载失败，请重试。" });
     await expect(loadError).toBeVisible();
     await expect(loadError).toContainText("加载失败");
     await expect(loadError).toContainText("Transcription settings unavailable");
@@ -742,7 +742,7 @@ test("misc settings load failure exposes retry-only state", async ({ page }) => 
     releaseInitialSyncLoad?.();
     const loadError = dialog
         .getByRole("alert")
-        .filter({ hasText: "Sync settings unavailable" });
+        .filter({ hasText: "同步与播放设置加载失败，请重试。" });
     await expect(loadError).toBeVisible();
     await expect(loadError).toContainText("加载失败");
     await expect(loadError).toContainText("Sync settings unavailable");

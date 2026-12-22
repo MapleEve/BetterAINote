@@ -339,7 +339,7 @@ describe("frontend data-source routing regression", () => {
         expect(settingsContent).not.toContain('case "sync"');
         expect(settingsContent).not.toContain('case "playback"');
         expect(settingsContent).toContain(
-            "<MiscSettingsPanel scrollRef={scrollRef} />",
+            "<MiscSection scrollRef={scrollRef} />",
         );
         expect(settingsContent).toContain(
             "<DataSourcesSection scrollRef={scrollRef} />",
@@ -674,7 +674,7 @@ describe("frontend data-source routing regression", () => {
         );
         expect(sourceReportPanel).not.toContain("JSON.stringify(data.detail");
         expect(sourceReportPanel).toContain('section="metadata"');
-        expect(sourceReportPanel).toContain('title="来源信息"');
+        expect(sourceReportPanel).toContain('"来源信息"');
         expect(sourceReportPanel).toContain("formatTranscriptTimeRange");
         expect(sourceReportPanel).toContain("sourceReportDisplaySegments");
         expect(sourceReportPanel).toContain("segment.startMs");

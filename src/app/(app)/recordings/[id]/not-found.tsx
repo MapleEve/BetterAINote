@@ -1,5 +1,8 @@
+"use client";
+
 import { Music2 } from "lucide-react";
 import Link from "next/link";
+import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { Empty } from "@/components/ui/empty";
 import {
@@ -8,9 +11,10 @@ import {
 } from "../../route-chrome";
 
 export default function RecordingNotFound() {
+    const { t } = useLanguage();
     return (
         <RouteFallbackChrome
-            current="录音不存在或已删除"
+            current={t("appShell.recordingMissingTitle")}
             data-panel="route-workspace"
             data-shell="recording-route-empty"
             workspaceVariant="single"
@@ -21,12 +25,12 @@ export default function RecordingNotFound() {
                 contentPanel={<Empty data-panel="recording-route-empty" />}
                 title={
                     <span data-part="recording-route-empty-title">
-                        录音不存在
+                        {t("appShell.recordingMissing")}
                     </span>
                 }
                 description={
                     <span data-part="recording-route-empty-description">
-                        这条录音不存在或已经被删除，返回工作台后可以继续查看其他录音。
+                        {t("appShell.recordingMissingDescription")}
                     </span>
                 }
                 icon={
@@ -39,7 +43,9 @@ export default function RecordingNotFound() {
                 }
                 actions={
                     <Button asChild variant="default" size="default">
-                        <Link href="/dashboard">返回工作台</Link>
+                        <Link href="/dashboard">
+                            {t("appShell.backToWorkspace")}
+                        </Link>
                     </Button>
                 }
             />

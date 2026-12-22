@@ -195,6 +195,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
     const navButtonRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
     const scrollBodyRef = React.useRef<HTMLDivElement | null>(null);
     const shouldFocusNavOnOpenRef = React.useRef(false);
+    const busyFocusRef = React.useRef<HTMLElement | null>(null);
 
     const settingsUserName = t("settingsDialog.localDeployment");
     const settingsUserSubtitle = t("settingsDialog.singleUserSelfHosted");
@@ -348,6 +349,15 @@ export function SettingsDialog(props: SettingsDialogProps) {
             return;
         }
 
+        // A save disables the control that started it, which drops its focus.
+        const interrupted = busyFocusRef.current;
+        busyFocusRef.current = null;
+        if (interrupted?.isConnected) {
+            shouldFocusNavOnOpenRef.current = false;
+            interrupted.focus({ preventScroll: true });
+            return;
+        }
+
         const target =
             typeof window !== "undefined" &&
             window.matchMedia(COMPACT_SETTINGS_MEDIA_QUERY).matches
@@ -362,6 +372,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
     React.useLayoutEffect(() => {
         if (props.open && isSettingsBusy) {
+            const focused = document.activeElement;
+            busyFocusRef.current =
+                focused instanceof HTMLElement &&
+                scrollBodyRef.current?.contains(focused)
+                    ? focused
+                    : null;
             shouldFocusNavOnOpenRef.current = true;
         }
     }, [isSettingsBusy, props.open]);
@@ -423,7 +439,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                                 aria-hidden="true"
                                 className="grid size-9 flex-none place-items-center rounded-full border border-border bg-muted text-muted-foreground"
                             >
-                                <Monitor />
+                                <Monitor className="size-4" />
                             </span>
                             <div className="min-w-0">
                                 <div className="m-0 truncate font-sans text-sm leading-normal font-semibold tracking-normal text-foreground">
@@ -445,6 +461,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                                 type="button"
                             >
                                 <X
+                                    className="size-4"
                                     data-icon="inline-start"
                                     aria-hidden="true"
                                 />
@@ -508,7 +525,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                                                             : "ghost"
                                                     }
                                                     size="sm"
-                                                    className="w-full min-w-0 justify-start gap-2.5 truncate text-left"
+                                                    className="h-[34px] w-full min-w-0 justify-start gap-2.5 truncate rounded-lg px-2.5 text-left text-[13px] font-medium text-[var(--fg-secondary)] hover:text-foreground aria-[current=page]:text-foreground"
                                                     onClick={() => {
                                                         if (!isSettingsBusy) {
                                                             applyActiveSettingsSection(
@@ -544,6 +561,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                                                     <item.icon
                                                         data-icon="inline-start"
                                                         aria-hidden="true"
+                                                        className="size-3.5"
                                                     />
                                                     <span className="min-w-0 truncate">
                                                         {t(item.labelKey)}
