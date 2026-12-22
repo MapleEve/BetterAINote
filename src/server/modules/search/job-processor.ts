@@ -22,6 +22,7 @@ import {
     buildRecoverStaleSearchIndexJobsQuery,
 } from "./queries";
 import { rebuildSearchIndexForUser } from "./rebuild";
+import { indexRecordingSpeakers } from "./recording-speakers";
 
 // A job still "indexing" after this long belongs to a worker that died; without
 // recovery it would keep search in the indexing state forever.
@@ -145,6 +146,10 @@ async function upsertRecordingSearchEntity(input: SearchIndexEntityRef) {
     await upsertSearchDocument(
         buildRecordingSearchDocument(recording, { tags, speakers }),
     );
+    await indexRecordingSpeakers({
+        userId: input.userId,
+        recordingId: input.entityId,
+    });
 }
 
 async function upsertSpeakerSearchEntity(input: SearchIndexEntityRef) {
@@ -254,6 +259,10 @@ const defaultDeps: SearchIndexJobProcessorDeps = {
     upsertEntity: upsertSearchEntity,
     async deleteEntity(input) {
         await deleteSearchDocumentsForEntity(input);
+        // Transcripts keep the name of a deleted profile.
+        if (input.entityType === "speaker") {
+            await indexRecordingSpeakers({ userId: input.userId });
+        }
     },
     rebuildUser: rebuildSearchIndexForUser,
 };

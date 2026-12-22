@@ -365,13 +365,16 @@ describe("library search runtime interaction regression", () => {
                         JSON.stringify({
                             results: [
                                 {
-                                    body: "2 recordings",
+                                    body: "Alpha tag",
                                     entityId: "tag-1",
                                     entityType: "tag",
                                     recordingId: null,
                                     source: null,
                                     speaker: null,
+                                    recordingCount: 2,
+                                    sourceCount: 2,
                                     tagColor: "purple",
+                                    tagIcon: "heart",
                                     title: "Alpha tag",
                                 },
                                 {
@@ -445,7 +448,9 @@ describe("library search runtime interaction regression", () => {
         expect(legend?.props.className).toContain("tracking-[0.08em]");
         expect(option?.props.variant).toBe("ghost");
         expect(option?.props.className).toContain("h-auto");
-        expect(option?.props.className).toContain("gap-0.5");
+        expect(option?.props.className).toContain(
+            "grid-cols-[28px_minmax(0,1fr)_auto]",
+        );
         expect(tag?.props.variant).toBe("outline");
         expect(tag?.props.className).toContain("var(--tag-violet)");
         expect(tag?.props.className).toContain("h-[22px]");
@@ -460,6 +465,7 @@ describe("library search runtime interaction regression", () => {
         );
         expect(tagIcon?.props.size).toBe(11);
         expect(tagIcon?.props.strokeWidth).toBe(2);
+        expect(tagIcon?.props.icon).toBe("heart");
     });
 
     it("requests the selected scope and applies the active result through real handlers", async () => {

@@ -1,6 +1,15 @@
 "use client";
 
-import { Columns2, Search, X } from "lucide-react";
+import {
+    File,
+    ListFilter,
+    type LucideIcon,
+    MessageSquare,
+    Search,
+    Tag,
+    User,
+    X,
+} from "lucide-react";
 import {
     type KeyboardEvent as ReactKeyboardEvent,
     useCallback,
@@ -33,7 +42,9 @@ import {
     recordingListTagChipClassName,
     recordingListTagColorClassName,
 } from "@/features/dashboard/components/recording-list";
+import { RecordingTagIconGlyph } from "@/features/recordings/components/recording-tag-visuals";
 import { getSourceProviderLabel } from "@/lib/data-sources/presentation";
+import { formatCalendarDay, formatCalendarDayShort } from "@/lib/format-date";
 import type { UiLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -69,6 +80,13 @@ const SEARCH_RESULT_TYPES: SearchResultType[] = [
     "speaker",
     "tag",
 ];
+const SEARCH_RESULT_ICONS: Record<SearchResultType, LucideIcon> = {
+    recording: MessageSquare,
+    transcript: File,
+    speaker: User,
+    tag: Tag,
+};
+const MATCH_LEADING_CHARACTERS = 12;
 const NO_SEARCH_RESULTS: SearchResult[] = [];
 const LIBRARY_SEARCH_DIALOG_ID = "library-search-dialog";
 const LIBRARY_SEARCH_RESULTS_ID = "library-search-results";
@@ -77,11 +95,7 @@ function librarySearchResultId(index: number) {
     return `library-search-result-${index}`;
 }
 
-function formatLibrarySearchTimestamp(valueMs: number | null | undefined) {
-    if (valueMs == null || !Number.isFinite(valueMs)) {
-        return "--";
-    }
-
+function formatLibrarySearchTimestamp(valueMs: number) {
     const totalSeconds = Math.max(0, Math.floor(valueMs / 1000));
     const hours = Math.floor(totalSeconds / 3600);
     const minutes = Math.floor((totalSeconds % 3600) / 60);
@@ -97,10 +111,10 @@ function formatLibrarySearchTimestamp(valueMs: number | null | undefined) {
 }
 
 function searchResultAction(result: SearchResult) {
-    if (result.entityType === "tag" || result.entityType === "speaker") {
-        return "filter";
-    }
-    return result.recordingId ? "open" : "disabled";
+    if (result.recordingId) return "open";
+    return result.entityType === "tag" || result.entityType === "speaker"
+        ? "filter"
+        : "disabled";
 }
 
 function searchResultFilterLabel(result: SearchResult) {
@@ -110,11 +124,33 @@ function searchResultFilterLabel(result: SearchResult) {
     return result.title || result.tags?.[0] || result.body;
 }
 
-function searchResultTitle(result: SearchResult, t: Translator) {
+/** Text around the match, so a one-line row still shows a late match. */
+function excerptAroundMatch(value: string, query: string) {
+    const text = value.replace(/\s+/g, " ").trim();
+    const index = text
+        .toLocaleLowerCase()
+        .indexOf(query.trim().toLocaleLowerCase());
+    const start = index - MATCH_LEADING_CHARACTERS;
+    return start > MATCH_LEADING_CHARACTERS ? `…${text.slice(start)}` : text;
+}
+
+function searchResultTitle(result: SearchResult, query: string, t: Translator) {
     if (result.entityType === "transcript") {
-        return (
-            result.body || result.title || t("librarySearch.types.transcript")
-        );
+        return result.body
+            ? t("librarySearch.quote", {
+                  text: excerptAroundMatch(result.body, query),
+              })
+            : result.title || t("librarySearch.types.transcript");
+    }
+    if (
+        result.entityType === "speaker" &&
+        result.title &&
+        result.recording?.title
+    ) {
+        return t("librarySearch.appearsIn", {
+            name: result.title,
+            title: result.recording.title,
+        });
     }
 
     return (
@@ -126,25 +162,79 @@ function searchResultTitle(result: SearchResult, t: Translator) {
     );
 }
 
+function countText(
+    key: "appearsCount" | "recordingCount" | "segmentCount",
+    count: number | undefined,
+    t: Translator,
+) {
+    if (count === undefined) return null;
+    return t(`librarySearch.${key}${count === 1 ? "One" : ""}`, { count });
+}
+
+/** Facts for the second line. Whatever is unknown is left out. */
+function searchResultFacts(
+    result: SearchResult,
+    language: UiLanguage,
+    t: Translator,
+) {
+    const recording = result.recording;
+    if (result.entityType === "recording") {
+        return [
+            result.source && getSourceProviderLabel(result.source, language),
+            recording &&
+                recording.durationMs > 0 &&
+                formatLibrarySearchTimestamp(recording.durationMs),
+            recording &&
+                formatCalendarDay(new Date(recording.startTime), language),
+        ];
+    }
+    if (result.entityType === "transcript") {
+        return [
+            result.speaker,
+            recording?.title ?? result.title,
+            result.startMs != null &&
+                [result.startMs, result.endMs ?? result.startMs]
+                    .filter((value, index, all) => all.indexOf(value) === index)
+                    .map(formatLibrarySearchTimestamp)
+                    .join(" – "),
+        ];
+    }
+    if (result.entityType === "tag") {
+        return [
+            countText("recordingCount", result.recordingCount, t),
+            (result.sourceCount ?? 0) > 1 && t("librarySearch.multipleSources"),
+        ];
+    }
+    if (recording) {
+        return [
+            result.title,
+            countText("segmentCount", result.segmentCount, t),
+            t("librarySearch.inRecording", { title: recording.title }),
+        ];
+    }
+    return [
+        (result.segmentCount ?? 0) > 0 &&
+            countText("segmentCount", result.segmentCount, t),
+        countText("appearsCount", result.recordingCount, t),
+    ];
+}
+
 function searchResultMeta(
     result: SearchResult,
     language: UiLanguage,
     t: Translator,
 ) {
-    if (result.entityType === "transcript") {
-        const timestamp = formatLibrarySearchTimestamp(result.startMs);
-        return `${result.title || t("librarySearch.types.transcript")} · ${timestamp}`;
+    return searchResultFacts(result, language, t).filter(Boolean).join(" · ");
+}
+
+/** The time at the end of a row that opens a recording. */
+function searchResultTime(result: SearchResult) {
+    if (result.entityType === "recording" && result.recording) {
+        return formatCalendarDayShort(new Date(result.recording.startTime));
     }
-    if (result.entityType === "tag") {
-        return result.body || result.tags?.[0] || t("librarySearch.types.tag");
-    }
-    if (result.entityType === "speaker") {
-        return (
-            result.body || result.speaker || t("librarySearch.types.speaker")
-        );
-    }
-    if (result.source) return getSourceProviderLabel(result.source, language);
-    return result.body || t("librarySearch.types.recording");
+    return result.entityType === "transcript" && result.startMs != null
+        ? formatLibrarySearchTimestamp(result.startMs)
+        : null;
 }
 
 function highlightSearchText(value: string, query: string) {
@@ -595,6 +685,7 @@ export function LibrarySearch({
                                             ({ index, result }) => {
                                                 const title = searchResultTitle(
                                                     result,
+                                                    query,
                                                     t,
                                                 );
                                                 const meta = searchResultMeta(
@@ -604,11 +695,17 @@ export function LibrarySearch({
                                                 );
                                                 const action =
                                                     searchResultAction(result);
+                                                const time =
+                                                    searchResultTime(result);
+                                                const TypeIcon =
+                                                    SEARCH_RESULT_ICONS[
+                                                        result.entityType
+                                                    ];
                                                 return (
                                                     <Button
                                                         variant="ghost"
                                                         size="default"
-                                                        className="h-auto w-full flex-col items-start justify-start gap-0.5 rounded-[8px] px-2.5 py-2 text-left whitespace-normal hover:bg-muted aria-selected:bg-muted"
+                                                        className="grid h-auto w-full grid-cols-[28px_minmax(0,1fr)_auto] items-center justify-normal gap-2.5 rounded-[8px] px-2.5 py-2 text-left hover:bg-muted aria-disabled:cursor-default aria-disabled:opacity-65 aria-selected:bg-muted"
                                                         type="button"
                                                         key={`${result.entityType}:${result.entityId}`}
                                                         id={librarySearchResultId(
@@ -636,46 +733,113 @@ export function LibrarySearch({
                                                             )
                                                         }
                                                     >
-                                                        {result.entityType ===
-                                                        "tag" ? (
-                                                            <Badge
-                                                                variant="outline"
-                                                                className={cn(
-                                                                    recordingListTagChipClassName,
-                                                                    recordingListTagColorClassName[
-                                                                        result.tagColor ??
-                                                                            "slate"
-                                                                    ],
-                                                                    "max-w-none",
-                                                                )}
-                                                                data-tag-color={
-                                                                    result.tagColor
+                                                        <span
+                                                            className="inline-flex size-[26px] flex-none items-center justify-center rounded-[7px] border border-border bg-muted text-muted-foreground"
+                                                            data-part="library-search-result-icon"
+                                                        >
+                                                            <TypeIcon
+                                                                aria-hidden="true"
+                                                                className="!size-[13px]"
+                                                                strokeWidth={
+                                                                    1.8
+                                                                }
+                                                            />
+                                                        </span>
+                                                        <span className="flex min-w-0 flex-col items-start gap-px">
+                                                            {result.entityType ===
+                                                            "tag" ? (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    className={cn(
+                                                                        recordingListTagChipClassName,
+                                                                        recordingListTagColorClassName[
+                                                                            result.tagColor ??
+                                                                                "slate"
+                                                                        ],
+                                                                        "max-w-full",
+                                                                    )}
+                                                                    data-tag-color={
+                                                                        result.tagColor
+                                                                    }
+                                                                    data-tag-icon={
+                                                                        result.tagIcon
+                                                                    }
+                                                                >
+                                                                    <RecordingTagIconGlyph
+                                                                        className="!size-[11px]"
+                                                                        icon={
+                                                                            result.tagIcon ??
+                                                                            "tag"
+                                                                        }
+                                                                        size={
+                                                                            11
+                                                                        }
+                                                                        strokeWidth={
+                                                                            2
+                                                                        }
+                                                                    />
+                                                                    <span className="truncate">
+                                                                        {highlightSearchText(
+                                                                            title,
+                                                                            query,
+                                                                        )}
+                                                                    </span>
+                                                                </Badge>
+                                                            ) : (
+                                                                <span className="max-w-full truncate text-[12.5px] leading-normal font-semibold text-foreground">
+                                                                    {highlightSearchText(
+                                                                        title,
+                                                                        query,
+                                                                    )}
+                                                                </span>
+                                                            )}
+                                                            {meta ? (
+                                                                <span
+                                                                    className="max-w-full truncate font-mono text-[11px] leading-normal font-medium text-muted-foreground"
+                                                                    data-part="library-search-result-meta"
+                                                                >
+                                                                    {highlightSearchText(
+                                                                        meta,
+                                                                        query,
+                                                                    )}
+                                                                </span>
+                                                            ) : null}
+                                                        </span>
+                                                        {action === "open" ? (
+                                                            time ? (
+                                                                <span
+                                                                    className="font-mono text-[11px] font-medium text-muted-foreground"
+                                                                    data-part="library-search-result-time"
+                                                                >
+                                                                    {time}
+                                                                </span>
+                                                            ) : null
+                                                        ) : (
+                                                            <span
+                                                                className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground"
+                                                                data-part="library-search-result-action"
+                                                                aria-hidden={
+                                                                    action ===
+                                                                    "filter"
                                                                 }
                                                             >
-                                                                <Columns2
-                                                                    className="!size-[11px]"
-                                                                    aria-hidden="true"
-                                                                    size={11}
-                                                                    strokeWidth={
-                                                                        2
-                                                                    }
-                                                                />
-                                                                {highlightSearchText(
-                                                                    title,
-                                                                    query,
+                                                                {t(
+                                                                    action ===
+                                                                        "filter"
+                                                                        ? "librarySearch.filterAction"
+                                                                        : "librarySearch.notNavigable",
                                                                 )}
-                                                            </Badge>
-                                                        ) : (
-                                                            <span className="text-[13px] leading-[1.4] font-semibold text-foreground">
-                                                                {highlightSearchText(
-                                                                    title,
-                                                                    query,
-                                                                )}
+                                                                {action ===
+                                                                "filter" ? (
+                                                                    <ListFilter
+                                                                        className="!size-[11px]"
+                                                                        strokeWidth={
+                                                                            2
+                                                                        }
+                                                                    />
+                                                                ) : null}
                                                             </span>
                                                         )}
-                                                        <span className="font-mono text-[11.5px] leading-[1.4] font-medium tracking-[0.02em] text-muted-foreground">
-                                                            {meta}
-                                                        </span>
                                                     </Button>
                                                 );
                                             },

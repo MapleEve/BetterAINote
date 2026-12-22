@@ -33,6 +33,15 @@ describe("search tokenization", () => {
         expect(buildCjkPhrases("第3季度")).toEqual(["第", "季度"]);
     });
 
+    it.each([
+        ["サーバー", "サー ーバ バー"],
+        ["ｻｰﾊﾞｰ", "ｻｰ ｰﾊ ﾊﾞ ﾞｰ"],
+        ["ミーティング", "ミー ーテ ティ ィン ング"],
+    ])("keeps the long vowel mark inside %s", (word, query) => {
+        expect(buildCjkPhrases(word)).toEqual([word]);
+        expect(buildFtsMatchQuery(word)).toBe(query);
+    });
+
     it("stores CJK fallback terms alongside the original index text", () => {
         expect(buildFtsIndexText("动画音频")).toBe("动画音频 动画 画音 音频");
     });

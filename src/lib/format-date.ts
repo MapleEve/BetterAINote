@@ -23,6 +23,24 @@ export function formatRelativeDistance(
     });
 }
 
+/** Day and month as text; other years are named so an old date is not misread. */
+export function formatCalendarDay(date: Date, language: UiLanguage) {
+    const thisYear = date.getFullYear() === new Date().getFullYear();
+    const locale = getDateFnsLocale(language);
+    return language === "zh-CN"
+        ? format(date, thisYear ? "M 月 d 日" : "yyyy 年 M 月 d 日", { locale })
+        : format(date, thisYear ? "MMM d" : "MMM d, yyyy", { locale });
+}
+
+export function formatCalendarDayShort(date: Date) {
+    return format(
+        date,
+        date.getFullYear() === new Date().getFullYear()
+            ? "MM-dd"
+            : "yyyy-MM-dd",
+    );
+}
+
 export function formatDateTime(
     date: Date | string,
     formatType: DateTimeFormat = "relative",

@@ -1,11 +1,13 @@
 const FTS_OPERATOR_WORDS = new Set(["and", "or", "not", "near"]);
-const TOKEN_PATTERN =
-    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+|[A-Za-z0-9_]+/gu;
+// The long vowel mark and the half-width voicing marks belong to no single
+// script, but they are part of Japanese words.
+const CJK_RUN =
+    "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u30FC\\uFF70\\uFF9E\\uFF9F]+";
+const TOKEN_PATTERN = new RegExp(`${CJK_RUN}|[A-Za-z0-9_]+`, "gu");
+const CJK_TOKEN_PATTERN = new RegExp(`^${CJK_RUN}$`, "u");
 
 function isCjkToken(token: string) {
-    return /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+$/u.test(
-        token,
-    );
+    return CJK_TOKEN_PATTERN.test(token);
 }
 
 function cjkBigrams(token: string) {

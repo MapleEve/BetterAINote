@@ -12,6 +12,7 @@ import {
     VOICEPRINT_RECORDING_TABLES,
 } from "./deleted-recordings";
 import { getDatabaseLayout, resolveDatabaseUrl } from "./paths";
+import { ENQUEUE_OUTDATED_SEARCH_INDEX_REBUILDS_SQL } from "./search-index-version";
 
 // Migration boundary:
 // - The shard baseline folders in `src/db/migrations/{core,library,transcripts,voiceprints,search}`
@@ -278,6 +279,8 @@ async function ensureSearchCompatibility(databasePath: string) {
         for (const table of SEARCH_RECORDING_TABLES) {
             await client.execute(createSearchTombstoneGuardSql(table));
         }
+
+        await client.execute(ENQUEUE_OUTDATED_SEARCH_INDEX_REBUILDS_SQL);
     } finally {
         await client.close();
     }

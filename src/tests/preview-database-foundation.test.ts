@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createClient } from "@libsql/client";
 import { describe, expect, it } from "vitest";
 import { getDatabaseLayout } from "@/db/paths";
+import { SEARCH_INDEX_VERSION } from "@/db/search-index-version";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROJECT_ROOT = path.resolve(ROOT, "..");
@@ -352,6 +353,55 @@ describe("preview database foundation", () => {
                 client.close();
             }
         } finally {
+            rmSync(tempDir, { force: true, recursive: true });
+        }
+    });
+
+    it("queues one rebuild for every user whose search index is outdated", async () => {
+        const tempDir = mkdtempSync(
+            path.join(os.tmpdir(), "betterainote-search-version-migration-"),
+        );
+        const databasePath = path.join(tempDir, "preview.db");
+        const client = createClient({
+            url: pathToFileURL(getDatabaseLayout(databasePath).search).href,
+        });
+        const readJobs = async () =>
+            (
+                await client.execute(
+                    "SELECT user_id, action, status, batch_id FROM search_index_jobs ORDER BY user_id",
+                )
+            ).rows.map((row) => ({ ...row }));
+
+        try {
+            runMigrate(databasePath);
+            expect(await readJobs()).toEqual([]);
+
+            for (const [id, userId, version] of [
+                ["old-1", "outdated", 1],
+                ["old-2", "outdated", 1],
+                ["mixed-1", "partly-outdated", 1],
+                ["mixed-2", "partly-outdated", SEARCH_INDEX_VERSION],
+                ["new", "current", SEARCH_INDEX_VERSION],
+            ]) {
+                await client.execute({
+                    sql: "INSERT INTO search_documents (id, user_id, entity_type, entity_id, content_hash, index_version) VALUES (?, ?, 'tag', ?, 'hash', ?)",
+                    args: [id, userId, id, version],
+                });
+            }
+            runMigrate(databasePath);
+            runMigrate(databasePath);
+
+            const jobs = await readJobs();
+            expect(jobs).toEqual(
+                ["outdated", "partly-outdated"].map((userId) => ({
+                    user_id: userId,
+                    action: "rebuild",
+                    status: "pending",
+                    batch_id: expect.stringMatching(/^index-version:/),
+                })),
+            );
+        } finally {
+            client.close();
             rmSync(tempDir, { force: true, recursive: true });
         }
     });
