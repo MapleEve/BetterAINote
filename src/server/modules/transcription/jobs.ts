@@ -7,6 +7,7 @@ import {
     transcriptionJobs,
 } from "@/db/schema/library";
 import { transcriptions } from "@/db/schema/transcripts";
+import { isConnectionNeverEstablished } from "@/lib/platform/network-errors";
 import { createUserStorageProvider } from "@/lib/storage/factory";
 import { normalizePublicTranscriptionRemoteStatus } from "@/lib/transcription/job-state";
 import type { TranscriptionResult } from "@/lib/transcription/providers/types";
@@ -270,6 +271,7 @@ const UNCERTAIN_SUBMISSION_ERROR =
 
 const activeJobControllers = new Set<AbortController>();
 const activeJobRuns = new Set<Promise<unknown>>();
+let workerStopping = false;
 
 function ownedBy(job: ClaimedTranscriptionJob) {
     return and(
@@ -444,14 +446,8 @@ function wasNeverSent(error: unknown) {
     if (!(error instanceof Error)) {
         return false;
     }
-    const cause = (error as Error & { cause?: unknown }).cause;
-    const code =
-        cause && typeof cause === "object"
-            ? (cause as Record<string, unknown>).code
-            : (error as Error & { code?: unknown }).code;
     return (
-        code === "ECONNREFUSED" ||
-        code === "ENOTFOUND" ||
+        isConnectionNeverEstablished(error) ||
         /unable to connect|connection refused/i.test(error.message)
     );
 }
@@ -1106,6 +1102,13 @@ async function processTranscriptionJobSafely(
     job: ClaimedTranscriptionJob,
     now: Date,
 ) {
+    if (workerStopping) {
+        // Claimed just before the shutdown: hand it back untouched, so the
+        // next worker starts it instead of finding an unknown outcome.
+        await releaseOwnedClaim(job);
+        return false;
+    }
+
     const controller = new AbortController();
     activeJobControllers.add(controller);
     const run = (async () => {
@@ -1144,6 +1147,15 @@ export async function abortActiveTranscriptionJobs(timeoutMs = 5000) {
         Promise.allSettled([...activeJobRuns]),
         new Promise((resolve) => setTimeout(resolve, timeoutMs)),
     ]);
+}
+
+/**
+ * Final stop before the process exits: aborts the active jobs, and any job
+ * claimed from now on is released without being started.
+ */
+export async function stopTranscriptionJobs(timeoutMs: number) {
+    workerStopping = true;
+    await abortActiveTranscriptionJobs(timeoutMs);
 }
 
 async function selectPendingJobsForProcessing(

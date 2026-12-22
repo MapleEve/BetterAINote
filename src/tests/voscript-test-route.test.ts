@@ -34,6 +34,7 @@ vi.mock("@/server/modules/voice-transcribe/connection-test", () => ({
 }));
 
 import { POST } from "@/app/api/settings/voscript/test/route";
+import { localizeVoScriptMessage } from "@/features/settings/voscript-messages";
 import { getAuthenticatedUserId } from "@/lib/settings/user-settings";
 import { VoiceTranscribeHttpError } from "@/lib/voice-transcribe/client";
 import { testVoiceTranscribeConnectionForUser } from "@/server/modules/voice-transcribe/connection-test";
@@ -164,6 +165,31 @@ describe("VoScript connection test route", () => {
         );
         expect(JSON.stringify(consoleError.mock.calls)).not.toContain(
             "cookie=session",
+        );
+    });
+
+    it("says when the host cannot be reached from this device", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        voiceTranscribeMocks.testVoiceTranscribeConnectionForUser.mockRejectedValue(
+            new TypeError("fetch failed", {
+                cause: Object.assign(new Error("connect EHOSTUNREACH"), {
+                    code: "EHOSTUNREACH",
+                    syscall: "connect",
+                }),
+            }),
+        );
+
+        const response = await POST(
+            makePostRequest({
+                privateTranscriptionBaseUrl: "http://voscript.example.test",
+            }),
+        );
+
+        expect(response.status).toBe(502);
+        const { error } = await response.json();
+        expect(localizeVoScriptMessage(error, true)).toContain("本地网络");
+        expect(localizeVoScriptMessage(error, false)).toContain(
+            "Local Network",
         );
     });
 

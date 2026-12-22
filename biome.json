@@ -9,6 +9,7 @@
         "ignoreUnknown": true,
         "includes": [
             "src/**/*.{js,jsx,ts,tsx,json,css}",
+            "electron/**/*.{js,mjs,ts,json}",
             "*.{js,jsx,ts,tsx,json}"
         ]
     },
