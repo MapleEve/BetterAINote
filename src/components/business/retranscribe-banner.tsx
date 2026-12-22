@@ -71,7 +71,7 @@ export function RetranscribeBanner({
                 ) : state === "completed" ? (
                     <Check />
                 ) : (
-                    <Spinner size="sm" />
+                    <Spinner size="line" />
                 )
             }
             role={state === "failed" ? "alert" : "status"}

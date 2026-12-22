@@ -13,9 +13,10 @@ import { useLanguage } from "@/components/language-provider";
 import type { BadgeTone } from "@/components/ui/badge";
 import { useRecordingPlayback } from "@/hooks/use-recording-playback";
 import { getSourceProviderLabel } from "@/lib/data-sources/presentation";
+import { formatRecordingDuration } from "@/lib/format-date";
 import type { RecordingTag } from "@/lib/recording-tags";
 import type { Recording } from "@/types/recording";
-import { formatPlayerDate, formatPlayerTime } from "./player-format";
+import { formatPlayerDate } from "./player-format";
 
 export type RecordingPlayerProps = {
     isTagManagerOpen?: boolean;
@@ -134,10 +135,10 @@ export function RecordingPlayer({
             }
         >
             <PlayerControls
-                currentTimeLabel={formatPlayerTime(currentTime)}
+                currentTimeLabel={formatRecordingDuration(currentTime * 1000)}
                 disabled={disabled}
-                durationLabel={formatPlayerTime(
-                    duration > 0 ? duration : recording.duration / 1000,
+                durationLabel={formatRecordingDuration(
+                    duration > 0 ? duration * 1000 : recording.duration,
                 )}
                 isPlaying={isPlaying}
                 labels={{

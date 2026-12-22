@@ -178,6 +178,13 @@ export function PrimitiveSections() {
                     <SyncPill state="ok" title="已同步 · 2 分钟前" />
                     <SyncPill state="syncing" title="正在同步…" />
                     <SyncPill state="error" title="同步失败 · 重试" />
+                    <SyncPill
+                        actionLabel="立即更新"
+                        detail="你仍可以手动检查新录音。"
+                        onSync={noop}
+                        state="paused"
+                        title="自动更新已暂停 · 12 分钟前"
+                    />
                 </Demo>
             </Section>
 

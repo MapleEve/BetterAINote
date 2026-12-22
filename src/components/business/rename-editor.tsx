@@ -79,6 +79,7 @@ export function RenameEditor({
                         </span>
                     ) : null}
                     <Button
+                        className={cn(error && "order-last")}
                         data-control="cancel-recording-title"
                         onClick={onCancel}
                         size="sm"

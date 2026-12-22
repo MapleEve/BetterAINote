@@ -2116,6 +2116,9 @@ export function Workstation({
             workerStatus?.lastError ||
             (workerStatus?.lastSummary?.errorCount ?? 0) > 0,
     );
+    const failedSourcesKnown = dataSources.some(
+        (dataSource) => dataSource.lastSyncError,
+    );
     const hasSourceNarrowingFilter =
         favorite !== "all" ||
         query.trim().length > 0 ||
@@ -2150,7 +2153,11 @@ export function Workstation({
                                 ? "expired"
                                 : isAutoSyncing
                                   ? "syncing"
-                                  : hasSyncError
+                                  : (
+                                          failedSourcesKnown
+                                              ? dataSource?.lastSyncError
+                                              : hasSyncError
+                                      )
                                     ? "sync-error"
                                     : resolveConnectedSourceStatus({
                                           active,
@@ -2177,6 +2184,7 @@ export function Workstation({
         [
             dataSourceByProvider,
             dataSourcesLoading,
+            failedSourcesKnown,
             filteredRecordings.length,
             hasSyncError,
             hasSourceNarrowingFilter,
@@ -4592,7 +4600,9 @@ export function Workstation({
                                     ? "syncing"
                                     : syncButtonState === "error"
                                       ? "error"
-                                      : "ok"
+                                      : autoSyncEnabled
+                                        ? "ok"
+                                        : "paused"
                             }
                             title={syncPillTitle}
                         />

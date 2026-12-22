@@ -359,7 +359,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 manualCheckAvailable: "你仍可以手动检查新录音。",
                 lastUpdatedAt: "上次更新于 {time}",
                 waitingForAutoUpdate: "等待自动更新",
-                nextUpdateAt: "下次约 {time}",
+                nextUpdateAt: "下次更新 {time}",
                 partialUpdateFailedTitle: "部分来源更新失败",
                 partialUpdateFailed: "{count} 个来源更新失败，稍后可重试。",
                 sourceUpdatesScheduled: "来源更新会按计划继续运行。",

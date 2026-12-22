@@ -4,7 +4,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/utils";
 import styles from "./sync-pill.module.css";
 
-export type SyncPillState = "ok" | "syncing" | "error";
+/** `paused` means updates only happen when asked for. */
+export type SyncPillState = "ok" | "syncing" | "error" | "paused";
 
 export type SyncPillProps = {
     actionLabel?: string;

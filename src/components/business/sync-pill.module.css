@@ -32,6 +32,9 @@
     .error {
         --tone: var(--signal-danger);
     }
+    .paused {
+        --tone: var(--graphite-400);
+    }
     .text {
         flex: 1;
         min-width: 0;

@@ -7,7 +7,13 @@ export function Spinner({
     className,
     size = "md",
     ...props
-}: React.ComponentProps<"span"> & { size?: "md" | "sm" | "xs" }) {
+}: React.ComponentProps<"span"> & {
+    /** `line` is the thin one inside a banner icon. */ size?:
+        | "md"
+        | "sm"
+        | "xs"
+        | "line";
+}) {
     return (
         <span
             data-slot="spinner"
