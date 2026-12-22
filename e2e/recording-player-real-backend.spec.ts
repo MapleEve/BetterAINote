@@ -143,7 +143,7 @@ async function cleanupRecordingPlayerSeed() {
     await rm(audioPath, { force: true });
 }
 
-async function seedRecordingPlayer(userId: string) {
+async function seedRecordingPlayer(userId: string, recordingId = RECORDING_ID) {
     const library = createClient({ url: databaseUrl(LIBRARY_DB) });
     const audioPath = path.join(E2E_STORAGE_DIR, AUDIO_STORAGE_PATH);
     const now = Date.now();
@@ -163,10 +163,10 @@ async function seedRecordingPlayer(userId: string) {
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 `,
                 args: [
-                    RECORDING_ID,
+                    recordingId,
                     userId,
                     "ticnote",
-                    `${RECORDING_ID}-source`,
+                    `${recordingId}-source`,
                     "1",
                     "{}",
                     "e2e-recording-player-device",
@@ -281,5 +281,92 @@ test("recording player uses the isolated SQLite audio record through real browse
 
     await toggleMute.click();
     await expect(toggleMute).toHaveAttribute("data-state", "audible");
-    await expect(volumeThumb(page)).toHaveAttribute("aria-valuenow", "70");
+    await expect(volumeThumb(page)).toHaveAttribute("aria-valuenow", "100");
+});
+
+test("dashboard player follows the saved defaults and keeps its own changes local", async ({
+    page,
+}) => {
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await cleanupRecordingPlayerSeed();
+    const secondId = `${RECORDING_ID}-second`;
+    await seedRecordingPlayer(userId);
+    await seedRecordingPlayer(userId, secondId);
+    const reset = await page.request.put("/api/settings/playback", {
+        data: { autoPlayNext: false, defaultPlaybackSpeed: 1.25, defaultVolume: 60 },
+    });
+    expect(reset.ok()).toBe(true);
+
+    const settingsWrites: string[] = [];
+    page.on("request", (request) => {
+        if (
+            request.method() === "PUT" &&
+            new URL(request.url()).pathname === "/api/settings/playback"
+        ) {
+            settingsWrites.push(request.postData() ?? "");
+        }
+    });
+    const volumeButton = page.locator('[data-control="dashboard-player-volume"]');
+    const speedButton = page.locator('[data-control="dashboard-player-speed"]');
+    const expectPlayer = async (volume: number, speed: number) => {
+        await expect(volumeButton).toHaveAttribute("aria-label", `音量 ${volume}`);
+        await expect(speedButton).toHaveText(`${Number.isInteger(speed) ? speed.toFixed(1) : speed}×`);
+        await expect
+            .poll(() =>
+                page.locator("audio").evaluate((audio: HTMLAudioElement) => [
+                    Math.round(audio.volume * 100),
+                    audio.playbackRate,
+                ]),
+            )
+            .toEqual([volume, speed]);
+    };
+
+    await page.goto(`/dashboard?recording=${RECORDING_ID}`, {
+        waitUntil: "domcontentloaded",
+    });
+    await expect(page.locator("audio")).toHaveAttribute("src", new RegExp(`${RECORDING_ID}/audio`));
+    await expectPlayer(60, 1.25);
+
+    await speedButton.click();
+    await volumeButton.click();
+    await page
+        .locator('[data-control="dashboard-player-volume-slider"]')
+        .getByRole("slider")
+        .press("ArrowDown");
+    await expectPlayer(59, 1.5);
+    const mute = page.locator('[data-control="dashboard-player-volume-mute"]');
+    await mute.click();
+    await expectPlayer(0, 1.5);
+    await mute.click();
+    await expectPlayer(59, 1.5);
+    await page.keyboard.press("Escape");
+
+    await page.locator(`[data-recording-id="${secondId}"]`).click();
+    await expect(page.locator("audio")).toHaveAttribute("src", new RegExp(`${secondId}/audio`));
+    await expectPlayer(59, 1.5);
+    expect(settingsWrites).toEqual([]);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expectPlayer(60, 1.25);
+
+    await page.locator('[data-control="dashboard-settings"]').click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /杂项/ }).click();
+    const speedSelect = dialog.locator("#playback-speed");
+    await speedSelect.focus();
+    await speedSelect.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Escape");
+    await expect(volumeButton).toHaveAttribute("aria-label", "音量 60");
+    const saved = page.waitForResponse(
+        (response) =>
+            new URL(response.url()).pathname === "/api/settings/playback" &&
+            response.request().method() === "PUT",
+    );
+    await dialog.locator("#playback-volume").getByRole("slider").press("ArrowUp");
+    await saved;
+    expect(settingsWrites).toEqual([JSON.stringify({ defaultVolume: 61 })]);
+    // The new default applies as before; the shortcut adds nothing on top.
+    await expect(volumeButton).toHaveAttribute("aria-label", "音量 61");
 });

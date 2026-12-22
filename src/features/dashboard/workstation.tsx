@@ -2491,6 +2491,10 @@ export function Workstation({
                             t,
                         ),
                         tag: entry.displayTag ?? entry.recording.tags[0],
+                        tagOverflow: Math.max(
+                            0,
+                            entry.recording.tags.length - 1,
+                        ),
                     };
                 }),
             })),
@@ -2790,6 +2794,7 @@ export function Workstation({
         progress,
         seekToSliderValue,
         setVolume,
+        toggleMute,
         togglePlayPause,
         volume,
     } = useRecordingPlayback({
@@ -7259,6 +7264,7 @@ export function Workstation({
                                         onSeekToPercent={
                                             seekDashboardPlayerToPercent
                                         }
+                                        onToggleMute={toggleMute}
                                         onTogglePlayPause={togglePlayPause}
                                         onVolumeChange={setVolume}
                                         onVolumeOpenChange={setVolumeOpen}

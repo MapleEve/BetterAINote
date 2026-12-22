@@ -40,6 +40,8 @@ export type RecordingListRowModel = {
         tone: "err" | "info" | "neu" | "ok" | "warn";
     };
     tag?: RecordingTag;
+    /** Tags beyond the displayed chip, shown as the SOT `+N` counter. */
+    tagOverflow?: number;
 };
 
 export type RecordingListGroup = {
@@ -535,6 +537,16 @@ export function RecordingList({
                                                 <span className="truncate">
                                                     {recording.tag.name}
                                                 </span>
+                                            </Badge>
+                                        ) : null}
+                                        {recording.tag &&
+                                        (recording.tagOverflow ?? 0) > 0 ? (
+                                            <Badge
+                                                className="h-[22px] rounded-[6px] border-dashed border-border bg-muted px-2 text-[11px] font-semibold text-muted-foreground shadow-none"
+                                                data-part="recording-tag-overflow"
+                                                variant="outline"
+                                            >
+                                                +{recording.tagOverflow}
                                             </Badge>
                                         ) : null}
                                     </span>

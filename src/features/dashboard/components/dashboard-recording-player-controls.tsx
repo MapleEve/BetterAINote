@@ -1,9 +1,9 @@
 "use client";
 import {
-    FastForward,
     Pause,
     Play,
-    Rewind,
+    SkipBack,
+    SkipForward,
     Volume2,
     VolumeX,
 } from "lucide-react";
@@ -23,19 +23,19 @@ import {
 import { cn } from "@/lib/utils";
 
 const DASHBOARD_PLAYER_TIME_CLASS_NAME =
-    "min-w-11 text-center tabular-nums text-muted-foreground";
+    "min-w-11 shrink-0 text-center font-mono text-xs tabular-nums text-muted-foreground max-[640px]:min-w-9";
 
 const DASHBOARD_PLAYER_DURATION_CLASS_NAME =
-    "min-w-11 text-center tabular-nums text-muted-foreground";
+    "min-w-11 shrink-0 text-center font-mono text-xs tabular-nums text-muted-foreground max-[640px]:min-w-9";
 
 const DASHBOARD_PLAYER_DISABLED_CLASS_NAME =
     "pointer-events-none opacity-[0.42] data-[disabled]:opacity-[0.42]";
 
 const DASHBOARD_PLAYER_DISABLED_BUTTON_CLASS_NAME =
-    "disabled:cursor-not-allowed disabled:opacity-[0.42]";
+    "disabled:cursor-not-allowed disabled:opacity-[0.42] disabled:pointer-events-auto";
 
 const DASHBOARD_PLAYER_SPEED_CLASS_NAME =
-    "max-[640px]:w-[50.75px] max-[640px]:min-w-[50.75px] max-[640px]:basis-[50.75px] max-[640px]:grow-0 max-[640px]:shrink-0";
+    "min-w-[50px] shrink-0 font-mono font-semibold max-[640px]:ml-auto max-[640px]:w-[50.75px] max-[640px]:min-w-[50.75px] max-[640px]:basis-[50.75px] max-[640px]:grow-0 max-[640px]:shrink-0";
 
 type DashboardRecordingPlayerControlsProps = {
     currentTime: number;
@@ -44,6 +44,7 @@ type DashboardRecordingPlayerControlsProps = {
     onCyclePlaybackSpeed: () => void;
     onSeekBySeconds: (seconds: number) => void;
     onSeekToPercent: (percent: number) => void;
+    onToggleMute: () => void;
     onTogglePlayPause: () => void;
     onVolumeChange: (volume: number) => void;
     onVolumeOpenChange: (open: boolean) => void;
@@ -70,7 +71,7 @@ function DashboardPlayerSeekSlider({
 
     return (
         <span
-            className="relative block min-w-[168px] grow-0 shrink-0 basis-[168px]"
+            className="relative block min-w-[96px] flex-1"
             data-part="dashboard-player-seek-shell"
         >
             <Slider
@@ -107,15 +108,19 @@ function DashboardPlayerSeekSlider({
                 }}
                 onKeyDown={(event) => {
                     if (event.key === "ArrowLeft") {
+                        event.preventDefault();
                         onSeekToPercent(progress - 5);
                     }
                     if (event.key === "ArrowRight") {
+                        event.preventDefault();
                         onSeekToPercent(progress + 5);
                     }
                     if (event.key === "Home") {
+                        event.preventDefault();
                         onSeekToPercent(0);
                     }
                     if (event.key === "End") {
+                        event.preventDefault();
                         onSeekToPercent(100);
                     }
                 }}
@@ -134,6 +139,7 @@ export function DashboardRecordingPlayerControls({
     onCyclePlaybackSpeed,
     onSeekBySeconds,
     onSeekToPercent,
+    onToggleMute,
     onTogglePlayPause,
     onVolumeChange,
     onVolumeOpenChange,
@@ -157,23 +163,26 @@ export function DashboardRecordingPlayerControls({
 
     return (
         <CardContent
-            className="flex min-w-0 items-center gap-[12px] overflow-visible p-0"
+            className="flex min-w-0 flex-wrap items-center gap-x-[12px] gap-y-2 overflow-visible p-0 max-[640px]:gap-x-2"
             aria-disabled={playbackDisabled ? "true" : undefined}
             data-panel="dashboard-recording-player-controls"
             data-state={playerControlsState}
         >
             <Button
-                variant="ghost"
+                variant="outline"
                 size="icon"
                 type="button"
                 aria-label={t("recordingDetail.player.backFiveSeconds")}
-                className={DASHBOARD_PLAYER_DISABLED_BUTTON_CLASS_NAME}
+                className={cn(
+                    "shrink-0 rounded-full text-[var(--fg-secondary)] hover:text-foreground max-[640px]:size-8 [&_svg]:size-4 [&_svg]:fill-current",
+                    DASHBOARD_PLAYER_DISABLED_BUTTON_CLASS_NAME,
+                )}
                 data-control="dashboard-player-back"
                 data-state={playerControlState}
                 disabled={playbackDisabled}
                 onClick={() => onSeekBySeconds(-5)}
             >
-                <Rewind
+                <SkipBack
                     data-icon="inline-start"
                     data-part="dashboard-player-control-icon"
                 />
@@ -187,7 +196,10 @@ export function DashboardRecordingPlayerControls({
                         ? "recordingDetail.player.pause"
                         : "recordingDetail.player.play",
                 )}
-                className={DASHBOARD_PLAYER_DISABLED_BUTTON_CLASS_NAME}
+                className={cn(
+                    "size-11 shrink-0 rounded-full max-[640px]:size-10 shadow-[0_6px_16px_color-mix(in_srgb,var(--primary)_28%,transparent)] [&_svg]:size-[18px] [&_svg]:fill-current",
+                    DASHBOARD_PLAYER_DISABLED_BUTTON_CLASS_NAME,
+                )}
                 data-playing={isPlaying ? "true" : "false"}
                 data-control="dashboard-player-play"
                 data-state={
@@ -213,44 +225,54 @@ export function DashboardRecordingPlayerControls({
                 )}
             </Button>
             <Button
-                variant="ghost"
+                variant="outline"
                 size="icon"
                 type="button"
                 aria-label={t("recordingDetail.player.forwardFiveSeconds")}
-                className={DASHBOARD_PLAYER_DISABLED_BUTTON_CLASS_NAME}
+                className={cn(
+                    "shrink-0 rounded-full text-[var(--fg-secondary)] hover:text-foreground max-[640px]:size-8 [&_svg]:size-4 [&_svg]:fill-current",
+                    DASHBOARD_PLAYER_DISABLED_BUTTON_CLASS_NAME,
+                )}
                 data-control="dashboard-player-forward"
                 data-state={playerControlState}
                 disabled={playbackDisabled}
                 onClick={() => onSeekBySeconds(5)}
             >
-                <FastForward
+                <SkipForward
                     data-icon="inline-start"
                     data-part="dashboard-player-control-icon"
                 />
             </Button>
             <span
-                className={cn(
-                    DASHBOARD_PLAYER_TIME_CLASS_NAME,
-                    playbackDisabled && DASHBOARD_PLAYER_DISABLED_CLASS_NAME,
-                )}
-                data-part="dashboard-player-current-time"
+                className="contents max-[640px]:order-last max-[640px]:flex max-[640px]:basis-full max-[640px]:items-center max-[640px]:gap-2"
+                data-part="dashboard-player-timeline"
             >
-                {formatPlayerTime(currentTime)}
-            </span>
-            <DashboardPlayerSeekSlider
-                disabled={playbackDisabled}
-                onSeekToPercent={onSeekToPercent}
-                progress={progress}
-                progressPct={playerProgressPct}
-            />
-            <span
-                className={cn(
-                    DASHBOARD_PLAYER_DURATION_CLASS_NAME,
-                    playbackDisabled && DASHBOARD_PLAYER_DISABLED_CLASS_NAME,
-                )}
-                data-part="dashboard-player-duration"
-            >
-                {formatPlayerTime(duration)}
+                <span
+                    className={cn(
+                        DASHBOARD_PLAYER_TIME_CLASS_NAME,
+                        playbackDisabled &&
+                            DASHBOARD_PLAYER_DISABLED_CLASS_NAME,
+                    )}
+                    data-part="dashboard-player-current-time"
+                >
+                    {playbackDisabled ? "—" : formatPlayerTime(currentTime)}
+                </span>
+                <DashboardPlayerSeekSlider
+                    disabled={playbackDisabled}
+                    onSeekToPercent={onSeekToPercent}
+                    progress={progress}
+                    progressPct={playerProgressPct}
+                />
+                <span
+                    className={cn(
+                        DASHBOARD_PLAYER_DURATION_CLASS_NAME,
+                        playbackDisabled &&
+                            DASHBOARD_PLAYER_DISABLED_CLASS_NAME,
+                    )}
+                    data-part="dashboard-player-duration"
+                >
+                    {playbackDisabled ? "—" : formatPlayerTime(duration)}
+                </span>
             </span>
             <Button
                 variant="ghost"
@@ -278,16 +300,17 @@ export function DashboardRecordingPlayerControls({
                 >
                     <PopoverTrigger asChild>
                         <Button
-                            variant="ghost"
+                            variant="outline"
                             size="icon-sm"
                             type="button"
                             aria-label={t(
                                 "recordingDetail.player.volumeLevel",
                                 { volume },
                             )}
-                            className={
-                                DASHBOARD_PLAYER_DISABLED_BUTTON_CLASS_NAME
-                            }
+                            className={cn(
+                                "size-[30px] shrink-0 rounded-full text-[var(--fg-secondary)] hover:text-foreground [&_svg]:size-4",
+                                DASHBOARD_PLAYER_DISABLED_BUTTON_CLASS_NAME,
+                            )}
                             aria-expanded={volumePopoverOpen}
                             title={t("recordingDetail.player.volumeLevel", {
                                 volume,
@@ -321,7 +344,7 @@ export function DashboardRecordingPlayerControls({
                     </PopoverTrigger>
                     <PopoverContent
                         align="end"
-                        className="w-56"
+                        className="z-[var(--z-modal)] w-56 border-[var(--card-popover-border)] bg-[var(--card-popover-bg)] px-2.5 py-2 [box-shadow:var(--card-popover-shadow)]"
                         side="top"
                         sideOffset={8}
                         data-open={volumePopoverOpen ? "true" : "false"}
@@ -343,9 +366,7 @@ export function DashboardRecordingPlayerControls({
                                 data-control="dashboard-player-volume-mute"
                                 data-state={volumeMuted ? "muted" : "audible"}
                                 disabled={playbackDisabled}
-                                onClick={() =>
-                                    onVolumeChange(volumeMuted ? 70 : 0)
-                                }
+                                onClick={onToggleMute}
                             >
                                 {volumeMuted ? (
                                     <VolumeX
