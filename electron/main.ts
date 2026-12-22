@@ -1,4 +1,10 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+    appendFileSync,
+    existsSync,
+    mkdirSync,
+    readFileSync,
+    writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import {
     app,
@@ -113,7 +119,7 @@ function createWindow(paths: DataPaths) {
         width: 1440,
         height: 900,
         minWidth: 1024,
-        minHeight: 700,
+        minHeight: 760,
         show: false,
         title: "BetterAINote",
         backgroundColor: nativeTheme.shouldUseDarkColors
@@ -246,6 +252,16 @@ async function start(paths: DataPaths) {
 function reportStartFailure(error: unknown, paths: DataPaths) {
     const messages = getMessages(app.getLocale());
     console.error("[main] failed to start:", error);
+    try {
+        mkdirSync(paths.logs, { recursive: true });
+        appendFileSync(
+            path.join(paths.logs, "main.log"),
+            `${new Date().toISOString()} ${error instanceof Error ? error.stack : String(error)}\n`,
+            { mode: 0o600 },
+        );
+    } catch {
+        // The dialog below is still shown.
+    }
     dialog.showErrorBox(
         messages.startFailed,
         error instanceof SecretsError
@@ -296,7 +312,11 @@ function run() {
     void app.whenReady().then(() => {
         powerMonitor.on("shutdown", () => {
             systemShutdown = true;
-            void services?.stop();
+            quitting = true;
+            mainWindow?.destroy();
+            // Quit even if another app cancels the shutdown: without its
+            // services this one would be an empty shell.
+            void services?.stop().finally(() => app.exit(0));
         });
         return start(paths).catch((error) => {
             if (quitting) return;

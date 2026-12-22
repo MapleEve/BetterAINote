@@ -30,5 +30,5 @@ macOS 桌面客户端：主进程、本机服务入口和打包脚本。界面�
 - 升级 Electron、libsql 后要在打包后的 `.app` 上重测数据库读写和锁冲突恢复。
 
 ## 验证
-- `src/tests/electron-access.test.ts`、`src/tests/electron-data.test.ts`。
+- `src/tests/electron-*.test.ts`。
 - 涉及进程、窗口或打包的改动，要在打包后的 `.app` 上验收。

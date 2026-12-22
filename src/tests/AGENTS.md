@@ -20,6 +20,9 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `display-settings-store.test.ts`
 - `e2e-real-voscript-guard.test.ts`
 - `e2e-reset-rules.test.ts`
+- `electron-access.test.ts`
+- `electron-data.test.ts`
+- `electron-services.test.ts`
 - `encryption.test.ts`
 - `errors.test.ts`
 - `feishu-minutes-provider.test.ts`
@@ -27,6 +30,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `full-ui-replacement-regression.test.ts`
 - `generate-title.test.ts`
 - `iflyrec-provider.test.ts`
+- `network-errors.test.ts`
 - `onboarding-ui-replacement-regression.test.ts`
 - `platform-runtime.test.ts`
 - `plaud.integration.test.ts`

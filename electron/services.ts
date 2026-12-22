@@ -61,8 +61,8 @@ export class Services {
     }
 
     /**
-     * Lets the worker finish first, then the server. Whatever is still running
-     * after the shared time limit is killed.
+     * Lets the worker and the server finish what they are doing. Whatever is
+     * still running after the shared time limit is killed.
      */
     stop(): Promise<void> {
         this.stopping ??= this.stopAll();
@@ -88,15 +88,11 @@ export class Services {
         const exited = new Promise<void>((resolve) => {
             child.once("exit", () => resolve());
         });
-        child.kill();
+        // Not child.kill(): on macOS it blocks this process for up to two
+        // seconds and then kills the child, however long it needs to finish.
+        sendSignal(pid, "SIGTERM");
         const timer = setTimeout(
-            () => {
-                try {
-                    process.kill(pid, "SIGKILL");
-                } catch {
-                    // It exited in the meantime.
-                }
-            },
+            () => sendSignal(pid, "SIGKILL"),
             Math.max(0, deadline - Date.now()),
         );
         await exited;
@@ -162,9 +158,19 @@ export class Services {
                 path.join(this.options.logsDir, `${name}.log`),
                 { mode: 0o600 },
             );
+            // A full disk must not take the whole app down with it.
+            log.on("error", () => {});
             this.logs.set(name, log);
         }
         return log;
+    }
+}
+
+function sendSignal(pid: number, signal: NodeJS.Signals) {
+    try {
+        process.kill(pid, signal);
+    } catch {
+        // It exited in the meantime.
     }
 }
 
