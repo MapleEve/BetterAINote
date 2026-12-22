@@ -508,6 +508,56 @@ describe("changing a speaker", () => {
         expect(await profiles()).toEqual([["Ada", "voice-1"]]);
     });
 
+    it.each([
+        ["creating", () => ({ profileName: "Hopper" })],
+        ["linking", () => ({ profileId: "p-ada" })],
+    ])("saves once the voiceprint shard is unlocked again when %s a speaker", async (_, change) => {
+        await addProfile("p-ada", "Ada", "voice-ada");
+        await seed();
+        const body = { rawLabel: A, enrollVoiceprint: false, ...change() };
+        const lock = createClient({
+            url: pathToFileURL(layout.voiceprints).href,
+        });
+        await lock.execute("BEGIN IMMEDIATE");
+        try {
+            await expect(update(body)).rejects.toThrow();
+        } finally {
+            await lock.execute("ROLLBACK");
+            lock.close();
+        }
+        // The failed attempt left nothing half done.
+        expect(await profiles()).toEqual([["Ada", "voice-ada"]]);
+        expect((await speaker(A))?.matchedProfileId).toBeNull();
+
+        const { profileId } = await update(body);
+
+        // Read on a connection that took no part in the writes.
+        const fresh = createClient({
+            url: pathToFileURL(layout.voiceprints).href,
+        });
+        try {
+            const stored = await fresh.execute({
+                sql: `SELECT p.id, p.display_name AS name,
+                    (SELECT count(*) FROM speaker_profiles WHERE display_name = p.display_name) AS copies
+                    FROM recording_speakers s JOIN speaker_profiles p ON p.id = s.matched_profile_id
+                    WHERE s.recording_id = ? AND s.raw_label = ?`,
+                args: [REC, A],
+            });
+            expect(stored.rows).toHaveLength(1);
+            expect(stored.rows[0]).toMatchObject({
+                id: profileId,
+                name: "profileName" in body ? "Hopper" : "Ada",
+                copies: 1,
+            });
+            // No lock is left behind either.
+            await fresh.execute("BEGIN IMMEDIATE");
+            await fresh.execute("ROLLBACK");
+        } finally {
+            fresh.close();
+        }
+        expect(await profiles()).toContainEqual(["Ada", "voice-ada"]);
+    });
+
     it("repairs a transcript that missed a saved link", async () => {
         await addProfile("p-ada", "Ada", null);
         await seed();
@@ -646,7 +696,7 @@ describe("deleting the recording", () => {
             applySpeakerProfileToRecording({
                 recordingId: REC,
                 rawLabels: [A],
-                profileId: null,
+                profile: null,
             }),
         ).rejects.toThrow("Speaker label not found");
         for (const [shard, table] of [

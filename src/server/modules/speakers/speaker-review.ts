@@ -302,26 +302,97 @@ export class SpeakerLabelNotFoundError extends Error {
     }
 }
 
+export class SpeakerProfileNotFoundError extends Error {
+    constructor() {
+        super("Speaker profile not found");
+        this.name = "SpeakerProfileNotFoundError";
+    }
+}
+
+export interface SpeakerProfileWrite {
+    userId: string;
+    /** Left out for a new speaker. */
+    id?: string;
+    displayName: string;
+    /** Left out to keep the stored voiceprint; null clears it. */
+    voiceprintRef?: string | null;
+}
+
+type VoiceprintsTransaction = Parameters<
+    Parameters<typeof withVoiceprintsWriteTransaction>[0]
+>[0];
+
+async function writeSpeakerProfile(
+    tx: VoiceprintsTransaction,
+    input: SpeakerProfileWrite,
+) {
+    const changes = {
+        ...(input.voiceprintRef === undefined
+            ? {}
+            : { voiceprintRef: input.voiceprintRef }),
+        updatedAt: new Date(),
+    };
+    const [profile] = input.id
+        ? await tx
+              .update(speakerProfiles)
+              .set(changes)
+              .where(
+                  and(
+                      eq(speakerProfiles.id, input.id),
+                      eq(speakerProfiles.userId, input.userId),
+                  ),
+              )
+              .returning()
+        : await tx
+              .insert(speakerProfiles)
+              .values({
+                  userId: input.userId,
+                  displayName: input.displayName,
+                  voiceprintRef: input.voiceprintRef ?? null,
+              })
+              .onConflictDoUpdate({
+                  target: [speakerProfiles.userId, speakerProfiles.displayName],
+                  set: changes,
+              })
+              .returning();
+
+    if (!profile) {
+        throw new SpeakerProfileNotFoundError();
+    }
+    return profile;
+}
+
+/** Runs on a connection of its own, so a locked attempt leaves nothing behind. */
+export async function saveSpeakerProfile(input: SpeakerProfileWrite) {
+    return runWithSqliteBusyRetry(() =>
+        withVoiceprintsWriteTransaction((tx) => writeSpeakerProfile(tx, input)),
+    );
+}
+
 /**
- * Links the given labels to one profile, or clears their names when no profile
- * is given. Returns the speaker map the transcript now uses.
+ * Saves the profile and links the given labels to it in one transaction, or
+ * clears their names when no profile is given. Returns the speaker map the
+ * transcript now uses.
  *
- * Only existing rows are updated, so a recording that is being deleted is
- * never written back.
+ * Only existing speaker rows are updated, so a recording that is being deleted
+ * is never written back.
  */
 export async function applySpeakerProfileToRecording(input: {
     recordingId: string;
     rawLabels: string[];
-    profileId: string | null;
+    profile: SpeakerProfileWrite | null;
     /** Keep the labels unnamed even though the provider recognized them. */
     dismissSuggestion?: boolean;
-}): Promise<Record<string, string>> {
-    const displayName = await runWithSqliteBusyRetry(() =>
+}) {
+    const profile = await runWithSqliteBusyRetry(() =>
         withVoiceprintsWriteTransaction(async (tx) => {
-            const updated = await tx
+            const saved = input.profile
+                ? await writeSpeakerProfile(tx, input.profile)
+                : null;
+            const linked = await tx
                 .update(recordingSpeakers)
                 .set({
-                    matchedProfileId: input.profileId,
+                    matchedProfileId: saved?.id ?? null,
                     updatedAt: new Date(),
                 })
                 .where(
@@ -332,23 +403,14 @@ export async function applySpeakerProfileToRecording(input: {
                 )
                 .returning({ rawLabel: recordingSpeakers.rawLabel });
 
-            if (updated.length !== input.rawLabels.length) {
+            if (linked.length !== input.rawLabels.length) {
                 throw new SpeakerLabelNotFoundError();
             }
-            if (!input.profileId) {
-                return null;
-            }
-
-            const [profile] = await tx
-                .select({ displayName: speakerProfiles.displayName })
-                .from(speakerProfiles)
-                .where(eq(speakerProfiles.id, input.profileId))
-                .limit(1);
-            return profile?.displayName ?? null;
+            return saved;
         }),
     );
 
-    return runWithSqliteBusyRetry(() =>
+    const speakerMap = await runWithSqliteBusyRetry(() =>
         withShardWriteTransaction("transcripts", async (client) => {
             const tx = drizzle(client);
             const [transcription] = await tx
@@ -374,8 +436,8 @@ export async function applySpeakerProfileToRecording(input: {
                 ),
             };
             for (const rawLabel of input.rawLabels) {
-                if (displayName) {
-                    nextSpeakerMap[rawLabel] = displayName;
+                if (profile) {
+                    nextSpeakerMap[rawLabel] = profile.displayName;
                 } else if (input.dismissSuggestion) {
                     nextSpeakerMap[rawLabel] = "";
                 } else {
@@ -390,33 +452,6 @@ export async function applySpeakerProfileToRecording(input: {
             return nextSpeakerMap;
         }),
     );
-}
 
-export async function createSpeakerProfile(
-    userId: string,
-    displayName: string,
-    voiceprintRef?: string | null,
-) {
-    const normalizedName = displayName.trim();
-    const normalizedVoiceprintRef = voiceprintRef?.trim() || null;
-    const [profile] = await db
-        .insert(speakerProfiles)
-        .values({
-            userId,
-            displayName: normalizedName,
-            voiceprintRef: normalizedVoiceprintRef,
-        })
-        .onConflictDoUpdate({
-            target: [speakerProfiles.userId, speakerProfiles.displayName],
-            // Reusing a name must not drop the voiceprint it already has.
-            set: {
-                ...(normalizedVoiceprintRef
-                    ? { voiceprintRef: normalizedVoiceprintRef }
-                    : {}),
-                updatedAt: new Date(),
-            },
-        })
-        .returning();
-
-    return profile;
+    return { profile, speakerMap };
 }
