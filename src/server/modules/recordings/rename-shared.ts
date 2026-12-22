@@ -9,13 +9,24 @@ import {
 
 export type RenameableRecording = typeof recordings.$inferSelect;
 
+export type RecordingRenameErrorCode =
+    | "title-generation-unavailable"
+    | "title-generation-failed"
+    | "transcript-missing";
+
 export class RecordingRenameError extends Error {
     readonly status: number;
+    readonly code: RecordingRenameErrorCode | null;
 
-    constructor(message: string, status: number) {
+    constructor(
+        message: string,
+        status: number,
+        code: RecordingRenameErrorCode | null = null,
+    ) {
         super(message);
         this.name = "RecordingRenameError";
         this.status = status;
+        this.code = code;
     }
 }
 

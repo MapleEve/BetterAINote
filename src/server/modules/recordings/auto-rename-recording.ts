@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { transcriptions } from "@/db/schema/transcripts";
-import { generateTitleFromTranscription } from "@/server/modules/title-generation/generate-title";
+import { generateTitleForTranscription } from "@/server/modules/title-generation/generate-title";
 import {
     applyRecordingRename,
     assertRecordingCanRenameLocally,
@@ -58,18 +58,33 @@ export async function autoRenameRecording(
         throw new RecordingRenameError(
             "No transcript available for AI rename",
             400,
+            "transcript-missing",
         );
     }
 
-    const title = await generateTitleFromTranscription(
+    const generated = await generateTitleForTranscription(
         userId,
         transcription.text,
         formatTitleGenerationMetadata(recording),
     );
 
-    if (!title) {
-        throw new RecordingRenameError("Failed to generate filename", 500);
+    if (generated.status === "unconfigured") {
+        throw new RecordingRenameError(
+            "AI rename service is not configured",
+            409,
+            "title-generation-unavailable",
+        );
     }
+
+    if (generated.status !== "generated") {
+        throw new RecordingRenameError(
+            "Failed to generate filename",
+            502,
+            "title-generation-failed",
+        );
+    }
+
+    const title = generated.title;
 
     const shouldApply = options.apply ?? true;
     if (shouldApply) {
