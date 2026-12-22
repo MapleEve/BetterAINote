@@ -187,16 +187,18 @@ export function LoginForm({
                     </CardHeader>
                     <CardContent className="flex flex-col items-center text-center">
                         <Image
-                            className="mb-4 size-9"
+                            className="mt-6 mb-3.5 size-9"
                             src="/assets/logo-mark-steel.svg"
                             alt=""
                             width={36}
                             height={36}
                             unoptimized
-                        />{" "}
-                        <CardTitle>{title}</CardTitle>
-                        <CardDescription>{subtitle}</CardDescription>
-                        <FieldGroup className="mx-auto w-full max-w-xs">
+                        />
+                        <CardTitle className="mb-1 text-lg">{title}</CardTitle>
+                        <CardDescription className="mb-4.5 text-xs">
+                            {subtitle}
+                        </CardDescription>
+                        <FieldGroup className="mx-auto w-full max-w-xs gap-3">
                             <Field>
                                 <FieldLabel htmlFor="email" className="sr-only">
                                     {t("auth.email")}

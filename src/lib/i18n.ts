@@ -85,7 +85,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             title: "上手 / Onboarding · 4 步",
             summary: "连接来源 → 选默认转写 → 设置说话人档案 → 完成",
             stepTitle: "第 {step} 步 · {title}",
-            progress: "配置进度：{step}",
             stepNav: "上手步骤",
             back: "返回",
             skip: "跳过",
@@ -1071,7 +1070,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             summary:
                 "Connect a source → Choose default transcripts → Add a speaker → Finish",
             stepTitle: "Step {step} · {title}",
-            progress: "Setup progress: {step}",
             stepNav: "Setup steps",
             back: "Back",
             skip: "Skip",

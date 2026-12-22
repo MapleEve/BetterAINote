@@ -20,7 +20,6 @@ import {
     FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import { Select } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DataSourceFieldControl } from "@/features/data-sources/data-source-field-control";
@@ -253,7 +252,6 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
 
     const visibleStep = activeStep;
     const visibleStepIndex = getStepIndex(visibleStep);
-    const progressPct = [25, 40, 75, 100][visibleStepIndex] ?? 25;
     const selectedAuthModeLabel = getSourceAuthModeDisplayLabel(
         currentDraft.authMode,
         language,
@@ -503,13 +501,6 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                     className="overflow-hidden rounded-xl border border-border bg-background p-5"
                     ref={stepPanelRef}
                 >
-                    <Progress
-                        aria-label={t("onboarding.progress", {
-                            step: visibleStepTitle,
-                        })}
-                        className="mb-3.5"
-                        value={progressPct}
-                    />
                     <nav aria-label={t("onboarding.stepNav")}>
                         <ol className="mb-3.5 flex list-none gap-1.5 p-0">
                             {ONBOARDING_STEPS.map((step, index) => {
@@ -540,18 +531,20 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                         </ol>
                     </nav>
                     <header className="grid auto-rows-min gap-0 p-0">
-                        <h2
-                            className="text-sm font-semibold text-foreground"
+                        <CardTitle
+                            aria-level={2}
+                            role="heading"
+                            className="mb-0.5 text-sm font-semibold text-foreground"
                             id="onboarding-step-title"
                         >
                             {visibleStepTitle}
-                        </h2>
-                        <p
+                        </CardTitle>
+                        <CardDescription
                             className="mb-3.5 text-xs text-muted-foreground"
                             id="onboarding-step-description"
                         >
                             {t(`onboarding.steps.${visibleStep}.hint`)}
-                        </p>
+                        </CardDescription>
                     </header>
                     <CardContent className="flex flex-col gap-3 p-0">
                         {isRestoring ? (
@@ -1050,9 +1043,9 @@ export function TranscriptionStep({
                 })}
             </ToggleGroup>
             {options.some((option) => !option.connected) ? (
-                <p className="mt-2 text-xs text-muted-foreground">
+                <div className="mt-2 text-xs text-muted-foreground">
                     {t("onboarding.transcription.connectFirst")}
-                </p>
+                </div>
             ) : null}
             <fieldset
                 aria-label={t("onboarding.transcription.actions")}

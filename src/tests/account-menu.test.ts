@@ -9,6 +9,7 @@ type ItemProps = {
 };
 
 const mocks = vi.hoisted(() => ({
+    closeMenu: undefined as unknown,
     items: new Map<string, unknown>(),
     openBrowserPage: vi.fn(),
     signOut: vi.fn(),
@@ -26,7 +27,13 @@ vi.mock("@/components/ui/dropdown-menu", () => {
         React.createElement("div", null, children);
     return {
         DropdownMenu: passthrough,
-        DropdownMenuContent: passthrough,
+        DropdownMenuContent: (props: {
+            children?: React.ReactNode;
+            onCloseAutoFocus?: unknown;
+        }) => {
+            mocks.closeMenu = props.onCloseAutoFocus;
+            return React.createElement("div", null, props.children);
+        },
         DropdownMenuGroup: passthrough,
         DropdownMenuItem: (props: ItemProps) => {
             mocks.items.set(String(props["data-control"]), props);
@@ -75,7 +82,16 @@ describe("account menu", () => {
         expect(html).toContain('aria-label="打开账号菜单"');
         expect(html).toContain("Mei Lin");
         expect(html).toContain("mei@example.com");
+
+        // Closing the menu gives the focus back unless settings take it.
+        const closeMenu = mocks.closeMenu as (event: unknown) => void;
+        const preventDefault = vi.fn();
+        closeMenu({ preventDefault });
+        expect(preventDefault).not.toHaveBeenCalled();
         select("dashboard-settings");
+        expect(onOpenSettings).not.toHaveBeenCalled();
+        closeMenu({ preventDefault });
+        expect(preventDefault).toHaveBeenCalledOnce();
         expect(onOpenSettings).toHaveBeenCalledOnce();
     });
 

@@ -91,9 +91,13 @@ export function AccountMenu({
                 className="w-56"
                 data-menu="dashboard-account"
                 onCloseAutoFocus={(event) => {
-                    // The settings dialog takes the focus and returns it.
-                    if (openingSettingsRef.current) event.preventDefault();
+                    if (!openingSettingsRef.current) return;
                     openingSettingsRef.current = false;
+                    // The settings dialog takes the focus and returns it. It
+                    // opens once the menu is gone; a menu that is still
+                    // closing would swallow the dialog's Escape.
+                    event.preventDefault();
+                    onOpenSettings();
                 }}
             >
                 <DropdownMenuLabel className="grid gap-0.5">
@@ -114,7 +118,6 @@ export function AccountMenu({
                         disabled={isSigningOut}
                         onSelect={() => {
                             openingSettingsRef.current = true;
-                            onOpenSettings();
                         }}
                     >
                         <Settings aria-hidden="true" />
