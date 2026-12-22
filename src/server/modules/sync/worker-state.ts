@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { syncWorkerState } from "@/db/schema/core";
 import { env } from "@/lib/env";
@@ -155,6 +155,25 @@ export async function getSyncWorkerStateForUser(userId: string) {
         .limit(1);
 
     return state ?? null;
+}
+
+/**
+ * Whether a worker has reported in recently. The worker only writes heartbeats
+ * for users with a syncable source but runs index jobs for everyone, so the
+ * latest heartbeat of any user counts.
+ */
+export async function hasLiveSyncWorker(now = new Date()) {
+    const [state] = await db
+        .select({ lastHeartbeatAt: syncWorkerState.lastHeartbeatAt })
+        .from(syncWorkerState)
+        .orderBy(desc(syncWorkerState.lastHeartbeatAt))
+        .limit(1);
+
+    return Boolean(
+        state?.lastHeartbeatAt &&
+            now.getTime() - state.lastHeartbeatAt.getTime() <=
+                SYNC_WORKER_HEARTBEAT_MAX_AGE_MS,
+    );
 }
 
 export async function requestManualSyncForUser(userId: string): Promise<void> {

@@ -224,6 +224,21 @@ export async function enqueueTranscriptionJobs(
                         eq(transcriptionJobFinalizations.jobId, existing.id),
                     );
             } else {
+                // The recording may have been deleted since the caller
+                // listed it; that must not fail the rest of the batch.
+                const [recording] = await transaction
+                    .select({ id: recordings.id })
+                    .from(recordings)
+                    .where(
+                        and(
+                            eq(recordings.id, recordingId),
+                            eq(recordings.userId, userId),
+                        ),
+                    )
+                    .limit(1);
+                if (!recording) {
+                    continue;
+                }
                 await transaction.insert(transcriptionJobs).values({
                     userId,
                     recordingId,

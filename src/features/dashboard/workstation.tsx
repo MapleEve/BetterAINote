@@ -55,6 +55,7 @@ import {
     countPendingActivityItems,
     getActivityPanelState,
     getExpiredActivityDismissals,
+    hasActivityProblem,
     isActivityWorkerDown,
 } from "@/features/dashboard/components/activity-overlay";
 import { DashboardRecordingPlayerControls } from "@/features/dashboard/components/dashboard-recording-player-controls";
@@ -95,6 +96,7 @@ import {
     applyRecordingTagCatalogToFacets,
     buildRecordingListQueryParams,
     getRecordingTimelineFilter,
+    hasRecordingListFilter,
     type RecordingListFacets,
     type RecordingListTimelineFilter,
     reconcileRecordingSelection,
@@ -114,6 +116,8 @@ import {
     type AiRenameState,
     aiRenameApplyStep,
     aiRenameFailureFromResponse,
+    isSameAiRenameSession,
+    nextTitleGenerationConfigured,
 } from "@/features/recordings/ai-rename-flow";
 import { AiRenamePreviewCard as AiRenamePreview } from "@/features/recordings/components/ai-rename-preview-card";
 import {
@@ -125,6 +129,7 @@ import {
     PlayerTagChip,
 } from "@/features/recordings/components/player-primitives";
 import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
+import { useDeleteLocalRecording } from "@/features/recordings/use-delete-local-recording";
 import { SettingsDialog } from "@/features/settings/components/settings-dialog";
 import { useDisplaySettingsStore } from "@/features/settings/display-settings-store";
 import { usePlaybackSettingsStore } from "@/features/settings/playback-settings-store";
@@ -164,7 +169,6 @@ import {
 } from "@/features/source-report/use-source-repull";
 import { type SyncWorkerErrorReason, useAutoSync } from "@/hooks/use-auto-sync";
 import { useRecordingPlayback } from "@/hooks/use-recording-playback";
-import { isTitleGenerationConfigured } from "@/lib/ai/title-generation-config";
 import {
     type DataSourceDisplayState,
     getSourceProviderLabel,
@@ -1426,6 +1430,7 @@ export function Workstation({
     user,
 }: WorkstationProps) {
     const confirm = useConfirmDialog();
+    const deleteLocalRecording = useDeleteLocalRecording();
     const { language, t } = useLanguage();
     const router = useBrowserRouteController();
     const { hasLoaded: displaySettingsLoaded, settings: displaySettings } =
@@ -1624,8 +1629,10 @@ export function Workstation({
         [],
     );
 
+    const searchResultRecordingIdRef = useRef<string | null>(null);
     const updateRequestedRecordingId = useCallback(
         (recordingId: string | null) => {
+            searchResultRecordingIdRef.current = null;
             requestedRecordingIdRef.current = recordingId;
             setRequestedRecordingId(recordingId);
             setMissingRequestedRecordingId(null);
@@ -1744,6 +1751,15 @@ export function Workstation({
         },
         [updateDashboardFilterState],
     );
+
+    const clearRecordingListFilters = useCallback(() => {
+        selectFavorite("all");
+        selectSource("all");
+        setQuery("");
+        setLibrarySearchFilter(null);
+        setTimelineFilter("all");
+        selectTagFilter("all");
+    }, [selectFavorite, selectSource, selectTagFilter]);
 
     useEffect(() => {
         const urlState = readRecordingListUrlState(window.location.search);
@@ -2040,7 +2056,17 @@ export function Workstation({
                 if (requestedId && requestedIdFound) {
                     updateRequestedRecordingId(null);
                 } else if (requestedId && payload.anchorPage === null) {
-                    settleMissingRequestedRecordingId(requestedId);
+                    if (
+                        searchResultRecordingIdRef.current === requestedId &&
+                        hasRecordingListFilter(params)
+                    ) {
+                        // Search covers the whole library, so the filters hide
+                        // this result: drop them and look for it again.
+                        searchResultRecordingIdRef.current = null;
+                        clearRecordingListFilters();
+                    } else {
+                        settleMissingRequestedRecordingId(requestedId);
+                    }
                 }
                 setSelectedId((currentId) =>
                     requestedId && !requestedIdFound
@@ -2064,6 +2090,7 @@ export function Workstation({
 
         return () => controller.abort();
     }, [
+        clearRecordingListFilters,
         displaySettingsLoaded,
         favorite,
         hydrated,
@@ -2650,7 +2677,7 @@ export function Workstation({
                             ),
                         })
                       : t("activityOverlay.status.waitingForAutoUpdate")
-                  : t("activityOverlay.status.autoUpdatePaused");
+                  : t("activityOverlay.status.manualCheckAvailable");
 
     const requestedRecordingMissing = Boolean(
         detailOpen &&
@@ -4212,16 +4239,15 @@ export function Workstation({
             .then((response) => (response.ok ? response.json() : null))
             .then((data: { titleGenerationApiKeySet?: boolean } | null) => {
                 if (!active) return;
-                // A failed refetch keeps the last known value.
                 setTitleGenerationConfigured((current) =>
-                    data
-                        ? isTitleGenerationConfigured(data)
-                        : (current ?? false),
+                    nextTitleGenerationConfigured(current, data),
                 );
             })
             .catch(() => {
                 if (active) {
-                    setTitleGenerationConfigured((current) => current ?? false);
+                    setTitleGenerationConfigured((current) =>
+                        nextTitleGenerationConfigured(current, null),
+                    );
                 }
             });
         return () => {
@@ -4411,6 +4437,7 @@ export function Workstation({
             setMoreOpen(false);
             setTagOpen(false);
             setAiOpen(false);
+            setDrawerOpen(false);
         }
         setSearchOpen(open);
     }
@@ -4419,6 +4446,13 @@ export function Workstation({
         setLibrarySearchFilter(filter);
         selectFavorite("all");
         applyListMode("timeline");
+    }
+
+    function openSearchResultRecording(recordingId: string) {
+        selectRecording(recordingId);
+        // The result can sit on another page: load the page that contains it.
+        updateRequestedRecordingId(recordingId);
+        searchResultRecordingIdRef.current = recordingId;
     }
 
     function dismissActivityItem(item: ActivityItem) {
@@ -4609,11 +4643,12 @@ export function Workstation({
     async function applyAiRename() {
         if (!selectedRecording || !aiPreviewTitle.trim()) return;
         const recordingId = selectedRecording.id;
-        const requestId = aiRequestIdRef.current;
-        // Same recording and same panel session as when the save started.
+        const session = { recordingId, requestId: aiRequestIdRef.current };
         const isCurrent = () =>
-            selectedRecordingIdRef.current === recordingId &&
-            aiRequestIdRef.current === requestId;
+            isSameAiRenameSession(session, {
+                recordingId: selectedRecordingIdRef.current,
+                requestId: aiRequestIdRef.current,
+            });
         const step = aiRenameApplyStep(aiState);
         if (step === "review") {
             setAiState("review");
@@ -4665,29 +4700,7 @@ export function Workstation({
         setMoreOpen(false);
         setTagOpen(false);
         setAiOpen(false);
-        const ok = await confirm({
-            title: t("recordingDetail.delete.title"),
-            description: t("recordingDetail.delete.description"),
-            warning: t("recordingDetail.delete.warning"),
-            confirmLabel: t("recordingDetail.delete.confirm"),
-            cancelLabel: t("common.cancel"),
-        });
-        if (!ok) return;
-        const response = await fetch(
-            `/api/recordings/${selectedRecording.id}`,
-            {
-                method: "DELETE",
-            },
-        );
-        if (!response.ok) {
-            toast.error(
-                await readResponseError(
-                    response,
-                    t("recordingDetail.delete.failed"),
-                ),
-            );
-            return;
-        }
+        if (!(await deleteLocalRecording(selectedRecording))) return;
         const deletedId = selectedRecording.id;
         setLiveRecordings((items) =>
             items.filter((item) => item.id !== deletedId),
@@ -4702,10 +4715,15 @@ export function Workstation({
             next.delete(deletedId);
             return next;
         });
-        setSelectedId("");
-        setMoreOpen(false);
+        // Continue with the next recording, or the previous one at the end.
+        const position = listEligibleRecordings.findIndex(
+            (item) => item.id === deletedId,
+        );
+        const neighbour =
+            listEligibleRecordings[position + 1] ??
+            listEligibleRecordings[position - 1];
+        setSelectedId(neighbour?.id ?? "");
         reloadRecordingListQuietly();
-        toast.success(t("recordingDetail.delete.success"));
     }
 
     /** Returns whether a transcription job is now queued or running. */
@@ -5462,7 +5480,7 @@ export function Workstation({
                             query={query}
                             onApplyFilter={applyLibrarySearchFilter}
                             onOpenChange={handleLibrarySearchOpenChange}
-                            onOpenRecording={selectRecording}
+                            onOpenRecording={openSearchResultRecording}
                             onQueryChange={setQuery}
                         />
                         <ActivityCenter
@@ -5472,6 +5490,7 @@ export function Workstation({
                             triggerRef={activityTriggerRef}
                             items={visibleActivityItems}
                             pendingCount={activityBadgeCount}
+                            hasProblem={hasActivityProblem(activityItems)}
                             panelState={getActivityPanelState(
                                 visibleActivityItems,
                                 syncButtonState,
@@ -6028,18 +6047,9 @@ export function Workstation({
                                                     size="sm"
                                                     type="button"
                                                     data-control="recording-list-clear-filters"
-                                                    onClick={() => {
-                                                        selectFavorite("all");
-                                                        selectSource("all");
-                                                        setQuery("");
-                                                        setLibrarySearchFilter(
-                                                            null,
-                                                        );
-                                                        setTimelineFilter(
-                                                            "all",
-                                                        );
-                                                        selectTagFilter("all");
-                                                    }}
+                                                    onClick={
+                                                        clearRecordingListFilters
+                                                    }
                                                 >
                                                     {t(
                                                         "recordingList.clearFilters",

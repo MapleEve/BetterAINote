@@ -1,3 +1,5 @@
+import { isTitleGenerationConfigured } from "@/lib/ai/title-generation-config";
+
 export type AiRenameState =
     | "loading"
     | "preview"
@@ -37,4 +39,31 @@ export function aiRenameApplyStep(
     if (state === "preview") return "review";
     if (state === "review") return "commit";
     return null;
+}
+
+/** One opening of the panel for one recording; regenerating starts another. */
+export type AiRenameSession = {
+    recordingId: string | null;
+    requestId: number;
+};
+
+/** Whether the panel is still the one a finished save was started from. */
+export function isSameAiRenameSession(
+    started: AiRenameSession,
+    current: AiRenameSession,
+) {
+    return (
+        started.recordingId === current.recordingId &&
+        started.requestId === current.requestId
+    );
+}
+
+/** `settings` is null when the refetch failed: keep the last known value. */
+export function nextTitleGenerationConfigured(
+    current: boolean | null,
+    settings: { titleGenerationApiKeySet?: boolean } | null,
+) {
+    return settings
+        ? isTitleGenerationConfigured(settings)
+        : (current ?? false);
 }

@@ -95,3 +95,24 @@ CREATE INDEX `source_artifact_segments_recording_idx` ON `source_artifact_segmen
 CREATE INDEX `source_artifact_segments_artifact_idx` ON `source_artifact_segments` (`source_artifact_id`);
 --> statement-breakpoint
 CREATE INDEX `source_artifact_segments_content_hash_idx` ON `source_artifact_segments` (`content_hash`);
+--> statement-breakpoint
+CREATE TABLE `deleted_recordings` (
+	`recording_id` text PRIMARY KEY NOT NULL,
+	`deleted_at` integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL
+);
+--> statement-breakpoint
+CREATE TRIGGER `transcriptions_deleted_recording_guard` BEFORE INSERT ON `transcriptions`
+WHEN EXISTS (SELECT 1 FROM `deleted_recordings` WHERE `recording_id` = NEW.`recording_id`)
+BEGIN SELECT RAISE(ABORT, 'recording was deleted'); END;
+--> statement-breakpoint
+CREATE TRIGGER `transcript_segments_deleted_recording_guard` BEFORE INSERT ON `transcript_segments`
+WHEN EXISTS (SELECT 1 FROM `deleted_recordings` WHERE `recording_id` = NEW.`recording_id`)
+BEGIN SELECT RAISE(ABORT, 'recording was deleted'); END;
+--> statement-breakpoint
+CREATE TRIGGER `source_artifacts_deleted_recording_guard` BEFORE INSERT ON `source_artifacts`
+WHEN EXISTS (SELECT 1 FROM `deleted_recordings` WHERE `recording_id` = NEW.`recording_id`)
+BEGIN SELECT RAISE(ABORT, 'recording was deleted'); END;
+--> statement-breakpoint
+CREATE TRIGGER `source_artifact_segments_deleted_recording_guard` BEFORE INSERT ON `source_artifact_segments`
+WHEN EXISTS (SELECT 1 FROM `deleted_recordings` WHERE `recording_id` = NEW.`recording_id`)
+BEGIN SELECT RAISE(ABORT, 'recording was deleted'); END;

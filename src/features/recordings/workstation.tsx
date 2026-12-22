@@ -76,6 +76,7 @@ import {
 } from "@/features/recordings/components/source-report-panel";
 import { SpeakerLabelEditor } from "@/features/recordings/components/speaker-label-editor";
 import { TranscriptionSection } from "@/features/recordings/components/transcription-section";
+import { useDeleteLocalRecording } from "@/features/recordings/use-delete-local-recording";
 import { useTitleGenerationSettingsStore } from "@/features/settings/title-generation-settings-store";
 import { isTitleGenerationConfigured } from "@/lib/ai/title-generation-config";
 import {
@@ -286,17 +287,6 @@ function applySpeakerMap(
     return result;
 }
 
-async function readResponseError(response: Response, fallback: string) {
-    try {
-        const data = (await response.json()) as { error?: unknown };
-        return typeof data.error === "string" && data.error.trim()
-            ? data.error
-            : fallback;
-    } catch {
-        return fallback;
-    }
-}
-
 function createTranscriptionSnapshot(
     transcription: Transcription | undefined,
     job: TranscriptionJob | undefined,
@@ -322,6 +312,7 @@ export function RecordingWorkstation({
 }: RecordingWorkstationProps) {
     const { language, t } = useLanguage();
     const confirm = useConfirmDialog();
+    const deleteLocalRecording = useDeleteLocalRecording();
     const router = useBrowserRouteController();
     const { settings: titleGenerationSettings } =
         useTitleGenerationSettingsStore();
@@ -1052,45 +1043,10 @@ export function RecordingWorkstation({
 
         setMoreOpen(false);
         moreTriggerRef.current?.focus({ preventScroll: true });
-        const confirmed = await confirm({
-            title: t("recordingDetail.delete.title"),
-            description: recording.upstreamDeleted
-                ? t("recordingDetail.delete.description")
-                : t("recordingDetail.delete.localOnlyDescription"),
-            warning: t("recordingDetail.delete.warning"),
-            confirmLabel: t("recordingDetail.delete.confirm"),
-            cancelLabel: t("common.cancel"),
-        });
-        if (!confirmed) {
-            return;
-        }
-
-        try {
-            const response = await fetch(`/api/recordings/${recording.id}`, {
-                method: "DELETE",
-            });
-            if (!response.ok) {
-                toast.error(
-                    await readResponseError(
-                        response,
-                        t("recording.deleteFailed"),
-                    ),
-                );
-                return;
-            }
-            toast.success(t("recording.deleteSuccess"));
+        if (await deleteLocalRecording(recording)) {
             navigateBrowserRoute(router, "/dashboard");
-        } catch {
-            toast.error(t("recording.deleteFailed"));
         }
-    }, [
-        confirm,
-        localDeleteAvailable,
-        recording.id,
-        recording.upstreamDeleted,
-        router,
-        t,
-    ]);
+    }, [deleteLocalRecording, localDeleteAvailable, recording, router]);
 
     const handleCopyLocalTranscript = useCallback(async () => {
         const copyText = localTranscriptCopyText;

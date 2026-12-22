@@ -32,6 +32,7 @@ import {
 } from "@/db/schema/core";
 import {
     librarySchema,
+    recordingDeletions,
     recordings,
     recordingTagAssignments,
     recordingTags,
@@ -97,6 +98,7 @@ const libraryTables = new Set([
     recordingTagAssignments,
     transcriptionJobs,
     transcriptionJobFinalizations,
+    recordingDeletions,
 ]);
 const transcriptTables = new Set([
     transcriptions,
@@ -560,6 +562,34 @@ export const searchDb = layout
           schema: searchSchema,
       })
     : ({} as ReturnType<typeof drizzle<typeof searchSchema>>);
+
+/**
+ * Runs raw statements in one write transaction on an owned client of a single
+ * content shard, so a purge and its deletion marker commit together.
+ */
+export async function withShardWriteTransaction<T>(
+    shard: "transcripts" | "voiceprints" | "search",
+    callback: (client: Client) => Promise<T>,
+) {
+    if (!layout) {
+        throw new Error("Database is unavailable");
+    }
+
+    const client = createClient({ url: resolveDatabaseUrl(layout[shard]) });
+    try {
+        await client.execute("BEGIN IMMEDIATE");
+        try {
+            const result = await callback(client);
+            await client.execute("COMMIT");
+            return result;
+        } catch (error) {
+            await client.execute("ROLLBACK").catch(() => undefined);
+            throw error;
+        }
+    } finally {
+        client.close();
+    }
+}
 
 function resolveDbForTable(table: unknown) {
     if (coreTables.has(table as never)) {

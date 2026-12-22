@@ -1,11 +1,12 @@
 import { and, eq, inArray, ne, notInArray, or } from "drizzle-orm";
 import { db } from "@/db";
+import { isDeletedRecordingWriteError } from "@/db/deleted-recordings";
 import {
     sourceConnections,
     syncWorkerState,
     userSettings,
 } from "@/db/schema/core";
-import { recordings } from "@/db/schema/library";
+import { recordingDeletions, recordings } from "@/db/schema/library";
 import { sourceArtifacts } from "@/db/schema/transcripts";
 import {
     canRecordingUsePrivateTranscribe,
@@ -29,6 +30,10 @@ import {
     resolveUniqueRecordingArchiveKey,
     uploadArchivedRecordingAudio,
 } from "@/lib/storage/recording-archive";
+import {
+    hashStorageKey,
+    isStorageKeyInUse,
+} from "@/server/modules/recordings/delete-recording";
 import { replaceSourceArtifactSegmentsForArtifact } from "@/server/modules/search/indexer";
 import { enqueueTranscriptionJobs } from "@/server/modules/transcription/jobs";
 import { isPersistedSyncWorkerRunning } from "./worker-state";
@@ -152,8 +157,31 @@ async function isAudioStorageKeyTaken(
             ),
         )
         .limit(1);
+    if (existing) {
+        return true;
+    }
 
-    return Boolean(existing);
+    // Never reuse the path of a deleted recording: its cleanup may still run
+    // and would remove the new file.
+    const [deleted] = await db
+        .select({ recordingId: recordingDeletions.recordingId })
+        .from(recordingDeletions)
+        .where(
+            eq(recordingDeletions.storageKeyHash, hashStorageKey(storageKey)),
+        )
+        .limit(1);
+    return Boolean(deleted);
+}
+
+/** Drops audio downloaded for a recording that was deleted meanwhile. */
+async function discardUnusedAudio(
+    storage: Awaited<ReturnType<typeof createUserStorageProvider>>,
+    userId: string,
+    storageKey: string,
+) {
+    if (!(await isStorageKeyInUse(userId, storageKey))) {
+        await storage.deleteOwnedFile(userId, storageKey);
+    }
 }
 
 function buildArtifactRows(
@@ -479,10 +507,22 @@ async function processSourceRecording(
         let status: "new" | "updated";
 
         if (existingRecording) {
-            await db
+            const [updated] = await db
                 .update(recordings)
                 .set(recordValues)
-                .where(eq(recordings.id, existingRecording.id));
+                .where(eq(recordings.id, existingRecording.id))
+                .returning({ id: recordings.id });
+            if (!updated) {
+                // Deleted locally while this sync was running.
+                if (hasAudio) {
+                    await discardUnusedAudio(
+                        storage,
+                        context.userId,
+                        downloaded.storagePath,
+                    );
+                }
+                return { status: "skipped" };
+            }
             recordingId = existingRecording.id;
             status = "updated";
         } else {
@@ -515,6 +555,9 @@ async function processSourceRecording(
                 }),
         };
     } catch (error) {
+        if (isDeletedRecordingWriteError(error)) {
+            return { status: "skipped" };
+        }
         console.error("Failed to sync source recording:", {
             provider: sourceRecording.sourceProvider,
             error: summarizeSyncError(error),

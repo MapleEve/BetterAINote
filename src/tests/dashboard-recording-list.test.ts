@@ -10,6 +10,7 @@ import {
     adaptRecordingListFacets,
     buildRecordingListQueryParams,
     getRecordingTimelineFilter,
+    hasRecordingListFilter,
     reconcileRecordingSelection,
     sortRecordings,
 } from "@/features/dashboard/recording-list-controller";
@@ -111,6 +112,40 @@ describe("dashboard recording list controller", () => {
                 favorites: { all: 24, tags: 6, transcribed: "x" },
             })?.favorites,
         ).toEqual({ all: 24, tags: 6, transcribed: 0 });
+    });
+
+    it("recognizes every query input that can hide a recording", () => {
+        const open = {
+            anchorRecordingId: "rec-1",
+            favorite: "all",
+            libraryFilter: null,
+            listMode: "timeline",
+            page: 3,
+            pageSize: 50,
+            query: "",
+            selectedTagFilter: "all",
+            sort: "newest",
+            source: "all",
+            timeline: "all",
+        } satisfies Parameters<typeof buildRecordingListQueryParams>[0];
+        const isFiltered = (changes: Partial<typeof open> | object) =>
+            hasRecordingListFilter(
+                buildRecordingListQueryParams({ ...open, ...changes }),
+            );
+
+        expect(isFiltered({})).toBe(false);
+        for (const changes of [
+            { source: "ticnote" },
+            { query: "weekly" },
+            { favorite: "transcribed" },
+            { libraryFilter: { label: "Alpha", type: "tag" } },
+            { libraryFilter: { label: "Alpha", type: "speaker" } },
+            { listMode: "tags", selectedTagFilter: "untagged" },
+            { listMode: "tags", selectedTagFilter: "tag:one" },
+            { timeline: "today" },
+        ]) {
+            expect(isFiltered(changes)).toBe(true);
+        }
     });
 
     it("serializes only the active list dimension and every real query input", () => {

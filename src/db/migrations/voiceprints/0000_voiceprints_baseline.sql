@@ -45,3 +45,12 @@ CREATE INDEX `recording_speakers_user_id_idx` ON `recording_speakers` (`user_id`
 CREATE INDEX `recording_speakers_recording_id_idx` ON `recording_speakers` (`recording_id`);
 --> statement-breakpoint
 CREATE UNIQUE INDEX `recording_speakers_recording_label_unique` ON `recording_speakers` (`recording_id`, `raw_label`);
+--> statement-breakpoint
+CREATE TABLE `deleted_recordings` (
+	`recording_id` text PRIMARY KEY NOT NULL,
+	`deleted_at` integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL
+);
+--> statement-breakpoint
+CREATE TRIGGER `recording_speakers_deleted_recording_guard` BEFORE INSERT ON `recording_speakers`
+WHEN EXISTS (SELECT 1 FROM `deleted_recordings` WHERE `recording_id` = NEW.`recording_id`)
+BEGIN SELECT RAISE(ABORT, 'recording was deleted'); END;

@@ -135,3 +135,13 @@ CREATE INDEX `search_index_jobs_entity_idx` ON `search_index_jobs` (`user_id`, `
 CREATE INDEX `search_index_jobs_user_progress_idx` ON `search_index_jobs` (`user_id`, `status`, `batch_id`);
 --> statement-breakpoint
 CREATE UNIQUE INDEX `search_index_jobs_idempotency_key_unique` ON `search_index_jobs` (`idempotency_key`);
+--> statement-breakpoint
+CREATE TRIGGER `search_documents_deleted_recording_guard` BEFORE INSERT ON `search_documents`
+WHEN EXISTS (SELECT 1 FROM `search_tombstones`
+	WHERE `user_id` = NEW.`user_id` AND `entity_type` = 'recording' AND `entity_id` = NEW.`recording_id`)
+BEGIN SELECT RAISE(ABORT, 'recording was deleted'); END;
+--> statement-breakpoint
+CREATE TRIGGER `search_chunks_deleted_recording_guard` BEFORE INSERT ON `search_chunks`
+WHEN EXISTS (SELECT 1 FROM `search_tombstones`
+	WHERE `user_id` = NEW.`user_id` AND `entity_type` = 'recording' AND `entity_id` = NEW.`recording_id`)
+BEGIN SELECT RAISE(ABORT, 'recording was deleted'); END;

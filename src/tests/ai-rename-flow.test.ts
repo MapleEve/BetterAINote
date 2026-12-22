@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
     aiRenameApplyStep,
     aiRenameFailureFromResponse,
+    isSameAiRenameSession,
+    nextTitleGenerationConfigured,
 } from "@/features/recordings/ai-rename-flow";
 
 describe("AI rename flow", () => {
@@ -30,5 +32,34 @@ describe("AI rename flow", () => {
         expect(aiRenameApplyStep("loading")).toBeNull();
         expect(aiRenameApplyStep("error")).toBeNull();
         expect(aiRenameApplyStep("unavailable")).toBeNull();
+    });
+
+    it("treats a save as stale once the panel was reopened or moved on", () => {
+        const started = { recordingId: "rec-1", requestId: 3 };
+        expect(isSameAiRenameSession(started, { ...started })).toBe(true);
+        expect(
+            isSameAiRenameSession(started, { ...started, requestId: 4 }),
+        ).toBe(false);
+        expect(
+            isSameAiRenameSession(started, {
+                ...started,
+                recordingId: "rec-2",
+            }),
+        ).toBe(false);
+    });
+
+    it("keeps the last known availability when settings cannot be refetched", () => {
+        expect(nextTitleGenerationConfigured(true, null)).toBe(true);
+        expect(nextTitleGenerationConfigured(null, null)).toBe(false);
+        expect(
+            nextTitleGenerationConfigured(true, {
+                titleGenerationApiKeySet: false,
+            }),
+        ).toBe(false);
+        expect(
+            nextTitleGenerationConfigured(false, {
+                titleGenerationApiKeySet: true,
+            }),
+        ).toBe(true);
     });
 });

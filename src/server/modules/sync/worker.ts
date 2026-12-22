@@ -1,9 +1,11 @@
 import { env } from "@/lib/env";
+import { processDueRecordingDeletions } from "@/server/modules/recordings/delete-recording";
 import { processPendingSearchIndexJobs } from "@/server/modules/search";
 import {
     processDueTranscriptionJobs,
     TRANSCRIPTION_JOB_POLL_MS,
 } from "@/server/modules/transcription/jobs";
+import { withSyncWorkerHeartbeat } from "./heartbeat";
 import {
     getUserSyncSchedules,
     hasSyncResultProgress,
@@ -26,6 +28,7 @@ class SyncWorker {
     private transcriptionInterval: NodeJS.Timeout | null = null;
     private inFlight = false;
     private transcriptionInFlight = false;
+    private deletionInFlight = false;
     private queuedTrigger = false;
     private readonly tickMs = Math.max(env.SYNC_WORKER_TICK_MS, 10000);
     private readonly transcriptionTickMs = TRANSCRIPTION_JOB_POLL_MS;
@@ -46,6 +49,8 @@ class SyncWorker {
 
         const runTranscription = (): void => {
             void this.runTranscriptionOnce();
+            // Separate from transcription, which can block for a long time.
+            void this.runDeletionsOnce();
         };
 
         runAndSchedule();
@@ -122,10 +127,15 @@ class SyncWorker {
                 manualTriggerRequestedAt: null,
             });
 
-            const summary = await syncDueUsers(startedAt, runnableSchedules);
-            const searchSummary = externalSyncRunning
-                ? { processed: 0, succeeded: 0, failed: 0 }
-                : await processPendingSearchIndexJobs();
+            const { summary, searchSummary } = await withSyncWorkerHeartbeat(
+                allUserIds,
+                async () => ({
+                    summary: await syncDueUsers(startedAt, runnableSchedules),
+                    searchSummary: externalSyncRunning
+                        ? { processed: 0, succeeded: 0, failed: 0 }
+                        : await processPendingSearchIndexJobs(),
+                }),
+            );
             const blockingErrors = summary.results.flatMap(
                 ({ result, userId }) =>
                     hasSyncResultProgress(result)
@@ -191,6 +201,24 @@ class SyncWorker {
                 this.queuedTrigger = false;
                 void this.runOnce();
             }
+        }
+    }
+
+    private async runDeletionsOnce(): Promise<void> {
+        if (this.deletionInFlight) return;
+
+        this.deletionInFlight = true;
+        try {
+            const summary = await processDueRecordingDeletions();
+            if (summary.processed > 0) {
+                console.info(
+                    `[worker] deletion cleanup done finished=${summary.finished}/${summary.processed}`,
+                );
+            }
+        } catch (error) {
+            console.error("[worker] deletion cleanup failed:", error);
+        } finally {
+            this.deletionInFlight = false;
         }
     }
 

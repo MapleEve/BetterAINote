@@ -2,6 +2,10 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { type Client, createClient } from "@libsql/client";
+import {
+    CREATE_DELETED_RECORDINGS_TABLE_SQL,
+    createDeletedRecordingGuardSql,
+} from "@/db/deleted-recordings";
 import { env } from "@/lib/env";
 import type {
     VoiceTranscribePayload,
@@ -168,13 +172,46 @@ async function ensureWordsDatabase() {
                         sql: "CREATE INDEX IF NOT EXISTS transcription_words_artifacts_user_id_idx ON transcription_words_artifacts (user_id)",
                         args: [],
                     },
+                    { sql: CREATE_DELETED_RECORDINGS_TABLE_SQL, args: [] },
+                    {
+                        sql: createDeletedRecordingGuardSql(
+                            "transcription_words_artifacts",
+                        ),
+                        args: [],
+                    },
                 ],
                 "write",
             );
-        })();
+        })().catch((error) => {
+            // Let the next call try again instead of failing until restart.
+            wordsDbReady = null;
+            throw error;
+        });
     }
 
     await wordsDbReady;
+}
+
+export async function purgeRecordingWordsArtifacts(recordingId: string) {
+    const client = getWordsClient();
+    if (!client) {
+        return;
+    }
+
+    await ensureWordsDatabase();
+    await client.batch(
+        [
+            {
+                sql: "INSERT OR IGNORE INTO deleted_recordings (recording_id) VALUES (?)",
+                args: [recordingId],
+            },
+            {
+                sql: "DELETE FROM transcription_words_artifacts WHERE recording_id = ?",
+                args: [recordingId],
+            },
+        ],
+        "write",
+    );
 }
 
 export async function persistTranscriptionWordsArtifact(params: {

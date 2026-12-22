@@ -181,7 +181,13 @@ describe("transcription jobs", () => {
     });
 
     it("enqueues unique new jobs atomically", async () => {
-        (db.select as Mock).mockReturnValue(mockWhereLimitSelect([]));
+        for (const recordingId of ["rec-1", "rec-2"]) {
+            (db.select as Mock)
+                .mockReturnValueOnce(mockWhereLimitSelect([]))
+                .mockReturnValueOnce(
+                    mockWhereLimitSelect([{ id: recordingId }]),
+                );
+        }
         const values = vi.fn().mockResolvedValue(undefined);
         (db.insert as Mock).mockReturnValue({
             values,

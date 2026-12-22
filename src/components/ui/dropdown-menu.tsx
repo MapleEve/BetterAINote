@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 const dropdownMenuContentVariants = {
     default: "",
-    glass: "w-[296px] max-w-[calc(100vw-24px)] p-1.5",
+    glass: "w-[296px] max-w-[calc(100vw-24px)] border-(--line-hairline) bg-(--bg-elevated) p-1.5 [box-shadow:var(--shadow-md)] dark:border-(--glass-border) dark:bg-[color-mix(in_srgb,var(--bg-elevated)_96%,transparent)]",
 } as const;
 
 const dropdownMenuItemDensities = {
