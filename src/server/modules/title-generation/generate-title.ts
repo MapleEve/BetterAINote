@@ -149,7 +149,7 @@ export async function generateTitleForTranscription(
     } catch (error) {
         console.error(
             "Error generating title:",
-            error instanceof Error ? error.name : "unknown",
+            error instanceof Error ? error.constructor.name : "unknown",
         );
         return { status: "failed" };
     }

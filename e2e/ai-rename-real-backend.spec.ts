@@ -484,7 +484,8 @@ for (const surface of ["dashboard", "standalone"] as const) {
             await expect(panel).toHaveAttribute("data-state", "preview");
             await expect(panel).toContainText(generated);
 
-            await apply.click();
+            // A double-click must stop at review instead of saving.
+            await apply.dblclick();
             await expect(panel).toHaveAttribute("data-state", "review");
             await expect(panel).toContainText(original);
             expect(saves).toBe(0);

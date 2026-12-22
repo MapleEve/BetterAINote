@@ -676,8 +676,8 @@ function TitleGenerationSettingsPanel({
         );
     }
 
-    // Reflect the saved settings, not the draft, so the banner matches what
-    // the AI rename action in recording detail will actually see.
+    // Reflect the settings store, not the unsaved draft, so typing alone does
+    // not hide the notice.
     const serviceConfigured = Boolean(
         settings.titleGenerationApiKeySet &&
             settings.titleGenerationModel?.trim(),

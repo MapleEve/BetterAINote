@@ -3989,6 +3989,8 @@ export function Workstation({
             window.clearTimeout(copyFeedbackTimerRef.current);
             copyFeedbackTimerRef.current = null;
         }
+        aiRequestIdRef.current += 1;
+        setAiOpen(false);
         setAiState("loading");
         setAiPreviewTitle("");
         setAiError("");
@@ -4238,9 +4240,12 @@ export function Workstation({
         }
     }, [detailMobileViewport, detailOpen]);
 
+    // Runs on mount and again whenever the settings dialog closes, so a service
+    // configured there is usable without a reload.
     useEffect(() => {
+        if (settingsOpen) return;
         let active = true;
-        fetch("/api/settings/title-generation")
+        fetch("/api/settings/title-generation", { cache: "no-store" })
             .then((response) => (response.ok ? response.json() : null))
             .then(
                 (
@@ -4264,7 +4269,7 @@ export function Workstation({
         return () => {
             active = false;
         };
-    }, []);
+    }, [settingsOpen]);
 
     useEffect(() => {
         if (!selectedRecordingId || titleGenerationConfigured === null) return;
@@ -4609,6 +4614,8 @@ export function Workstation({
 
     async function applyAiRename() {
         if (!selectedRecording || !aiPreviewTitle.trim()) return;
+        const recordingId = selectedRecording.id;
+        const isCurrent = () => selectedRecordingIdRef.current === recordingId;
         const step = aiRenameApplyStep(aiState);
         if (step === "review") {
             setAiState("review");
@@ -4619,7 +4626,7 @@ export function Workstation({
         setAiApplying(true);
         try {
             const response = await fetch(
-                `/api/recordings/${selectedRecording.id}/rename`,
+                `/api/recordings/${recordingId}/rename`,
                 {
                     method: "PATCH",
                     headers: { "Content-Type": "application/json" },
@@ -4631,28 +4638,26 @@ export function Workstation({
                     response,
                     t("recordingDetail.ai.writebackFailed"),
                 );
-                setAiError(error);
                 toast.error(error);
-                setAiState("review");
                 return;
             }
             setLiveRecordings((items) =>
                 items.map((item) =>
-                    item.id === selectedRecording.id
-                        ? { ...item, filename }
-                        : item,
+                    item.id === recordingId ? { ...item, filename } : item,
                 ),
             );
+            toast.success(t("recordingDetail.ai.applied"));
+            // The user may have moved on while this was saving.
+            if (!isCurrent()) return;
             setDraftTitle(filename);
             setAiOpen(false);
             setAiState("loading");
             setAiPreviewTitle("");
             setAiError("");
-            toast.success(t("recordingDetail.ai.applied"));
         } catch {
             toast.error(t("recordingDetail.ai.writebackFailed"));
         } finally {
-            setAiApplying(false);
+            if (isCurrent()) setAiApplying(false);
         }
     }
 

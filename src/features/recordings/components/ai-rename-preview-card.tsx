@@ -101,6 +101,9 @@ export function AiRenamePreviewCard({
                     }
 
                     event.preventDefault();
+                    if (isApplying) {
+                        return;
+                    }
                     onCancel();
                 }}
                 className={cn(
@@ -308,6 +311,13 @@ export function AiRenamePreviewCard({
                                 variant="outline"
                                 size="xs"
                                 className="shrink-0 text-[11.5px]"
+                                // Ignore the second click of a double-click so
+                                // it cannot confirm the review it just opened.
+                                onClickCapture={(event) => {
+                                    if (event.detail > 1) {
+                                        event.stopPropagation();
+                                    }
+                                }}
                                 onClick={onApply}
                                 disabled={isBusy || !canAct}
                                 aria-disabled={
