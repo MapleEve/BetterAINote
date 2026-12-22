@@ -256,6 +256,7 @@ function RegistryRow({
 }) {
     const [draft, setDraft] = useState<string | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const rowRef = useRef<HTMLLIElement>(null);
     const renameRef = useRef<HTMLButtonElement>(null);
     const wasEditingRef = useRef(false);
     const isEditing = draft !== null;
@@ -276,17 +277,23 @@ function RegistryRow({
     useEffect(() => {
         if (!isEditing) return;
         const cancelOnEscape = (event: KeyboardEvent) => {
-            if (event.key !== "Escape" || event.target !== inputRef.current) {
+            if (
+                event.key !== "Escape" ||
+                !(event.target instanceof Node) ||
+                !rowRef.current?.contains(event.target)
+            ) {
                 return;
             }
-            event.preventDefault();
             event.stopImmediatePropagation();
+            // Escape first dismisses the candidates of an input method.
+            if (event.isComposing || busy) return;
+            event.preventDefault();
             setDraft(null);
         };
         window.addEventListener("keydown", cancelOnEscape, true);
         return () =>
             window.removeEventListener("keydown", cancelOnEscape, true);
-    }, [isEditing]);
+    }, [busy, isEditing]);
 
     const save = async () => {
         if (draft === null || disabled || busy) return;
@@ -295,6 +302,7 @@ function RegistryRow({
 
     return (
         <li
+            ref={rowRef}
             aria-busy={busy}
             className="grid min-w-0 grid-cols-[32px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 rounded-[9px] border border-border bg-muted px-2.5 py-2 sm:grid-cols-[32px_minmax(0,1fr)_auto_auto]"
         >

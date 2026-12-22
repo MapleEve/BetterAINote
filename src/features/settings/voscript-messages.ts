@@ -5,17 +5,21 @@ import {
     PUBLIC_VOICEPRINT_SERVICE_ERROR,
 } from "@/lib/voice-transcribe/public-errors";
 
+const BETTERAINOTE_UNREACHABLE = {
+    en: "BetterAINote could not be reached. Check that it is running.",
+    zh: "无法连接 BetterAINote，请确认服务正在运行。",
+};
+
 /**
  * The settings and voiceprint routes answer with one fixed public message per
  * failure. Known ones are shown in the interface language; anything else is a
  * specific validation message and is shown as received.
  */
 const VOSCRIPT_MESSAGES: Record<string, { en: string; zh: string }> = {
-    // The browser's own message when BetterAINote itself cannot be reached.
-    "Failed to fetch": {
-        en: "BetterAINote could not be reached. Check that it is running.",
-        zh: "无法连接 BetterAINote，请确认服务正在运行。",
-    },
+    // How Chrome, Safari and Firefox report that BetterAINote is unreachable.
+    "Failed to fetch": BETTERAINOTE_UNREACHABLE,
+    "Load failed": BETTERAINOTE_UNREACHABLE,
+    "NetworkError when attempting to fetch resource.": BETTERAINOTE_UNREACHABLE,
     "Failed to fetch VoScript settings": {
         en: "VoScript settings could not be loaded. Try again.",
         zh: "VoScript 设置加载失败，请重试。",
