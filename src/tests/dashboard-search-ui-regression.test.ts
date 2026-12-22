@@ -10,6 +10,7 @@ import {
     countPendingActivityItems,
     getActivityPanelState,
     getExpiredActivityDismissals,
+    hasActivityProblem,
     WORKER_UNAVAILABLE_ACTIVITY_ID,
 } from "@/features/dashboard/components/activity-overlay";
 import type { PublicTranscriptionJob } from "@/lib/transcription/job-state";
@@ -409,6 +410,26 @@ describe("dashboard search semantic regression", () => {
         expect(getActivityPanelState(workerDown, "running")).toBe(
             "worker-down",
         );
+        expect(hasActivityProblem(workerDown)).toBe(true);
+        // A failed sync stays listed until the next one succeeds; it must not
+        // hide an outage that starts in the meantime.
+        expect(
+            buildActivityItems({
+                isAutoSyncing: false,
+                lastSyncResult: { success: false },
+                workerStatus: {
+                    healthy: false,
+                    isRunning: false,
+                    lastHeartbeatAt: new Date("2026-04-18T10:00:00.000Z"),
+                    manualTriggerRequestedAt: null,
+                    lastSummary: null,
+                },
+                liveJobs: new Map(),
+                resolvedRecordingIds: new Set(),
+                recordingNameById: new Map(),
+                t,
+            }).map((item) => item.id),
+        ).toEqual(["source-sync-error", WORKER_UNAVAILABLE_ACTIVITY_ID]);
         // Without any heartbeat the worker is not serving this user yet.
         expect(
             buildActivityItems({
@@ -448,6 +469,7 @@ describe("dashboard search semantic regression", () => {
             anchorRef: null,
             triggerRef: null,
             pendingCount: 0,
+            hasProblem: false,
             syncActionState: "idle" as const,
             syncBusy: false,
             itemActionStates: new Map(),
@@ -477,6 +499,29 @@ describe("dashboard search semantic regression", () => {
         expect(empty).toContain("activityOverlay.emptyBody");
         expect(empty).toContain("last update line");
         expect(empty).not.toContain("<ul");
+
+        // Dismissing every notice must not turn a failure into "all is well".
+        for (const props of [
+            { hasProblem: true },
+            {
+                status: {
+                    state: "error" as const,
+                    line: "update failed",
+                    sub: "retry later",
+                },
+            },
+        ]) {
+            const dismissed = renderToStaticMarkup(
+                createElement(ActivityCenter, {
+                    ...baseProps,
+                    ...props,
+                    items: [],
+                    panelState: "empty",
+                }),
+            );
+            expect(dismissed).toContain("activityOverlay.emptyTitle");
+            expect(dismissed).not.toContain("activityOverlay.emptyBody");
+        }
 
         const workerDown = renderToStaticMarkup(
             createElement(ActivityCenter, {
@@ -575,6 +620,7 @@ describe("dashboard search semantic regression", () => {
             triggerRef: null,
             items: [failedItem],
             pendingCount: 1,
+            hasProblem: true,
             panelState: "default",
             status: { state: "idle", line: "line", sub: "sub" },
             syncActionState: "idle",

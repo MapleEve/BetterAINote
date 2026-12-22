@@ -384,6 +384,54 @@ test("Activity and system banner render real SQLite worker states", async ({
     }
 });
 
+test("a dismissed sync result returns only with the next result", async ({
+    page,
+}) => {
+    // The page polls the worker state every 30s.
+    test.setTimeout(150_000);
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    const workerState = await snapshotWorkerState(userId);
+    const partialFailure = {
+        errorCount: 1,
+        newRecordings: 0,
+        removedRecordings: 0,
+        updatedRecordings: 0,
+    };
+
+    try {
+        await seedWorkerState(userId, { lastSummary: partialFailure });
+        await openDashboard(page);
+        await openActivity(page);
+        const panel = page.locator('[data-panel="dashboard-activity"]');
+        const item = activityItem(page, "部分来源更新失败");
+        await item
+            .getByRole("button", { name: "忽略 部分来源更新失败" })
+            .click();
+        await expect(item).toHaveCount(0);
+        await expect(panel).not.toContainText(
+            "来源同步与转写任务都在正常运行",
+        );
+
+        const statusPoll = () =>
+            page.waitForResponse(
+                (response) =>
+                    new URL(response.url()).pathname ===
+                        "/api/data-sources/sync" &&
+                    response.request().method() === "GET",
+                { timeout: 60_000 },
+            );
+        await statusPoll();
+        await expect(item).toHaveCount(0);
+
+        await seedWorkerState(userId, { lastSummary: partialFailure });
+        await statusPoll();
+        await expect(item).toBeVisible();
+    } finally {
+        await restoreWorkerState(userId, workerState);
+    }
+});
+
 test("Activity actions and banner actions use real dashboard manual-sync POSTs", async ({
     page,
 }) => {
