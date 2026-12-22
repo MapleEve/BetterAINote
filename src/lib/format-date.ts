@@ -41,6 +41,19 @@ export function formatCalendarDayShort(date: Date) {
     );
 }
 
+/** Recording lengths are stored in milliseconds. */
+export function formatRecordingDuration(durationMs: number) {
+    const seconds = Math.floor(durationMs / 1000);
+    if (!Number.isFinite(seconds) || seconds <= 0) return "00:00";
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+    if (hours > 0) {
+        return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+    return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 /** "5 minutes ago", or the date once it is a week old. */
 export function formatTimeAgo(
     date: Date | string,

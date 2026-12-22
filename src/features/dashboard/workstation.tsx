@@ -176,7 +176,7 @@ import {
     type DataSourceDisplayState,
     getSourceProviderLabel,
 } from "@/lib/data-sources/presentation";
-import { formatTimeAgo } from "@/lib/format-date";
+import { formatRecordingDuration, formatTimeAgo } from "@/lib/format-date";
 import type { UiLanguage } from "@/lib/i18n";
 import {
     refreshBrowserRoute,
@@ -742,19 +742,6 @@ function sourceReportSummaryLines(markdown: string) {
                 .replace(/^[-*]\s+/, ""),
         )
         .filter(Boolean);
-}
-
-function formatDuration(value: number) {
-    const seconds =
-        value > 10_000 ? Math.floor(value / 1000) : Math.floor(value);
-    if (!Number.isFinite(seconds) || seconds <= 0) return "00:00";
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    if (hours > 0) {
-        return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-    }
-    return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
 function formatSourceReportDate(value: string | null | undefined) {
@@ -2385,7 +2372,9 @@ export function Workstation({
                         entry.recording.sourceProvider,
                     );
                     return {
-                        durationLabel: formatDuration(entry.recording.duration),
+                        durationLabel: formatRecordingDuration(
+                            entry.recording.duration,
+                        ),
                         filename: entry.recording.filename,
                         id: entry.recording.id,
                         source: {
@@ -2734,7 +2723,7 @@ export function Workstation({
     const playerDurationValue =
         playbackDuration > 0
             ? playbackDuration
-            : (selectedRecording?.duration ?? 0);
+            : (selectedRecording?.duration ?? 0) / 1000;
     const selectedPlayerTag = selectedRecording?.tags[0] ?? null;
     const selectedPlayerStatus = selectedRecording
         ? getRecordingListStatus(
@@ -3060,7 +3049,7 @@ export function Workstation({
               sourceReportCopyField(
                   t("sourceReport.duration"),
                   selectedRecording
-                      ? formatDuration(selectedRecording.duration)
+                      ? formatRecordingDuration(selectedRecording.duration)
                       : "--",
               ),
               sourceSummaryText ? "" : null,
@@ -7085,7 +7074,7 @@ export function Workstation({
                                                                 count: sourceReportSegmentCount,
                                                                 duration:
                                                                     selectedRecording
-                                                                        ? formatDuration(
+                                                                        ? formatRecordingDuration(
                                                                               selectedRecording.duration,
                                                                           )
                                                                         : "--",
@@ -7292,7 +7281,7 @@ export function Workstation({
                                                                 valueFormat="mono"
                                                             >
                                                                 {selectedRecording
-                                                                    ? formatDuration(
+                                                                    ? formatRecordingDuration(
                                                                           selectedRecording.duration,
                                                                       )
                                                                     : "--"}
