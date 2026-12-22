@@ -410,7 +410,7 @@ const AI_RENAME_PREVIEW_FEATURE_OWNER_CLASS_SNIPPETS = [
     {
         label: "review",
         snippets: [
-            "mt-1.5 mb-0.5 flex flex-col gap-1.5",
+            "my-1.5 flex flex-col gap-1.5",
             "rounded-lg border border-border bg-muted",
             "text-muted-foreground line-through decoration-muted-foreground",
             "text-foreground",
@@ -419,7 +419,7 @@ const AI_RENAME_PREVIEW_FEATURE_OWNER_CLASS_SNIPPETS = [
     {
         label: "actions",
         snippets: [
-            "min-h-12 gap-1.5 border-t border-border bg-muted",
+            "min-h-[47px] gap-1.5 border-t border-border bg-muted",
             "px-3.5 py-2.5 !pt-2.5",
             'variant="outline"',
         ],
