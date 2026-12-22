@@ -702,6 +702,8 @@ interface TranscriptionFinalizationPayload {
     providerName: string;
     model: string;
     applyAttempts: number;
+    /** Set once an apply got past the title step, so replays skip it. */
+    titleGenerated: boolean;
 }
 
 function parseFinalizationPayload(
@@ -710,6 +712,7 @@ function parseFinalizationPayload(
     const payload = row.payload as {
         result?: TranscriptionResult;
         applyAttempts?: number;
+        titleGenerated?: boolean;
     } | null;
     if (!payload?.result || typeof payload.result.text !== "string") {
         return null;
@@ -722,6 +725,15 @@ function parseFinalizationPayload(
             typeof payload.applyAttempts === "number"
                 ? payload.applyAttempts
                 : 0,
+        titleGenerated: payload.titleGenerated === true,
+    };
+}
+
+function storedFinalizationPayload(payload: TranscriptionFinalizationPayload) {
+    return {
+        result: payload.result,
+        applyAttempts: payload.applyAttempts,
+        titleGenerated: payload.titleGenerated,
     };
 }
 
@@ -734,9 +746,17 @@ function parseFinalizationPayload(
 async function finalizeTranscriptionJob(
     job: ClaimedTranscriptionJob,
     controller: AbortController,
-    payload: Omit<TranscriptionFinalizationPayload, "applyAttempts">,
+    payload: Omit<
+        TranscriptionFinalizationPayload,
+        "applyAttempts" | "titleGenerated"
+    >,
 ) {
-    const stored = { result: payload.result, applyAttempts: 0 };
+    const initial: TranscriptionFinalizationPayload = {
+        ...payload,
+        applyAttempts: 0,
+        titleGenerated: false,
+    };
+    const stored = storedFinalizationPayload(initial);
     const recorded = await withLibraryWriteTransaction(async (transaction) => {
         const [owned] = await transaction
             .update(transcriptionJobs)
@@ -780,12 +800,7 @@ async function finalizeTranscriptionJob(
         return;
     }
 
-    await applyTranscriptionFinalization(
-        job,
-        controller,
-        { ...payload, applyAttempts: 0 },
-        { replay: false },
-    );
+    await applyTranscriptionFinalization(job, controller, initial);
 }
 
 async function stillOwnsJob(job: ClaimedTranscriptionJob) {
@@ -801,7 +816,6 @@ async function applyTranscriptionFinalization(
     job: ClaimedTranscriptionJob,
     controller: AbortController,
     payload: TranscriptionFinalizationPayload,
-    options: { replay: boolean },
 ) {
     if (!(await stillOwnsJob(job))) {
         return;
@@ -809,7 +823,8 @@ async function applyTranscriptionFinalization(
 
     // Shard writes are keyed by recording and overwrite in place, so replaying
     // the same payload converges on the same transcript, segments and speakers.
-    // The external title model only runs on the first apply.
+    // Ownership is re-checked before every shard write, and the external title
+    // model runs until one apply has got past it.
     try {
         await withClaimHeartbeat(job, controller, () =>
             persistTranscriptionResult({
@@ -819,12 +834,17 @@ async function applyTranscriptionFinalization(
                 providerName: payload.providerName,
                 model: payload.model,
                 signal: controller.signal,
-                generateTitle: !options.replay,
+                isOwned: () => stillOwnsJob(job),
+                generateTitle: !payload.titleGenerated,
             }),
         );
     } catch (error) {
         if (controller.signal.aborted) {
             await releaseOwnedClaim(job);
+            return;
+        }
+        if (!(await stillOwnsJob(job))) {
+            // Another owner has the job now; leave the outbox to it.
             return;
         }
 
@@ -862,7 +882,12 @@ async function applyTranscriptionFinalization(
             }
             await transaction
                 .update(transcriptionJobFinalizations)
-                .set({ payload: { result: payload.result, applyAttempts } })
+                .set({
+                    payload: storedFinalizationPayload({
+                        ...payload,
+                        applyAttempts,
+                    }),
+                })
                 .where(eq(transcriptionJobFinalizations.jobId, job.id));
         });
         return;
@@ -871,6 +896,29 @@ async function applyTranscriptionFinalization(
     if (controller.signal.aborted) {
         await releaseOwnedClaim(job);
         return;
+    }
+
+    // The title step has run; a replay after this point must not repeat it.
+    if (!payload.titleGenerated) {
+        await withLibraryWriteTransaction(async (transaction) => {
+            const [owned] = await transaction
+                .select({ id: transcriptionJobs.id })
+                .from(transcriptionJobs)
+                .where(ownedBy(job))
+                .limit(1);
+            if (!owned) {
+                return;
+            }
+            await transaction
+                .update(transcriptionJobFinalizations)
+                .set({
+                    payload: storedFinalizationPayload({
+                        ...payload,
+                        titleGenerated: true,
+                    }),
+                })
+                .where(eq(transcriptionJobFinalizations.jobId, job.id));
+        });
     }
 
     const [savedTranscription] = await db
@@ -1000,9 +1048,7 @@ async function processTranscriptionJob(
             );
             return true;
         }
-        await applyTranscriptionFinalization(job, controller, payload, {
-            replay: true,
-        });
+        await applyTranscriptionFinalization(job, controller, payload);
         return true;
     }
 
