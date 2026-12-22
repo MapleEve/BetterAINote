@@ -602,6 +602,46 @@ describe("dashboard search semantic regression", () => {
         expect(onItemAction).toHaveBeenCalledWith(failedItem);
     });
 
+    it("offers a sync failure for retry again once the last retry finished", () => {
+        const renderAction = (syncActionState: "busy" | "done") =>
+            renderToStaticMarkup(
+                createElement(ActivityCenter, {
+                    t: makeTranslator(),
+                    open: true,
+                    anchorRef: null,
+                    triggerRef: null,
+                    pendingCount: 1,
+                    hasProblem: true,
+                    syncActionState,
+                    syncBusy: syncActionState === "busy",
+                    itemActionStates: new Map(),
+                    items: [
+                        {
+                            id: "source-sync-summary",
+                            tone: "warn",
+                            title: "Partly failed",
+                            body: "body",
+                            action: "sync",
+                        },
+                    ],
+                    panelState: "default",
+                    status: { state: "error", line: "line", sub: "sub" },
+                    onToggle: () => {},
+                    onClose: () => {},
+                    onSync: () => {},
+                    onItemAction: () => {},
+                    onOpenItem: () => {},
+                    onDismissItem: () => {},
+                }),
+            ).match(
+                /<button[^>]*data-control="dashboard-activity-action"[^>]*>/,
+            )?.[0];
+
+        expect(renderAction("busy")).toContain('disabled=""');
+        expect(renderAction("done")).toContain('data-state="idle"');
+        expect(renderAction("done")).not.toContain('disabled=""');
+    });
+
     it("shares Escape and pointer dismissal behavior across dashboard overlays", () => {
         const workstation = readSource("features/dashboard/workstation.tsx");
 

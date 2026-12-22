@@ -498,8 +498,9 @@ const SOURCE_DRAWER_FOCUSABLE_SELECTOR =
     'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 const DETAIL_FOCUSABLE_SELECTOR =
     'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
-// Tailwind's `max-[861px]` means "below 861px", which is this query's 860px.
-const MOBILE_DETAIL_MEDIA_QUERY = "(max-width: 860px)";
+// The same condition Tailwind emits for `max-[861px]`, so the script and the
+// styles switch together at every width, fractional ones included.
+const MOBILE_DETAIL_MEDIA_QUERY = "(width < 861px)";
 const DASHBOARD_WORKSTATION_SHELL_CLASS_NAME =
     "isolate grid h-screen min-h-[720px] grid-cols-[264px_1fr] [background:var(--dashboard-canvas)] transition-[grid-template-columns] duration-[320ms] ease-[var(--ease-out)] data-[sidebar-collapsed=true]:grid-cols-[56px_1fr] max-[861px]:h-auto max-[861px]:min-h-[100svh] max-[861px]:grid-cols-[minmax(0,1fr)] max-[861px]:overflow-x-clip";
 
@@ -1462,6 +1463,7 @@ export function Workstation({
     const [selectedId, setSelectedId] = useState(recordings[0]?.id ?? "");
     const selectedIdRef = useRef(selectedId);
     selectedIdRef.current = selectedId;
+    const firstListedIdRef = useRef("");
     const [requestedRecordingId, setRequestedRecordingId] = useState<
         string | null
     >(null);
@@ -1807,7 +1809,7 @@ export function Workstation({
                     urlState.recordingId ??
                     (window.matchMedia(MOBILE_DETAIL_MEDIA_QUERY).matches
                         ? currentId
-                        : ""),
+                        : firstListedIdRef.current),
             );
         };
 
@@ -2690,6 +2692,7 @@ export function Workstation({
                       : t("activityOverlay.status.waitingForAutoUpdate")
                   : t("activityOverlay.status.manualCheckAvailable");
 
+    firstListedIdRef.current = listEligibleRecordings[0]?.id ?? "";
     const requestedRecordingMissing = Boolean(
         detailOpen &&
             (missingRequestedRecordingId ||
@@ -3300,13 +3303,6 @@ export function Workstation({
         restoreDismissedActivity(["source-sync-error", "source-sync-success"]);
     }, [lastSyncResult, restoreDismissedActivity]);
     const lastSyncFinishedAt = workerStatus?.lastFinishedAt?.getTime();
-    // A later result can fail again; its item must offer the retry anew.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: a new result is the trigger
-    useEffect(() => {
-        setActivitySyncActionState((state) =>
-            state === "done" ? "idle" : state,
-        );
-    }, [lastSyncFinishedAt]);
     // biome-ignore lint/correctness/useExhaustiveDependencies: a finished sync is the trigger
     useEffect(() => {
         restoreDismissedActivity(["source-sync-summary"]);
