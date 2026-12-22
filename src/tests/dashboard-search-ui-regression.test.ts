@@ -1,7 +1,26 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import {
+    ActivityCenter,
+    buildActivityItems,
+    countPendingActivityItems,
+    getActivityPanelState,
+    WORKER_UNAVAILABLE_ACTIVITY_ID,
+} from "@/features/dashboard/components/activity-overlay";
+import type { PublicTranscriptionJob } from "@/lib/transcription/job-state";
+
+function makeTranslator() {
+    return (key: string, replacements?: Record<string, string | number>) =>
+        replacements
+            ? `${key}{${Object.entries(replacements)
+                  .map(([name, value]) => `${name}=${value}`)
+                  .join(",")}}`
+            : key;
+}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -313,77 +332,182 @@ describe("dashboard search semantic regression", () => {
     });
 
     it("keeps activity items derived from sync and transcription state", () => {
-        const workstation = readSource("features/dashboard/workstation.tsx");
+        const t = makeTranslator();
+        const items = buildActivityItems({
+            isAutoSyncing: true,
+            lastSyncResult: { success: false, error: "Plaud update failed" },
+            workerStatus: null,
+            liveJobs: new Map<string, PublicTranscriptionJob>([
+                [
+                    "rec-active",
+                    { status: "processing", remoteStatus: "transcribing" },
+                ],
+                ["rec-failed", { status: "failed", remoteStatus: null }],
+                [
+                    "rec-done",
+                    { status: "succeeded", remoteStatus: "completed" },
+                ],
+                ["rec-old", { status: "succeeded", remoteStatus: "completed" }],
+            ]),
+            resolvedRecordingIds: new Set(["rec-done"]),
+            recordingNameById: new Map([
+                ["rec-active", "Weekly sync"],
+                ["rec-failed", "Market review"],
+                ["rec-done", "Product review"],
+            ]),
+            t,
+        });
 
-        expect(workstation).toContain(
-            "const activityItems = useMemo<ActivityItem[]>(",
+        expect(items.map((item) => [item.id, item.tone, item.action])).toEqual([
+            ["source-sync-running", "loading", "sync"],
+            ["source-sync-error", "error", "sync"],
+            ["transcription-active-rec-active", "loading", "recording"],
+            ["transcription-failed-rec-failed", "warn", "retry-transcription"],
+            ["transcription-resolved-rec-done", "success", "recording"],
+        ]);
+        // Only jobs that finished during this visit surface as resolved.
+        expect(items.some((item) => item.recordingId === "rec-old")).toBe(
+            false,
         );
-        for (const activityCondition of [
-            "workerStatus?.isRunning || isAutoSyncing",
-            "workerStatus?.manualTriggerRequestedAt",
-            "lastSyncResult?.success === false",
-            "workerStatus && !workerStatus.healthy",
-            "lastSyncResult?.success",
-            "isActiveTranscriptionJob(job)",
-            'job.status === "failed"',
-        ]) {
-            expect(workstation).toContain(activityCondition);
-        }
-        expect(workstation).toContain(
-            "const runManualSync = useCallback(async () =>",
+        // The same state label key the recording list row uses.
+        expect(items[2]?.body).toBe(
+            "activityOverlay.items.transcriptionActive{status=transcriptionJobState.transcribingAudio}",
         );
-        expect(workstation).toContain(
-            "const visibleActivityItems = activityItems.filter",
-        );
-        expect(workstation).toContain("dismissedActivityIds.has(item.id)");
-        expect(workstation).toContain(
-            "const activityBadgeCount = visibleActivityItems.filter",
-        );
-        expect(workstation).toContain(
-            'item.tone === "error" || item.tone === "warn" || item.action',
-        );
-        expect(workstation).toContain(
-            "const activityPanelState = visibleActivityItems.some",
-        );
+        expect(
+            items.find((item) => item.tone === "success")?.dismissOnOpen,
+        ).toBe(true);
+        // Resolved notices are informational and do not count as pending.
+        expect(countPendingActivityItems(items)).toBe(4);
     });
 
-    it("keeps activity actions connected to sync, settings, and recordings", () => {
-        const workstation = readSource("features/dashboard/workstation.tsx");
+    it("keeps the four Activity Center panel states", () => {
+        const t = makeTranslator();
+        const workerDown = buildActivityItems({
+            isAutoSyncing: false,
+            lastSyncResult: null,
+            workerStatus: {
+                healthy: false,
+                isRunning: false,
+                lastHeartbeatAt: new Date("2026-04-18T10:00:00.000Z"),
+                manualTriggerRequestedAt: null,
+                lastSummary: null,
+            },
+            liveJobs: new Map(),
+            resolvedRecordingIds: new Set(),
+            recordingNameById: new Map(),
+            t,
+        });
 
-        const actionHandler = workstation.slice(
-            workstation.indexOf("async function runActivityAction"),
-            workstation.indexOf("function handleActivityItemKeyDown"),
+        expect(workerDown.map((item) => item.id)).toEqual([
+            WORKER_UNAVAILABLE_ACTIVITY_ID,
+        ]);
+        expect(workerDown[0]).toMatchObject({
+            title: "activityOverlay.items.workerDownTitle",
+            action: "settings",
+        });
+        expect(getActivityPanelState(workerDown, "running")).toBe(
+            "worker-down",
         );
-        expect(actionHandler).toContain('item.action === "sync"');
-        expect(actionHandler).toContain("runManualSync();");
-        expect(actionHandler).toContain('item.action === "settings"');
-        expect(actionHandler).toContain('openSettings("data-sources");');
-        expect(actionHandler).toContain("selectRecording(item.recordingId);");
-        expect(actionHandler).toContain("setActivityOpen(false);");
-        expect(workstation).toContain(
-            'event.key !== "Enter" && event.key !== " "',
-        );
-        expect(workstation).toContain("void runActivityAction(item);");
+        // Without any heartbeat the worker is not serving this user yet.
+        expect(
+            buildActivityItems({
+                isAutoSyncing: false,
+                lastSyncResult: null,
+                workerStatus: {
+                    healthy: false,
+                    isRunning: false,
+                    lastHeartbeatAt: null,
+                    manualTriggerRequestedAt: null,
+                    lastSummary: null,
+                },
+                liveJobs: new Map(),
+                resolvedRecordingIds: new Set(),
+                recordingNameById: new Map(),
+                t,
+            }),
+        ).toEqual([]);
+        expect(getActivityPanelState([], "running")).toBe("syncing");
+        expect(getActivityPanelState([], "queued")).toBe("syncing");
+        expect(getActivityPanelState([], "idle")).toBe("empty");
+        expect(
+            getActivityPanelState(
+                [{ id: "x", tone: "info", title: "t", body: "b" }],
+                "success",
+            ),
+        ).toBe("default");
     });
 
     it("renders activity as a dialog with status, list, and empty-state contracts", () => {
-        const workstation = readSource("features/dashboard/workstation.tsx");
+        const t = makeTranslator();
+        const baseProps = {
+            t,
+            open: true,
+            anchorRef: null,
+            triggerRef: null,
+            pendingCount: 0,
+            syncActionState: "idle" as const,
+            syncBusy: false,
+            itemActionStates: new Map(),
+            onToggle: () => {},
+            onClose: () => {},
+            onSync: () => {},
+            onItemAction: () => {},
+            onDismissItem: () => {},
+            status: {
+                state: "idle" as const,
+                line: "last update line",
+                sub: "next update sub",
+            },
+        };
 
-        expect(workstation).toContain('role="dialog"');
-        expect(workstation).toContain(
-            'aria-label={t("activityOverlay.title")}',
+        const empty = renderToStaticMarkup(
+            createElement(ActivityCenter, {
+                ...baseProps,
+                items: [],
+                panelState: "empty",
+            }),
         );
-        expect(workstation).toContain("<CardHeader");
-        expect(workstation).toContain("<CardContent");
-        expect(workstation).toContain("<Badge");
-        expect(workstation).toContain("activityPanelState");
-        expect(workstation).toContain("visibleActivityItems.length > 0");
-        expect(workstation).toContain("activityOverlay.emptyTitle");
-        expect(workstation).toContain("activityOverlay.emptyBody");
-        expect(workstation).toContain("aria-busy={syncButtonBusy}");
-        expect(workstation).toContain("disabled={syncButtonBusy}");
-        expect(workstation).toContain("aria-label={t(");
-        expect(workstation).toContain("activityOverlay.close");
+        expect(empty).toContain('role="dialog"');
+        expect(empty).toContain('aria-label="activityOverlay.title"');
+        expect(empty).toContain("activityOverlay.emptyTitle");
+        expect(empty).toContain("activityOverlay.emptyBody");
+        expect(empty).toContain("last update line");
+        expect(empty).not.toContain("<ul");
+
+        const workerDown = renderToStaticMarkup(
+            createElement(ActivityCenter, {
+                ...baseProps,
+                syncBusy: true,
+                pendingCount: 1,
+                items: [
+                    {
+                        id: WORKER_UNAVAILABLE_ACTIVITY_ID,
+                        tone: "error",
+                        title: "worker title",
+                        body: "worker body",
+                        action: "settings",
+                    },
+                ],
+                panelState: "worker-down",
+            }),
+        );
+        // System conditions override the last-update summary.
+        expect(workerDown).toContain("activityOverlay.status.workerDownLine");
+        expect(workerDown).not.toContain("last update line");
+        expect(workerDown).toContain("worker title");
+        expect(workerDown).toContain("activityOverlay.actions.viewSettings");
+        expect(workerDown).toContain('aria-busy="true"');
+        expect(workerDown).toMatch(/<output[^>]*data-state="error"/);
+
+        const syncing = renderToStaticMarkup(
+            createElement(ActivityCenter, {
+                ...baseProps,
+                items: [],
+                panelState: "syncing",
+            }),
+        );
+        expect(syncing).toContain("activityOverlay.status.syncingLine");
+        expect(syncing).toMatch(/<output[^>]*data-state="syncing"/);
     });
 
     it("shares Escape and pointer dismissal behavior across dashboard overlays", () => {

@@ -5,9 +5,11 @@ import type * as React from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 import { cn } from "@/lib/utils";
 
+// SOT toast: a short-lived pill centred at the bottom (32px offset, 8px gap,
+// 2.6s). Persistent conditions belong in a SystemBanner or inline alert.
 export function Toaster({ ...props }: ToasterProps) {
     const { theme = "system" } = useTheme();
-    const { style, className, ...restProps } = props;
+    const { style, className, toastOptions, ...restProps } = props;
 
     return (
         <Sonner
@@ -18,10 +20,28 @@ export function Toaster({ ...props }: ToasterProps) {
                     "--normal-bg": "var(--popover)",
                     "--normal-text": "var(--popover-foreground)",
                     "--normal-border": "var(--border)",
-                    "--border-radius": "var(--radius)",
+                    "--border-radius": "9999px",
                 } as React.CSSProperties
             }
             theme={theme as ToasterProps["theme"]}
+            position="bottom-center"
+            offset={32}
+            gap={8}
+            duration={2600}
+            toastOptions={{
+                ...toastOptions,
+                classNames: {
+                    ...toastOptions?.classNames,
+                    toast: cn(
+                        "min-h-9 w-auto gap-2 py-2 pr-3.5 pl-2.5 text-[12.5px] font-semibold shadow-lg",
+                        toastOptions?.classNames?.toast,
+                    ),
+                    icon: cn(
+                        "size-[22px] justify-center rounded-full",
+                        toastOptions?.classNames?.icon,
+                    ),
+                },
+            }}
             {...restProps}
         />
     );
