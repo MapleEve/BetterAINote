@@ -51,6 +51,20 @@ export function buildSearchRowsQuery(input: SearchRowsQueryInput) {
             AND d.deleted_at IS NULL
             AND d.entity_type IN (${sql.join(entityTypeSql, sql`, `)})
             ${exclusionSql}
+            -- A name bound to several recordings counts as one result.
+            AND NOT (
+                d.entity_type = 'speaker'
+                AND d.recording_id IS NOT NULL
+                AND EXISTS (
+                    SELECT 1
+                    FROM search_documents newer
+                    WHERE newer.user_id = d.user_id
+                        AND newer.entity_type = 'speaker'
+                        AND newer.recording_id IS NOT NULL
+                        AND newer.title = d.title
+                        AND (newer.sort_seq_ms, newer.rowid) > (d.sort_seq_ms, d.rowid)
+                )
+            )
             AND search_content_fts MATCH ${input.matchQuery}
             ${sql.join(phraseSql, sql` `)}
         ORDER BY rank ASC, d.sort_seq_ms DESC, c.chunk_index ASC

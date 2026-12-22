@@ -77,7 +77,7 @@ export function resolveTranscriptSpeakerName(
 
 /**
  * Segment counts by speaker name for each recording, leaving out placeholders
- * and speakers linked to a profile, which have a search entry of their own.
+ * and the names of linked profiles, which have a search entry of their own.
  */
 export async function loadUnlinkedSpeakerNames(
     userId: string,
@@ -109,7 +109,6 @@ export async function loadUnlinkedSpeakerNames(
         db
             .select({
                 recordingId: recordingSpeakers.recordingId,
-                rawLabel: recordingSpeakers.rawLabel,
                 displayName: speakerProfiles.displayName,
             })
             .from(recordingSpeakers)
@@ -127,9 +126,6 @@ export async function loadUnlinkedSpeakerNames(
             ),
     ]);
 
-    const linkedLabels = new Set(
-        links.map((link) => JSON.stringify([link.recordingId, link.rawLabel])),
-    );
     const linkedNames = new Set(
         links.map((link) =>
             JSON.stringify([link.recordingId, link.displayName.trim()]),
@@ -146,14 +142,6 @@ export async function loadUnlinkedSpeakerNames(
         );
         if (!name || PLACEHOLDER_SPEAKER.test(name)) continue;
         if (linkedNames.has(JSON.stringify([row.recordingId, name]))) continue;
-        if (
-            local &&
-            linkedLabels.has(
-                JSON.stringify([row.recordingId, row.rawSpeakerLabel?.trim()]),
-            )
-        ) {
-            continue;
-        }
 
         const counts = local ? localCounts : sourceCounts;
         const names = counts.get(row.recordingId) ?? new Map<string, number>();

@@ -400,6 +400,20 @@ describe("preview database foundation", () => {
                     batch_id: expect.stringMatching(/^index-version:/),
                 })),
             );
+
+            // A rebuild that failed for good has already removed the old rows.
+            for (const statement of [
+                "DELETE FROM search_documents",
+                "UPDATE search_index_jobs SET status = 'failed', attempts = 3 WHERE user_id = 'outdated'",
+                "UPDATE search_index_jobs SET status = 'completed' WHERE user_id = 'partly-outdated'",
+            ]) {
+                await client.execute(statement);
+            }
+            runMigrate(databasePath);
+            expect((await readJobs()).map((job) => job.status)).toEqual([
+                "pending",
+                "completed",
+            ]);
         } finally {
             client.close();
             rmSync(tempDir, { force: true, recursive: true });

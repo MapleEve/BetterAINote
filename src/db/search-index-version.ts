@@ -8,6 +8,16 @@
  */
 export const SEARCH_INDEX_VERSION = 2;
 
+/**
+ * A rebuild clears the old rows first, so a failed one leaves an incomplete
+ * index without any outdated row. Give it another chance on every start.
+ */
+export const RETRY_FAILED_SEARCH_INDEX_UPGRADES_SQL = `
+    UPDATE search_index_jobs
+    SET status = 'pending', attempts = 0
+    WHERE status = 'failed' AND action = 'rebuild' AND id LIKE 'index-version:%'
+`;
+
 export const ENQUEUE_OUTDATED_SEARCH_INDEX_REBUILDS_SQL = `
     INSERT INTO search_index_jobs (id, user_id, entity_type, entity_id, batch_id, action)
     SELECT

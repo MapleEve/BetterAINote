@@ -1,10 +1,11 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
     recordings,
     recordingTagAssignments,
     recordingTags,
 } from "@/db/schema/library";
+import { searchDocuments } from "@/db/schema/search";
 import { transcriptSegments } from "@/db/schema/transcripts";
 import { recordingSpeakers } from "@/db/schema/voiceprints";
 import {
@@ -188,14 +189,60 @@ async function loadTranscriptSpeakers(userId: string, results: SearchResult[]) {
     );
 }
 
+/** Where each name without a profile is heard, by name. */
+async function loadBoundSpeakerDetails(userId: string, names: string[]) {
+    const detailsByName = new Map<
+        string,
+        { recordingCount: number; segmentCount: number }
+    >();
+    if (names.length === 0) return detailsByName;
+
+    const documents = await db
+        .select({ recordingId: searchDocuments.recordingId })
+        .from(searchDocuments)
+        .where(
+            and(
+                eq(searchDocuments.userId, userId),
+                eq(searchDocuments.entityType, "speaker"),
+                isNotNull(searchDocuments.recordingId),
+                inArray(searchDocuments.title, names),
+            ),
+        );
+    const recordingIds = [
+        ...new Set(documents.flatMap((document) => document.recordingId ?? [])),
+    ];
+    const [existing, namesByRecordingId] = await Promise.all([
+        loadRecordings(userId, recordingIds),
+        loadUnlinkedSpeakerNames(userId, recordingIds),
+    ]);
+
+    for (const recordingId of existing.keys()) {
+        const segmentsByName = namesByRecordingId.get(recordingId);
+        for (const name of names) {
+            const segments = segmentsByName?.get(name);
+            if (segments === undefined) continue;
+            const details = detailsByName.get(name) ?? {
+                recordingCount: 0,
+                segmentCount: 0,
+            };
+            details.recordingCount += 1;
+            details.segmentCount += segments;
+            detailsByName.set(name, details);
+        }
+    }
+    return detailsByName;
+}
+
 export async function withResultDetails(
     userId: string,
     results: SearchResult[],
 ): Promise<Array<SearchResult & SearchResultDetails>> {
-    const boundSpeakers = results.filter(
-        (result) => result.entityType === "speaker" && result.recordingId,
+    const boundNames = results.flatMap((result) =>
+        result.entityType === "speaker" && result.recordingId && result.title
+            ? [result.title]
+            : [],
     );
-    const [recordingById, tagById, profileById, speakers, unlinkedNames] =
+    const [recordingById, tagById, profileById, speakers, boundByName] =
         await Promise.all([
             loadRecordings(userId, [
                 ...new Set(
@@ -211,15 +258,7 @@ export async function withResultDetails(
                 ),
             ),
             loadTranscriptSpeakers(userId, results),
-            boundSpeakers.length > 0
-                ? loadUnlinkedSpeakerNames(userId, [
-                      ...new Set(
-                          boundSpeakers.flatMap(
-                              (result) => result.recordingId ?? [],
-                          ),
-                      ),
-                  ])
-                : undefined,
+            loadBoundSpeakerDetails(userId, boundNames),
         ]);
 
     return results.map((result) => {
@@ -237,15 +276,27 @@ export async function withResultDetails(
             };
         }
         if (result.entityType === "speaker") {
-            return result.recordingId
+            // The indexed text also holds search terms; the title is the name.
+            const speaker = { ...result, speaker: result.title };
+            if (!result.recordingId) {
+                return { ...speaker, ...profileById.get(result.entityId) };
+            }
+            const bound = boundByName.get(result.title ?? "");
+            const recordingCount = bound?.recordingCount ?? 0;
+            // Heard in several recordings, the name narrows the list instead
+            // of opening one of them.
+            return recordingCount > 1
                 ? {
-                      ...result,
-                      recording,
-                      segmentCount: unlinkedNames
-                          ?.get(result.recordingId)
-                          ?.get(result.title ?? ""),
+                      ...speaker,
+                      recordingId: null,
+                      recordingCount,
+                      segmentCount: bound?.segmentCount,
                   }
-                : { ...result, ...profileById.get(result.entityId) };
+                : {
+                      ...speaker,
+                      recording,
+                      segmentCount: bound?.segmentCount,
+                  };
         }
         return { ...result, recording };
     });

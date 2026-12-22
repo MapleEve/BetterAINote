@@ -86,7 +86,7 @@ const SEARCH_RESULT_ICONS: Record<SearchResultType, LucideIcon> = {
     speaker: User,
     tag: Tag,
 };
-const MATCH_LEADING_CHARACTERS = 12;
+const MATCH_LEADING_CHARACTERS = 6;
 const NO_SEARCH_RESULTS: SearchResult[] = [];
 const LIBRARY_SEARCH_DIALOG_ID = "library-search-dialog";
 const LIBRARY_SEARCH_RESULTS_ID = "library-search-results";
@@ -131,7 +131,7 @@ function excerptAroundMatch(value: string, query: string) {
         .toLocaleLowerCase()
         .indexOf(query.trim().toLocaleLowerCase());
     const start = index - MATCH_LEADING_CHARACTERS;
-    return start > MATCH_LEADING_CHARACTERS ? `…${text.slice(start)}` : text;
+    return start > 2 ? `…${text.slice(start)}` : text;
 }
 
 function searchResultTitle(result: SearchResult, query: string, t: Translator) {
@@ -154,6 +154,7 @@ function searchResultTitle(result: SearchResult, query: string, t: Translator) {
     }
 
     return (
+        (result.entityType === "recording" && result.recording?.title) ||
         result.title ||
         result.body ||
         result.speaker ||
@@ -171,6 +172,11 @@ function countText(
     return t(`librarySearch.${key}${count === 1 ? "One" : ""}`, { count });
 }
 
+/** Sources without timing store every segment as 0 to 0. */
+function searchResultStartMs(result: SearchResult) {
+    return result.startMs || result.endMs ? (result.startMs ?? null) : null;
+}
+
 /** Facts for the second line. Whatever is unknown is left out. */
 function searchResultFacts(
     result: SearchResult,
@@ -178,6 +184,7 @@ function searchResultFacts(
     t: Translator,
 ) {
     const recording = result.recording;
+    const startMs = searchResultStartMs(result);
     if (result.entityType === "recording") {
         return [
             result.source && getSourceProviderLabel(result.source, language),
@@ -192,8 +199,8 @@ function searchResultFacts(
         return [
             result.speaker,
             recording?.title ?? result.title,
-            result.startMs != null &&
-                [result.startMs, result.endMs ?? result.startMs]
+            startMs !== null &&
+                [startMs, result.endMs ?? startMs]
                     .filter((value, index, all) => all.indexOf(value) === index)
                     .map(formatLibrarySearchTimestamp)
                     .join(" – "),
@@ -232,8 +239,9 @@ function searchResultTime(result: SearchResult) {
     if (result.entityType === "recording" && result.recording) {
         return formatCalendarDayShort(new Date(result.recording.startTime));
     }
-    return result.entityType === "transcript" && result.startMs != null
-        ? formatLibrarySearchTimestamp(result.startMs)
+    const startMs = searchResultStartMs(result);
+    return result.entityType === "transcript" && startMs !== null
+        ? formatLibrarySearchTimestamp(startMs)
         : null;
 }
 

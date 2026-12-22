@@ -21,6 +21,7 @@ let searchModule: typeof import("@/server/modules/search");
 let jobs: typeof import("@/server/modules/search/job-processor");
 let speakers: typeof import("@/server/modules/speakers");
 let speakerMap: typeof import("@/server/modules/recordings/speaker-map");
+let readModel: typeof import("@/server/modules/recordings/read-model");
 
 async function openShard(shard: (typeof SHARDS)[number]) {
     const client = createClient({
@@ -122,6 +123,7 @@ describe("search result details on real SQLite", () => {
         speakers = await import("@/server/modules/speakers");
         speakerMap = await import("@/server/modules/recordings/speaker-map");
 
+        readModel = await import("@/server/modules/recordings/read-model");
         await addRecording({
             id: "weekly",
             title: "产品周会",
@@ -165,6 +167,25 @@ describe("search result details on real SQLite", () => {
         await addTranscription("training", null, {
             speakerMap: { S0: { matchedName: "思齐" } },
             segments: [],
+        });
+        // One colleague without a profile, named by the source and locally.
+        for (let index = 0; index < 12; index += 1) {
+            const id = `daily-${index}`;
+            await addRecording({ id, title: `站会 ${index}`, source: "plaud" });
+            if (index === 0) {
+                await addSegments(id, "local", [["S0", "站会内容"]]);
+                await addTranscription(id, null, {
+                    speakerMap: { S0: { matchedName: "欧阳小梅" } },
+                    segments: [],
+                });
+            } else {
+                await addSegments(id, "source", [["欧阳小梅", "站会内容"]]);
+            }
+        }
+        await addRecording({
+            id: "one-on-one",
+            title: "欧阳小梅一对一沟通",
+            source: "plaud",
         });
         await addSegments(
             "foreign",
@@ -297,6 +318,33 @@ describe("search result details on real SQLite", () => {
         ).toEqual([]);
     });
 
+    it("offers a name heard in many recordings once, as a list filter", async () => {
+        const results = await searchModule.searchLibrary({
+            userId: "user-1",
+            query: "欧阳小梅",
+            limit: 8,
+        });
+        expect(results).toHaveLength(2);
+        expect(results).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ entityId: "one-on-one" }),
+                expect.objectContaining({
+                    entityType: "speaker",
+                    recordingId: null,
+                    recordingCount: 12,
+                    segmentCount: 12,
+                    speaker: "欧阳小梅",
+                }),
+            ]),
+        );
+
+        const filtered = await readModel.queryRecordingsForUser("user-1", {
+            includeTranscript: false,
+            speaker: "欧阳小梅",
+        });
+        expect(filtered.pagination.total).toBe(12);
+    });
+
     it("follows a renamed transcript speaker", async () => {
         await speakerMap.updateRecordingSpeakerMap("user-1", "weekly", {
             SPEAKER_01: "志远",
@@ -305,6 +353,20 @@ describe("search result details on real SQLite", () => {
         await drain();
         expect(await find("文丽")).toEqual([]);
         expect(await find("若琳")).toMatchObject([{ recordingId: "weekly" }]);
+    });
+
+    it("finds the name the transcript shows even if the label is linked to another", async () => {
+        await speakerMap.updateRecordingSpeakerMap("user-1", "weekly", {
+            SPEAKER_01: "志强",
+            SPEAKER_02: "若琳",
+        });
+        await drain();
+        expect(await find("志强")).toMatchObject([{ recordingId: "weekly" }]);
+        await speakerMap.updateRecordingSpeakerMap("user-1", "weekly", {
+            SPEAKER_01: "志远",
+            SPEAKER_02: "若琳",
+        });
+        await drain();
     });
 
     it("binds the name to its recording once the profile is deleted", async () => {
