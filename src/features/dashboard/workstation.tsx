@@ -96,6 +96,8 @@ import {
 } from "@/features/dashboard/filter-state";
 import {
     adaptRecordingListFacets,
+    applyRecordingTagAssignmentToFacets,
+    applyRecordingTagCatalogToFacets,
     buildRecordingListQueryParams,
     getRecordingTimelineFilter,
     type RecordingListFacets,
@@ -178,7 +180,10 @@ import {
 } from "@/lib/platform/browser-shell";
 import { writeBrowserClipboardText } from "@/lib/platform/clipboard";
 import { hasBrowserWindow } from "@/lib/platform/runtime";
-import type { RecordingTag } from "@/lib/recording-tags";
+import {
+    applyRecordingTagCatalog,
+    type RecordingTag,
+} from "@/lib/recording-tags";
 import {
     getTranscriptionJobDisplayState,
     isActiveTranscriptionJob,
@@ -2978,16 +2983,67 @@ export function Workstation({
     const aiUnavailableHint = aiUnavailableIsService
         ? t("recordingDetail.ai.serviceHint")
         : null;
+    const liveRecordingsRef = useRef(liveRecordings);
+    liveRecordingsRef.current = liveRecordings;
+    const availableTagsRef = useRef(availableTags);
+    availableTagsRef.current = availableTags;
     const applyDashboardRecordingTags = useCallback(
         (recordingId: string, tags: RecordingTag[]) => {
+            const previousTags =
+                liveRecordingsRef.current.find(
+                    (item) => item.id === recordingId,
+                )?.tags ?? [];
+            liveRecordingsRef.current = liveRecordingsRef.current.map((item) =>
+                item.id === recordingId ? { ...item, tags } : item,
+            );
             setLiveRecordings((items) =>
                 items.map((item) =>
                     item.id === recordingId ? { ...item, tags } : item,
                 ),
             );
+            const membershipChanged =
+                previousTags.length !== tags.length ||
+                previousTags.some(
+                    (tag) => !tags.some((next) => next.id === tag.id),
+                );
+            if (!membershipChanged) return;
+            if (
+                favorite === "tags" ||
+                (listMode === "tags" && selectedTagFilter !== "all")
+            ) {
+                setRecordingListRequestVersion((version) => version + 1);
+                return;
+            }
+            setRecordingFacets((facets) =>
+                applyRecordingTagAssignmentToFacets(facets, previousTags, tags),
+            );
         },
-        [],
+        [favorite, listMode, selectedTagFilter],
     );
+    const applyDashboardTagCatalog = useCallback((catalog: RecordingTag[]) => {
+        const removedTag = availableTagsRef.current.some(
+            (tag) => !catalog.some((next) => next.id === tag.id),
+        );
+        availableTagsRef.current = catalog;
+        setAvailableTags(catalog);
+        setLiveRecordings((items) =>
+            items.map((item) =>
+                item.tags.length === 0
+                    ? item
+                    : {
+                          ...item,
+                          tags: applyRecordingTagCatalog(item.tags, catalog),
+                      },
+            ),
+        );
+        if (removedTag) {
+            setRecordingListRequestVersion((version) => version + 1);
+            return;
+        }
+        setRecordingFacets((facets) =>
+            applyRecordingTagCatalogToFacets(facets, catalog),
+        );
+    }, []);
     const recordingNameById = useMemo(
         () =>
             new Map(
@@ -3545,17 +3601,17 @@ export function Workstation({
             })
                 .catch(() => {
                     if (!controller.signal.aborted) {
-                        // Leave the active set so a later retry can
-                        // resubscribe instead of staying silently busy.
+                        // The status request failed, not the job: drop the
+                        // stale snapshot instead of reporting a failed job, so
+                        // a later submission can resubscribe.
                         setLiveJobs((previous) => {
+                            if (!previous.has(recordingId)) return previous;
                             const next = new Map(previous);
-                            next.set(recordingId, {
-                                status: "failed",
-                                remoteStatus: null,
-                            });
+                            next.delete(recordingId);
                             return next;
                         });
-                        setRecordingRetxState(recordingId, "failed");
+                        setRecordingRetxState(recordingId, "idle");
+                        toast.error(t("transcription.statusUnavailable"));
                     }
                 })
                 .finally(() => {
@@ -3566,7 +3622,7 @@ export function Workstation({
                     }
                 });
         }
-    }, [activeTranscriptionRecordingIdsKey, setRecordingRetxState]);
+    }, [activeTranscriptionRecordingIdsKey, setRecordingRetxState, t]);
 
     useEffect(() => {
         const polls = transcriptionPollsRef.current;
@@ -4111,11 +4167,14 @@ export function Workstation({
     useEffect(() => {
         if (!tagOpen) return;
         let active = true;
-        fetch("/api/recording-tags")
-            .then((response) => (response.ok ? response.json() : null))
-            .then((data: { tags?: RecordingTag[] } | null) => {
+        fetch("/api/recording-tags", { cache: "no-store" })
+            .then((response) => {
+                if (!response.ok) throw new Error("Failed to load tags");
+                return response.json();
+            })
+            .then((data: { tags?: RecordingTag[] }) => {
                 if (!active) return;
-                setAvailableTags(data?.tags ?? []);
+                setAvailableTags(data.tags ?? []);
                 setTagLoadError("");
             })
             .catch(() => {
@@ -6936,7 +6995,7 @@ export function Workstation({
                                                 availableTags={availableTags}
                                                 loadError={tagLoadError || null}
                                                 onAvailableTagsChange={
-                                                    setAvailableTags
+                                                    applyDashboardTagCatalog
                                                 }
                                                 onRecordingTagsChange={
                                                     applyDashboardRecordingTags

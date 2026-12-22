@@ -291,4 +291,58 @@ describe("preview database foundation", () => {
             rmSync(tempDir, { force: true, recursive: true });
         }
     });
+
+    it("adds durable transcription claim columns and the finalization outbox to a legacy library shard", async () => {
+        const tempDir = mkdtempSync(
+            path.join(os.tmpdir(), "betterainote-claim-migration-"),
+        );
+        const databasePath = path.join(tempDir, "preview.db");
+        const layout = getDatabaseLayout(databasePath);
+        const claimColumns = [
+            "claim_token",
+            "claim_generation",
+            "claim_expires_at",
+            "claim_heartbeat_at",
+            "submission_key",
+            "submission_state",
+        ];
+
+        try {
+            runMigrate(databasePath);
+            expect(
+                await readColumnNames(layout.library, "transcription_jobs"),
+            ).toEqual(expect.arrayContaining(claimColumns));
+
+            const libraryClient = createClient({
+                url: pathToFileURL(layout.library).href,
+            });
+            try {
+                await libraryClient.execute(
+                    "DROP TABLE transcription_job_finalizations",
+                );
+                for (const column of claimColumns) {
+                    await libraryClient.execute(
+                        `ALTER TABLE transcription_jobs DROP COLUMN ${column}`,
+                    );
+                }
+            } finally {
+                await libraryClient.close();
+            }
+
+            runMigrate(databasePath);
+            runMigrate(databasePath);
+
+            expect(
+                await readColumnNames(layout.library, "transcription_jobs"),
+            ).toEqual(expect.arrayContaining(claimColumns));
+            expect(
+                await hasTable(
+                    layout.library,
+                    "transcription_job_finalizations",
+                ),
+            ).toBe(true);
+        } finally {
+            rmSync(tempDir, { force: true, recursive: true });
+        }
+    });
 });

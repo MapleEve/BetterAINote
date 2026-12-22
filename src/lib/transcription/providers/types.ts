@@ -83,6 +83,8 @@ export interface TranscriptionOptions {
     noRepeatNgramSize?: number;
     /** Absolute path to the audio file on disk (for diarization pre-pass) */
     audioPath?: string;
+    /** Cancels the in-flight provider request when the caller gives up. */
+    signal?: AbortSignal;
 }
 
 export interface TranscriptionProvider {

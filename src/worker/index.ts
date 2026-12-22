@@ -1,4 +1,5 @@
 import { syncWorker } from "@/server/modules/sync/worker";
+import { abortActiveTranscriptionJobs } from "@/server/modules/transcription/jobs";
 
 async function main() {
     console.info("[worker] starting BetterAINote sync worker");
@@ -7,7 +8,9 @@ async function main() {
     const shutdown = (signal: NodeJS.Signals) => {
         console.info(`[worker] received ${signal}, shutting down`);
         syncWorker.stop();
-        process.exit(0);
+        // Abort in-flight provider calls so their jobs record an uncertain
+        // outcome instead of being resubmitted by the next worker.
+        void abortActiveTranscriptionJobs().finally(() => process.exit(0));
     };
 
     process.on("SIGINT", shutdown);

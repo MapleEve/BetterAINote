@@ -94,6 +94,12 @@ CREATE TABLE `transcription_jobs` (
 	`last_polled_at` integer,
 	`completed_at` integer,
 	`next_poll_at` integer,
+	`claim_token` text,
+	`claim_generation` integer DEFAULT 0 NOT NULL,
+	`claim_expires_at` integer,
+	`claim_heartbeat_at` integer,
+	`submission_key` text,
+	`submission_state` text,
 	`created_at` integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL,
 	`updated_at` integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL,
 	FOREIGN KEY (`recording_id`) REFERENCES `recordings`(`id`) ON UPDATE no action ON DELETE cascade
@@ -106,3 +112,13 @@ CREATE INDEX `transcription_jobs_user_id_idx` ON `transcription_jobs` (`user_id`
 CREATE INDEX `transcription_jobs_status_idx` ON `transcription_jobs` (`status`);
 --> statement-breakpoint
 CREATE INDEX `transcription_jobs_requested_at_idx` ON `transcription_jobs` (`requested_at`);
+--> statement-breakpoint
+CREATE TABLE `transcription_job_finalizations` (
+	`job_id` text PRIMARY KEY NOT NULL,
+	`claim_generation` integer NOT NULL,
+	`provider` text NOT NULL,
+	`model` text NOT NULL,
+	`payload` text NOT NULL,
+	`created_at` integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL,
+	FOREIGN KEY (`job_id`) REFERENCES `transcription_jobs`(`id`) ON UPDATE no action ON DELETE cascade
+);

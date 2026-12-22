@@ -216,7 +216,7 @@ async function holdLibraryWriteLock() {
 }
 
 function tagManager(page: Page) {
-    return page.locator('[data-panel="recording-player-tag-manager-slot"]');
+    return page.locator('[data-panel="recording-tag-manager"]');
 }
 
 async function openTagManager(page: Page) {
@@ -227,16 +227,17 @@ async function openTagManager(page: Page) {
     await expect(tagManager(page)).toBeVisible();
 }
 
-async function openCreateTagDialog(page: Page) {
-    await tagManager(page)
-        .getByRole("button", { name: "新建标签", exact: true })
-        .click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "新建标签" })).toBeVisible();
-    return dialog;
+function createInput(page: Page) {
+    return tagManager(page).getByRole("textbox", { name: "标签名称" });
 }
 
-test("recording tag creation uses the dialog and survives a browser reload", async ({
+function catalogToggle(page: Page, name: string) {
+    return tagManager(page).locator('[data-control="recording-tag-toggle"]', {
+        hasText: name,
+    });
+}
+
+test("recording tag creation from the popover survives a browser reload", async ({
     page,
 }) => {
     let userId: string | null = null;
@@ -249,36 +250,34 @@ test("recording tag creation uses the dialog and survives a browser reload", asy
         await page.goto(`/recordings/${RECORDING_ID}`, { waitUntil: "domcontentloaded" });
         await openTagManager(page);
 
-        const cancelledDialog = await openCreateTagDialog(page);
-        await cancelledDialog
-            .getByRole("textbox", { name: "标签名称" })
-            .fill("TG-E2E-Cancel");
-        await cancelledDialog.getByRole("button", { name: "取消", exact: true }).click();
-        await expect(cancelledDialog).toHaveCount(0);
-        await expect.poll(() => tagCount(userId!, "TG-E2E-Cancel")).toBe(0);
-
         const createResponse = page.waitForResponse((response) =>
             new URL(response.url()).pathname === "/api/recording-tags" &&
             response.request().method() === "POST" &&
             response.status() === 200,
         );
-        const dialog = await openCreateTagDialog(page);
-        const input = dialog.getByRole("textbox", { name: "标签名称" });
-        await input.fill("TG-E2E-New");
-        await input.press("Enter");
+        await tagManager(page).getByRole("radio", { name: "翠" }).click();
+        await tagManager(page).getByRole("radio", { name: "星标" }).click();
+        await createInput(page).fill("TG-E2E-New");
+        await createInput(page).press("Enter");
         await createResponse;
-        await expect(dialog).toHaveCount(0);
+        await expect(catalogToggle(page, "TG-E2E-New")).toHaveAttribute(
+            "aria-pressed",
+            "true",
+        );
+        await expect(createInput(page)).toHaveValue("");
         await expect.poll(() => tagCount(userId!, "TG-E2E-New")).toBe(1);
         await expect.poll(() => assignmentCount(userId!, "TG-E2E-New")).toBe(1);
 
         await page.reload({ waitUntil: "domcontentloaded" });
         await openTagManager(page);
-        await expect(
-            tagManager(page).getByRole("button", {
-                name: "TG-E2E-New",
-                exact: true,
-            }),
-        ).toHaveAttribute("aria-pressed", "true");
+        await expect(catalogToggle(page, "TG-E2E-New")).toHaveAttribute(
+            "aria-pressed",
+            "true",
+        );
+        await expect(catalogToggle(page, "TG-E2E-New")).toHaveAttribute(
+            "data-tag-color",
+            "green",
+        );
     } finally {
         if (userId) {
             await cleanupSeed(userId);
@@ -286,7 +285,9 @@ test("recording tag creation uses the dialog and survives a browser reload", asy
     }
 });
 
-test("recording tag deletion persists through a browser reload", async ({ page }) => {
+test("recording tag rename and delete persist through a browser reload", async ({
+    page,
+}) => {
     let userId: string | null = null;
     try {
         await ensureSignedIn(page);
@@ -298,27 +299,37 @@ test("recording tag deletion persists through a browser reload", async ({ page }
         await openTagManager(page);
         const panel = tagManager(page);
 
-        await panel.getByRole("button", { name: "删除 TG-E2E-One" }).click();
-        const dialog = page.getByRole("dialog");
-        await expect(dialog).toContainText("TG-E2E-One");
+        await panel.locator('[data-control="recording-tag-catalog-edit"]').click();
+        await panel.getByRole("button", { name: "编辑 TG-E2E-One" }).click();
+        await expect(panel).toHaveAttribute("data-state", "edit");
+        const renameResponse = page.waitForResponse((response) =>
+            new URL(response.url()).pathname.includes("/api/recording-tags/") &&
+            response.request().method() === "PATCH" &&
+            response.status() === 200,
+        );
+        await panel.locator("input").first().fill("TG-E2E-Two");
+        await panel.locator('[data-control="recording-tag-save"]').click();
+        await renameResponse;
+        await expect.poll(() => tagCount(userId!, "TG-E2E-Two")).toBe(1);
+        await expect.poll(() => tagCount(userId!, "TG-E2E-One")).toBe(0);
+
+        await panel.getByRole("button", { name: "编辑 TG-E2E-Two" }).click();
+        await panel.getByRole("button", { name: "删除标签", exact: true }).click();
+        await expect(panel).toHaveAttribute("data-state", "delete-confirm");
+        await expect(panel).toContainText("TG-E2E-Two");
         const deleteResponse = page.waitForResponse((response) =>
             new URL(response.url()).pathname.includes("/api/recording-tags/") &&
             response.request().method() === "DELETE" &&
             response.status() === 200,
         );
-        await dialog.getByRole("button", { name: "删除标签", exact: true }).click();
+        await panel.getByRole("button", { name: "删除标签", exact: true }).click();
         await deleteResponse;
-        await expect.poll(() => tagCount(userId!, "TG-E2E-One")).toBe(0);
-        await expect.poll(() => assignmentCount(userId!, "TG-E2E-One")).toBe(0);
+        await expect.poll(() => tagCount(userId!, "TG-E2E-Two")).toBe(0);
 
         await page.reload({ waitUntil: "domcontentloaded" });
         await openTagManager(page);
-        await expect(
-            tagManager(page).getByRole("button", {
-                name: "TG-E2E-One",
-                exact: true,
-            }),
-        ).toHaveCount(0);
+        await expect(catalogToggle(page, "TG-E2E-Two")).toHaveCount(0);
+        await expect(catalogToggle(page, "TG-E2E-Err")).toHaveCount(1);
     } finally {
         if (userId) {
             await cleanupSeed(userId);
@@ -326,7 +337,7 @@ test("recording tag deletion persists through a browser reload", async ({ page }
     }
 });
 
-test("recording tag creation shows a real API error and retries after the backend state recovers", async ({
+test("recording tag creation shows the duplicate-name API error and recovers", async ({
     page,
 }) => {
     let userId: string | null = null;
@@ -338,39 +349,45 @@ test("recording tag creation shows a real API error and retries after the backen
 
         await page.goto(`/recordings/${RECORDING_ID}`, { waitUntil: "domcontentloaded" });
         await openTagManager(page);
-        const dialog = await openCreateTagDialog(page);
-        const input = dialog.getByRole("textbox", { name: "标签名称" });
-        await input.fill("TG-E2E-Err");
+        // Another client creates the same name after this page loaded its catalog.
+        await page.evaluate(async () => {
+            await fetch("/api/recording-tags", {
+                body: JSON.stringify({ color: "blue", icon: "tag", name: "TG-E2E-Race" }),
+                headers: { "Content-Type": "application/json" },
+                method: "POST",
+            });
+        });
         const failureResponse = page.waitForResponse((response) =>
             new URL(response.url()).pathname === "/api/recording-tags" &&
             response.request().method() === "POST" &&
             response.status() === 409,
         );
-        await input.press("Enter");
+        await createInput(page).fill("TG-E2E-Race");
+        await createInput(page).press("Enter");
         await failureResponse;
-        await expect(dialog.getByRole("alert")).toContainText("Tag name already exists");
-        await expect(input).toHaveValue("TG-E2E-Err");
+        await expect(tagManager(page).getByRole("alert")).toContainText(
+            "已存在同名标签",
+        );
+        await expect(tagManager(page)).toHaveAttribute("data-state", "error");
+        await expect(createInput(page)).toHaveValue("TG-E2E-Race");
 
-        await deleteTagByName(userId, "TG-E2E-Err");
+        await deleteTagByName(userId, "TG-E2E-Race");
         const retryResponse = page.waitForResponse((response) =>
             new URL(response.url()).pathname === "/api/recording-tags" &&
             response.request().method() === "POST" &&
             response.status() === 200,
         );
-        await dialog.getByRole("button", { name: "重试", exact: true }).click();
+        await tagManager(page).getByRole("button", { name: "重试", exact: true }).click();
         await retryResponse;
-        await expect(dialog).toHaveCount(0);
-        await expect.poll(() => tagCount(userId!, "TG-E2E-Err")).toBe(1);
-        await expect.poll(() => assignmentCount(userId!, "TG-E2E-Err")).toBe(1);
+        await expect.poll(() => tagCount(userId!, "TG-E2E-Race")).toBe(1);
+        await expect.poll(() => assignmentCount(userId!, "TG-E2E-Race")).toBe(1);
 
         await page.reload({ waitUntil: "domcontentloaded" });
         await openTagManager(page);
-        await expect(
-            tagManager(page).getByRole("button", {
-                name: "TG-E2E-Err",
-                exact: true,
-            }),
-        ).toHaveAttribute("aria-pressed", "true");
+        await expect(catalogToggle(page, "TG-E2E-Race")).toHaveAttribute(
+            "aria-pressed",
+            "true",
+        );
     } finally {
         if (userId) {
             await cleanupSeed(userId);
@@ -395,10 +412,7 @@ test("recording tag assignment retry durably survives a real SQLite write lock",
         });
         await openTagManager(page);
         const panel = tagManager(page);
-        const tagToggle = panel.getByRole("button", {
-            name: "TG-E2E-One",
-            exact: true,
-        });
+        const tagToggle = catalogToggle(page, "TG-E2E-One");
 
         releaseWriteLock = await holdLibraryWriteLock();
         const failedSave = page.waitForResponse((response) =>
@@ -410,6 +424,7 @@ test("recording tag assignment retry durably survives a real SQLite write lock",
         await tagToggle.click();
         await failedSave;
         await expect(panel.getByRole("alert")).toBeVisible();
+        await expect(panel).toHaveAttribute("data-state", "error");
         await expect(tagToggle).toHaveAttribute("aria-pressed", "false");
 
         await releaseWriteLock();
@@ -426,34 +441,23 @@ test("recording tag assignment retry durably survives a real SQLite write lock",
         await expect(tagToggle).toHaveAttribute("aria-pressed", "true");
         await expect.poll(() => assignmentCount(userId!, "TG-E2E-One")).toBe(1);
 
-        const readbackResponse = page.waitForResponse((response) =>
+        const removeSave = page.waitForResponse((response) =>
             new URL(response.url()).pathname ===
-                `/api/recordings/${RECORDING_ID}` &&
-            response.request().method() === "GET" &&
+                `/api/recordings/${RECORDING_ID}/tags` &&
+            response.request().method() === "PUT" &&
             response.status() === 200,
         );
-        await page.goto(`/api/recordings/${RECORDING_ID}`, {
-            waitUntil: "domcontentloaded",
-        });
-        const readback = (await (await readbackResponse).json()) as {
-            recording?: { tags?: Array<{ id?: unknown }> };
-        };
-        expect(readback.recording?.tags).toEqual(
-            expect.arrayContaining([expect.objectContaining({
-                id: `${RECORDING_ID}-tg-e2e-one`,
-            })]),
-        );
+        await panel.getByRole("button", { name: "移除 TG-E2E-One" }).click();
+        await removeSave;
+        await expect(tagToggle).toHaveAttribute("aria-pressed", "false");
+        await expect.poll(() => assignmentCount(userId!, "TG-E2E-One")).toBe(0);
 
-        await page.goto(`/recordings/${RECORDING_ID}`, {
-            waitUntil: "domcontentloaded",
-        });
+        await page.reload({ waitUntil: "domcontentloaded" });
         await openTagManager(page);
-        await expect(
-            tagManager(page).getByRole("button", {
-                name: "TG-E2E-One",
-                exact: true,
-            }),
-        ).toHaveAttribute("aria-pressed", "true");
+        await expect(catalogToggle(page, "TG-E2E-One")).toHaveAttribute(
+            "aria-pressed",
+            "false",
+        );
     } finally {
         if (releaseWriteLock) {
             await releaseWriteLock();
