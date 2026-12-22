@@ -181,6 +181,8 @@ export const searchIndexJobs = sqliteTable(
         entityType: text("entity_type").notNull(),
         entityId: text("entity_id").notNull(),
         idempotencyKey: text("idempotency_key"),
+        // Jobs queued while others of the same user are active share a batch.
+        batchId: text("batch_id"),
         action: text("action").notNull(),
         status: text("status").notNull().default("pending"),
         attempts: integer("attempts").notNull().default(0),
@@ -200,6 +202,11 @@ export const searchIndexJobs = sqliteTable(
             table.userId,
             table.entityType,
             table.entityId,
+        ),
+        userProgressIdx: index("search_index_jobs_user_progress_idx").on(
+            table.userId,
+            table.status,
+            table.batchId,
         ),
         idempotencyKeyUnique: unique().on(table.idempotencyKey),
     }),

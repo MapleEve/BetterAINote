@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lte } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import {
     recordings,
@@ -17,7 +17,15 @@ import {
     deleteSearchDocumentsForEntity,
     upsertSearchDocument,
 } from "./index-writer";
+import {
+    buildPendingSearchIndexJobsQuery,
+    buildRecoverStaleSearchIndexJobsQuery,
+} from "./queries";
 import { rebuildSearchIndexForUser } from "./rebuild";
+
+// A job still "indexing" after this long belongs to a worker that died; without
+// recovery it would keep search in the indexing state forever.
+const STALE_INDEXING_JOB_MS = 15 * 60 * 1000;
 
 type SearchIndexAction = "upsert" | "delete" | "rebuild";
 type SearchIndexJobStatus = "pending" | "indexing" | "completed" | "failed";
@@ -38,6 +46,7 @@ type SearchIndexEntityRef = {
 };
 
 type SearchIndexJobProcessorDeps = {
+    recoverStaleJobs(input: { maxAttempts: number }): Promise<void>;
     loadPendingJobs(input: { limit: number }): Promise<PendingSearchIndexJob[]>;
     markJobStarted(input: { jobId: string }): Promise<void>;
     markJobCompleted(input: { jobId: string }): Promise<void>;
@@ -196,25 +205,19 @@ async function upsertSearchEntity(input: SearchIndexEntityRef) {
 }
 
 const defaultDeps: SearchIndexJobProcessorDeps = {
+    async recoverStaleJobs({ maxAttempts }) {
+        const now = new Date();
+        await buildRecoverStaleSearchIndexJobsQuery({
+            startedBefore: new Date(now.getTime() - STALE_INDEXING_JOB_MS),
+            maxAttempts,
+            now,
+        });
+    },
     async loadPendingJobs({ limit }) {
-        return (await db
-            .select({
-                id: searchIndexJobs.id,
-                userId: searchIndexJobs.userId,
-                entityType: searchIndexJobs.entityType,
-                entityId: searchIndexJobs.entityId,
-                action: searchIndexJobs.action,
-                attempts: searchIndexJobs.attempts,
-            })
-            .from(searchIndexJobs)
-            .where(
-                and(
-                    eq(searchIndexJobs.status, "pending"),
-                    lte(searchIndexJobs.scheduledAt, new Date()),
-                ),
-            )
-            .orderBy(asc(searchIndexJobs.scheduledAt))
-            .limit(limit)) as PendingSearchIndexJob[];
+        return (await buildPendingSearchIndexJobsQuery({
+            limit,
+            now: new Date(),
+        })) as PendingSearchIndexJob[];
     },
     async markJobStarted({ jobId }) {
         await db
@@ -327,6 +330,7 @@ export function createSearchIndexJobProcessor(
         ) {
             const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
             const maxAttempts = Math.max(options.maxAttempts ?? 3, 1);
+            await deps.recoverStaleJobs({ maxAttempts });
             const jobs = await deps.loadPendingJobs({ limit });
             let succeeded = 0;
             let failed = 0;
