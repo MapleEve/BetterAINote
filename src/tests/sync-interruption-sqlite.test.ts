@@ -517,6 +517,11 @@ describe("sync after an interruption", () => {
         expect(await indexJobs()).toEqual(before);
         expect(await jobs()).toEqual([]);
 
+        // A kill between a transcript and its segments is still repaired.
+        await db.transcripts.execute("DELETE FROM transcript_segments");
+        await syncNow();
+        expect((await readLibrary()).transcriptSegments).toHaveLength(2);
+
         answerAudio = null;
         await syncNow();
         expect(await jobs()).toEqual([{ status: "pending" }]);

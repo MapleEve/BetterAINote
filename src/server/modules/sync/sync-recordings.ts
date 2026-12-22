@@ -512,6 +512,9 @@ async function storeChangedArtifacts(
         incomplete: artifacts?.incomplete === true,
     });
     await writeSourceArtifacts(unstored.rows);
+    if (unstored.transcript) {
+        await writeTranscriptSegments(unstored.transcript);
+    }
     return { status: unstored.hasNews ? "updated" : "skipped" };
 }
 
