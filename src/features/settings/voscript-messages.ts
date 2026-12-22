@@ -32,6 +32,10 @@ const VOSCRIPT_MESSAGES: Record<string, { en: string; zh: string }> = {
         en: "The service could not be reached. Check the service URL.",
         zh: "无法连接到服务，请检查服务地址。",
     },
+    "VoScript host is unreachable from this device": {
+        en: "This device cannot reach the service. Check the service URL. On macOS, also allow BetterAINote under System Settings > Privacy & Security > Local Network.",
+        zh: "本机无法访问该服务。请检查服务地址；macOS 还需在「系统设置 > 隐私与安全性 > 本地网络」中允许 BetterAINote。",
+    },
     "Failed to fetch speaker profiles": {
         en: "Saved speakers could not be read from this device. Try again.",
         zh: "本地说话人档案读取失败，请重试。",

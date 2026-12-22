@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isHostUnreachable } from "@/lib/platform/network-errors";
 import { normalizePrivateTranscriptionBaseUrlSetting } from "@/lib/settings/service-url-settings";
 import { getAuthenticatedUserId } from "@/lib/settings/user-settings";
 import { SettingsValidationError } from "@/lib/settings/validation";
@@ -68,6 +69,14 @@ export async function POST(request: Request) {
             return NextResponse.json(
                 { error: "Request body must be valid JSON" },
                 { status: 400 },
+            );
+        }
+
+        if (isHostUnreachable(error)) {
+            console.error("VoScript connection test: host unreachable");
+            return NextResponse.json(
+                { error: "VoScript host is unreachable from this device" },
+                { status: 502 },
             );
         }
 

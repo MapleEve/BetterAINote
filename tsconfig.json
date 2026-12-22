@@ -28,6 +28,7 @@
         "src/**/*.tsx",
         ".next/types/**/*.ts",
         "src/**/*.mts",
+        "electron/**/*.ts",
         ".next/dev/types/**/*.ts"
     ],
     "exclude": ["node_modules"]
