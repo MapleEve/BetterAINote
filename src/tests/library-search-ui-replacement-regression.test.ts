@@ -371,7 +371,17 @@ describe("library search runtime interaction regression", () => {
                                     recordingId: null,
                                     source: null,
                                     speaker: null,
+                                    tagColor: "purple",
                                     title: "Alpha tag",
+                                },
+                                {
+                                    body: "Alpha recording",
+                                    entityId: "rec-1",
+                                    entityType: "recording",
+                                    recordingId: "rec-1",
+                                    source: "ticnote",
+                                    speaker: null,
+                                    title: "Alpha recording",
                                 },
                             ],
                         }),
@@ -400,6 +410,15 @@ describe("library search runtime interaction regression", () => {
             listbox,
             (props) => props["aria-labelledby"] === "library-search-group-tag",
         );
+        expect(
+            findElement(
+                findElement(
+                    listbox,
+                    (props) => props["data-result-type"] === "recording",
+                ),
+                (props) => props.children === "TicNote",
+            ),
+        ).toBeTruthy();
         const legend = findElement(
             group,
             (props) => props.id === "library-search-group-tag",
@@ -407,7 +426,7 @@ describe("library search runtime interaction regression", () => {
         const option = findElement(group, (props) => props.role === "option");
         const tag = findElement(
             option,
-            (props) => props.variant === "secondary",
+            (props) => props["data-tag-color"] === "purple",
         );
         const highlight = findElement(
             tag,
@@ -427,7 +446,8 @@ describe("library search runtime interaction regression", () => {
         expect(option?.props.variant).toBe("ghost");
         expect(option?.props.className).toContain("h-auto");
         expect(option?.props.className).toContain("gap-0.5");
-        expect(tag?.props.variant).toBe("secondary");
+        expect(tag?.props.variant).toBe("outline");
+        expect(tag?.props.className).toContain("var(--tag-violet)");
         expect(tag?.props.className).toContain("h-[22px]");
         expect(tag?.props.className).toContain("py-0");
         expect(tag?.props.className).not.toContain("[&_svg]:stroke-2");

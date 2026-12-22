@@ -1,7 +1,11 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, searchDb } from "@/db";
-import { recordingDeletions } from "@/db/schema/library";
-import { buildFtsMatchQuery } from "@/lib/search/tokenization";
+import { recordingDeletions, recordingTags } from "@/db/schema/library";
+import {
+    isRecordingTagColor,
+    type RecordingTagColor,
+} from "@/lib/recording-tags";
+import { buildCjkPhrases, buildFtsMatchQuery } from "@/lib/search/tokenization";
 import { buildSearchRowsQuery } from "./queries";
 
 export const SEARCH_ENTITY_TYPES = [
@@ -22,6 +26,8 @@ export type SearchResult = {
     body: string;
     speaker: string | null;
     tags: string[];
+    /** Current colour of a tag result. */
+    tagColor?: RecordingTagColor;
     source: string | null;
     startMs: number | null;
     endMs: number | null;
@@ -56,6 +62,8 @@ export type SearchStorageRow = {
 export type SearchStorageInput = {
     userId: string;
     matchQuery: string;
+    /** CJK runs of the query that a result has to contain unbroken. */
+    phrases: string[];
     entityTypes: SearchEntityType[];
     limit: number;
     /** Recordings being deleted; their index rows may still exist. */
@@ -146,6 +154,7 @@ export function createSearchRepository(
             const rows = await storage.search({
                 userId: params.userId,
                 matchQuery,
+                phrases: buildCjkPhrases(params.query),
                 entityTypes,
                 limit: clampLimit(params.limit),
             });
@@ -155,6 +164,39 @@ export function createSearchRepository(
     };
 }
 
+async function withTagColors(userId: string, results: SearchResult[]) {
+    const tagIds = results
+        .filter((result) => result.entityType === "tag")
+        .map((result) => result.entityId);
+    if (tagIds.length === 0) {
+        return results;
+    }
+
+    const tags = await db
+        .select({ id: recordingTags.id, color: recordingTags.color })
+        .from(recordingTags)
+        .where(
+            and(
+                eq(recordingTags.userId, userId),
+                inArray(recordingTags.id, tagIds),
+            ),
+        );
+    const colorById = new Map(tags.map((tag) => [tag.id, tag.color]));
+
+    return results.map((result) => {
+        const color =
+            result.entityType === "tag"
+                ? colorById.get(result.entityId)
+                : undefined;
+        return isRecordingTagColor(color)
+            ? { ...result, tagColor: color }
+            : result;
+    });
+}
+
 export async function searchLibrary(params: SearchLibraryParams) {
-    return createSearchRepository().search(params);
+    return withTagColors(
+        params.userId,
+        await createSearchRepository().search(params),
+    );
 }
