@@ -185,6 +185,22 @@ export class LocalStorage implements StorageProvider {
         }
     }
 
+    async isSameFile(firstKey: string, secondKey: string) {
+        try {
+            const [first, second] = await Promise.all(
+                [firstKey, secondKey].map((key) =>
+                    lstat(join(this.baseDir, key)),
+                ),
+            );
+            return first.dev === second.dev && first.ino === second.ino;
+        } catch (error) {
+            if (isMissingFileError(error)) {
+                return false;
+            }
+            throw error;
+        }
+    }
+
     async testConnection(): Promise<boolean> {
         try {
             await this.ensureBaseDir();

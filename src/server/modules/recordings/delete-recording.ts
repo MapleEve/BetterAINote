@@ -91,14 +91,28 @@ export function hashStorageKey(storageKey: string) {
         .digest("hex");
 }
 
-/** Whether any of the user's recordings still points at this file. */
+/**
+ * Whether any of the user's recordings still points at this file. Keys that
+ * differ only in case or accents count when the volume resolves them to the
+ * same file; on other volumes they are separate files.
+ */
 export async function isStorageKeyInUse(userId: string, storageKey: string) {
     const rows = await db
         .select({ storagePath: recordings.storagePath })
         .from(recordings)
         .where(eq(recordings.userId, userId));
     const key = canonicalStorageKey(storageKey);
-    return rows.some((row) => canonicalStorageKey(row.storagePath) === key);
+    const storage = await createUserStorageProvider(userId);
+    for (const { storagePath } of rows) {
+        if (
+            storagePath === storageKey ||
+            (canonicalStorageKey(storagePath) === key &&
+                (await storage.isSameFile(storagePath, storageKey)))
+        ) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function purgeContentShard(

@@ -60,6 +60,11 @@ export interface StorageProvider {
     deleteOwnedFile(userId: string, key: string): Promise<void>;
 
     /**
+     * Whether two keys resolve to the same existing file.
+     */
+    isSameFile(firstKey: string, secondKey: string): Promise<boolean>;
+
+    /**
      * Test storage connection
      * @returns True if connection is successful
      */

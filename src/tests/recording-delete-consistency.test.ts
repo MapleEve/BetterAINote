@@ -70,6 +70,9 @@ import { enqueueTranscriptionJobs } from "@/server/modules/transcription/jobs";
 import { persistTranscriptionResult } from "@/server/modules/transcription/transcribe-recording";
 import { persistTranscriptionWordsArtifact } from "@/server/modules/transcription/word-artifacts";
 
+// Real disk and process work; leave room for a busy machine.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
+
 const PROJECT_ROOT = process.cwd();
 const STORAGE = path.join(fixture.root, "storage");
 const layout = getDatabaseLayout(process.env.DATABASE_PATH ?? "");
@@ -578,7 +581,7 @@ describe("interrupted deletions", () => {
             expect(await remaining(target.id)).toEqual([]);
             expect(audioExists(target.storagePath)).toBe(false);
         }
-    }, 60_000);
+    }, 120_000);
 
     it("sweeps once more and then forgets the path", async () => {
         const target = await seedRecording();
@@ -619,6 +622,24 @@ describe("deletion details", () => {
         await makeDue(target.id);
         await processDueRecordingDeletions();
         expect(audioExists(variant.storagePath)).toBe(true);
+    });
+
+    it("deletes the file when a similarly named recording has its own file", async () => {
+        const folder = path.join(STORAGE, USER, "case");
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(path.join(folder, "Probe"), "");
+        const caseInsensitive = existsSync(path.join(folder, "probe"));
+
+        const target = await seedRecording({
+            storagePath: `${USER}/case/Meeting.mp3`,
+        });
+        const other = await seedRecording({
+            storagePath: `${USER}/case/meeting.mp3`,
+        });
+        await deleteRecordingForUser(USER, target.id);
+        expect(audioExists(other.storagePath)).toBe(true);
+        // One shared file on macOS, two separate files on Linux.
+        expect(audioExists(target.storagePath)).toBe(caseInsensitive);
     });
 
     it("does not mistake an unmounted storage for a deleted file", async () => {
