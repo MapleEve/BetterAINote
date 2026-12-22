@@ -121,6 +121,8 @@ import {
     type AiRenameState,
     aiRenameApplyStep,
     aiRenameFailureFromResponse,
+    isSameAiRenameSession,
+    nextTitleGenerationConfigured,
 } from "@/features/recordings/ai-rename-flow";
 import { AiRenamePreviewCard as AiRenamePreview } from "@/features/recordings/components/ai-rename-preview-card";
 import {
@@ -171,7 +173,6 @@ import {
 } from "@/features/source-report/use-source-repull";
 import { type SyncWorkerErrorReason, useAutoSync } from "@/hooks/use-auto-sync";
 import { useRecordingPlayback } from "@/hooks/use-recording-playback";
-import { isTitleGenerationConfigured } from "@/lib/ai/title-generation-config";
 import {
     type DataSourceDisplayState,
     getSourceProviderLabel,
@@ -4314,16 +4315,15 @@ export function Workstation({
             .then((response) => (response.ok ? response.json() : null))
             .then((data: { titleGenerationApiKeySet?: boolean } | null) => {
                 if (!active) return;
-                // A failed refetch keeps the last known value.
                 setTitleGenerationConfigured((current) =>
-                    data
-                        ? isTitleGenerationConfigured(data)
-                        : (current ?? false),
+                    nextTitleGenerationConfigured(current, data),
                 );
             })
             .catch(() => {
                 if (active) {
-                    setTitleGenerationConfigured((current) => current ?? false);
+                    setTitleGenerationConfigured((current) =>
+                        nextTitleGenerationConfigured(current, null),
+                    );
                 }
             });
         return () => {
@@ -4675,11 +4675,12 @@ export function Workstation({
     async function applyAiRename() {
         if (!selectedRecording || !aiPreviewTitle.trim()) return;
         const recordingId = selectedRecording.id;
-        const requestId = aiRequestIdRef.current;
-        // Same recording and same panel session as when the save started.
+        const session = { recordingId, requestId: aiRequestIdRef.current };
         const isCurrent = () =>
-            selectedRecordingIdRef.current === recordingId &&
-            aiRequestIdRef.current === requestId;
+            isSameAiRenameSession(session, {
+                recordingId: selectedRecordingIdRef.current,
+                requestId: aiRequestIdRef.current,
+            });
         const step = aiRenameApplyStep(aiState);
         if (step === "review") {
             setAiState("review");
