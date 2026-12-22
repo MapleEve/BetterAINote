@@ -595,6 +595,7 @@ async function seedDashboardActionRecording(
         filename?: string;
         includeTranscript?: boolean;
         sourceProvider?: string;
+        storagePath?: string;
         upstreamDeleted?: boolean;
     } = {},
 ) {
@@ -602,6 +603,7 @@ async function seedDashboardActionRecording(
         filename = ACTION_RECORDING_TITLE,
         includeTranscript = false,
         sourceProvider = "ticnote",
+        storagePath = "",
         upstreamDeleted = true,
     } = options;
     const now = Date.now();
@@ -635,7 +637,7 @@ async function seedDashboardActionRecording(
                 1024,
                 "e2e-dashboard-actions",
                 "local",
-                "",
+                storagePath,
                 now,
                 0,
                 upstreamDeleted ? 1 : 0,
@@ -2880,76 +2882,45 @@ test("dashboard more actions primitives match SOT component library styles", asy
     }
 });
 
-test("dashboard preserves an upstream-deleted local copy after local delete failure", async ({
+test("dashboard keeps a recording whose audio cannot be deleted and reports it in the dialog", async ({
     page,
 }) => {
     let userId: string | null = null;
-    let deleteAttempts = 0;
-
-    await page.route(
-        `**/api/recordings/${ACTION_RECORDING_ID}`,
-        async (route) => {
-            if (route.request().method() === "DELETE") {
-                deleteAttempts += 1;
-                await route.fulfill({
-                    contentType: "application/json",
-                    status: 500,
-                    body: JSON.stringify({ error: "本地删除失败" }),
-                });
-                return;
-            }
-
-            await route.fallback();
-        },
-    );
 
     try {
         await ensureSignedIn(page);
         userId = await getPlaywrightUserId();
         await resetDisplayToChinese(page);
-        await seedDashboardActionRecording(userId);
+        await seedDashboardActionRecording(userId, {
+            storagePath: "../outside.mp3",
+        });
 
         await gotoHydratedDashboard(page);
         await page
             .getByRole("button", { name: new RegExp(ACTION_RECORDING_TITLE) })
             .click();
-        await expect(selectedRecordingTitle(page, ACTION_RECORDING_TITLE)).toHaveText(
-            ACTION_RECORDING_TITLE,
-        );
-
         await clickMoreActionMenuItem(page, /删除本地副本/);
-        const failedDeleteDialog = page.getByRole("dialog", {
-            name: /删除本地副本/,
-        });
-        await Promise.all([
-            page.waitForResponse(
-                (response) =>
-                    response
-                        .url()
-                        .includes(`/api/recordings/${ACTION_RECORDING_ID}`) &&
-                    response.request().method() === "DELETE" &&
-                    response.status() === 500,
-            ),
-            failedDeleteDialog
-                .getByRole("button", { name: "永久删除", exact: true })
-                .click(),
-        ]);
+        const dialog = page.getByRole("dialog", { name: /删除本地副本/ });
+        await dialog
+            .getByRole("button", { name: "永久删除", exact: true })
+            .click();
 
+        await expect(dialog.getByRole("alert")).toContainText(
+            "不在你的存储目录内",
+        );
+        await expect(dialog.getByRole("alert")).not.toContainText("outside");
+        await expect(dialog.getByRole("button", { name: "重试" })).toBeEnabled();
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
         await expect(
-            page
-                .locator("[data-sonner-toast]")
-                .filter({ hasText: "本地删除失败" }),
-        ).toBeVisible();
+            page.getByRole("button", { name: "更多操作" }),
+        ).toBeFocused();
         await expect(selectedRecordingTitle(page, ACTION_RECORDING_TITLE)).toHaveText(
             ACTION_RECORDING_TITLE,
         );
-        await expect(
-            page.getByRole("button", { name: new RegExp(ACTION_RECORDING_TITLE) }),
-        ).toBeVisible();
-        await expect
-            .poll(async () => (await getRecordingSnapshot(userId ?? "")).filename)
-            .toBe(ACTION_RECORDING_TITLE);
-        expect(deleteAttempts).toBe(1);
+        expect((await getRecordingSnapshot(userId)).filename).toBe(
+            ACTION_RECORDING_TITLE,
+        );
     } finally {
         await cleanupDashboardActionSeed(userId ?? undefined);
     }

@@ -2808,7 +2808,6 @@ describe("recording detail copy and title action UI regressions", () => {
             "recordingDetail.shell.closeDetail",
             "recordingDetail.shell.moreActions",
             "recordingDetail.ai.reviewHint",
-            "recordingDetail.delete.title",
             "recordingDetail.retx.completedDescription",
             "sourceReport.errorTitle",
             "sourceReport.transcriptMissing",

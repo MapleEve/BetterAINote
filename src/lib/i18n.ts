@@ -150,8 +150,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             retranscribeFailed: "重转写失败",
             renameSuccess: "录音已重命名",
             renameFailed: "录音重命名失败",
-            deleteSuccess: "录音已删除",
-            deleteFailed: "删除录音失败",
             deleteConfirm: "确定删除“{filename}”吗？这会永久移除录音及其转录。",
             localTranscriptHint:
                 "来源逐字稿/报告固定放在录音详情页，这里只展示本地转录。",
@@ -441,7 +439,19 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 localOnlyDescription: "这条录音只保存在本地。",
                 warning: "删除后转写、标签与 AI 标题都会一并清除，且无法恢复。",
                 confirm: "永久删除",
-                failed: "删除失败",
+                retry: "重试",
+                errors: {
+                    "source-owns-original":
+                        "来源端仍有正本，仅来源已删除的本地副本可删除。",
+                    "storage-path-rejected":
+                        "音频文件不在你的存储目录内，已停止删除，录音没有改动。",
+                    "storage-unavailable":
+                        "暂时无法删除音频文件，录音没有改动。请检查存储目录后重试。",
+                    "recording-changed": "录音刚刚有更新，请重试。",
+                    "cleanup-pending":
+                        "录音已移除，但还有本地文件没清理完。系统会自动继续，也可以现在重试。",
+                    failed: "删除失败，请重试。",
+                },
                 success: "录音已删除",
             },
             rename: {
@@ -996,8 +1006,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             retranscribeFailed: "Re-transcription failed",
             renameSuccess: "Recording renamed",
             renameFailed: "Failed to rename recording",
-            deleteSuccess: "Recording deleted",
-            deleteFailed: "Failed to delete recording",
             deleteConfirm:
                 'Delete "{filename}"? This removes the recording and its transcript permanently.',
             localTranscriptHint:
@@ -1325,7 +1333,20 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 warning:
                     "Deleting it also removes its transcript, tags, and AI title. This cannot be undone.",
                 confirm: "Delete permanently",
-                failed: "Failed to delete recording",
+                retry: "Retry",
+                errors: {
+                    "source-owns-original":
+                        "The source still has the original. Only copies already deleted at the source can be deleted.",
+                    "storage-path-rejected":
+                        "The audio file is outside your storage folder. Nothing was deleted.",
+                    "storage-unavailable":
+                        "The audio file can't be deleted right now, so nothing was changed. Check the storage folder and try again.",
+                    "recording-changed":
+                        "The recording was just updated. Try again.",
+                    "cleanup-pending":
+                        "The recording was removed, but some local files aren't cleaned up yet. This continues automatically, or you can retry now.",
+                    failed: "Couldn't delete the recording. Try again.",
+                },
                 success: "Recording deleted",
             },
             rename: {

@@ -34,7 +34,8 @@ const fixture = vi.hoisted(() => {
     );
     process.env.DATABASE_PATH = join(root, "db", "app.db");
     process.env.LOCAL_STORAGE_PATH = join(root, "storage");
-    delete process.env.TRANSCRIPT_WORDS_DATABASE_PATH;
+    // Explicit, so a developer's .env can never point child processes elsewhere.
+    process.env.TRANSCRIPT_WORDS_DATABASE_PATH = process.env.DATABASE_PATH;
     return { root, source: { recordings: [] as unknown[] } };
 });
 

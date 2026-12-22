@@ -132,6 +132,7 @@ import {
     PlayerTagChip,
 } from "@/features/recordings/components/player-primitives";
 import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
+import { useDeleteLocalRecording } from "@/features/recordings/use-delete-local-recording";
 import { SettingsDialog } from "@/features/settings/components/settings-dialog";
 import { useDisplaySettingsStore } from "@/features/settings/display-settings-store";
 import { usePlaybackSettingsStore } from "@/features/settings/playback-settings-store";
@@ -1499,6 +1500,7 @@ export function Workstation({
     user,
 }: WorkstationProps) {
     const confirm = useConfirmDialog();
+    const deleteLocalRecording = useDeleteLocalRecording();
     const { language, t } = useLanguage();
     const router = useBrowserRouteController();
     const { hasLoaded: displaySettingsLoaded, settings: displaySettings } =
@@ -4733,29 +4735,7 @@ export function Workstation({
         setMoreOpen(false);
         setTagOpen(false);
         setAiOpen(false);
-        const ok = await confirm({
-            title: t("recordingDetail.delete.title"),
-            description: t("recordingDetail.delete.description"),
-            warning: t("recordingDetail.delete.warning"),
-            confirmLabel: t("recordingDetail.delete.confirm"),
-            cancelLabel: t("common.cancel"),
-        });
-        if (!ok) return;
-        const response = await fetch(
-            `/api/recordings/${selectedRecording.id}`,
-            {
-                method: "DELETE",
-            },
-        );
-        if (!response.ok) {
-            toast.error(
-                await readResponseError(
-                    response,
-                    t("recordingDetail.delete.failed"),
-                ),
-            );
-            return;
-        }
+        if (!(await deleteLocalRecording(selectedRecording))) return;
         const deletedId = selectedRecording.id;
         setLiveRecordings((items) =>
             items.filter((item) => item.id !== deletedId),
@@ -4770,10 +4750,15 @@ export function Workstation({
             next.delete(deletedId);
             return next;
         });
-        setSelectedId("");
-        setMoreOpen(false);
+        // Continue with the next recording, or the previous one at the end.
+        const position = listEligibleRecordings.findIndex(
+            (item) => item.id === deletedId,
+        );
+        const neighbour =
+            listEligibleRecordings[position + 1] ??
+            listEligibleRecordings[position - 1];
+        setSelectedId(neighbour?.id ?? "");
         reloadRecordingListQuietly();
-        toast.success(t("recordingDetail.delete.success"));
     }
 
     async function runRecordingTranscription(recordingId: string) {
