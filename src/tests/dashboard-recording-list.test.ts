@@ -63,6 +63,7 @@ describe("dashboard recording list controller", () => {
                 },
             }),
         ).toEqual({
+            sources: null,
             timeline: {
                 all: 24,
                 earlier: 6,
@@ -85,6 +86,22 @@ describe("dashboard recording list controller", () => {
             },
         });
         expect(adaptRecordingListFacets(undefined)).toBeNull();
+    });
+
+    it("keeps server source facets and drops non-finite provider counts", () => {
+        expect(
+            adaptRecordingListFacets({
+                sources: { "dingtalk-a1": 5, plaud: "x", ticnote: 2 },
+                tags: { all: 7, items: [], untagged: 7 },
+                timeline: {
+                    all: 7,
+                    earlier: 0,
+                    last7: 0,
+                    today: 7,
+                    yesterday: 0,
+                },
+            })?.sources,
+        ).toEqual({ "dingtalk-a1": 5, ticnote: 2 });
     });
 
     it("serializes only the active list dimension and every real query input", () => {

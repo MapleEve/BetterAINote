@@ -218,11 +218,11 @@ const RECORDING_DETAIL_SOT_GUARD_SOURCE_FILES = recordingDetailSourceFiles(
 );
 
 const EXPECTED_DASHBOARD_WORKSPACE_CLASS_NAME =
-    "grid flex-1 min-h-0 grid-cols-[380px_1fr] gap-4 px-5 pt-4 pb-5 max-[1439px]:grid-cols-[minmax(0,1fr)] min-[1024px]:max-[1439px]:group-data-[detail-state=open]/dashboard-workstation:grid-cols-[320px_minmax(0,1fr)] max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border";
+    "grid flex-1 min-h-0 grid-cols-[380px_1fr] gap-4 px-5 pt-4 pb-5 max-[860px]:grid-cols-[minmax(0,1fr)] max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border";
 const EXPECTED_DASHBOARD_DETAIL_PANEL_CLASS_NAME =
-    "flex min-h-0 min-w-0 flex-col gap-4 max-[1439px]:hidden min-[1024px]:max-[1439px]:group-data-[detail-state=open]/dashboard-workstation:flex max-[1024px]:fixed max-[1024px]:inset-2 max-[1024px]:z-[330] max-[1024px]:overflow-y-auto max-[1024px]:rounded-lg max-[1024px]:bg-background max-[1024px]:p-4 max-[1024px]:shadow-lg max-[1024px]:group-data-[detail-state=open]/dashboard-workstation:flex";
+    "flex min-h-0 min-w-0 flex-col gap-4 max-[860px]:hidden max-[860px]:fixed max-[860px]:inset-2 max-[860px]:z-[330] max-[860px]:overflow-y-auto max-[860px]:rounded-lg max-[860px]:bg-background max-[860px]:p-4 max-[860px]:shadow-lg max-[860px]:group-data-[detail-state=open]/dashboard-workstation:flex";
 const EXPECTED_DASHBOARD_DETAIL_SCRIM_CLASS_NAME =
-    "pointer-events-none fixed inset-0 z-[320] hidden bg-background/60 backdrop-blur-sm max-[1024px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[1024px]:group-data-[detail-state=open]/dashboard-workstation:block";
+    "pointer-events-none fixed inset-0 z-[320] hidden bg-background/60 backdrop-blur-sm max-[860px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[860px]:group-data-[detail-state=open]/dashboard-workstation:block";
 const EXPECTED_RECORDING_WORKSTATION_WORKSPACE_CLASS_NAME =
     "grid flex-1 min-h-0 grid-cols-[380px_1fr] gap-4 px-5 pt-4 pb-5 max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border max-[860px]:grid-cols-[minmax(0,1fr)]";
 const EXPECTED_DETAIL_PANEL_CLASS_NAME = "flex min-h-0 min-w-0 flex-col gap-4";
@@ -248,9 +248,10 @@ const DASHBOARD_SIDEBAR_REQUIRED_CLASS_TOKENS = [
     "flex",
     "flex-col",
     "rounded-none",
-    "border-r",
-    "border-sidebar-border",
-    "bg-sidebar",
+    "border",
+    "border-(--sidebar-glass-border)",
+    "border-r-(--sidebar-glass-border-end)",
+    "[background:var(--sidebar-glass)]",
     "px-3",
     "pt-4",
     "pb-3",
@@ -1694,11 +1695,9 @@ describe("recording detail copy and title action UI regressions", () => {
         );
         expect(dashboardWorkspaceClassName).toContain("grid-cols-[380px_1fr]");
         expect(dashboardWorkspaceClassName).toContain(
-            "max-[1439px]:grid-cols-[minmax(0,1fr)]",
+            "max-[860px]:grid-cols-[minmax(0,1fr)]",
         );
-        expect(dashboardWorkspaceClassName).toContain(
-            "min-[1024px]:max-[1439px]:group-data-[detail-state=open]/dashboard-workstation:grid-cols-[320px_minmax(0,1fr)]",
-        );
+        expect(dashboardWorkspaceClassName).not.toMatch(/1439px|1024px/);
         const dashboardDetailPanelClassName = expectExactStringConstInitializer(
             dashboardWorkstation,
             "DASHBOARD_DETAIL_PANEL_CLASS_NAME",
@@ -1710,22 +1709,23 @@ describe("recording detail copy and title action UI regressions", () => {
             EXPECTED_DASHBOARD_DETAIL_SCRIM_CLASS_NAME,
         );
         expect(dashboardDetailPanelClassName).toContain(
-            "min-[1024px]:max-[1439px]:group-data-[detail-state=open]/dashboard-workstation:flex",
+            "max-[860px]:hidden max-[860px]:fixed max-[860px]:inset-2",
         );
         expect(dashboardDetailPanelClassName).toContain(
-            "max-[1024px]:fixed max-[1024px]:inset-2",
+            "max-[860px]:group-data-[detail-state=open]/dashboard-workstation:flex",
         );
+        expect(dashboardDetailPanelClassName).not.toMatch(/1439px|1024px/);
         expect(dashboardDetailScrimClassName).toContain(
-            "max-[1024px]:group-data-[detail-state=open]/dashboard-workstation:block",
+            "max-[860px]:group-data-[detail-state=open]/dashboard-workstation:block",
+        );
+        expect(dashboardWorkstation).not.toContain(
+            'data-control="dashboard-detail-close"',
         );
         expect(dashboardWorkstation).toContain(
-            'className="hidden min-[1024px]:max-[1439px]:inline-flex"',
+            'className="hidden max-[860px]:inline-flex"',
         );
         expect(dashboardWorkstation).toContain(
-            'className="hidden max-[1024px]:inline-flex"',
-        );
-        expect(dashboardWorkstation).toContain(
-            'window.matchMedia("(max-width: 1023px)")',
+            'window.matchMedia("(max-width: 860px)")',
         );
         expect(dashboardWorkstation).not.toContain("max-[1023px]");
         expect(dashboardWorkstation).not.toContain("max-width: 1022px");

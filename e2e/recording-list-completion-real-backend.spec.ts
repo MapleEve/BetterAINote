@@ -460,7 +460,7 @@ test("pointer and keyboard selection restore URL history, reload, close, and foc
     await expect(
         page.locator('[data-control="dashboard-detail-scrim"]'),
     ).toBeHidden();
-    expect((await list(page).boundingBox())?.width).toBe(320);
+    expect((await list(page).boundingBox())?.width).toBe(380);
 
     const selectedUrl = page.url();
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -469,15 +469,22 @@ test("pointer and keyboard selection restore URL history, reload, close, and foc
 
     await page.goBack({ waitUntil: "domcontentloaded" });
     await expect(page).not.toHaveURL(/recording=/);
-    await expect(detail(page)).toBeHidden();
+    await expect(target).not.toHaveAttribute("data-state", "selected");
     await page.goForward({ waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/recording=/);
+    await expect(target).toHaveAttribute("data-state", "selected");
     await expect(detail(page)).toBeVisible();
+    await expect(
+        page.locator('[data-control="dashboard-detail-close"]'),
+    ).toHaveCount(0);
 
-    const close = page.locator('[data-control="dashboard-detail-close"]');
-    await close.click();
+    await page.setViewportSize({ height: 844, width: 390 });
+    const back = page.locator('[data-control="dashboard-detail-back"]');
+    await expect(back).toBeVisible();
+    await back.click();
     await expect(page).not.toHaveURL(/recording=/);
     await expect(target).toBeFocused();
+    await page.setViewportSize({ height: 900, width: 1366 });
     const pendingId = seed.expectedNewestOrder[20];
     await page.goto(
         `/dashboard?recording=${encodeURIComponent(pendingId)}`,
@@ -805,7 +812,7 @@ test("immutable SOT and the real UI preserve the full recording-list matrix", as
                         );
                     }
 
-                    if (frame.width >= 1440) {
+                    if (frame.width > 860) {
                         await expect(
                             page.locator('[data-panel="dashboard-sidebar"]'),
                         ).toBeVisible();
@@ -815,9 +822,6 @@ test("immutable SOT and the real UI preserve the full recording-list matrix", as
                         );
                     } else {
                         await expect(detail(page)).toBeHidden();
-                        if (frame.width >= 1024) {
-                            expect(initialListBox?.width).toBeGreaterThan(320);
-                        }
                     }
 
                     await first.hover();
@@ -827,18 +831,16 @@ test("immutable SOT and the real UI preserve the full recording-list matrix", as
                     await expect(first).toHaveAttribute("data-state", "selected");
                     await expect(detail(page)).toBeVisible();
 
-                    if (frame.width >= 1024 && frame.width < 1440) {
-                        expect((await list(page).boundingBox())?.width).toBe(320);
+                    if (frame.width > 860) {
+                        expect((await list(page).boundingBox())?.width).toBe(
+                            referenceGeometry.list?.width,
+                        );
                         await expect(
                             page.locator(
                                 '[data-control="dashboard-detail-scrim"]',
                             ),
                         ).toBeHidden();
-                        await page
-                            .locator('[data-control="dashboard-detail-close"]')
-                            .click();
-                        await expect(first).toBeFocused();
-                    } else if (frame.width <= 1023) {
+                    } else {
                         const back = page.locator(
                             '[data-control="dashboard-detail-back"]',
                         );
@@ -1133,7 +1135,7 @@ test("real UI exposes statuses, filter-empty recovery, Data Sources, groups, and
     await expect(settingsDialog).toBeHidden();
 });
 
-test("detail a11y lifecycle follows live crossings of the 1023px breakpoint", async ({
+test("detail a11y lifecycle follows live crossings of the 860px breakpoint", async ({
     page,
 }) => {
     if (!seed) throw new Error("Completion seed is unavailable");
@@ -1141,24 +1143,24 @@ test("detail a11y lifecycle follows live crossings of the 1023px breakpoint", as
     const body = page.locator("body");
     const scrim = page.locator('[data-control="dashboard-detail-scrim"]');
     const back = page.locator('[data-control="dashboard-detail-back"]');
-    const close = page.locator('[data-control="dashboard-detail-close"]');
 
-    await page.setViewportSize({ height: 900, width: 1024 });
+    await page.setViewportSize({ height: 900, width: 861 });
     await openDashboard(page);
     await target.focus();
     await target.press("Enter");
     await expect(detail(page)).toBeVisible();
     await expect(scrim).toBeHidden();
+    await expect(back).toBeHidden();
     await expect(body).not.toHaveCSS("overflow", "hidden");
 
-    await page.setViewportSize({ height: 900, width: 1023 });
+    await page.setViewportSize({ height: 900, width: 860 });
     await expect(scrim).toBeVisible();
     await expect(back).toBeVisible();
     await expect(back).toBeFocused();
     await expect(body).toHaveCSS("overflow", "hidden");
     const mobileDetailBox = await detail(page).boundingBox();
     expect(mobileDetailBox?.x).toBe(8);
-    expect(mobileDetailBox?.width).toBe(1007);
+    expect(mobileDetailBox?.width).toBe(844);
     const mobileFocusable = detail(page).locator(DETAIL_TABBABLE_SELECTOR);
     await mobileFocusable.last().focus();
     await page.keyboard.press("Tab");
@@ -1171,17 +1173,14 @@ test("detail a11y lifecycle follows live crossings of the 1023px breakpoint", as
     await target.press("Enter");
     await expect(back).toBeFocused();
     await expect(body).toHaveCSS("overflow", "hidden");
-    await page.setViewportSize({ height: 900, width: 1024 });
+    await page.setViewportSize({ height: 900, width: 861 });
     await expect(scrim).toBeHidden();
     await expect(back).toBeHidden();
-    await expect(close).toBeVisible();
-    await expect(close).toBeFocused();
+    await expect(detail(page)).toBeVisible();
+    await expect(detail(page)).toBeFocused();
     await expect(body).not.toHaveCSS("overflow", "hidden");
     await page.keyboard.press("Escape");
     await expect(detail(page)).toBeVisible();
-    await close.click();
-    await expect(detail(page)).toBeHidden();
-    await expect(target).toBeFocused();
 });
 
 test("a short real database lock stays loading and the same request naturally succeeds", async ({

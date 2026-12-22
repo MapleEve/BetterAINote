@@ -358,7 +358,7 @@ describe("Next Image runtime diagnostics", () => {
                     /provider marks are fixed local assets/g,
                 ) ?? []
             ).length,
-        ).toBe(2);
+        ).toBe(3);
         expect(
             (providerMarkSources.match(/<img/g) ?? []).length,
         ).toBeGreaterThanOrEqual(2);
