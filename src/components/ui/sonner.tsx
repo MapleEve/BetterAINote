@@ -1,5 +1,6 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useTheme } from "next-themes";
 import type * as React from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
@@ -26,15 +27,23 @@ export function Toaster({ ...props }: ToasterProps) {
             theme={theme as ToasterProps["theme"]}
             position="bottom-center"
             offset={32}
+            // Sonner shifts its full-width mobile list by the left offset, which
+            // would push a centred pill off-centre; the pill keeps its own margin.
+            mobileOffset={{ bottom: 32, left: 0, right: 0 }}
             gap={8}
             duration={2600}
+            icons={{ success: <Check className="size-3" strokeWidth={2.4} /> }}
             toastOptions={{
                 ...toastOptions,
                 classNames: {
                     ...toastOptions?.classNames,
                     toast: cn(
-                        "right-0! left-0! mx-auto! h-9! w-fit! max-w-full gap-2! py-0! pr-3.5! pl-2.5! text-[12.5px]! font-semibold shadow-lg!",
+                        "right-0! left-0! mx-auto! h-9! w-fit! max-w-full max-sm:max-w-[calc(100%-32px)] gap-2! py-0! pr-3.5! pl-2.5! text-[12.5px]! font-semibold shadow-lg!",
                         toastOptions?.classNames?.toast,
+                    ),
+                    success: cn(
+                        "[&_[data-icon]]:bg-signal-success/15 [&_[data-icon]]:text-signal-success",
+                        toastOptions?.classNames?.success,
                     ),
                     content: cn("min-w-0", toastOptions?.classNames?.content),
                     title: cn(
