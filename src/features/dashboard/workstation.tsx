@@ -72,11 +72,7 @@ import {
     type RecordingListTagOption,
 } from "@/features/dashboard/components/recording-list";
 import { SystemBanner } from "@/features/dashboard/components/system-banner";
-import {
-    TranscriptionPanel,
-    type TranscriptionPanelSpeaker,
-    type TranscriptionPanelSpeakerMergeRequest,
-} from "@/features/dashboard/components/transcription-panel";
+import { TranscriptionPanel } from "@/features/dashboard/components/transcription-panel";
 import {
     DASHBOARD_FILTER_STATE_STORAGE_KEY,
     type DashboardFavoriteFilter,
@@ -197,6 +193,7 @@ import {
     arePublicTranscriptionJobsEqual,
     type PublicTranscriptionJob,
 } from "@/lib/transcription/job-state";
+import { applySpeakerMap } from "@/lib/transcription/voice-transcribe-metadata";
 import { cn } from "@/lib/utils";
 import { getDataSources } from "@/services/data-sources";
 import {
@@ -240,12 +237,6 @@ type TranscriptionJobData = {
     status: string;
     remoteStatus?: string | null;
 };
-
-type DashboardSpeakerMergeState =
-    | { state: "idle"; error: null }
-    | { state: "pending"; error: null }
-    | { state: "error"; error: string }
-    | { state: "success"; error: null };
 
 type QueriedRecording = Recording & {
     transcript?: {
@@ -828,7 +819,10 @@ function transcriptTurns(
         return segmentTurns;
     }
 
-    const trimmed = transcription?.text?.trim();
+    const trimmed = applySpeakerMap(
+        transcription?.text ?? "",
+        transcription?.speakerMap,
+    ).trim();
     if (!trimmed) return [];
     const paragraphs = trimmed
         .split(/\n{2,}/)
@@ -836,69 +830,6 @@ function transcriptTurns(
         .filter(Boolean);
     const turns = paragraphs.length > 0 ? paragraphs : [trimmed];
     return turns.map((text) => ({ text }));
-}
-
-function transcriptSpeakers(
-    transcription: TranscriptionData | null | undefined,
-): TranscriptionPanelSpeaker[] {
-    const segments =
-        transcription?.segments?.filter((segment) => segment.text?.trim()) ??
-        [];
-    if (segments.length === 0) {
-        return [];
-    }
-
-    const speakers = new Map<
-        string,
-        {
-            rawLabel: string;
-            speakerName: string;
-            text: string[];
-            segmentCount: number;
-        }
-    >();
-
-    for (const segment of segments) {
-        const rawLabel =
-            segment.speakerLabel?.trim() ||
-            segment.displaySpeaker?.trim() ||
-            "";
-        if (!rawLabel) {
-            continue;
-        }
-        const speakerName =
-            segment.displaySpeaker?.trim() ||
-            segment.speakerLabel?.trim() ||
-            rawLabel;
-        const current = speakers.get(speakerName);
-        if (current) {
-            current.text.push(segment.text?.trim() ?? "");
-            current.segmentCount += 1;
-        } else {
-            speakers.set(speakerName, {
-                rawLabel,
-                speakerName,
-                text: [segment.text?.trim() ?? ""],
-                segmentCount: 1,
-            });
-        }
-    }
-
-    const totalSegments = Math.max(
-        1,
-        Array.from(speakers.values()).reduce(
-            (total, speaker) => total + speaker.segmentCount,
-            0,
-        ),
-    );
-
-    return Array.from(speakers.values(), (speaker) => ({
-        id: speaker.rawLabel,
-        rawLabel: speaker.rawLabel,
-        speakerName: speaker.speakerName,
-        text: speaker.text.join("\n"),
-        share: Math.round((speaker.segmentCount / totalSegments) * 100),
-    }));
 }
 
 function formatSourceTimestamp(valueMs: number | null | undefined) {
@@ -1527,13 +1458,6 @@ export function Workstation({
     const [retxStates, setRetxStates] = useState<Map<string, RetxState>>(
         () => new Map(),
     );
-    const [speakerMergeState, setSpeakerMergeState] =
-        useState<DashboardSpeakerMergeState>({
-            state: "idle",
-            error: null,
-        });
-    const lastSpeakerMergeRequestRef =
-        useRef<TranscriptionPanelSpeakerMergeRequest | null>(null);
     const [dismissedRetxIds, setDismissedRetxIds] = useState<Set<string>>(
         () => new Set(),
     );
@@ -2856,13 +2780,11 @@ export function Workstation({
         () => transcriptTurns(selectedTranscription),
         [selectedTranscription],
     );
-    const speakers = useMemo(
-        () => transcriptSpeakers(selectedTranscription),
-        [selectedTranscription],
-    );
     const localTranscriptText =
-        selectedTranscription?.text?.trim() ||
-        turns.map((turn) => turn.text).join("\n\n");
+        applySpeakerMap(
+            selectedTranscription?.text ?? "",
+            selectedTranscription?.speakerMap,
+        ).trim() || turns.map((turn) => turn.text).join("\n\n");
     const isTranscriptLoading = selectedRecordingId
         ? loadingTranscriptIds.has(selectedRecordingId)
         : false;
@@ -3764,194 +3686,30 @@ export function Workstation({
         };
     }, []);
 
-    const mergeDashboardSpeakers = useCallback(
-        async (request: TranscriptionPanelSpeakerMergeRequest) => {
-            if (!selectedRecordingId) {
-                return;
-            }
-
-            lastSpeakerMergeRequestRef.current = request;
-            setSpeakerMergeState({ state: "pending", error: null });
-
-            try {
-                const reviewResponse = await fetch(
-                    `/api/recordings/${selectedRecordingId}/speakers`,
-                    { cache: "no-store" },
-                );
-                if (!reviewResponse.ok) {
-                    throw new Error(
-                        await readResponseError(
-                            reviewResponse,
-                            t("recordingDetail.speaker.readFailed"),
-                        ),
-                    );
+    const handleSpeakersChanged = useCallback(
+        (recordingId: string, speakerMap: Record<string, string>) => {
+            // Keyed by the saved recording, which may no longer be selected.
+            setLiveTranscriptions((previous) => {
+                const current = previous.get(recordingId);
+                if (!current) {
+                    return previous;
                 }
-                const review = (await reviewResponse.json()) as {
-                    speakers?: Array<{
-                        rawLabel?: string;
-                        matchedProfileId?: string | null;
-                    }>;
-                };
-                const targetReview = review.speakers?.find(
-                    (speaker) => speaker.rawLabel === request.target.rawLabel,
-                );
-
-                let profileId = targetReview?.matchedProfileId ?? null;
-                if (!profileId) {
-                    const targetResponse = await fetch(
-                        `/api/recordings/${selectedRecordingId}/speakers`,
-                        {
-                            method: "PATCH",
-                            headers: {
-                                "Content-Type": "application/json",
-                            },
-                            body: JSON.stringify({
-                                rawLabel: request.target.rawLabel,
-                                profileName:
-                                    request.target.speakerName ||
-                                    request.target.rawLabel,
-                            }),
-                        },
-                    );
-                    if (!targetResponse.ok) {
-                        throw new Error(
-                            await readResponseError(
-                                targetResponse,
-                                t("recordingDetail.speaker.createTargetFailed"),
-                            ),
-                        );
-                    }
-                    const targetResult = (await targetResponse.json()) as {
-                        profileId?: string | null;
-                    };
-                    profileId = targetResult.profileId ?? null;
-                }
-
-                if (!profileId) {
-                    throw new Error(
-                        t("recordingDetail.speaker.targetUnavailable"),
-                    );
-                }
-
-                const sourceResponse = await fetch(
-                    `/api/recordings/${selectedRecordingId}/speakers`,
-                    {
-                        method: "PATCH",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                            rawLabel: request.source.rawLabel,
-                            profileId,
-                        }),
-                    },
-                );
-                if (!sourceResponse.ok) {
-                    throw new Error(
-                        await readResponseError(
-                            sourceResponse,
-                            t("recordingDetail.speaker.mergeFailed"),
-                        ),
-                    );
-                }
-
-                const readbackResponse = await fetch(
-                    `/api/recordings/${selectedRecordingId}/speakers`,
-                    { cache: "no-store" },
-                );
-                if (!readbackResponse.ok) {
-                    throw new Error(
-                        t("recordingDetail.speaker.readbackFailed"),
-                    );
-                }
-                const readback = (await readbackResponse.json()) as {
-                    speakers?: Array<{
-                        rawLabel?: string;
-                        matchedProfileId?: string | null;
-                    }>;
-                };
-                const mergedLabels = new Set([
-                    request.target.rawLabel,
-                    request.source.rawLabel,
-                ]);
-                const mergedRows =
-                    readback.speakers?.filter((speaker) =>
-                        mergedLabels.has(speaker.rawLabel ?? ""),
-                    ) ?? [];
-                if (
-                    mergedRows.length !== 2 ||
-                    mergedRows.some(
-                        (speaker) => speaker.matchedProfileId !== profileId,
-                    )
-                ) {
-                    throw new Error(
-                        t("recordingDetail.speaker.readbackMismatch"),
-                    );
-                }
-
-                const transcriptResponse = await fetch(
-                    `/api/recordings/${selectedRecordingId}/transcript/speakers`,
-                    { cache: "no-store" },
-                );
-                if (!transcriptResponse.ok) {
-                    throw new Error(
-                        t("recordingDetail.speaker.transcriptRefreshFailed"),
-                    );
-                }
-                const speakerTranscript = (await transcriptResponse.json()) as {
-                    transcript?: {
-                        displayText?: string | null;
-                        detectedLanguage?: string | null;
-                        segments?: TranscriptSegmentData[] | null;
-                    } | null;
-                    speakerMap?: Record<string, string> | null;
-                };
-                if (!speakerTranscript.transcript) {
-                    throw new Error(
-                        t("recordingDetail.speaker.transcriptEmpty"),
-                    );
-                }
-                setLiveTranscriptions((previous) => {
-                    const current = previous.get(selectedRecordingId);
-                    const merged = mergeTranscriptionData(current, {
-                        hasTranscript: true,
-                        text:
-                            speakerTranscript.transcript?.displayText ??
-                            current?.text ??
-                            null,
-                        language:
-                            speakerTranscript.transcript?.detectedLanguage ??
-                            current?.language ??
-                            null,
-                        speakerMap: speakerTranscript.speakerMap ?? null,
-                        segments:
-                            speakerTranscript.transcript?.segments ?? null,
-                    });
-                    if (areTranscriptionsEqual(current, merged)) {
-                        return previous;
-                    }
-                    const next = new Map(previous);
-                    next.set(selectedRecordingId, merged);
-                    return next;
+                const next = new Map(previous);
+                next.set(recordingId, {
+                    ...current,
+                    speakerMap,
+                    segments: current.segments?.map((segment) => ({
+                        ...segment,
+                        displaySpeaker:
+                            speakerMap[segment.speakerLabel ?? ""]?.trim() ||
+                            segment.speakerLabel,
+                    })),
                 });
-                setSpeakerMergeState({ state: "success", error: null });
-                toast.success(t("recordingDetail.speaker.merged"));
-            } catch (error) {
-                const message =
-                    error instanceof Error && error.message.trim()
-                        ? error.message
-                        : t("recordingDetail.speaker.mergeRetry");
-                setSpeakerMergeState({ state: "error", error: message });
-                toast.error(message);
-            }
+                return next;
+            });
         },
-        [selectedRecordingId, t],
+        [],
     );
-
-    const retryDashboardSpeakerMerge = useCallback(() => {
-        const request = lastSpeakerMergeRequestRef.current;
-        if (request) {
-            void mergeDashboardSpeakers(request);
-        }
-    }, [mergeDashboardSpeakers]);
 
     useEffect(() => {
         if (!selectedRecording) {
@@ -3975,8 +3733,6 @@ export function Workstation({
         setSelectedId(selectedRecording.id);
         setDraftTitle(selectedRecording.filename);
         setRenameError(null);
-        setSpeakerMergeState({ state: "idle", error: null });
-        lastSpeakerMergeRequestRef.current = null;
         sourceReportRequestRef.current?.controller.abort();
         sourceReportRequestRef.current = null;
         sourceReportRequestIdRef.current += 1;
@@ -6878,13 +6634,7 @@ export function Workstation({
                                             }
                                         },
                                     }}
-                                    speakers={speakers}
-                                    speakerMerge={{
-                                        state: speakerMergeState.state,
-                                        error: speakerMergeState.error,
-                                        onMerge: mergeDashboardSpeakers,
-                                        onRetry: retryDashboardSpeakerMerge,
-                                    }}
+                                    onSpeakersChanged={handleSpeakersChanged}
                                     sourceActions={
                                         <>
                                             <SourceReportCopyButton
