@@ -597,6 +597,7 @@ export function RecordingWorkstation({
     }, [recording.sourceProvider]);
 
     useEffect(() => {
+        if (!tagManagerOpen) return;
         let cancelled = false;
 
         const loadTags = async () => {
@@ -623,7 +624,7 @@ export function RecordingWorkstation({
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [tagManagerOpen]);
 
     const taggedRecording = {
         ...recording,

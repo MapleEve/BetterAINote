@@ -221,8 +221,8 @@ function tagManager(page: Page) {
 
 async function openTagManager(page: Page) {
     await expect(
-        page.locator('[data-shell="recording-workstation"]'),
-    ).toHaveAttribute("data-hydrated", "true");
+        page.locator('[data-shell="recording-workstation"][data-hydrated="true"]'),
+    ).toBeVisible();
     await page.locator('[data-control="recording-tag-manager"]').first().click();
     await expect(tagManager(page)).toBeVisible();
 }
@@ -389,6 +389,44 @@ test("recording tag creation shows the duplicate-name API error and recovers", a
             "true",
         );
     } finally {
+        if (userId) {
+            await cleanupSeed(userId);
+        }
+    }
+});
+
+test("a failed tag catalog load is reported and clears when the manager is reopened", async ({
+    context,
+    page,
+}) => {
+    let userId: string | null = null;
+    try {
+        await ensureSignedIn(page);
+        userId = await getPlaywrightUserId();
+        await cleanupSeed(userId);
+        await seedRecordingAndTags(userId);
+
+        await page.goto(`/recordings/${RECORDING_ID}`, { waitUntil: "domcontentloaded" });
+        await expect(
+            page.locator('[data-shell="recording-workstation"][data-hydrated="true"]'),
+        ).toBeVisible();
+
+        await context.setOffline(true);
+        await openTagManager(page);
+        await expect(tagManager(page).getByRole("alert")).toContainText(
+            "标签加载失败",
+        );
+        await expect(tagManager(page)).toHaveAttribute("data-state", "error");
+        await page.keyboard.press("Escape");
+        await expect(tagManager(page)).toHaveCount(0);
+
+        await context.setOffline(false);
+        await openTagManager(page);
+        await expect(catalogToggle(page, "TG-E2E-Err")).toBeVisible();
+        await expect(tagManager(page).getByRole("alert")).toHaveCount(0);
+        await expect(tagManager(page)).not.toHaveAttribute("data-state", "error");
+    } finally {
+        await context.setOffline(false);
         if (userId) {
             await cleanupSeed(userId);
         }

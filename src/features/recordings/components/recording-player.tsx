@@ -41,7 +41,7 @@ const RECORDING_PLAYER_META_CLASS_NAME = "flex flex-wrap items-center gap-2.5";
 const RECORDING_PLAYER_DATE_CLASS_NAME = "tabular-nums text-muted-foreground";
 
 const RECORDING_PLAYER_CONTROLS_CLASS_NAME =
-    "flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 overflow-visible max-[640px]:gap-x-2";
+    "flex min-w-0 flex-wrap items-center gap-x-[12px] gap-y-2 overflow-visible max-[640px]:gap-x-2";
 
 const RECORDING_PLAYER_TIME_CLASS_NAME =
     "min-w-11 shrink-0 text-center font-mono text-xs tabular-nums text-muted-foreground max-[640px]:min-w-9";
