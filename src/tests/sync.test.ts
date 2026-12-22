@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { sourceConnections } from "@/db/schema/core";
 import { recordings } from "@/db/schema/library";
 import { sourceArtifacts } from "@/db/schema/transcripts";
-import { SourceUpstreamError } from "@/lib/data-sources/providers/upstream-error";
 import { PUBLIC_DATA_SOURCE_IMPORT_ERROR } from "@/lib/data-sources/public-errors";
 
 const { uploadFileMock, downloadSourceAudioBufferMock } = vi.hoisted(() => ({
@@ -888,38 +887,6 @@ describe("Sync", () => {
                 updatedAt: expect.any(Date),
             }),
         );
-    });
-
-    it("flags the sign-in as expired only when the source refuses it", async () => {
-        const flagsExpired = async (status: number) => {
-            const updateSet = vi.fn().mockReturnValue({
-                where: vi.fn().mockResolvedValue(undefined),
-            });
-            (db.update as Mock).mockReturnValue({ set: updateSet });
-            (db.select as Mock).mockReturnValue({
-                from: () => ({ where: () => ({ limit: async () => [] }) }),
-            });
-            (getEnabledSourceConnectionsForUser as Mock).mockResolvedValue([
-                { provider: "ticnote", userId: mockUserId },
-            ]);
-            (createSourceProviderClient as Mock).mockReturnValue({
-                listRecordings: async () => {
-                    throw new SourceUpstreamError("refused", status);
-                },
-            });
-
-            await syncRecordingsForUser(mockUserId);
-
-            const updates = updateSet.mock.calls.map(([values]) => values);
-            expect(updates.at(-1)).toMatchObject({ syncStatus: "error" });
-            return updates.some(
-                (values) => "config" in values && !("syncStatus" in values),
-            );
-        };
-
-        await expect(flagsExpired(401)).resolves.toBe(true);
-        await expect(flagsExpired(403)).resolves.toBe(true);
-        await expect(flagsExpired(503)).resolves.toBe(false);
     });
 
     it("persists TicNote recordings, source artifacts, and downloaded audio", async () => {

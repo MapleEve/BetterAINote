@@ -4,6 +4,7 @@ import type { DataSourcesRequestBody } from "@/lib/data-sources/types";
 import {
     buildDataSourcesRouteErrorResponse,
     reconnectDataSourceForUser,
+    summarizeDataSourceError,
     waitForDataSourcesCoreReady,
 } from "@/server/modules/data-sources";
 
@@ -26,7 +27,10 @@ export async function POST(request: Request) {
 
         return NextResponse.json({ success: true });
     } catch (error) {
-        console.error("Error reconnecting data source:", error);
+        console.error(
+            "Error reconnecting data source:",
+            summarizeDataSourceError(error),
+        );
         return buildDataSourcesRouteErrorResponse(error);
     }
 }

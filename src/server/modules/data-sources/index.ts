@@ -22,7 +22,10 @@ export {
 } from "./connections";
 export { waitForDataSourcesCoreReady } from "./readiness";
 export type { SerializedSourceState } from "./serialize";
-export { buildDataSourcesRouteErrorResponse } from "./serialize";
+export {
+    buildDataSourcesRouteErrorResponse,
+    summarizeDataSourceError,
+} from "./serialize";
 export {
     clearExpiredConnectionStatus,
     DEFAULT_SOURCE_STATE,
@@ -103,11 +106,21 @@ export async function saveDataSourceForUser(
         )
         .limit(1);
 
+    const replacesSecret = Object.values(
+        (body.secrets as Record<string, unknown> | null | undefined) ?? {},
+    ).some((value) => typeof value === "string" && value.trim().length > 0);
+    const wasExpired =
+        clearExpiredConnectionStatus(existing?.config ?? null) !==
+        (existing?.config ?? null);
+    // Saving drops the expired marker, so the sign-in has to be proven first.
+    const forceValidate =
+        body.enabled === true && (wasExpired || replacesSecret);
     const next = await prepareSourceConnectionWrite({
         userId,
         provider: body.provider,
         existing: existing ?? null,
         body,
+        ...(forceValidate ? { forceValidate } : {}),
     });
     const now = new Date();
 
@@ -120,6 +133,10 @@ export async function saveDataSourceForUser(
                 baseUrl: next.baseUrl,
                 config: next.config,
                 secretConfig: next.secretConfig,
+                // A sync error described the sign-in that was just replaced.
+                ...(forceValidate && existing.syncStatus === "error"
+                    ? { syncStatus: "idle", lastSyncError: null }
+                    : {}),
                 updatedAt: now,
             })
             .where(eq(sourceConnections.id, existing.id));

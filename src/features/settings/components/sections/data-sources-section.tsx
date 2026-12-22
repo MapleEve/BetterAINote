@@ -230,7 +230,7 @@ function DataSourceProviderTile({
             <span className="flex min-w-0 flex-col gap-0.5">
                 <span
                     className={cn(
-                        "truncate font-sans text-[13px] leading-4 font-semibold",
+                        "font-sans text-[13px] leading-4 font-semibold",
                         isDim && "text-muted-foreground",
                     )}
                 >
@@ -363,7 +363,7 @@ function SourceAuthModePicker({
                         className="h-auto flex-col items-start justify-start gap-1 rounded-[10px] bg-card px-3.5 py-3 text-left whitespace-normal data-[state=on]:border-primary/55 data-[state=on]:bg-card data-[state=on]:ring-3 data-[state=on]:ring-primary/14 dark:bg-foreground/4 dark:data-[state=on]:bg-foreground/4"
                         value={mode}
                     >
-                        <span className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-semibold text-foreground">
                             {getSourceAuthModeDisplayLabel(mode, language)}
                             <Badge
                                 variant="outline"
@@ -403,12 +403,12 @@ function getReconnectCopy(status: SourceStatus, isZh: boolean) {
         return isZh
             ? [
                   "连接来源",
-                  "验证上面填写的信息，通过后保存并开始同步",
+                  "验证上面填写的信息，通过后保存并启用同步",
                   "保存并连接",
               ]
             : [
                   "Connect source",
-                  "Verify the details above, then save and start syncing.",
+                  "Verify the details above, then save and enable syncing.",
                   "Save and connect",
               ];
     }
@@ -648,7 +648,8 @@ export function DataSourcesSection({
         );
 
         const canRetrySync =
-            status.state === "error" || isAction("sync", "error");
+            ["error", "permission"].includes(status.state) ||
+            isAction("sync", "error");
         const bannerAction = canRetrySync ? (
             <SettingsActionButton
                 variant="default"

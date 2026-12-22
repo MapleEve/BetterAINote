@@ -5,6 +5,7 @@ import {
     buildDataSourcesRouteErrorResponse,
     getDataSourcesStateForUser,
     saveDataSourceForUser,
+    summarizeDataSourceError,
     waitForDataSourcesCoreReady,
 } from "@/server/modules/data-sources";
 
@@ -55,7 +56,10 @@ export async function PUT(request: Request) {
 
         return NextResponse.json({ success: true });
     } catch (error) {
-        console.error("Error saving data source settings:", error);
+        console.error(
+            "Error saving data source settings:",
+            summarizeDataSourceError(error),
+        );
         return buildDataSourcesRouteErrorResponse(error);
     }
 }

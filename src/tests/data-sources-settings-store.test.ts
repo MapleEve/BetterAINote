@@ -267,6 +267,26 @@ describe("data sources settings store", () => {
         expect(store.getState().savedSources[0]?.enabled).toBe(true);
     });
 
+    it("drops a saved draft once a later load brings the stored values", async () => {
+        let down = false;
+        const server = stubServer({
+            "GET /api/data-sources": () =>
+                down
+                    ? Response.json({ error: "x" }, { status: 500 })
+                    : Response.json({ sources: server.sources }),
+        });
+        const store = createDataSourcesSettingsStore();
+        await store.refreshSources();
+        store.updateSource("plaud", (source) => ({ ...source, enabled: true }));
+        down = true;
+        await store.disconnectSourceSettings(makeSource("plaud"));
+        expect(store.getState().edits.plaud?.enabled).toBe(true);
+
+        down = false;
+        await store.refreshSources();
+        expect(store.getState().edits.plaud).toBeUndefined();
+    });
+
     it("reports a failed load and recovers on retry", async () => {
         let down = true;
         const server = stubServer({

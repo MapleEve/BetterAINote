@@ -313,7 +313,9 @@ export function getSourceActionMessage(
 
 /** Fields the server can do without. */
 export function isOptionalSourceField(field: DataSourceFormField) {
-    return field.id === "source-org-id" || field.id === "source-web-token";
+    return ["source-app-id", "source-org-id", "source-web-token"].includes(
+        field.id,
+    );
 }
 
 export function getMissingSourceFields(

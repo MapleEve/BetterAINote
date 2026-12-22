@@ -19,7 +19,11 @@ import {
     sourceConnectionSupportsWorkerSync,
 } from "@/lib/data-sources";
 import { sourceProviderSupportsCapability } from "@/lib/data-sources/catalog";
-import { isSourceSignInRejected } from "@/lib/data-sources/providers/upstream-error";
+import {
+    isSourcePermissionDenied,
+    isSourceSignInRejected,
+    SourceUpstreamError,
+} from "@/lib/data-sources/providers/upstream-error";
 import { PUBLIC_DATA_SOURCE_IMPORT_ERROR } from "@/lib/data-sources/public-errors";
 import {
     buildSourceAudioArchivePlan,
@@ -31,6 +35,7 @@ import {
     resolveUniqueRecordingArchiveKey,
     uploadArchivedRecordingAudio,
 } from "@/lib/storage/recording-archive";
+import { DATA_SOURCE_SYNC_PUBLIC_REASON } from "@/server/modules/data-sources/data-source-sync-public-errors";
 import {
     hashStorageKey,
     isStorageKeyInUse,
@@ -107,6 +112,11 @@ function getSyncErrorField(error: unknown, field: string) {
 }
 
 function summarizeSyncError(error: unknown): Record<string, unknown> {
+    // Upstream messages may quote the platform's reply; the status is enough.
+    if (error instanceof SourceUpstreamError) {
+        return { name: error.name, status: error.status };
+    }
+
     if (error instanceof Error) {
         const cause = (error as Error & { cause?: unknown }).cause;
 
@@ -704,65 +714,72 @@ async function markConnectionSyncStarted(
             and(
                 eq(sourceConnections.userId, userId),
                 eq(sourceConnections.provider, provider),
+                eq(sourceConnections.enabled, true),
             ),
         );
 }
 
 /**
- * Flags a source whose saved sign-in was refused. The timestamp guard skips
- * the flag when the connection was saved again while this sync was running.
+ * Records a failed read. Both writes only apply to the connection this sync
+ * started from: a source that was disconnected or saved again in the meantime
+ * keeps its new state and merely stops showing as syncing.
  */
-async function markConnectionSignInExpired(
-    userId: string,
-    provider: ResolvedSourceConnection["provider"],
-    startedAt: Date,
-) {
-    await db
-        .update(sourceConnections)
-        .set({
-            config: sql`json_set(coalesce(${sourceConnections.config}, '{}'), '$.connectionStatus', 'expired')`,
-        })
-        .where(
-            and(
-                eq(sourceConnections.userId, userId),
-                eq(sourceConnections.provider, provider),
-                eq(sourceConnections.updatedAt, startedAt),
-            ),
-        );
-}
-
 async function markConnectionSyncError(
     userId: string,
     provider: ResolvedSourceConnection["provider"],
-    finishedAt: Date,
+    startedAt: Date,
+    error: unknown,
 ) {
+    const finishedAt = new Date();
+    const isConnection = and(
+        eq(sourceConnections.userId, userId),
+        eq(sourceConnections.provider, provider),
+    );
+
     await db
         .update(sourceConnections)
         .set({
             syncStatus: "error",
             lastSyncFinishedAt: finishedAt,
-            lastSyncError: PUBLIC_DATA_SOURCE_IMPORT_ERROR,
+            lastSyncError: isSourcePermissionDenied(error)
+                ? DATA_SOURCE_SYNC_PUBLIC_REASON.PERMISSION_DENIED
+                : PUBLIC_DATA_SOURCE_IMPORT_ERROR,
             updatedAt: finishedAt,
+            ...(isSourceSignInRejected(error)
+                ? {
+                      config: sql`json_set(coalesce(${sourceConnections.config}, '{}'), '$.connectionStatus', 'expired')`,
+                  }
+                : {}),
         })
+        .where(and(isConnection, eq(sourceConnections.updatedAt, startedAt)));
+    await db
+        .update(sourceConnections)
+        .set({ syncStatus: "idle" })
         .where(
             and(
-                eq(sourceConnections.userId, userId),
-                eq(sourceConnections.provider, provider),
+                isConnection,
+                eq(sourceConnections.syncStatus, "syncing"),
+                eq(sourceConnections.lastSyncStartedAt, startedAt),
             ),
         );
 }
 
 async function syncProviderRecordings(
-    connection: ResolvedSourceConnection,
+    provider: ResolvedSourceConnection["provider"],
     context: SyncContext,
     storage: Awaited<ReturnType<typeof createUserStorageProvider>>,
     startedAt: Date,
-): Promise<SyncResult> {
-    await markConnectionSyncStarted(
-        context.userId,
-        connection.provider,
-        startedAt,
-    );
+): Promise<SyncResult | null> {
+    await markConnectionSyncStarted(context.userId, provider, startedAt);
+
+    // Earlier sources can take minutes. Read the sign-in details only now so
+    // this source is never read with credentials that were since replaced.
+    const connection = (
+        await getEnabledSourceConnectionsForUser(context.userId)
+    ).find((candidate) => candidate.provider === provider);
+    if (!connection || !sourceConnectionSupportsWorkerSync(connection)) {
+        return null;
+    }
 
     const client = createSourceProviderClient(connection);
     const sourceRecordings = await client.listRecordings();
@@ -863,11 +880,12 @@ export async function syncRecordingsForUser(
             const startedAt = new Date();
             try {
                 const providerResult = await syncProviderRecordings(
-                    connection,
+                    connection.provider,
                     context,
                     storage,
                     startedAt,
                 );
+                if (!providerResult) continue;
                 result.newRecordings += providerResult.newRecordings;
                 result.updatedRecordings += providerResult.updatedRecordings;
                 result.removedRecordings += providerResult.removedRecordings;
@@ -881,17 +899,11 @@ export async function syncRecordingsForUser(
                     error: summarizeSyncError(error),
                 });
                 try {
-                    if (isSourceSignInRejected(error)) {
-                        await markConnectionSignInExpired(
-                            context.userId,
-                            connection.provider,
-                            startedAt,
-                        );
-                    }
                     await markConnectionSyncError(
                         context.userId,
                         connection.provider,
-                        new Date(),
+                        startedAt,
+                        error,
                     );
                 } catch (statusError) {
                     console.error(

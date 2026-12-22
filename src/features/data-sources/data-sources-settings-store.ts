@@ -57,6 +57,8 @@ export function createDataSourcesSettingsStore() {
     };
     const listeners = new Set<() => void>();
     const actionIds: ByProvider<number> = {};
+    /** Saved providers whose form still waits for the stored values. */
+    const savedEdits = new Set<SourceProvider>();
     let issuedRequests = 0;
     let appliedRequest = 0;
 
@@ -72,7 +74,9 @@ export function createDataSourcesSettingsStore() {
         const { sources } = await getDataSources();
         if (requestId > appliedRequest) {
             appliedRequest = requestId;
-            setState({ loadFailed: false, savedSources: sources });
+            const edits = [...savedEdits].reduce(omitProvider, state.edits);
+            savedEdits.clear();
+            setState({ edits, loadFailed: false, savedSources: sources });
         }
         return sources;
     };
@@ -200,9 +204,8 @@ export function createDataSourcesSettingsStore() {
         }
 
         setState({ secretDrafts: omitProvider(state.secretDrafts, provider) });
-        if (await refreshSources()) {
-            setState({ edits: omitProvider(state.edits, provider) });
-        }
+        savedEdits.add(provider);
+        await refreshSources();
         finishAction(settle, kind);
         return true;
     };

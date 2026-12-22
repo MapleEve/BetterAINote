@@ -9,12 +9,14 @@ export class SourceUpstreamError extends Error {
     }
 }
 
-/** True when the platform refused the saved sign-in details. */
+/** True when the platform no longer accepts the saved sign-in details. */
 export function isSourceSignInRejected(error: unknown) {
-    return (
-        error instanceof SourceUpstreamError &&
-        (error.status === 401 || error.status === 403)
-    );
+    return error instanceof SourceUpstreamError && error.status === 401;
+}
+
+/** True when the sign-in works but may not read what was asked for. */
+export function isSourcePermissionDenied(error: unknown) {
+    return error instanceof SourceUpstreamError && error.status === 403;
 }
 
 /**
@@ -22,7 +24,9 @@ export function isSourceSignInRejected(error: unknown) {
  * Anything unrecognized stays `invalid-connection`.
  */
 export function getConnectionFailureCode(error: unknown) {
-    if (isSourceSignInRejected(error)) return "connection-rejected";
+    if (isSourceSignInRejected(error) || isSourcePermissionDenied(error)) {
+        return "connection-rejected";
+    }
 
     if (error instanceof SourceUpstreamError) {
         return error.status === 429 || error.status >= 500

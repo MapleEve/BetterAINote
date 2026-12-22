@@ -182,6 +182,13 @@ export function serializeDataSources(
     );
 }
 
+/** Loggable form of a failure; provider messages may quote upstream replies. */
+export function summarizeDataSourceError(error: unknown) {
+    return error instanceof SourceProviderSettingsError
+        ? { code: error.code, name: error.name, reason: error.reason }
+        : error;
+}
+
 export function buildDataSourcesRouteErrorResponse(error: unknown) {
     const status = getDataSourceSettingsErrorStatus(error);
     if (status && error instanceof Error) {

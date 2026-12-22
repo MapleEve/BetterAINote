@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import type { DataSourcesRequestBody } from "@/lib/data-sources/types";
 import {
     buildDataSourcesRouteErrorResponse,
+    summarizeDataSourceError,
     testDataSourceForUser,
     waitForDataSourcesCoreReady,
 } from "@/server/modules/data-sources";
@@ -26,7 +27,10 @@ export async function POST(request: Request) {
 
         return NextResponse.json({ success: true });
     } catch (error) {
-        console.error("Error testing data source settings:", error);
+        console.error(
+            "Error testing data source settings:",
+            summarizeDataSourceError(error),
+        );
         return buildDataSourcesRouteErrorResponse(error);
     }
 }

@@ -63,6 +63,10 @@ export function SettingFieldControl({
     };
 
     if (variant === "sourceProviderDetail") {
+        const descriptionId = field.description
+            ? `${fieldId}-description`
+            : undefined;
+
         return (
             <Field
                 data-field-id={field.id}
@@ -78,7 +82,10 @@ export function SettingFieldControl({
                         {field.label}
                     </FieldLabel>
                     {field.description ? (
-                        <FieldDescription className="text-xs!">
+                        <FieldDescription
+                            id={descriptionId}
+                            className="text-xs!"
+                        >
                             {field.description}
                         </FieldDescription>
                     ) : null}
@@ -87,6 +94,7 @@ export function SettingFieldControl({
                     {field.kind === "switch" ? (
                         <Switch
                             id={fieldId}
+                            aria-describedby={descriptionId}
                             checked={Boolean(field.value)}
                             onCheckedChange={(checked) =>
                                 onValueChange(field, checked)
@@ -96,6 +104,7 @@ export function SettingFieldControl({
                     ) : field.kind === "select" ? (
                         <Select
                             id={fieldId}
+                            aria-describedby={descriptionId}
                             aria-label={field.label}
                             value={String(field.value)}
                             onValueChange={(value) =>
@@ -111,6 +120,7 @@ export function SettingFieldControl({
                     ) : field.kind === "textarea" && !field.sensitive ? (
                         <Textarea
                             id={fieldId}
+                            aria-describedby={descriptionId}
                             rows={field.rows ?? 3}
                             spellCheck={field.spellCheck}
                             className={cn(
@@ -126,6 +136,7 @@ export function SettingFieldControl({
                     ) : (
                         <Input
                             id={fieldId}
+                            aria-describedby={descriptionId}
                             type={
                                 field.sensitive
                                     ? "password"
