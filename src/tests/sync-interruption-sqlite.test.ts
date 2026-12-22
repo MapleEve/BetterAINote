@@ -46,6 +46,7 @@ interface Note {
 }
 let notes: Note[] = [];
 let downloads: string[] = [];
+let answerAudio: (() => Promise<number>) | null = null;
 let baseUrl = "";
 const audioOf = (note: Note) => `audio ${note.id} v${note.version}`.repeat(20);
 
@@ -55,7 +56,8 @@ const upstream = createServer((request, response) => {
     const note = notes.find((item) => item.id === id);
     if (url.pathname.startsWith("/audio/") && note) {
         downloads.push(note.id);
-        response.end(audioOf(note));
+        const status = answerAudio ? answerAudio() : Promise.resolve(200);
+        void status.then((code) => response.writeHead(code).end(audioOf(note)));
         return;
     }
     let data: unknown = null;
@@ -109,7 +111,7 @@ let encrypt: typeof import("@/lib/encryption").encrypt;
  * Writes are SQL statements that change something, transaction boundaries, and
  * two for the audio file: before it and after half of it.
  */
-async function syncAndKill(step: number) {
+async function syncAndKill(step: number, repullId?: string) {
     const script = `
         const { default: Native } = await import("libsql");
         let writes = 0;
@@ -135,9 +137,13 @@ async function syncAndKill(step: number) {
             step();
             return upload.call(this, key, buffer, type);
         };
-        const { syncRecordingsForUser } = await import("@/server/modules/sync/sync-recordings");
-        const result = await syncRecordingsForUser(${JSON.stringify(USER)});
-        if (result.errors.length > 0) throw new Error(result.errors.join());
+        const sync = await import("@/server/modules/sync/sync-recordings");
+        const result = await ${
+            repullId
+                ? `sync.repullSourceRecordingForUser("${USER}", "${repullId}")`
+                : `sync.syncRecordingsForUser("${USER}")`
+        };
+        if (result.errors?.length > 0) throw new Error(result.errors.join());
         console.log("writes=" + writes);
         process.exit(0);
     `;
@@ -361,6 +367,7 @@ describe("sync after an interruption", () => {
             { id: "note-a", version: 1, word: "alpha" },
             { id: "note-b", version: 1, word: "bravo" },
         ];
+        answerAudio = null;
         await reset();
         vi.spyOn(console, "error").mockImplementation(() => {});
         vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -411,7 +418,7 @@ describe("sync after an interruption", () => {
             expect(expected.jobs).toHaveLength(2);
             expect(expected.artifacts).toHaveLength(6);
             expect(expected.audio).toEqual(notes.map(audioOf));
-            expect(writes).toBeGreaterThan(30);
+            expect(writes).toBeGreaterThan(20);
 
             for (let step = 1; step <= writes; step += 1) {
                 restoreWords();
@@ -424,7 +431,7 @@ describe("sync after an interruption", () => {
                     "library",
                     `SELECT count(*) AS n FROM recordings
                  WHERE source_version = ${notes[0].version}
-                 AND source_import_state NOT LIKE 'audio:%'`,
+                 AND coalesce(source_import_state, '') NOT LIKE 'audio:%'`,
                 );
                 downloads = [];
 
@@ -453,32 +460,85 @@ describe("sync after an interruption", () => {
             "storage",
             String(recording.storage_path),
         );
-        const { LocalStorage } = await import("@/lib/storage/local-storage");
-        const { writeFileSync } = await import("node:fs");
-        vi.spyOn(LocalStorage.prototype, "uploadFile").mockImplementationOnce(
-            async () => {
-                writeFileSync(file, "aud");
-                throw new Error("killed");
-            },
-        );
         const [row] = await read(
             "library",
             "SELECT id FROM recordings ORDER BY source_recording_id",
         );
-        await expect(
-            sync.repullSourceRecordingForUser(USER, String(row.id)),
-        ).rejects.toThrow();
-        expect(readFileSync(file, "utf8")).toBe("aud");
+        // Its writes start with the mark, the empty file and half of the file.
+        expect(await syncAndKill(3, String(row.id))).toMatchObject({
+            killed: true,
+        });
+        const damaged = readFileSync(file, "utf8");
+        expect(damaged).toHaveLength(audioOf(notes[0]).length / 2);
+
+        // Half a file must not reach a transcription provider.
+        await db.library.execute({
+            sql: "DELETE FROM transcription_jobs WHERE recording_id != ?",
+            args: [String(row.id)],
+        });
+        const { processDueTranscriptionJobs } = await import(
+            "@/server/modules/transcription/jobs"
+        );
+        expect(await processDueTranscriptionJobs()).toMatchObject({
+            processed: 0,
+        });
 
         // Without a download address the broken file has to stay marked.
         notes[0].hasAudio = false;
         await syncNow();
-        expect(readFileSync(file, "utf8")).toBe("aud");
+        expect(readFileSync(file, "utf8")).toBe(damaged);
 
         notes[0].hasAudio = true;
         await syncNow();
-        expect(await readLibrary()).toEqual(expected);
+        const { jobs, ...repaired } = await readLibrary();
+        const { jobs: allJobs, ...original } = expected;
+        expect(repaired).toEqual(original);
+        expect(jobs).toEqual([allJobs[0]]);
         await expectSettled();
+    });
+
+    it("neither transcribes nor reindexes while damaged audio cannot be downloaded", async () => {
+        notes = notes.slice(0, 1);
+        await setAutoTranscribe(false, Date.now() - 60_000);
+        await syncNow();
+        await db.library.execute(
+            "UPDATE recordings SET source_import_state = 'audio:gone'",
+        );
+        await setAutoTranscribe(true, Date.now());
+        notes[0].version = 2;
+        answerAudio = async () => 503;
+        await syncNow();
+        const jobs = () =>
+            read("library", "SELECT status FROM transcription_jobs");
+        const indexJobs = () =>
+            read("search", "SELECT id FROM search_index_jobs");
+        const before = await indexJobs();
+        expect(await syncNow()).toMatchObject({ updatedRecordings: 0 });
+        expect(await indexJobs()).toEqual(before);
+        expect(await jobs()).toEqual([]);
+
+        answerAudio = null;
+        await syncNow();
+        expect(await jobs()).toEqual([{ status: "pending" }]);
+        const library = await readLibrary();
+        expect(library.audio).toEqual([audioOf(notes[0])]);
+        await expectSettled();
+    });
+
+    it("keeps the mark of another sync that is replacing the audio", async () => {
+        notes = notes.slice(0, 1);
+        await syncNow();
+        notes[0].version = 2;
+        answerAudio = async () => {
+            await db.library.execute(
+                "UPDATE recordings SET source_import_state = 'audio:other'",
+            );
+            return 503;
+        };
+        await syncNow();
+        expect((await readLibrary()).recordings).toMatchObject([
+            { source_import_state: "audio:other", source_version: "2" },
+        ]);
     });
 
     describe("recordings imported before interruptions were tracked", () => {

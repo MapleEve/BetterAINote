@@ -1244,6 +1244,15 @@ function claimIsFree(now: Date) {
     );
 }
 
+/** A sync that is replacing the file, or was cut off, marks it this way. */
+function hasIntactAudio() {
+    return sql`NOT EXISTS (
+        SELECT 1 FROM recordings audio
+        WHERE audio.id = ${transcriptionJobs.recordingId}
+            AND audio.source_import_state LIKE 'audio:%'
+    )`;
+}
+
 function pollIsDue(now: Date) {
     return or(
         isNull(transcriptionJobs.nextPollAt),
@@ -1322,6 +1331,7 @@ export async function processDueTranscriptionJobs(
                           eq(transcriptionJobs.status, "pending"),
                           pollIsDue(now),
                           claimIsFree(now),
+                          hasIntactAudio(),
                       ),
                   )
                   .orderBy(asc(transcriptionJobs.requestedAt))

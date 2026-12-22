@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db, libraryDb } from "@/db";
 import { recordings } from "@/db/schema/library";
@@ -63,6 +63,15 @@ export async function markAudioReplacement(recordingId: string) {
             .set({ sourceImportState: newImportState("audio") })
             .where(eq(recordings.id, recordingId));
     });
+}
+
+/** Leaves the mark of a sync that is replacing the audio file in place. */
+export function keepAudioReplacement(state: string | null) {
+    return sql<string | null>`CASE
+        WHEN ${recordings.sourceImportState} LIKE 'audio:%'
+        THEN ${recordings.sourceImportState}
+        ELSE ${state}
+    END`;
 }
 
 /** Ends this attempt. Without a full answer the next sync asks again. */
@@ -228,6 +237,12 @@ export async function findUnstoredArtifacts(params: {
 
     return {
         rows,
+        /** Details often contain links that differ in every answer. */
+        hasNews: rows.some(
+            (row) =>
+                row.artifactType !== "official-detail" ||
+                !storedByType.has(row.artifactType),
+        ),
         /** A stored transcript whose segments and index entry are redone. */
         transcript:
             transcript &&

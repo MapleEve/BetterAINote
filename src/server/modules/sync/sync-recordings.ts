@@ -59,6 +59,7 @@ import {
     hasLocalTranscription,
     IMPORT_COMPLETE,
     isImportState,
+    keepAudioReplacement,
     markAudioReplacement,
     newImportState,
     queueIndexCheck,
@@ -480,10 +481,38 @@ async function resumeImport(
     await finishImport(recording.id, claim.state, { incomplete });
 
     return {
-        status: hasUnstored || claim.queued ? "updated" : "skipped",
+        status:
+            unstored.hasNews || unstored.transcript || claim.queued
+                ? "updated"
+                : "skipped",
         recordingId: recording.id,
         shouldQueueTranscription: claim.queued,
     };
+}
+
+/**
+ * For a recording whose damaged audio still cannot be downloaded. It stays
+ * marked, so only changes are written, or every sync would redo the index.
+ */
+async function storeChangedArtifacts(
+    recording: typeof recordings.$inferSelect,
+    { artifacts, sourceProvider }: SourceRecordingData,
+    context: SyncContext,
+): Promise<ProcessedRecording> {
+    const unstored = await findUnstoredArtifacts({
+        recordingId: recording.id,
+        provider: sourceProvider,
+        state: null,
+        rows: buildArtifactRows(
+            recording.id,
+            context.userId,
+            sourceProvider,
+            artifacts,
+        ),
+        incomplete: artifacts?.incomplete === true,
+    });
+    await writeSourceArtifacts(unstored.rows);
+    return { status: unstored.hasNews ? "updated" : "skipped" };
 }
 
 async function processSourceRecording(
@@ -511,10 +540,11 @@ async function processSourceRecording(
             )
             .limit(1);
 
-        if (
+        const previousState = existingRecording?.sourceImportState ?? null;
+        const isUnchanged =
             !options?.force &&
-            existingRecording &&
-            sourceRecording.version &&
+            existingRecording !== undefined &&
+            Boolean(sourceRecording.version) &&
             existingRecording.sourceVersion === sourceRecording.version &&
             sourceRecordingTimingMatchesExisting(
                 existingRecording,
@@ -524,19 +554,11 @@ async function processSourceRecording(
                 existingRecording,
                 sourceRecording,
             ) &&
-            !sourceRecording.upstreamDeleted &&
-            !(
-                isImportState(existingRecording.sourceImportState, "audio") &&
-                sourceRecording.audioDownload?.url
-            )
-        ) {
-            if (
-                existingRecording.sourceImportState === IMPORT_COMPLETE ||
-                // The file has to be downloaded again, which needs its URL.
-                isImportState(existingRecording.sourceImportState, "audio")
-            ) {
-                return { status: "skipped" };
-            }
+            !sourceRecording.upstreamDeleted;
+        if (isUnchanged && previousState === IMPORT_COMPLETE) {
+            return { status: "skipped" };
+        }
+        if (isUnchanged && !isImportState(previousState, "audio")) {
             return await resumeImport(
                 existingRecording,
                 sourceRecording,
@@ -552,10 +574,16 @@ async function processSourceRecording(
         );
         const hasAudio = downloaded.storagePath.trim().length > 0;
         const now = new Date();
-        const previousState = existingRecording?.sourceImportState ?? null;
         // Only a new download repairs a file that was cut off.
         const isAudioBroken =
             isImportState(previousState, "audio") && !downloaded.isNew;
+        if (isUnchanged && isAudioBroken) {
+            return await storeChangedArtifacts(
+                existingRecording,
+                sourceRecording,
+                context,
+            );
+        }
         // A manual re-pull does not count as the check that recordings from
         // before import tracking still need.
         const isUncheckedRepull = Boolean(
@@ -563,7 +591,7 @@ async function processSourceRecording(
         );
         const importState = isUncheckedRepull
             ? null
-            : newImportState(isAudioBroken ? "audio" : "pending");
+            : newImportState("pending");
 
         const recordValues = {
             userId: context.userId,
@@ -589,6 +617,7 @@ async function processSourceRecording(
 
         const shouldQueueTranscription =
             context.autoTranscribe &&
+            !isAudioBroken &&
             canRecordingUsePrivateTranscribe({
                 sourceProvider: sourceRecording.sourceProvider,
                 hasAudio,
@@ -604,7 +633,16 @@ async function processSourceRecording(
             const { row: updated } = await writeRecordingWithJob(
                 db
                     .update(recordings)
-                    .set(recordValues)
+                    .set({
+                        ...recordValues,
+                        // Another sync may be replacing the file right now.
+                        ...(downloaded.isNew
+                            ? {}
+                            : {
+                                  sourceImportState:
+                                      keepAudioReplacement(importState),
+                              }),
+                    })
                     .where(eq(recordings.id, existingRecording.id))
                     .returning({ id: recordings.id }),
                 jobFor(existingRecording.id),
@@ -647,7 +685,7 @@ async function processSourceRecording(
         );
         await writeSourceArtifacts(artifactRows);
 
-        if (importState && !isAudioBroken) {
+        if (importState) {
             // A normal import takes the answer as it is. One that makes up for
             // an earlier one has to get everything.
             const hasGaps =
