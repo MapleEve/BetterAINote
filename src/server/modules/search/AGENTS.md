@@ -11,6 +11,8 @@
 - `queries.ts`
 - `rebuild-cli.ts`
 - `rebuild.ts`
+- `recording-speakers.ts`
+- `result-details.ts`
 - `search-repository.ts`
 - `segmenter.ts`
 

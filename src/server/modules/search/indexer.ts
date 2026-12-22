@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { db, libraryDb, searchDb } from "@/db";
+import { db, libraryDb, searchDb, transcriptsDb, voiceprintsDb } from "@/db";
 import { searchIndexJobs, searchTombstones } from "@/db/schema/search";
 import {
     sourceArtifactSegments,
@@ -85,6 +85,8 @@ export async function runSearchReadWithBusyRetry<T>(
             if (isSqliteBusyError(error)) {
                 await searchDb.$client.reconnect();
                 await libraryDb.$client.reconnect();
+                await transcriptsDb.$client.reconnect();
+                await voiceprintsDb.$client.reconnect();
             }
             throw error;
         }
