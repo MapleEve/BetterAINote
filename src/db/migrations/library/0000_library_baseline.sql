@@ -33,6 +33,7 @@ CREATE TABLE `recordings` (
 	`downloaded_at` integer,
 	`upstream_trashed` integer DEFAULT 0 NOT NULL,
 	`upstream_deleted` integer DEFAULT 0 NOT NULL,
+	`source_import_state` text,
 	`created_at` integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL,
 	`updated_at` integer DEFAULT (cast((julianday('now') - 2440587.5)*86400000 as integer)) NOT NULL
 );

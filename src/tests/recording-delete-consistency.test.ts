@@ -799,9 +799,8 @@ describe("late writers", () => {
         return result.rows[0];
     }
 
-    // Wait for the transcription queue so nothing still writes afterwards.
     function syncUser() {
-        return syncRecordingsForUser(USER, { awaitTranscriptionQueue: true });
+        return syncRecordingsForUser(USER);
     }
 
     /** The sync itself downloads audio; everything else stays offline. */

@@ -523,6 +523,8 @@ export class PlaudClient {
         } | null;
         summaryMarkdown: string | null;
         detail: PlaudFileDetailData | null;
+        /** A request failed, so something may be missing here. */
+        incomplete: boolean;
     }> {
         const transsumm = await this.getTranscriptAndSummary(fileId).catch(
             () => null,
@@ -538,14 +540,25 @@ export class PlaudClient {
         );
 
         if (transcript && summaryMarkdown) {
-            return { transcript, summaryMarkdown, detail };
+            return {
+                transcript,
+                summaryMarkdown,
+                detail,
+                incomplete: false,
+            };
         }
 
         detail = await this.getFileDetail(fileId).catch(() => null);
         if (!detail?.content_list?.length) {
-            return { transcript, summaryMarkdown, detail };
+            return {
+                transcript,
+                summaryMarkdown,
+                detail,
+                incomplete: !transsumm || !detail,
+            };
         }
 
+        let incomplete = !transsumm;
         if (!transcript) {
             const transactionItem = detail.content_list.find(
                 (item) => item.data_type === "transaction" && !!item.data_link,
@@ -554,6 +567,7 @@ export class PlaudClient {
                 const transcriptText = await fetchContentLinkText(
                     transactionItem.data_link,
                 );
+                incomplete ||= !transcriptText;
                 if (transcriptText) {
                     const parsed = JSON.parse(transcriptText) as
                         | PlaudTranscriptSegment[]
@@ -577,6 +591,7 @@ export class PlaudClient {
                 summaryMarkdown = await fetchContentLinkText(
                     summaryItem.data_link,
                 );
+                incomplete ||= !summaryMarkdown;
             }
         }
 
@@ -584,6 +599,7 @@ export class PlaudClient {
             transcript,
             summaryMarkdown,
             detail,
+            incomplete,
         };
     }
 

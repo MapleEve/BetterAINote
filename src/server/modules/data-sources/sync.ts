@@ -138,9 +138,7 @@ export async function runManualDataSourceSyncForUser(userId: string) {
 
     try {
         const result = await withSyncWorkerHeartbeat([userId], () =>
-            syncRecordingsForUser(userId, {
-                awaitTranscriptionQueue: true,
-            }),
+            syncRecordingsForUser(userId),
         );
         const finishedAt = new Date();
         const partialSuccess =

@@ -109,6 +109,19 @@ async function ensureLibraryCompatibility(databasePath: string) {
     const client = createClient({ url: resolveDatabaseUrl(databasePath) });
 
     try {
+        const recordingColumns = await client.execute(
+            "PRAGMA table_info(recordings)",
+        );
+        if (
+            !recordingColumns.rows.some(
+                (row) => row.name === "source_import_state",
+            )
+        ) {
+            await client.execute(
+                "ALTER TABLE recordings ADD COLUMN source_import_state text",
+            );
+        }
+
         const jobColumns = await client.execute(
             "PRAGMA table_info(transcription_jobs)",
         );

@@ -352,29 +352,30 @@ export class DingTalkA1Client {
         conversation: Record<string, unknown>,
         headers: Record<string, string>,
     ): Promise<SourceRecordingData> {
-        const [detailPayload, playInfoPayload, meetingBriefPayload] =
-            await Promise.all([
-                fetchJsonOrNull(
-                    `${this.connection.baseUrl}${DINGTALK_MINUTES_DETAIL_PATH}?uuid=${encodeURIComponent(uuid)}`,
-                    { headers },
-                ).then((payload) => payload ?? {}),
-                fetchJsonOrNull(
-                    `${this.connection.baseUrl}/api/v1/webShare/queryPlayInfo`,
-                    {
-                        method: "POST",
-                        headers,
-                        body: JSON.stringify({ taskUuid: uuid }),
-                    },
-                ).then((payload) => payload ?? {}),
-                fetchJsonOrNull(
-                    `${this.connection.baseUrl}/api/v1/webShare/queryMeetingBrief`,
-                    {
-                        method: "POST",
-                        headers,
-                        body: JSON.stringify({ taskUuid: uuid }),
-                    },
-                ).then((payload) => payload ?? {}),
-            ]);
+        const [detail, playInfoPayload, meetingBrief] = await Promise.all([
+            fetchJsonOrNull(
+                `${this.connection.baseUrl}${DINGTALK_MINUTES_DETAIL_PATH}?uuid=${encodeURIComponent(uuid)}`,
+                { headers },
+            ),
+            fetchJsonOrNull(
+                `${this.connection.baseUrl}/api/v1/webShare/queryPlayInfo`,
+                {
+                    method: "POST",
+                    headers,
+                    body: JSON.stringify({ taskUuid: uuid }),
+                },
+            ).then((payload) => payload ?? {}),
+            fetchJsonOrNull(
+                `${this.connection.baseUrl}/api/v1/webShare/queryMeetingBrief`,
+                {
+                    method: "POST",
+                    headers,
+                    body: JSON.stringify({ taskUuid: uuid }),
+                },
+            ),
+        ]);
+        const detailPayload = detail ?? {};
+        const meetingBriefPayload = meetingBrief ?? {};
 
         const transcriptSegments: SourceTranscriptSegment[] = [];
         collectTranscriptSegments(detailPayload, transcriptSegments);
@@ -454,6 +455,7 @@ export class DingTalkA1Client {
                         unknown
                     >,
                 },
+                incomplete: !detail || !meetingBrief,
             },
         };
     }

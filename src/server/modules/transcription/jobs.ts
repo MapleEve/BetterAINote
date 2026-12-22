@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { db, withLibraryWriteTransaction } from "@/db";
+import { db, libraryDb, withLibraryWriteTransaction } from "@/db";
 import {
     recordings,
     transcriptionJobFinalizations,
@@ -251,6 +251,27 @@ export async function enqueueTranscriptionJobs(
 
         return { queued };
     });
+}
+
+/**
+ * Queues one recording as part of a caller's `libraryDb.batch`. It adds nothing
+ * for a deleted recording or one that already has a job, and returns the new
+ * job otherwise.
+ */
+export function buildQueueTranscriptionQuery(
+    userId: string,
+    recordingId: string,
+) {
+    const now = Date.now();
+    return libraryDb.all<{ id: string }>(sql`
+        INSERT INTO transcription_jobs
+            (id, user_id, recording_id, requested_at, created_at, updated_at)
+        SELECT ${nanoid()}, r.user_id, r.id, ${now}, ${now}, ${now}
+        FROM recordings r
+        WHERE r.id = ${recordingId} AND r.user_id = ${userId}
+        ON CONFLICT (recording_id) DO NOTHING
+        RETURNING id
+    `);
 }
 
 // Worker ownership: a claim is a random token plus a monotonically increasing
@@ -1235,6 +1256,15 @@ function claimIsFree(now: Date) {
     );
 }
 
+/** A sync that is replacing the file, or was cut off, marks it this way. */
+function hasIntactAudio() {
+    return sql`NOT EXISTS (
+        SELECT 1 FROM recordings audio
+        WHERE audio.id = ${transcriptionJobs.recordingId}
+            AND audio.source_import_state LIKE 'audio:%'
+    )`;
+}
+
 function pollIsDue(now: Date) {
     return or(
         isNull(transcriptionJobs.nextPollAt),
@@ -1313,6 +1343,7 @@ export async function processDueTranscriptionJobs(
                           eq(transcriptionJobs.status, "pending"),
                           pollIsDue(now),
                           claimIsFree(now),
+                          hasIntactAudio(),
                       ),
                   )
                   .orderBy(asc(transcriptionJobs.requestedAt))
