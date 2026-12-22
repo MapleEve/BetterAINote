@@ -363,6 +363,7 @@ export function RecordingWorkstation({
             ),
         [liveSpeakerMap, transcriptionSnapshot.transcript?.text],
     );
+    const [tagLoadFailed, setTagLoadFailed] = useState(false);
     const [tagCatalog, setTagCatalog] = useState<RecordingTag[]>(
         recording.tags,
     );
@@ -591,14 +592,16 @@ export function RecordingWorkstation({
                     cache: "no-store",
                 });
                 if (!response.ok) {
-                    return;
+                    throw new Error("Failed to load tags");
                 }
                 const data = await response.json();
                 if (!cancelled && Array.isArray(data.tags)) {
                     setTagCatalog(data.tags);
+                    setTagLoadFailed(false);
                 }
             } catch {
-                // The current recording still carries assigned tags if the catalog load fails.
+                // The recording keeps its assigned tags; the manager surfaces the failure.
+                if (!cancelled) setTagLoadFailed(true);
             }
         };
 
@@ -1830,6 +1833,13 @@ export function RecordingWorkstation({
                                         <RecordingTagManager
                                             recording={taggedRecording}
                                             availableTags={tagCatalog}
+                                            loadError={
+                                                tagLoadFailed
+                                                    ? t(
+                                                          "recordingDetail.tagLoadFailed",
+                                                      )
+                                                    : null
+                                            }
                                             onAvailableTagsChange={
                                                 setTagCatalog
                                             }

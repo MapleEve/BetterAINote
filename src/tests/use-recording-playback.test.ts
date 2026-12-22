@@ -447,19 +447,23 @@ describe("useRecordingPlayback", () => {
     });
 
     it("cycles playback speed through the SOT options without 0.5x", async () => {
-        const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
-            new Response(
-                JSON.stringify({
-                    defaultPlaybackSpeed: 2.0,
-                    defaultVolume: 75,
-                    autoPlayNext: false,
-                }),
-                {
-                    status: 200,
-                    headers: { "Content-Type": "application/json" },
-                },
-            ),
-        );
+        const fetchMock = vi
+            .fn<typeof fetch>()
+            .mockResolvedValueOnce(
+                new Response(
+                    JSON.stringify({
+                        defaultPlaybackSpeed: 2.0,
+                        defaultVolume: 75,
+                        autoPlayNext: false,
+                    }),
+                    {
+                        status: 200,
+                        headers: { "Content-Type": "application/json" },
+                    },
+                ),
+            )
+            // Cycling now saves the chosen speed as the playback default.
+            .mockResolvedValue(new Response(null, { status: 200 }));
         const audio = createAudioElementStub();
 
         vi.stubGlobal("fetch", fetchMock);
@@ -491,6 +495,388 @@ describe("useRecordingPlayback", () => {
 
         expect(playback.playbackSpeedLabel).toBe("0.75×");
         expect(audio.playbackRate).toBe(0.75);
+        await vi.waitFor(() =>
+            expect(fetchMock).toHaveBeenLastCalledWith(
+                "/api/settings/playback",
+                expect.objectContaining({
+                    body: JSON.stringify({ defaultPlaybackSpeed: 0.75 }),
+                    method: "PUT",
+                }),
+            ),
+        );
+    });
+
+    it("persists player speed and coalesced volume changes as playback defaults", async () => {
+        vi.useFakeTimers();
+        try {
+            const fetchMock = vi
+                .fn<typeof fetch>()
+                .mockResolvedValueOnce(
+                    new Response(
+                        JSON.stringify({
+                            defaultPlaybackSpeed: 1.0,
+                            defaultVolume: 75,
+                            autoPlayNext: false,
+                        }),
+                        {
+                            status: 200,
+                            headers: { "Content-Type": "application/json" },
+                        },
+                    ),
+                )
+                .mockResolvedValue(new Response(null, { status: 200 }));
+            const audio = createAudioElementStub();
+            vi.stubGlobal("fetch", fetchMock);
+
+            hookHarness.render(
+                () =>
+                    useRecordingPlayback({
+                        audioUrl: "https://example.com/audio.mp3",
+                    }),
+                {
+                    beforeEffects(playback) {
+                        playback.audioRef.current =
+                            audio as unknown as HTMLAudioElement;
+                    },
+                },
+            );
+            await ensurePlaybackSettingsLoaded();
+            hookHarness.flush();
+
+            let playback =
+                hookHarness.getResult<
+                    ReturnType<typeof useRecordingPlayback>
+                >();
+            playback.cyclePlaybackSpeed();
+            hookHarness.flush();
+            await vi.waitFor(() =>
+                expect(fetchMock).toHaveBeenCalledWith(
+                    "/api/settings/playback",
+                    expect.objectContaining({
+                        body: JSON.stringify({ defaultPlaybackSpeed: 1.25 }),
+                        method: "PUT",
+                    }),
+                ),
+            );
+
+            playback =
+                hookHarness.getResult<
+                    ReturnType<typeof useRecordingPlayback>
+                >();
+            playback.setVolume(40);
+            hookHarness.flush();
+            playback =
+                hookHarness.getResult<
+                    ReturnType<typeof useRecordingPlayback>
+                >();
+            playback.setVolume(140);
+            hookHarness.flush();
+            playback =
+                hookHarness.getResult<
+                    ReturnType<typeof useRecordingPlayback>
+                >();
+            expect(playback.volume).toBe(100);
+            expect(audio.volume).toBe(1);
+            const putsBeforeDebounce = fetchMock.mock.calls.length;
+
+            await vi.advanceTimersByTimeAsync(400);
+            const volumePuts = fetchMock.mock.calls
+                .slice(putsBeforeDebounce)
+                .map(([, init]) => init?.body);
+            expect(volumePuts).toEqual([
+                JSON.stringify({ defaultVolume: 100 }),
+            ]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("keeps mute transient across speed saves, flushes pending volume on unmount and reports save failures", async () => {
+        vi.useFakeTimers();
+        const consoleError = vi
+            .spyOn(console, "error")
+            .mockImplementation(() => {});
+        try {
+            const fetchMock = vi
+                .fn<typeof fetch>()
+                .mockResolvedValueOnce(
+                    new Response(
+                        JSON.stringify({
+                            defaultPlaybackSpeed: 1.0,
+                            defaultVolume: 60,
+                            autoPlayNext: false,
+                        }),
+                        {
+                            status: 200,
+                            headers: { "Content-Type": "application/json" },
+                        },
+                    ),
+                )
+                .mockResolvedValue(new Response(null, { status: 200 }));
+            const audio = createAudioElementStub();
+            vi.stubGlobal("fetch", fetchMock);
+            hookHarness.render(
+                () =>
+                    useRecordingPlayback({
+                        audioUrl: "https://example.com/audio.mp3",
+                    }),
+                {
+                    beforeEffects(playback) {
+                        playback.audioRef.current =
+                            audio as unknown as HTMLAudioElement;
+                    },
+                },
+            );
+            await ensurePlaybackSettingsLoaded();
+            hookHarness.flush();
+            const current = () =>
+                hookHarness.getResult<
+                    ReturnType<typeof useRecordingPlayback>
+                >();
+
+            current().setVolume(0, { persist: false });
+            hookHarness.flush();
+            current().cyclePlaybackSpeed();
+            hookHarness.flush();
+            await vi.advanceTimersByTimeAsync(400);
+            hookHarness.flush();
+            expect(current().volume).toBe(0);
+            expect(current().playbackSpeedLabel).toBe("1.25×");
+            const bodies = () =>
+                fetchMock.mock.calls.slice(1).map(([, init]) => init?.body);
+            expect(bodies()).toEqual([
+                JSON.stringify({ defaultPlaybackSpeed: 1.25 }),
+            ]);
+
+            current().setVolume(30);
+            hookHarness.flush();
+            current().setVolume(0, { persist: false });
+            hookHarness.flush();
+            await vi.advanceTimersByTimeAsync(400);
+            hookHarness.flush();
+            expect(current().volume).toBe(0);
+            expect(bodies()).toEqual([
+                JSON.stringify({ defaultPlaybackSpeed: 1.25 }),
+            ]);
+
+            current().setVolume(45);
+            hookHarness.flush();
+            hookHarness.reset();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(bodies()).toEqual([
+                JSON.stringify({ defaultPlaybackSpeed: 1.25 }),
+                JSON.stringify({ defaultVolume: 45 }),
+            ]);
+
+            hookHarness.render(
+                () =>
+                    useRecordingPlayback({
+                        audioUrl: "https://example.com/audio.mp3",
+                    }),
+                {
+                    beforeEffects(playback) {
+                        playback.audioRef.current =
+                            audio as unknown as HTMLAudioElement;
+                    },
+                },
+            );
+            hookHarness.flush();
+            fetchMock.mockResolvedValueOnce(
+                new Response(JSON.stringify({ error: "nope" }), {
+                    status: 500,
+                }),
+            );
+            current().cyclePlaybackSpeed();
+            hookHarness.flush();
+            await vi.waitFor(() =>
+                expect(toastError).toHaveBeenCalledWith(
+                    "Failed to save playback settings",
+                    expect.objectContaining({
+                        id: "recording-player-settings-error",
+                    }),
+                ),
+            );
+        } finally {
+            hookHarness.reset();
+            await vi.runAllTimersAsync();
+            toastError.mockClear();
+            consoleError.mockRestore();
+            vi.useRealTimers();
+        }
+    });
+
+    it("serializes delayed setting saves so only the newest player state is written or kept", async () => {
+        vi.useFakeTimers();
+        const consoleError = vi
+            .spyOn(console, "error")
+            .mockImplementation(() => {});
+        const deferredPuts: Array<{
+            body: unknown;
+            resolve: (response: Response) => void;
+        }> = [];
+        const fetchMock = vi.fn<typeof fetch>((_input, init) => {
+            if (init?.method !== "PUT") {
+                return Promise.resolve(
+                    new Response(
+                        JSON.stringify({
+                            defaultPlaybackSpeed: 1.0,
+                            defaultVolume: 60,
+                            autoPlayNext: false,
+                        }),
+                        {
+                            status: 200,
+                            headers: { "Content-Type": "application/json" },
+                        },
+                    ),
+                );
+            }
+            return new Promise<Response>((resolve) => {
+                deferredPuts.push({ body: init.body, resolve });
+            });
+        });
+        vi.stubGlobal("fetch", fetchMock);
+        const audio = createAudioElementStub();
+        let audioUrl = "https://example.com/first.mp3";
+        const component = () => useRecordingPlayback({ audioUrl });
+        const options = {
+            beforeEffects(playback: ReturnType<typeof useRecordingPlayback>) {
+                playback.audioRef.current =
+                    audio as unknown as HTMLAudioElement;
+            },
+        };
+        const current = () =>
+            hookHarness.getResult<ReturnType<typeof useRecordingPlayback>>();
+        const settle = async (index: number, ok: boolean) => {
+            deferredPuts[index]?.resolve(
+                ok
+                    ? new Response(null, { status: 200 })
+                    : new Response(JSON.stringify({ error: "nope" }), {
+                          status: 500,
+                      }),
+            );
+            await vi.advanceTimersByTimeAsync(0);
+            hookHarness.flush();
+        };
+        try {
+            hookHarness.render(component, options);
+            await ensurePlaybackSettingsLoaded();
+            hookHarness.flush();
+            expect(current().volume).toBe(60);
+
+            // Three quick speed clicks: one PUT in flight, the newest queued.
+            current().cyclePlaybackSpeed();
+            hookHarness.flush();
+            current().cyclePlaybackSpeed();
+            hookHarness.flush();
+            current().cyclePlaybackSpeed();
+            hookHarness.flush();
+            expect(current().playbackSpeedLabel).toBe("2.0×");
+            expect(deferredPuts.map((put) => put.body)).toEqual([
+                JSON.stringify({ defaultPlaybackSpeed: 1.25 }),
+            ]);
+
+            // The stale first write fails; the player keeps the newest speed
+            // and the queue sends that newest value, never the middle one.
+            await settle(0, false);
+            expect(current().playbackSpeedLabel).toBe("2.0×");
+            expect(toastError).toHaveBeenCalledTimes(1);
+            expect(deferredPuts.map((put) => put.body)).toEqual([
+                JSON.stringify({ defaultPlaybackSpeed: 1.25 }),
+                JSON.stringify({ defaultPlaybackSpeed: 2.0 }),
+            ]);
+            await settle(1, true);
+            expect(current().playbackSpeedLabel).toBe("2.0×");
+
+            // A volume drag waits, a speed save lands meanwhile, and the
+            // player's newer volume is not reset from the store.
+            current().setVolume(30);
+            hookHarness.flush();
+            current().cyclePlaybackSpeed();
+            hookHarness.flush();
+            await settle(2, true);
+            expect(current().volume).toBe(30);
+            expect(current().playbackSpeedLabel).toBe("0.75×");
+
+            // Switching recordings keeps the pending drag and still saves the
+            // latest value; a mute before the flush is never written.
+            current().setVolume(40);
+            hookHarness.flush();
+            audioUrl = "https://example.com/second.mp3";
+            hookHarness.render(component, options);
+            expect(current().volume).toBe(40);
+            await vi.advanceTimersByTimeAsync(400);
+            hookHarness.flush();
+            expect(deferredPuts.at(-1)?.body).toBe(
+                JSON.stringify({ defaultVolume: 40 }),
+            );
+            current().setVolume(50);
+            hookHarness.flush();
+            current().setVolume(0, { persist: false });
+            hookHarness.flush();
+            await vi.advanceTimersByTimeAsync(400);
+            await settle(deferredPuts.length - 1, false);
+            expect(current().volume).toBe(0);
+            expect(deferredPuts.map((put) => put.body)).not.toContain(
+                JSON.stringify({ defaultVolume: 50 }),
+            );
+
+            // Unmount flushes only the newest pending drag value.
+            current().setVolume(20);
+            hookHarness.flush();
+            current().setVolume(25);
+            hookHarness.flush();
+            hookHarness.reset();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(deferredPuts.at(-1)?.body).toBe(
+                JSON.stringify({ defaultVolume: 25 }),
+            );
+            expect(deferredPuts.map((put) => put.body)).not.toContain(
+                JSON.stringify({ defaultVolume: 20 }),
+            );
+        } finally {
+            for (const put of deferredPuts) {
+                put.resolve(new Response(null, { status: 200 }));
+            }
+            hookHarness.reset();
+            await vi.runAllTimersAsync();
+            toastError.mockClear();
+            consoleError.mockRestore();
+            vi.useRealTimers();
+        }
+    });
+
+    it("applies settings changed elsewhere while the player has no save pending", async () => {
+        const fetchMock = vi
+            .fn<typeof fetch>()
+            .mockResolvedValueOnce(
+                new Response(
+                    JSON.stringify({
+                        defaultPlaybackSpeed: 1.0,
+                        defaultVolume: 60,
+                        autoPlayNext: false,
+                    }),
+                    {
+                        status: 200,
+                        headers: { "Content-Type": "application/json" },
+                    },
+                ),
+            )
+            .mockResolvedValue(new Response(null, { status: 200 }));
+        vi.stubGlobal("fetch", fetchMock);
+        hookHarness.render(() =>
+            useRecordingPlayback({ audioUrl: "https://example.com/a.mp3" }),
+        );
+        await ensurePlaybackSettingsLoaded();
+        hookHarness.flush();
+        await savePlaybackSettings({
+            defaultPlaybackSpeed: 1.5,
+            defaultVolume: 20,
+        });
+        hookHarness.flush();
+        const playback =
+            hookHarness.getResult<ReturnType<typeof useRecordingPlayback>>();
+        expect(playback.volume).toBe(20);
+        expect(playback.playbackSpeedLabel).toBe("1.5×");
     });
 
     it("does not surface browser playback aborts as user-facing failures", async () => {

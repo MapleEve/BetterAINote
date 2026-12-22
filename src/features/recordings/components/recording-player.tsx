@@ -3,7 +3,6 @@
 import {
     Pause,
     Play,
-    Plus,
     SkipBack,
     SkipForward,
     Volume2,
@@ -26,8 +25,7 @@ import { useRecordingPlayback } from "@/hooks/use-recording-playback";
 import type { RecordingTag } from "@/lib/recording-tags";
 import { cn } from "@/lib/utils";
 import type { Recording } from "@/types/recording";
-import { playerVolumeLevel } from "./player-primitives";
-import { RecordingTagIconGlyph } from "./recording-tag-visuals";
+import { PlayerTagChip, playerVolumeLevel } from "./player-primitives";
 
 interface RecordingPlayerProps {
     recording: Recording;
@@ -42,19 +40,17 @@ const RECORDING_PLAYER_META_CLASS_NAME = "flex flex-wrap items-center gap-2.5";
 
 const RECORDING_PLAYER_DATE_CLASS_NAME = "tabular-nums text-muted-foreground";
 
-const RECORDING_PLAYER_TAG_MANAGER_SLOT_CLASS_NAME = "mb-3";
-
 const RECORDING_PLAYER_CONTROLS_CLASS_NAME =
-    "flex min-w-0 items-center gap-3 overflow-visible";
+    "flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 overflow-visible max-[640px]:gap-x-2";
 
 const RECORDING_PLAYER_TIME_CLASS_NAME =
-    "min-w-11 text-center tabular-nums text-muted-foreground";
+    "min-w-11 shrink-0 text-center font-mono text-xs tabular-nums text-muted-foreground max-[640px]:min-w-9";
 
 const RECORDING_PLAYER_DISABLED_CLASS_NAME =
     "pointer-events-none opacity-[0.42]";
 
 const RECORDING_PLAYER_SPEED_CLASS_NAME =
-    "max-[640px]:w-[50.75px] max-[640px]:min-w-[50.75px] max-[640px]:basis-[50.75px] max-[640px]:grow-0 max-[640px]:shrink-0";
+    "min-w-[50px] shrink-0 font-mono font-semibold max-[640px]:ml-auto max-[640px]:w-[50.75px] max-[640px]:min-w-[50.75px] max-[640px]:basis-[50.75px] max-[640px]:grow-0 max-[640px]:shrink-0";
 
 const RECORDING_PLAYER_VOLUME_ANCHOR_CLASS_NAME = "relative inline-flex";
 
@@ -105,18 +101,6 @@ const PLAYER_SOURCE_BADGES = {
         letter: "讯",
     },
 } as const;
-
-const PLAYER_TAG_COLOR_CLASS: Record<RecordingTag["color"], string> = {
-    blue: "text-chart-1",
-    green: "text-chart-3",
-    orange: "text-chart-4",
-    purple: "text-chart-5",
-    red: "text-destructive",
-    slate: "text-muted-foreground",
-};
-
-const PLAYER_TAG_CHIP_CLASS = "max-w-[160px] justify-start gap-1.5";
-const PLAYER_TAG_OVERFLOW_CLASS = "border-dashed";
 
 function pad2(value: number) {
     return String(value).padStart(2, "0");
@@ -323,84 +307,14 @@ export function RecordingPlayer({
                         </Badge>
                     );
                 })()}
-                {!primaryTag && onToggleTagManager ? (
-                    <Button
-                        variant="outline"
-                        size="xs"
-                        className="border-dashed"
-                        aria-expanded={isTagManagerOpen}
-                        data-control="recording-tag-manager"
-                        data-part="recording-tag-add"
-                        data-state={isTagManagerOpen ? "open" : "idle"}
-                        onClick={onToggleTagManager}
-                        type="button"
-                    >
-                        <Plus aria-hidden="true" />
-                        <span>标签</span>
-                    </Button>
-                ) : primaryTag ? (
-                    <>
-                        {onToggleTagManager ? (
-                            <Button
-                                variant="secondary"
-                                size="xs"
-                                className={cn(
-                                    PLAYER_TAG_CHIP_CLASS,
-                                    PLAYER_TAG_COLOR_CLASS[primaryTag.color],
-                                    isTagManagerOpen && "ring-1 ring-ring",
-                                )}
-                                type="button"
-                                data-control="recording-tag-manager"
-                                data-part="recording-tag-chip"
-                                data-state={isTagManagerOpen ? "open" : "idle"}
-                                data-tag-color={primaryTag.color}
-                                data-tag-id={primaryTag.id}
-                                onClick={onToggleTagManager}
-                                aria-expanded={isTagManagerOpen}
-                            >
-                                <RecordingTagIconGlyph icon={primaryTag.icon} />
-                                {primaryTag.name}
-                            </Button>
-                        ) : (
-                            <Badge
-                                variant="secondary"
-                                className={cn(
-                                    PLAYER_TAG_CHIP_CLASS,
-                                    PLAYER_TAG_COLOR_CLASS[primaryTag.color],
-                                )}
-                                data-part="recording-tag-chip"
-                                data-tag-color={primaryTag.color}
-                                data-tag-id={primaryTag.id}
-                            >
-                                <RecordingTagIconGlyph icon={primaryTag.icon} />
-                                {primaryTag.name}
-                            </Badge>
-                        )}
-                        {tags.length > 1 ? (
-                            onToggleTagManager ? (
-                                <Button
-                                    variant="outline"
-                                    size="xs"
-                                    className={PLAYER_TAG_OVERFLOW_CLASS}
-                                    type="button"
-                                    data-part="recording-tag-overflow"
-                                    onClick={onToggleTagManager}
-                                    aria-expanded={isTagManagerOpen}
-                                >
-                                    +{tags.length - 1}
-                                </Button>
-                            ) : (
-                                <Badge
-                                    variant="outline"
-                                    className={PLAYER_TAG_OVERFLOW_CLASS}
-                                    data-part="recording-tag-overflow"
-                                >
-                                    +{tags.length - 1}
-                                </Badge>
-                            )
-                        ) : null}
-                    </>
-                ) : null}
+                <PlayerTagChip
+                    count={tags.length}
+                    onClick={onToggleTagManager}
+                    state={isTagManagerOpen ? "open" : "idle"}
+                    tag={primaryTag ?? null}
+                    trigger={Boolean(onToggleTagManager)}
+                />
+                {isTagManagerOpen ? tagManagerPanel : null}
                 <Badge
                     variant="secondary"
                     data-control="player-status"
@@ -415,15 +329,6 @@ export function RecordingPlayer({
                 </Badge>
             </CardHeader>
 
-            {isTagManagerOpen && tagManagerPanel ? (
-                <div
-                    className={RECORDING_PLAYER_TAG_MANAGER_SLOT_CLASS_NAME}
-                    data-panel="recording-player-tag-manager-slot"
-                >
-                    {tagManagerPanel}
-                </div>
-            ) : null}
-
             <CardContent
                 className={RECORDING_PLAYER_CONTROLS_CLASS_NAME}
                 aria-disabled={playbackDisabled ? "true" : undefined}
@@ -431,12 +336,13 @@ export function RecordingPlayer({
                 data-state={controlsState}
             >
                 <Button
-                    variant="ghost"
+                    variant="outline"
                     size="icon"
                     type="button"
                     aria-label={
                         language === "zh-CN" ? "后退 5 秒" : "Back 5 seconds"
                     }
+                    className="shrink-0 rounded-full text-[var(--fg-secondary)] hover:text-foreground max-[640px]:size-8 [&_svg]:size-4 [&_svg]:fill-current"
                     data-control="recording-player-back"
                     data-state={controlState}
                     disabled={playbackDisabled}
@@ -454,6 +360,7 @@ export function RecordingPlayer({
                     size="icon-lg"
                     type="button"
                     onClick={togglePlayPause}
+                    className="size-11 shrink-0 rounded-full shadow-[0_6px_16px_color-mix(in_srgb,var(--primary)_28%,transparent)] max-[640px]:size-10 [&_svg]:size-[18px] [&_svg]:fill-current"
                     data-control="recording-player-play"
                     data-playing={isPlaying ? "true" : "false"}
                     data-state={
@@ -490,12 +397,13 @@ export function RecordingPlayer({
                 </Button>
 
                 <Button
-                    variant="ghost"
+                    variant="outline"
                     size="icon"
                     type="button"
                     aria-label={
                         language === "zh-CN" ? "前进 5 秒" : "Forward 5 seconds"
                     }
+                    className="shrink-0 rounded-full text-[var(--fg-secondary)] hover:text-foreground max-[640px]:size-8 [&_svg]:size-4 [&_svg]:fill-current"
                     data-control="recording-player-forward"
                     data-state={controlState}
                     disabled={playbackDisabled}
@@ -509,85 +417,95 @@ export function RecordingPlayer({
                 </Button>
 
                 <span
-                    className={cn(
-                        RECORDING_PLAYER_TIME_CLASS_NAME,
-                        playbackDisabled &&
-                            RECORDING_PLAYER_DISABLED_CLASS_NAME,
-                    )}
-                    data-part="recording-player-current-time"
+                    className="contents max-[640px]:order-last max-[640px]:flex max-[640px]:basis-full max-[640px]:items-center max-[640px]:gap-2"
+                    data-part="recording-player-timeline"
                 >
-                    {formatPlayerTime(currentTime)}
-                </span>
+                    <span
+                        className={cn(
+                            RECORDING_PLAYER_TIME_CLASS_NAME,
+                            playbackDisabled &&
+                                RECORDING_PLAYER_DISABLED_CLASS_NAME,
+                        )}
+                        data-part="recording-player-current-time"
+                    >
+                        {playbackDisabled ? "—" : formatPlayerTime(currentTime)}
+                    </span>
 
-                <Slider
-                    className={
-                        playbackDisabled
-                            ? cn(
-                                  "min-w-0 flex-1",
-                                  RECORDING_PLAYER_DISABLED_CLASS_NAME,
-                              )
-                            : "min-w-0 flex-1"
-                    }
-                    disabled={playbackDisabled}
-                    data-control="recording-player-seek"
-                    data-pct={playerProgressPct}
-                    data-state={controlState}
-                    max={100}
-                    min={0}
-                    onValueChange={seekToSliderValue}
-                    onValueCommit={seekToSliderValue}
-                    rangeProps={{
-                        "data-pct": playerProgressPct,
-                    }}
-                    aria-disabled={playbackDisabled ? "true" : undefined}
-                    aria-label={
-                        language === "zh-CN" ? "播放进度" : "Playback progress"
-                    }
-                    aria-valuemax={100}
-                    aria-valuemin={0}
-                    aria-valuenow={Math.round(progress)}
-                    onClick={(event) => {
-                        const rect =
-                            event.currentTarget.getBoundingClientRect();
-                        if (rect.width <= 0) {
-                            return;
+                    <Slider
+                        className={
+                            playbackDisabled
+                                ? cn(
+                                      "min-w-0 flex-1",
+                                      RECORDING_PLAYER_DISABLED_CLASS_NAME,
+                                  )
+                                : "min-w-0 flex-1"
                         }
-                        seekToPercent(
-                            ((event.clientX - rect.left) / rect.width) * 100,
-                        );
-                    }}
-                    onKeyDown={(event) => {
-                        if (event.key === "ArrowLeft") {
-                            seekToPercent(progress - 5);
+                        disabled={playbackDisabled}
+                        data-control="recording-player-seek"
+                        data-pct={playerProgressPct}
+                        data-state={controlState}
+                        max={100}
+                        min={0}
+                        onValueChange={seekToSliderValue}
+                        onValueCommit={seekToSliderValue}
+                        rangeProps={{
+                            "data-pct": playerProgressPct,
+                        }}
+                        aria-disabled={playbackDisabled ? "true" : undefined}
+                        aria-label={
+                            language === "zh-CN"
+                                ? "播放进度"
+                                : "Playback progress"
                         }
-                        if (event.key === "ArrowRight") {
-                            seekToPercent(progress + 5);
-                        }
-                        if (event.key === "Home") {
-                            seekToPercent(0);
-                        }
-                        if (event.key === "End") {
-                            seekToPercent(100);
-                        }
-                    }}
-                    tabIndex={playbackDisabled ? -1 : 0}
-                    step={1}
-                    thumbProps={{
-                        className: RECORDING_PLAYER_SEEK_THUMB_CLASS_NAME,
-                        "data-pct": playerProgressPct,
-                    }}
-                    value={[progress]}
-                />
+                        aria-valuemax={100}
+                        aria-valuemin={0}
+                        aria-valuenow={Math.round(progress)}
+                        onClick={(event) => {
+                            const rect =
+                                event.currentTarget.getBoundingClientRect();
+                            if (rect.width <= 0) {
+                                return;
+                            }
+                            seekToPercent(
+                                ((event.clientX - rect.left) / rect.width) *
+                                    100,
+                            );
+                        }}
+                        onKeyDown={(event) => {
+                            if (event.key === "ArrowLeft") {
+                                seekToPercent(progress - 5);
+                            }
+                            if (event.key === "ArrowRight") {
+                                seekToPercent(progress + 5);
+                            }
+                            if (event.key === "Home") {
+                                seekToPercent(0);
+                            }
+                            if (event.key === "End") {
+                                seekToPercent(100);
+                            }
+                        }}
+                        tabIndex={playbackDisabled ? -1 : 0}
+                        step={1}
+                        thumbProps={{
+                            className: RECORDING_PLAYER_SEEK_THUMB_CLASS_NAME,
+                            "data-pct": playerProgressPct,
+                        }}
+                        value={[progress]}
+                    />
 
-                <span
-                    className={cn(
-                        RECORDING_PLAYER_TIME_CLASS_NAME,
-                        playbackDisabled &&
-                            RECORDING_PLAYER_DISABLED_CLASS_NAME,
-                    )}
-                    data-part="recording-player-duration"
-                >
-                    {formatPlayerTime(playerDurationValue)}
+                    <span
+                        className={cn(
+                            RECORDING_PLAYER_TIME_CLASS_NAME,
+                            playbackDisabled &&
+                                RECORDING_PLAYER_DISABLED_CLASS_NAME,
+                        )}
+                        data-part="recording-player-duration"
+                    >
+                        {playbackDisabled
+                            ? "—"
+                            : formatPlayerTime(playerDurationValue)}
+                    </span>
                 </span>
 
                 <Button
@@ -619,8 +537,9 @@ export function RecordingPlayer({
                     >
                         <PopoverTrigger asChild>
                             <Button
-                                variant="ghost"
+                                variant="outline"
                                 size="icon-sm"
+                                className="size-[30px] shrink-0 rounded-full text-[var(--fg-secondary)] hover:text-foreground [&_svg]:size-4"
                                 type="button"
                                 aria-label={
                                     language === "zh-CN"
@@ -664,7 +583,7 @@ export function RecordingPlayer({
                         </PopoverTrigger>
                         <PopoverContent
                             align="end"
-                            className="w-56"
+                            className="z-[var(--z-modal)] w-56 border-[var(--card-popover-border)] bg-[var(--card-popover-bg)] px-2.5 py-2 [box-shadow:var(--card-popover-shadow)]"
                             side="top"
                             sideOffset={8}
                             data-open={volumePopoverOpen ? "true" : "false"}
@@ -693,7 +612,9 @@ export function RecordingPlayer({
                                     }
                                     disabled={playbackDisabled}
                                     onClick={() =>
-                                        setVolume(volumeMuted ? 70 : 0)
+                                        setVolume(volumeMuted ? 70 : 0, {
+                                            persist: false,
+                                        })
                                     }
                                 >
                                     {volumeMuted ? (

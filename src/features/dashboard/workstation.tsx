@@ -2316,6 +2316,10 @@ export function Workstation({
                             t,
                         ),
                         tag: entry.displayTag ?? entry.recording.tags[0],
+                        tagOverflow: Math.max(
+                            0,
+                            entry.recording.tags.length - 1,
+                        ),
                     };
                 }),
             })),
