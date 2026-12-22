@@ -471,12 +471,12 @@ describe("createSharedClient", () => {
 
     it("waits for the busy timeout only once", async () => {
         await client.execute("SELECT * FROM probe");
-        await client.execute("PRAGMA busy_timeout = 400");
+        await client.execute("PRAGMA busy_timeout = 1000");
         const release = await holdExclusiveLock(url);
         for (const statement of ["SELECT * FROM probe", insert("lost")]) {
             const started = performance.now();
             await catchError(client.execute(statement));
-            expect(performance.now() - started).toBeLessThan(750);
+            expect(performance.now() - started).toBeLessThan(1800);
         }
         release();
         await expectHealthy([]);
