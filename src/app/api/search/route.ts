@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import {
     getSearchIndexingProgress,
+    runSearchReadWithBusyRetry,
     SEARCH_ENTITY_TYPES,
     type SearchEntityType,
     searchLibrary,
@@ -79,23 +80,29 @@ export async function GET(request: Request) {
         const url = new URL(request.url);
         const query = url.searchParams.get("q") ?? "";
         const entityTypes = parseEntityTypes(url);
-        const indexing = await getSearchIndexingProgress({
-            userId: session.user.id,
+        // The worker briefly locks the database while it writes the index.
+        const body = await runSearchReadWithBusyRetry(async () => {
+            const indexing = await getSearchIndexingProgress({
+                userId: session.user.id,
+            });
+
+            // Without a live worker the queue never drains: use the index as
+            // it is.
+            if (indexing.active && (await hasLiveSyncWorker())) {
+                return { results: [], indexing };
+            }
+
+            const results = await searchLibrary({
+                userId: session.user.id,
+                query,
+                entityTypes,
+                limit: parseLimit(url.searchParams.get("limit")),
+            });
+
+            return { results };
         });
 
-        // Without a live worker the queue never drains: use the index as it is.
-        if (indexing.active && (await hasLiveSyncWorker())) {
-            return noStoreJson({ results: [], indexing });
-        }
-
-        const results = await searchLibrary({
-            userId: session.user.id,
-            query,
-            entityTypes,
-            limit: parseLimit(url.searchParams.get("limit")),
-        });
-
-        return noStoreJson({ results });
+        return noStoreJson(body);
     } catch (error) {
         console.error("Error searching library:", error);
         const response = searchErrorResponse(error);

@@ -11,6 +11,8 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/server/modules/search", () => ({
     SEARCH_ENTITY_TYPES: ["recording", "transcript", "speaker", "tag"],
     getSearchIndexingProgress: vi.fn(),
+    runSearchReadWithBusyRetry: (operation: () => Promise<unknown>) =>
+        operation(),
     searchLibrary: vi.fn(),
 }));
 

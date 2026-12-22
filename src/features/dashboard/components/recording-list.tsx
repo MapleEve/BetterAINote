@@ -50,7 +50,10 @@ export type RecordingListGroup = {
     label: string;
 };
 
-const recordingListTagColorClassName: Record<RecordingTag["color"], string> = {
+export const recordingListTagColorClassName: Record<
+    RecordingTag["color"],
+    string
+> = {
     blue: "[--recording-list-tag-color:var(--tag-blue)]",
     green: "[--recording-list-tag-color:var(--tag-green)]",
     orange: "[--recording-list-tag-color:var(--tag-amber)]",
@@ -59,7 +62,7 @@ const recordingListTagColorClassName: Record<RecordingTag["color"], string> = {
     slate: "[--recording-list-tag-color:var(--tag-slate)]",
 };
 
-const recordingListTagChipClassName =
+export const recordingListTagChipClassName =
     "h-[22px] max-w-40 gap-[5px] rounded-[6px] border-[color-mix(in_srgb,var(--recording-list-tag-color)_32%,transparent)] bg-[color-mix(in_srgb,var(--recording-list-tag-color)_12%,var(--background))] py-0 pr-[9px] pl-[7px] text-[11.5px] font-semibold text-[color-mix(in_srgb,var(--recording-list-tag-color)_72%,var(--foreground))] shadow-xs dark:border-[color-mix(in_srgb,var(--recording-list-tag-color)_36%,transparent)] dark:bg-[color-mix(in_srgb,var(--recording-list-tag-color)_18%,transparent)] dark:text-[color-mix(in_srgb,var(--recording-list-tag-color)_30%,var(--foreground))]";
 
 type RecordingListControlsProps = {

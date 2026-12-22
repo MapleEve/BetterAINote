@@ -29,6 +29,12 @@ import {
     type SearchScope,
     startLibrarySearch,
 } from "@/features/dashboard/components/library-search-request";
+import {
+    recordingListTagChipClassName,
+    recordingListTagColorClassName,
+} from "@/features/dashboard/components/recording-list";
+import { getSourceProviderLabel } from "@/lib/data-sources/presentation";
+import type { UiLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type Translator = (
@@ -120,7 +126,11 @@ function searchResultTitle(result: SearchResult, t: Translator) {
     );
 }
 
-function searchResultMeta(result: SearchResult, t: Translator) {
+function searchResultMeta(
+    result: SearchResult,
+    language: UiLanguage,
+    t: Translator,
+) {
     if (result.entityType === "transcript") {
         const timestamp = formatLibrarySearchTimestamp(result.startMs);
         return `${result.title || t("librarySearch.types.transcript")} · ${timestamp}`;
@@ -133,7 +143,8 @@ function searchResultMeta(result: SearchResult, t: Translator) {
             result.body || result.speaker || t("librarySearch.types.speaker")
         );
     }
-    return result.source || result.body || t("librarySearch.types.recording");
+    if (result.source) return getSourceProviderLabel(result.source, language);
+    return result.body || t("librarySearch.types.recording");
 }
 
 function highlightSearchText(value: string, query: string) {
@@ -588,6 +599,7 @@ export function LibrarySearch({
                                                 );
                                                 const meta = searchResultMeta(
                                                     result,
+                                                    language,
                                                     t,
                                                 );
                                                 const action =
@@ -627,8 +639,18 @@ export function LibrarySearch({
                                                         {result.entityType ===
                                                         "tag" ? (
                                                             <Badge
-                                                                variant="secondary"
-                                                                className="h-[22px] justify-normal gap-[5px] overflow-visible rounded-[6px] py-0 pr-[9px] pl-[7px] text-[11.5px] font-semibold whitespace-normal"
+                                                                variant="outline"
+                                                                className={cn(
+                                                                    recordingListTagChipClassName,
+                                                                    recordingListTagColorClassName[
+                                                                        result.tagColor ??
+                                                                            "slate"
+                                                                    ],
+                                                                    "max-w-none",
+                                                                )}
+                                                                data-tag-color={
+                                                                    result.tagColor
+                                                                }
                                                             >
                                                                 <Columns2
                                                                     className="!size-[11px]"

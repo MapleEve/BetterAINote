@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { db, searchDb } from "@/db";
+import { db, libraryDb, searchDb } from "@/db";
 import { searchIndexJobs, searchTombstones } from "@/db/schema/search";
 import {
     sourceArtifactSegments,
@@ -67,6 +67,28 @@ export async function runWithSqliteBusyRetry<T>(operation: () => Promise<T>) {
             await waitForRetry(attempt);
         }
     }
+}
+
+/**
+ * Retries a search read through brief locks. libsql leaves a statement that
+ * failed with SQLITE_BUSY open, and the next read on that connection then keeps
+ * its lock, which stops the worker from writing. A busy read therefore always
+ * drops its connections.
+ */
+export async function runSearchReadWithBusyRetry<T>(
+    operation: () => Promise<T>,
+) {
+    return runWithSqliteBusyRetry(async () => {
+        try {
+            return await operation();
+        } catch (error) {
+            if (isSqliteBusyError(error)) {
+                await searchDb.$client.reconnect();
+                await libraryDb.$client.reconnect();
+            }
+            throw error;
+        }
+    });
 }
 
 export async function enqueueSearchIndexJob(params: {
