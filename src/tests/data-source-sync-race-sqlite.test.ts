@@ -495,6 +495,7 @@ describe("data source sync against concurrent changes", () => {
         for (const body of [
             { code: 401, msg: "login expired", status: -1 },
             { message: "session expired" },
+            { code: 1, message: "", msg: "login expired" },
         ]) {
             await core.execute("DELETE FROM source_connections");
             await connect(provider, "old");
@@ -528,6 +529,9 @@ describe("data source sync against concurrent changes", () => {
         ["ticnote", { chats: [] }],
         ["ticnote", { data: null }],
         ["ticnote", { code: 200, msg: "success" }],
+        ["iflyrec", { biz: { hjList: [] }, code: 10_000, msg: "ok" }],
+        ["iflyrec", { biz: { hjList: [] }, code: 0, message: "登录成功" }],
+        ["dingtalk-a1", { code: 20_000, data: null, success: true }],
         ["feishu-minutes", { code: 0, data: { items: [] } }],
         ["feishu-minutes", { code: 0, data: null }],
     ] as Array<
@@ -543,6 +547,74 @@ describe("data source sync against concurrent changes", () => {
             syncStatus: "idle",
         });
         expect((await readSyncTimes(provider)).last_sync).not.toBeNull();
+    });
+
+    it("rejects a Plaud list whose status is anything but success", async () => {
+        await connect("plaud", "good");
+        reply = () => ({ body: { msg: "x", status: 1 }, status: 200 });
+        await sync.syncRecordingsForUser(USER_ID);
+        expect((await readState("plaud")).syncStatus).toBe("error");
+    });
+
+    it("stops showing as syncing when the sign-in is saved during a sync that succeeds", async () => {
+        await connect("iflyrec", "old");
+        let replaced = false;
+        reply = async (_path, credential) => {
+            if (credential === "old" && !replaced) {
+                replaced = true;
+                await saveIflyrec("new");
+            }
+            return 200;
+        };
+
+        await sync.syncRecordingsForUser(USER_ID);
+
+        expect(await readSyncTimes("iflyrec")).toMatchObject({
+            last_sync: null,
+            sync_status: "idle",
+        });
+    });
+
+    it("keeps a TicNote recording intact when its detail reply is an error", async () => {
+        await connect("ticnote", "good");
+        const withDetail =
+            (detail: Record<string, unknown>): Reply =>
+            (path) => {
+                const body = path.includes("file-tree")
+                    ? { data: [{ id: "note-1", name: "node" }] }
+                    : path.includes("file-detail")
+                      ? detail
+                      : { chats: [{ name: "Recordings", project_id: "p1" }] };
+                return { body, status: 200 };
+            };
+        const readNote = async () =>
+            (
+                await library.execute(
+                    "SELECT filename, duration, start_time, source_version FROM recordings",
+                )
+            ).rows;
+
+        reply = withDetail({
+            data: {
+                duration: 60,
+                startTime: 1_760_000_000_000,
+                title: "Real title",
+                updateTime: 1,
+            },
+        });
+        await sync.syncRecordingsForUser(USER_ID);
+        const imported = await readNote();
+        expect(imported).toHaveLength(1);
+
+        reply = withDetail({ code: 401, msg: "login expired" });
+        await sync.syncRecordingsForUser(USER_ID);
+        expect((await readState("ticnote")).syncStatus).toBe("error");
+        expect(await readNote()).toEqual(imported);
+
+        // A detail without content is not an error by itself.
+        reply = withDetail({ data: null });
+        await sync.syncRecordingsForUser(USER_ID);
+        expect((await readState("ticnote")).syncStatus).toBe("idle");
     });
 
     it("tells an empty TicNote folder from a failed folder listing", async () => {

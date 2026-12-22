@@ -12,10 +12,7 @@ import type {
     PlaudTranscriptSegment,
     PlaudTranssummResponse,
 } from "@/types/plaud";
-import {
-    assertUpstreamListReply,
-    SourceUpstreamError,
-} from "../upstream-error";
+import { assertUpstreamReply, SourceUpstreamError } from "../upstream-error";
 import { DEFAULT_SERVER_KEY, PLAUD_SERVERS } from "./servers";
 
 export interface PlaudUpdateFilenameResponse {
@@ -380,7 +377,7 @@ export class PlaudClient {
                     response.status,
                 );
             }
-            assertUpstreamListReply(response, items.length, 200);
+            assertUpstreamReply(response, response?.data_file_list, 200);
 
             for (const item of items) {
                 if (!recordingsById.has(item.id)) {

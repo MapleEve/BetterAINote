@@ -46,55 +46,58 @@ const RESULT_CODE_FIELDS = ["code", "status", "errcode", "errorCode"] as const;
 const SIGN_IN_FAILURE_PATTERN =
     /expired|unauthori[sz]ed|forbidden|not logged in|invalid (?:token|session)|登录|过期|失效/i;
 
-function readFailureCode(value: unknown) {
-    const code =
-        typeof value === "string" && /^-?\d+$/.test(value)
-            ? Number(value)
-            : value;
-    // Codes that are words, or that some platform may use for success, prove
-    // nothing on their own.
-    return typeof code === "number" && ![0, 1, 200].includes(code)
-        ? code
+function readResultCode(value: unknown) {
+    if (typeof value === "number") return value;
+    return typeof value === "string" && /^-?\d+$/.test(value)
+        ? Number(value)
         : null;
 }
 
 /**
- * Rejects an HTTP 200 reply that reports a failure instead of a list.
+ * Rejects an HTTP 200 reply that reports a failure in place of its content.
  *
  * An account without recordings must keep working, and platforms express that
  * as an empty array, null, or a missing field. Only an explicit failure marker
- * counts, and never when the reply did contain items.
+ * counts, so anything ambiguous passes.
  */
-export function assertUpstreamListReply(
+export function assertUpstreamReply(
     payload: unknown,
-    itemCount: number,
+    content: unknown[] | object | null | undefined,
     httpStatus: number,
 ) {
-    if (itemCount > 0) return;
-
-    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-        throw new SourceUpstreamError("Unexpected list reply", httpStatus);
+    const isEmptyList = Array.isArray(content) && content.length === 0;
+    if (content && !isEmptyList) return;
+    if (payload === null || payload === undefined || Array.isArray(payload)) {
+        return;
+    }
+    if (typeof payload !== "object") {
+        throw new SourceUpstreamError("Unexpected reply", httpStatus);
     }
 
     const reply = payload as Record<string, unknown>;
-    for (const field of RESULT_CODE_FIELDS) {
-        const code = readFailureCode(reply[field]);
-        if (code !== null) {
-            throw new SourceUpstreamError(
-                "List reply failed",
-                httpStatus,
-                code,
-            );
-        }
+    if (reply.success === true) return;
+
+    const codes = RESULT_CODE_FIELDS.map((field) =>
+        readResultCode(reply[field]),
+    ).filter((code) => code !== null);
+    // Next to a real list only a certain failure counts. Without one, codes
+    // that some platform may use for success still prove nothing.
+    const failureCode = codes.find((code) =>
+        isEmptyList
+            ? code < 0 || (code >= 400 && code < 600)
+            : ![0, 1, 200].includes(code),
+    );
+    if (failureCode !== undefined) {
+        throw new SourceUpstreamError("Reply failed", httpStatus, failureCode);
     }
 
-    const text = [reply.error, reply.message, reply.msg].find(
-        (value) => typeof value === "string",
-    );
-    if (
-        reply.success === false ||
-        (typeof text === "string" && SIGN_IN_FAILURE_PATTERN.test(text))
-    ) {
-        throw new SourceUpstreamError("List reply failed", httpStatus);
+    const reportsSignIn =
+        !codes.includes(0) &&
+        [reply.error, reply.message, reply.msg].some(
+            (text) =>
+                typeof text === "string" && SIGN_IN_FAILURE_PATTERN.test(text),
+        );
+    if (reply.success === false || reportsSignIn) {
+        throw new SourceUpstreamError("Reply failed", httpStatus);
     }
 }

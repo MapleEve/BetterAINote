@@ -9,10 +9,7 @@ import {
     safeNumber,
     toDateOrNull,
 } from "@/lib/data-sources/utils";
-import {
-    assertUpstreamListReply,
-    SourceUpstreamError,
-} from "../upstream-error";
+import { assertUpstreamReply, SourceUpstreamError } from "../upstream-error";
 
 interface TicNoteChat {
     id?: string;
@@ -412,9 +409,9 @@ function extractTicNoteChats(value: unknown): TicNoteChat[] | null {
     return null;
 }
 
-function extractTicNoteFileTree(value: unknown): TicNoteFileNode[] {
+function extractTicNoteFileTree(value: unknown): TicNoteFileNode[] | null {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
-        return [];
+        return null;
     }
 
     const payload = value as TicNoteFileTreePayload;
@@ -425,7 +422,7 @@ function extractTicNoteFileTree(value: unknown): TicNoteFileNode[] {
         return payload.fileTree;
     }
 
-    return [];
+    return null;
 }
 
 function normalizeSegments(
@@ -509,9 +506,9 @@ export class TicNoteClient {
         const chatsPayload = await this.requestJson<TicNoteChatsPayload>(
             "/v2/file-index/chats",
         );
-        const chats = extractTicNoteChats(chatsPayload) ?? [];
-        assertUpstreamListReply(chatsPayload, chats.length, 200);
-        const projectId = this.resolveRecordingsProjectId(chats);
+        const chats = extractTicNoteChats(chatsPayload);
+        assertUpstreamReply(chatsPayload, chats, 200);
+        const projectId = this.resolveRecordingsProjectId(chats ?? []);
         if (!projectId) {
             return [];
         }
@@ -520,8 +517,8 @@ export class TicNoteClient {
             `/v1/file-index/file-tree?rootId=${encodeURIComponent(projectId)}`,
         );
         const tree = extractTicNoteFileTree(treePayload);
-        assertUpstreamListReply(treePayload, tree.length, 200);
-        const nodes = flattenFileNodes(tree).filter(
+        assertUpstreamReply(treePayload, tree, 200);
+        const nodes = flattenFileNodes(tree ?? []).filter(
             (node): node is TicNoteFileNode & { id: string } =>
                 typeof node.id === "string",
         );
@@ -532,9 +529,11 @@ export class TicNoteClient {
                     await this.requestJson<TicNoteFileDetailPayload>(
                         `/v2/file-index/file-detail/${node.id}`,
                     );
+                // Importing a failed reply would blank out the recording.
+                assertUpstreamReply(detailPayload, detailPayload?.data, 200);
                 return this.buildRecordingSnapshot(
                     node,
-                    detailPayload.data ?? {},
+                    detailPayload?.data ?? {},
                 );
             }),
         );

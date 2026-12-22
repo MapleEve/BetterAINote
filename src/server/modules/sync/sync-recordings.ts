@@ -712,23 +712,33 @@ async function markConnectionSyncError(
     await stopShowingAsSyncing(userId, provider, startedAt);
 }
 
-/** Clears this run's syncing mark; a mark set by a newer run is left alone. */
+/**
+ * Clears this run's syncing mark; a mark set by a newer run is left alone.
+ * Failing here must not fail a finished sync: the worker clears leftovers.
+ */
 async function stopShowingAsSyncing(
     userId: string,
     provider: ResolvedSourceConnection["provider"],
     startedAt: Date,
 ) {
-    await db
-        .update(sourceConnections)
-        .set({ syncStatus: "idle" })
-        .where(
-            and(
-                eq(sourceConnections.userId, userId),
-                eq(sourceConnections.provider, provider),
-                eq(sourceConnections.syncStatus, "syncing"),
-                eq(sourceConnections.lastSyncStartedAt, startedAt),
-            ),
-        );
+    try {
+        await db
+            .update(sourceConnections)
+            .set({ syncStatus: "idle" })
+            .where(
+                and(
+                    eq(sourceConnections.userId, userId),
+                    eq(sourceConnections.provider, provider),
+                    eq(sourceConnections.syncStatus, "syncing"),
+                    eq(sourceConnections.lastSyncStartedAt, startedAt),
+                ),
+            );
+    } catch (error) {
+        console.error("Failed to clear a source syncing mark:", {
+            provider,
+            error: summarizeSourceError(error),
+        });
+    }
 }
 
 /**

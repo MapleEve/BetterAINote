@@ -9,10 +9,7 @@ import {
     safeNumber,
     toDateOrNull,
 } from "@/lib/data-sources/utils";
-import {
-    assertUpstreamListReply,
-    SourceUpstreamError,
-} from "../upstream-error";
+import { assertUpstreamReply, SourceUpstreamError } from "../upstream-error";
 import {
     DINGTALK_DEVICE_SIGNIN_AUTH_MODE,
     getDingTalkDeviceCredential,
@@ -64,7 +61,7 @@ function getConversationList(payload: Record<string, unknown>) {
         }
     }
 
-    return [];
+    return null;
 }
 
 export function hasDingTalkConversationListPayload(value: unknown) {
@@ -321,12 +318,9 @@ export class DingTalkA1Client {
         }
 
         const payload = (await listResponse.json()) as Record<string, unknown>;
-        const conversations = getConversationList(payload ?? {});
-        assertUpstreamListReply(
-            payload,
-            conversations.length,
-            listResponse.status,
-        );
+        const list = getConversationList(payload ?? {});
+        assertUpstreamReply(payload, list, listResponse.status);
+        const conversations = list ?? [];
 
         return Promise.all(
             conversations
