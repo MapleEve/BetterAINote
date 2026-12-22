@@ -451,9 +451,9 @@
        ----------------------------------------------------------- */
 
     --font-sans:
-        "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
-        "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto,
-        "Hiragino Sans GB", system-ui, sans-serif;
+        -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+        "PingFang SC", "Helvetica Neue", "Segoe UI", Roboto, "Hiragino Sans GB",
+        "Microsoft YaHei", system-ui, sans-serif;
     --font-display:
         "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
         "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;

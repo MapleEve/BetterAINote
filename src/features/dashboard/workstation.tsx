@@ -534,7 +534,7 @@ const dashboardSidebarCollapseClassNames = {
 const dashboardBrandClassNames = {
     wrapper: "flex items-center gap-2.5 px-2 pt-1 pb-4",
     image: "size-9 rounded-[9px]",
-    name: "text-[15px] leading-[18px] font-semibold tracking-[-0.012em] text-(--fg-primary)",
+    name: "text-[15px] leading-[normal] font-semibold tracking-[-0.012em] text-(--fg-primary)",
     subtitle:
         "mt-px text-[11px] leading-[normal] font-medium text-(--fg-tertiary)",
 } as const;

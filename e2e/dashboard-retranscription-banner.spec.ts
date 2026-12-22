@@ -3837,7 +3837,7 @@ test("dashboard selected workstation primitives match SOT computed styles", asyn
             color: "oklch(0.965 0.003 250)",
             display: "flex",
             fontFamily:
-                "\"PingFang SC\", \"Microsoft YaHei\", -apple-system, \"system-ui\", \"SF Pro Text\", \"SF Pro Display\", \"Helvetica Neue\", \"Segoe UI\", Roboto, \"Hiragino Sans GB\", system-ui, sans-serif",
+                "-apple-system, \"system-ui\", \"SF Pro Text\", \"SF Pro Display\", \"PingFang SC\", \"Helvetica Neue\", \"Segoe UI\", Roboto, \"Hiragino Sans GB\", \"Microsoft YaHei\", system-ui, sans-serif",
             fontSize: "15px",
             fontWeight: "400",
             paddingBottom: "0px",
@@ -3864,7 +3864,7 @@ test("dashboard selected workstation primitives match SOT computed styles", asyn
             color: "oklch(0.965 0.003 250)",
             display: "block",
             fontFamily:
-                "\"PingFang SC\", \"Microsoft YaHei\", -apple-system, \"system-ui\", \"SF Pro Text\", \"SF Pro Display\", \"Helvetica Neue\", \"Segoe UI\", Roboto, \"Hiragino Sans GB\", system-ui, sans-serif",
+                "-apple-system, \"system-ui\", \"SF Pro Text\", \"SF Pro Display\", \"PingFang SC\", \"Helvetica Neue\", \"Segoe UI\", Roboto, \"Hiragino Sans GB\", \"Microsoft YaHei\", system-ui, sans-serif",
             fontSize: "15px",
             fontWeight: "400",
             paddingBottom: "16px",
@@ -3910,7 +3910,7 @@ test("dashboard selected workstation primitives match SOT computed styles", asyn
             color: "oklch(0.965 0.003 250)",
             display: "flex",
             fontFamily:
-                "\"PingFang SC\", \"Microsoft YaHei\", -apple-system, \"system-ui\", \"SF Pro Text\", \"SF Pro Display\", \"Helvetica Neue\", \"Segoe UI\", Roboto, \"Hiragino Sans GB\", system-ui, sans-serif",
+                "-apple-system, \"system-ui\", \"SF Pro Text\", \"SF Pro Display\", \"PingFang SC\", \"Helvetica Neue\", \"Segoe UI\", Roboto, \"Hiragino Sans GB\", \"Microsoft YaHei\", system-ui, sans-serif",
             fontSize: "15px",
             fontWeight: "400",
             height: "37.5px",
