@@ -16,7 +16,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 vi.mock("@/server/modules/title-generation/generate-title", () => ({
-    generateTitleFromTranscription: vi.fn(),
+    generateTitleForTranscription: vi.fn(),
 }));
 
 vi.mock("@/lib/data-sources/source-title-writeback", () => ({
@@ -39,7 +39,7 @@ import {
     SourceTitleWritebackError,
     writeRecordingTitleToSourceOrThrow,
 } from "@/lib/data-sources/source-title-writeback";
-import { generateTitleFromTranscription } from "@/server/modules/title-generation/generate-title";
+import { generateTitleForTranscription } from "@/server/modules/title-generation/generate-title";
 
 vi.spyOn(console, "error").mockImplementation(() => undefined);
 
@@ -98,6 +98,7 @@ describe("AI rename route", () => {
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
             error: "No transcript available for AI rename",
+            code: "transcript-missing",
         });
     });
 
@@ -138,15 +139,16 @@ describe("AI rename route", () => {
         (db.update as Mock).mockReturnValue({
             set,
         });
-        (generateTitleFromTranscription as Mock).mockResolvedValue(
-            "2026-04-18 1000 Sync LaunchChecklist",
-        );
+        (generateTitleForTranscription as Mock).mockResolvedValue({
+            status: "generated",
+            title: "2026-04-18 1000 Sync LaunchChecklist",
+        });
         (writeRecordingTitleToSourceOrThrow as Mock).mockResolvedValue(true);
 
         const response = await POST(makeRequest(), makeParams("rec-1"));
 
         expect(response.status).toBe(200);
-        expect(generateTitleFromTranscription).toHaveBeenCalled();
+        expect(generateTitleForTranscription).toHaveBeenCalled();
         expect(set).toHaveBeenCalledWith(
             expect.objectContaining({
                 filename: "2026-04-18 1000 Sync LaunchChecklist",
@@ -202,9 +204,10 @@ describe("AI rename route", () => {
             });
 
         (db.update as Mock).mockReturnValue({ set });
-        (generateTitleFromTranscription as Mock).mockResolvedValue(
-            "2026-04-18 1000 Sync LaunchChecklist",
-        );
+        (generateTitleForTranscription as Mock).mockResolvedValue({
+            status: "generated",
+            title: "2026-04-18 1000 Sync LaunchChecklist",
+        });
         (writeRecordingTitleToSourceOrThrow as Mock).mockResolvedValue(false);
 
         const response = await POST(makeRequest(), makeParams("rec-1"));
@@ -255,9 +258,10 @@ describe("AI rename route", () => {
                 }),
             });
 
-        (generateTitleFromTranscription as Mock).mockResolvedValue(
-            "2026-04-18 1000 Sync LaunchChecklist",
-        );
+        (generateTitleForTranscription as Mock).mockResolvedValue({
+            status: "generated",
+            title: "2026-04-18 1000 Sync LaunchChecklist",
+        });
 
         const response = await POST(makePreviewRequest(), makeParams("rec-1"));
 
@@ -267,6 +271,69 @@ describe("AI rename route", () => {
         await expect(response.json()).resolves.toEqual({
             filename: "2026-04-18 1000 Sync LaunchChecklist",
             applied: false,
+        });
+    });
+
+    function mockRecordingWithTranscript() {
+        (db.select as Mock)
+            .mockReturnValueOnce({
+                from: vi.fn().mockReturnValue({
+                    where: vi.fn().mockReturnValue({
+                        limit: vi.fn().mockResolvedValue([
+                            {
+                                id: "rec-1",
+                                userId: "user-1",
+                                filename: "Call",
+                                sourceProvider: "plaud",
+                                sourceRecordingId: "plaud-rec-1",
+                                startTime: new Date("2026-04-18T10:00:00.000Z"),
+                            },
+                        ]),
+                    }),
+                }),
+            })
+            .mockReturnValueOnce({
+                from: vi.fn().mockReturnValue({
+                    where: vi.fn().mockReturnValue({
+                        limit: vi
+                            .fn()
+                            .mockResolvedValue([
+                                { text: "Speaker 1: Discuss launch checklist" },
+                            ]),
+                    }),
+                }),
+            });
+    }
+
+    it("reports an unconfigured title service as unavailable", async () => {
+        mockRecordingWithTranscript();
+        (generateTitleForTranscription as Mock).mockResolvedValue({
+            status: "unconfigured",
+        });
+
+        const response = await POST(makePreviewRequest(), makeParams("rec-1"));
+
+        expect(response.status).toBe(409);
+        expect(db.update).not.toHaveBeenCalled();
+        await expect(response.json()).resolves.toEqual({
+            error: "AI rename service is not configured",
+            code: "title-generation-unavailable",
+        });
+    });
+
+    it("reports provider failures as retryable generation errors", async () => {
+        mockRecordingWithTranscript();
+        (generateTitleForTranscription as Mock).mockResolvedValue({
+            status: "failed",
+        });
+
+        const response = await POST(makePreviewRequest(), makeParams("rec-1"));
+
+        expect(response.status).toBe(502);
+        expect(writeRecordingTitleToSourceOrThrow).not.toHaveBeenCalled();
+        await expect(response.json()).resolves.toEqual({
+            error: "Failed to generate filename",
+            code: "title-generation-failed",
         });
     });
 
@@ -291,7 +358,7 @@ describe("AI rename route", () => {
         const response = await POST(makeRequest(), makeParams("rec-1"));
 
         expect(response.status).toBe(400);
-        expect(generateTitleFromTranscription).not.toHaveBeenCalled();
+        expect(generateTitleForTranscription).not.toHaveBeenCalled();
         expect(writeRecordingTitleToSourceOrThrow).not.toHaveBeenCalled();
         await expect(response.json()).resolves.toEqual({
             error: "This source does not support local renaming in BetterAINote",
@@ -328,9 +395,10 @@ describe("AI rename route", () => {
                 }),
             });
 
-        (generateTitleFromTranscription as Mock).mockResolvedValue(
-            "2026-04-18 1000 Sync LaunchChecklist",
-        );
+        (generateTitleForTranscription as Mock).mockResolvedValue({
+            status: "generated",
+            title: "2026-04-18 1000 Sync LaunchChecklist",
+        });
         (writeRecordingTitleToSourceOrThrow as Mock).mockRejectedValue(
             new SourceTitleWritebackError(
                 "This recording is not linked to an upstream source entry that can accept title write-back",

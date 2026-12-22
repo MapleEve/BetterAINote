@@ -90,7 +90,7 @@ export function AiRenamePreviewCard({
             </PopoverAnchor>
             <PopoverContent
                 align="end"
-                alignOffset={18}
+                alignOffset={0}
                 side="bottom"
                 sideOffset={8}
                 avoidCollisions={false}
@@ -159,10 +159,10 @@ export function AiRenamePreviewCard({
                     {state === "loading" ? (
                         <div className="flex flex-col items-stretch gap-2">
                             <Spinner
-                                className="text-primary"
+                                className="mx-auto mb-1.5 size-4 text-primary"
                                 aria-hidden="true"
                             />
-                            <p className="m-0 break-words text-[12.5px] leading-[1.5] font-medium text-muted-foreground">
+                            <p className="m-0 break-words text-[12.5px]! leading-[1.5]! font-medium text-muted-foreground!">
                                 {message ?? title}
                             </p>
                         </div>
@@ -173,18 +173,29 @@ export function AiRenamePreviewCard({
                             }
                             density="spacious"
                             layout="centered"
+                            className="gap-2 rounded-none border-0 bg-transparent px-1 py-2 shadow-none"
                         >
-                            <ErrorIcon aria-hidden="true" />
+                            <span
+                                className={cn(
+                                    "mb-1.5 inline-grid size-7 place-items-center rounded-full",
+                                    state === "error"
+                                        ? "bg-destructive/15 text-destructive"
+                                        : "bg-chart-4/15 text-chart-4",
+                                )}
+                                aria-hidden="true"
+                            >
+                                <ErrorIcon className="size-3.5" />
+                            </span>
                             <AlertTitle className="sr-only">{title}</AlertTitle>
                             <AlertDescription
                                 density="comfortable"
-                                className="grid min-w-0 justify-items-center gap-1"
+                                className="grid min-w-0 justify-items-center gap-2"
                             >
-                                <p className="m-0 break-words text-[12.5px] leading-[1.5] font-medium text-muted-foreground">
+                                <p className="m-0 break-words text-[12.5px]! leading-[1.5]! font-medium text-muted-foreground!">
                                     {message ?? title}
                                 </p>
                                 {hint ? (
-                                    <p className="m-0 max-w-full break-words text-pretty text-[11.5px] leading-[1.5] font-medium text-muted-foreground">
+                                    <p className="m-0 max-w-full break-words text-pretty text-[11.5px]! leading-[1.5]! font-medium text-muted-foreground!">
                                         {hint}
                                     </p>
                                 ) : null}
@@ -223,7 +234,7 @@ export function AiRenamePreviewCard({
                                     </div>
                                 </div>
                             ) : filename ? (
-                                <div className="min-w-0 rounded-lg border border-border bg-muted px-2.5 py-2 text-[15px] leading-[1.4] font-semibold text-foreground">
+                                <div className="mt-1 mb-1.5 min-w-0 rounded-lg border border-border bg-muted px-2.5 py-2 text-[15px] leading-[1.4] font-semibold text-foreground">
                                     {filename}
                                 </div>
                             ) : null}
@@ -231,8 +242,8 @@ export function AiRenamePreviewCard({
                                 <p
                                     className={
                                         state === "review"
-                                            ? "m-0 max-w-full break-words text-[11px] leading-[1.5] font-medium text-muted-foreground min-[390px]:whitespace-nowrap"
-                                            : "m-0 max-w-full break-words text-pretty text-[11.5px] leading-[1.5] font-medium text-muted-foreground"
+                                            ? "m-0 max-w-full break-words text-[11px]! leading-[1.5]! font-medium text-muted-foreground! min-[390px]:whitespace-nowrap"
+                                            : "m-0 max-w-full break-words text-pretty text-[11.5px]! leading-[1.5]! font-medium text-muted-foreground!"
                                     }
                                 >
                                     {message}

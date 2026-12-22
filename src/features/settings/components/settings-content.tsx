@@ -676,6 +676,12 @@ function TitleGenerationSettingsPanel({
         );
     }
 
+    // Reflect the saved settings, not the draft, so the banner matches what
+    // the AI rename action in recording detail will actually see.
+    const serviceConfigured = Boolean(
+        settings.titleGenerationApiKeySet &&
+            settings.titleGenerationModel?.trim(),
+    );
     const saveButtonLabel =
         saveState === "saving"
             ? isZh
@@ -699,6 +705,29 @@ function TitleGenerationSettingsPanel({
             <h3 className="mb-[18px] text-lg font-semibold text-foreground">
                 {isZh ? "AI 重命名服务" : "AI Rename Service"}
             </h3>
+            {serviceConfigured ? null : (
+                <Alert
+                    id="title-generation-service-status"
+                    variant="default"
+                    density="comfortable"
+                    role="status"
+                    aria-live="polite"
+                    className="mb-4"
+                    data-state="unavailable"
+                >
+                    <AlertCircle aria-hidden="true" />
+                    <AlertTitle>
+                        {isZh
+                            ? "AI 重命名服务当前不可用"
+                            : "AI rename is unavailable"}
+                    </AlertTitle>
+                    <AlertDescription>
+                        {isZh
+                            ? "重命名模型或 API key 缺失，录音详情里的 AI 重命名将无法生成标题。填好下面字段并保存后即可使用。"
+                            : "The rename model or API key is missing, so AI rename cannot generate titles. Fill in these fields and save to enable it."}
+                    </AlertDescription>
+                </Alert>
+            )}
             <section
                 aria-labelledby="title-generation-service-heading"
                 className="mb-[22px]"

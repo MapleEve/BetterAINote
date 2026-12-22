@@ -116,6 +116,11 @@ import {
     resolveConnectedSourceStatus,
     toggleDashboardSourceFilter,
 } from "@/features/dashboard/source-filter-state";
+import {
+    type AiRenameState,
+    aiRenameApplyStep,
+    aiRenameFailureFromResponse,
+} from "@/features/recordings/ai-rename-flow";
 import { AiRenamePreviewCard as AiRenamePreview } from "@/features/recordings/components/ai-rename-preview-card";
 import {
     formatPlayerDate,
@@ -412,7 +417,6 @@ type RecordingListState =
     | "no-match"
     | "timeline-empty"
     | "tag-empty";
-type AiRenameState = "loading" | "review" | "error" | "unavailable";
 type RetxState =
     | "idle"
     | "queued"
@@ -1524,6 +1528,8 @@ export function Workstation({
     const [aiState, setAiState] = useState<AiRenameState>("loading");
     const [aiPreviewTitle, setAiPreviewTitle] = useState("");
     const [aiError, setAiError] = useState("");
+    const aiRequestIdRef = useRef(0);
+    const aiServerUnavailableRef = useRef(false);
     const [aiApplying, setAiApplying] = useState(false);
     const [titleGenerationConfigured, setTitleGenerationConfigured] = useState<
         boolean | null
@@ -2980,9 +2986,6 @@ export function Workstation({
               ? t("recordingDetail.ai.serviceUnavailable")
               : ""
         : t("recordingDetail.ai.selectRecording");
-    const aiUnavailableHint = aiUnavailableIsService
-        ? t("recordingDetail.ai.serviceHint")
-        : null;
     const liveRecordingsRef = useRef(liveRecordings);
     liveRecordingsRef.current = liveRecordings;
     const availableTagsRef = useRef(availableTags);
@@ -4119,7 +4122,6 @@ export function Workstation({
             .then(
                 (
                     data: {
-                        titleGenerationBaseUrl?: string | null;
                         titleGenerationModel?: string | null;
                         titleGenerationApiKeySet?: boolean;
                     } | null,
@@ -4127,8 +4129,7 @@ export function Workstation({
                     if (!active) return;
                     setTitleGenerationConfigured(
                         Boolean(
-                            data?.titleGenerationBaseUrl &&
-                                data?.titleGenerationModel &&
+                            data?.titleGenerationModel?.trim() &&
                                 data?.titleGenerationApiKeySet,
                         ),
                     );
@@ -4151,7 +4152,8 @@ export function Workstation({
             }
             return;
         }
-        if (aiState === "unavailable") {
+        // Keep the panel open when the server itself reported the gap.
+        if (aiState === "unavailable" && !aiServerUnavailableRef.current) {
             setAiOpen(false);
             setAiState("loading");
             setAiError("");
@@ -4432,41 +4434,64 @@ export function Workstation({
             setAiApplying(false);
             return;
         }
+        const recordingId = selectedRecording.id;
+        const requestId = aiRequestIdRef.current + 1;
+        aiRequestIdRef.current = requestId;
+        aiServerUnavailableRef.current = false;
+        const isStale = () =>
+            aiRequestIdRef.current !== requestId ||
+            selectedRecordingIdRef.current !== recordingId;
         setAiOpen(true);
         setAiState("loading");
         setAiPreviewTitle("");
         setAiError("");
         setAiApplying(false);
-        const response = await fetch(
-            `/api/recordings/${selectedRecording.id}/rename/auto`,
-            {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ mode: "preview" }),
-            },
-        );
-        if (!response.ok) {
-            const error = await readResponseError(
-                response,
-                t("recordingDetail.ai.noResult"),
+        const fail = (code: string | null) => {
+            if (isStale()) return;
+            const failure = aiRenameFailureFromResponse(code);
+            setAiError(
+                failure.state === "error"
+                    ? t("recordingDetail.ai.noResult")
+                    : failure.reason === "transcript"
+                      ? t("recordingDetail.ai.needsTranscript")
+                      : t("recordingDetail.ai.serviceUnavailable"),
             );
-            toast.error(error);
-            if (response.status === 400) {
-                setAiError(t("recordingDetail.ai.serviceUnavailable"));
-                setAiState("unavailable");
-            } else {
-                setAiError(t("recordingDetail.ai.noResult"));
-                setAiState("error");
+            aiServerUnavailableRef.current = failure.state === "unavailable";
+            setAiState(failure.state);
+        };
+        try {
+            const response = await fetch(
+                `/api/recordings/${recordingId}/rename/auto`,
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ mode: "preview" }),
+                },
+            );
+            const data = (await response.json().catch(() => null)) as {
+                filename?: string;
+                code?: string;
+            } | null;
+            if (isStale()) return;
+            if (!response.ok || !data?.filename?.trim()) {
+                fail(data?.code ?? null);
+                return;
             }
-            return;
+            setAiPreviewTitle(data.filename.trim());
+            setAiState("preview");
+        } catch {
+            fail(null);
         }
-        const data = (await response.json()) as { filename?: string };
-        setAiPreviewTitle(data.filename ?? "");
-        setAiState("review");
     }
 
     async function applyAiRename() {
         if (!selectedRecording || !aiPreviewTitle.trim()) return;
+        const step = aiRenameApplyStep(aiState);
+        if (step === "review") {
+            setAiState("review");
+            return;
+        }
+        if (step !== "commit") return;
         const filename = aiPreviewTitle.trim();
         setAiApplying(true);
         try {
@@ -4501,6 +4526,8 @@ export function Workstation({
             setAiPreviewTitle("");
             setAiError("");
             toast.success(t("recordingDetail.ai.applied"));
+        } catch {
+            toast.error(t("recordingDetail.ai.writebackFailed"));
         } finally {
             setAiApplying(false);
         }
@@ -6592,8 +6619,14 @@ export function Workstation({
                                                     filename={aiPreviewTitle}
                                                     hint={
                                                         aiState ===
-                                                        "unavailable"
-                                                            ? aiUnavailableHint
+                                                            "unavailable" &&
+                                                        aiError ===
+                                                            t(
+                                                                "recordingDetail.ai.serviceUnavailable",
+                                                            )
+                                                            ? t(
+                                                                  "recordingDetail.ai.serviceHint",
+                                                              )
                                                             : null
                                                     }
                                                     isApplying={aiApplying}
@@ -6610,10 +6643,16 @@ export function Workstation({
                                                               ? t(
                                                                     "recordingDetail.ai.reviewHint",
                                                                 )
-                                                              : aiError
+                                                              : aiState ===
+                                                                  "preview"
+                                                                ? t(
+                                                                      "recordingDetail.ai.previewHint",
+                                                                  )
+                                                                : aiError
                                                     }
                                                     onApply={applyAiRename}
                                                     onCancel={() => {
+                                                        aiRequestIdRef.current += 1;
                                                         setAiOpen(false);
                                                         setAiApplying(false);
                                                     }}
@@ -6629,7 +6668,7 @@ export function Workstation({
                                                             : aiState ===
                                                                 "loading"
                                                               ? t(
-                                                                    "recordingDetail.ai.generating",
+                                                                    "recordingDetail.ai.generatingShort",
                                                                 )
                                                               : t(
                                                                     "transcription.aiRenameRegenerate",
