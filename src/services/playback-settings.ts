@@ -91,6 +91,8 @@ export async function updatePlaybackSettings(
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updates),
+        // Lets a change made just before leaving the page still be saved.
+        keepalive: true,
     });
 
     if (!response.ok) {

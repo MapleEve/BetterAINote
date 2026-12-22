@@ -10,6 +10,7 @@ import {
 } from "@/services/playback-settings";
 
 type Listener = () => void;
+type PlaybackSettingsField = keyof PlaybackSettings;
 
 interface PlaybackSettingsStoreState {
     settings: PlaybackSettings;
@@ -17,6 +18,14 @@ interface PlaybackSettingsStoreState {
     isLoading: boolean;
     isSaving: boolean;
     loadError: string | null;
+    /**
+     * Counts explicit writes per field. A load or a failed write's rollback
+     * changes the value but not the version, so readers can tell a new choice
+     * from a correction.
+     */
+    versions: Record<PlaybackSettingsField, number>;
+    /** Who made each field's latest explicit write. */
+    writers: Record<PlaybackSettingsField, object | null>;
 }
 
 const listeners = new Set<Listener>();
@@ -28,10 +37,24 @@ function createInitialState(): PlaybackSettingsStoreState {
         isLoading: true,
         isSaving: false,
         loadError: null,
+        versions: {
+            defaultPlaybackSpeed: 0,
+            defaultVolume: 0,
+            autoPlayNext: 0,
+        },
+        writers: {
+            defaultPlaybackSpeed: null,
+            defaultVolume: null,
+            autoPlayNext: null,
+        },
     };
 }
 
 let storeState = createInitialState();
+// Last values the server acknowledged; failed writes fall back to these, never
+// to another optimistic value that may itself have failed.
+let confirmedSettings = getDefaultPlaybackSettings();
+let writeTail: Promise<void> | null = null;
 let loadPromise: Promise<PlaybackSettings> | null = null;
 let pendingSaveCount = 0;
 
@@ -73,21 +96,15 @@ function endSave() {
     }
 }
 
-function rollbackOptimisticSettings(
-    currentSettings: PlaybackSettings,
-    previousSettings: PlaybackSettings,
-    optimisticSettings: PlaybackSettings,
-    updates: PlaybackSettingsUpdate,
-) {
-    const nextSettings = { ...currentSettings };
+function fieldsOf(updates: PlaybackSettingsUpdate) {
+    return Object.keys(updates) as PlaybackSettingsField[];
+}
 
-    for (const key of Object.keys(updates) as (keyof PlaybackSettings)[]) {
-        if (currentSettings[key] === optimisticSettings[key]) {
-            nextSettings[key] = previousSettings[key] as never;
-        }
-    }
-
-    return nextSettings;
+function pickFields(
+    source: PlaybackSettingsUpdate,
+    fields: PlaybackSettingsField[],
+): PlaybackSettingsUpdate {
+    return Object.fromEntries(fields.map((field) => [field, source[field]]));
 }
 
 function subscribe(listener: Listener) {
@@ -122,8 +139,19 @@ export function ensurePlaybackSettingsLoaded() {
         }));
     }
 
+    const versionsAtLoad = storeState.versions;
     loadPromise = fetchPlaybackSettings()
-        .then((settings) => {
+        .then((loaded) => {
+            // A field written while this load was running is newer than it.
+            const loadedFields = pickFields(
+                loaded,
+                fieldsOf(loaded).filter(
+                    (field) =>
+                        storeState.versions[field] === versionsAtLoad[field],
+                ),
+            );
+            const settings = { ...storeState.settings, ...loadedFields };
+            confirmedSettings = { ...confirmedSettings, ...loadedFields };
             setStoreState((currentState) => ({
                 ...currentState,
                 settings,
@@ -152,26 +180,54 @@ export function ensurePlaybackSettingsLoaded() {
     return loadPromise;
 }
 
-export async function savePlaybackSettings(updates: PlaybackSettingsUpdate) {
-    if (Object.keys(updates).length === 0) {
+/**
+ * Applies updates optimistically and writes them one request at a time, in
+ * call order. A write only sends fields that no later call has replaced, so
+ * the newest value is always the last one the server sees.
+ */
+export async function savePlaybackSettings(
+    updates: PlaybackSettingsUpdate,
+    writer: object | null = null,
+) {
+    const fields = fieldsOf(updates);
+    if (fields.length === 0) {
         return;
     }
 
-    const previousSettings = storeState.settings;
-    const optimisticSettings = {
-        ...previousSettings,
-        ...updates,
-    };
+    const versions = { ...storeState.versions };
+    const writers = { ...storeState.writers };
+    for (const field of fields) {
+        versions[field] += 1;
+        writers[field] = writer;
+    }
+    const currentFields = () =>
+        fields.filter(
+            (field) => storeState.versions[field] === versions[field],
+        );
 
     setStoreState((currentState) => ({
         ...currentState,
-        settings: optimisticSettings,
+        settings: { ...currentState.settings, ...updates },
+        versions,
+        writers,
     }));
     beginSave();
 
+    const write = async () => {
+        const pending = pickFields(updates, currentFields());
+        await persistPlaybackSettings(pending);
+        confirmedSettings = { ...confirmedSettings, ...pending };
+    };
+    const result = writeTail ? writeTail.then(write) : write();
+    const tail = result.then(
+        () => undefined,
+        () => undefined,
+    );
+    writeTail = tail;
+
     try {
-        await persistPlaybackSettings(updates);
-        if (!storeState.hasLoaded) {
+        await result;
+        if (!storeState.hasLoaded && !loadPromise) {
             setStoreState((currentState) => ({
                 ...currentState,
                 hasLoaded: true,
@@ -179,17 +235,19 @@ export async function savePlaybackSettings(updates: PlaybackSettingsUpdate) {
             }));
         }
     } catch (error) {
+        const failedFields = currentFields();
         setStoreState((currentState) => ({
             ...currentState,
-            settings: rollbackOptimisticSettings(
-                currentState.settings,
-                previousSettings,
-                optimisticSettings,
-                updates,
-            ),
+            settings: {
+                ...currentState.settings,
+                ...pickFields(confirmedSettings, failedFields),
+            },
         }));
         throw error;
     } finally {
+        if (writeTail === tail) {
+            writeTail = null;
+        }
         endSave();
     }
 }
@@ -214,5 +272,7 @@ export function __resetPlaybackSettingsStoreForTests() {
     listeners.clear();
     loadPromise = null;
     pendingSaveCount = 0;
+    writeTail = null;
+    confirmedSettings = getDefaultPlaybackSettings();
     storeState = createInitialState();
 }

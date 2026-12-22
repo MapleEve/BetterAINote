@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
-    getPlaybackSettingsStoreSnapshot,
     savePlaybackSettings,
     usePlaybackSettingsStore,
 } from "@/features/settings/playback-settings-store";
@@ -14,7 +13,7 @@ import {
 } from "@/lib/platform/browser-shell";
 import {
     PLAYBACK_SPEED_OPTIONS,
-    type PlaybackSettings,
+    type PlaybackSettingsUpdate,
     type PlaybackSpeed,
 } from "@/services/playback-settings";
 
@@ -23,14 +22,7 @@ interface UseRecordingPlaybackOptions {
     onEnded?: () => void;
 }
 
-type PlaybackSaveQueue<Value> = {
-    inFlight: boolean;
-    queued: Value | undefined;
-};
-
-function createPlaybackSaveQueue<Value>(): PlaybackSaveQueue<Value> {
-    return { inFlight: false, queued: undefined };
-}
+const VOLUME_SAVE_DELAY_MS = 400;
 
 function isPlaybackAbort(error: unknown) {
     return (
@@ -51,10 +43,17 @@ export function useRecordingPlayback({
     const [volume, setVolume] = useState(75);
     const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1.0);
     const [autoPlayNext, setAutoPlayNext] = useState(false);
-    const { hasLoaded, settings } = usePlaybackSettingsStore();
+    const { hasLoaded, settings, versions, writers } =
+        usePlaybackSettingsStore();
     const audioRef = useRef<HTMLAudioElement>(null);
     const isSeekingRef = useRef(false);
-    const volumeChangedByUserRef = useRef(false);
+    const volumeRef = useRef(volume);
+    const playbackSpeedRef = useRef<PlaybackSpeed>(playbackSpeed);
+    // Identifies this player's own writes in the store.
+    const writerRef = useRef<object>({});
+    // Whether the user changed the field here since a default was last applied.
+    const touchedRef = useRef({ speed: false, volume: false });
+    const seenVersionsRef = useRef(versions);
     const pendingVolumeRef = useRef<number | null>(null);
     const volumeSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
         null,
@@ -62,79 +61,41 @@ export function useRecordingPlayback({
     const audioSrc = audioUrl ?? "";
 
     // Player changes become the saved playback defaults so a reload keeps them.
-    // Each field has one save in flight at a time and always sends the newest
-    // queued value, so a slow or failed earlier write can never land after,
-    // or be re-applied over, a newer player value.
-    const saveQueuesRef = useRef<{
-        defaultPlaybackSpeed: PlaybackSaveQueue<PlaybackSpeed>;
-        defaultVolume: PlaybackSaveQueue<number>;
-    }>({
-        defaultPlaybackSpeed: createPlaybackSaveQueue(),
-        defaultVolume: createPlaybackSaveQueue(),
-    });
-    // Last store value each field has accounted for; the sync effects only
-    // apply store changes that did not originate from this player's saves.
-    const storeSeenRef = useRef<{
-        defaultPlaybackSpeed: PlaybackSpeed | null;
-        defaultVolume: number | null;
-    }>({ defaultPlaybackSpeed: null, defaultVolume: null });
-
-    const queuePlaybackSave = useCallback(
-        <Field extends "defaultPlaybackSpeed" | "defaultVolume">(
-            field: Field,
-            value: PlaybackSettings[Field],
-        ) => {
-            const queue = saveQueuesRef.current[field] as PlaybackSaveQueue<
-                PlaybackSettings[Field]
-            >;
-            queue.queued = value;
-            if (queue.inFlight) return;
-
-            const pump = () => {
-                const next = queue.queued;
-                if (next === undefined) return;
-                queue.queued = undefined;
-                queue.inFlight = true;
-                void savePlaybackSettings({ [field]: next })
-                    .catch((error: unknown) => {
-                        console.error("Error saving playback settings:", error);
-                        toast.error("Failed to save playback settings", {
-                            duration: 10_000,
-                            id: "recording-player-settings-error",
-                        });
-                    })
-                    .finally(() => {
-                        queue.inFlight = false;
-                        // Our own optimistic write or its rollback is not a
-                        // new external default; keep the player's value.
-                        storeSeenRef.current[field] =
-                            getPlaybackSettingsStoreSnapshot().settings[field];
-                        pump();
+    const persistPlaybackPreference = useCallback(
+        (updates: PlaybackSettingsUpdate) => {
+            void savePlaybackSettings(updates, writerRef.current).catch(
+                (error: unknown) => {
+                    console.error("Error saving playback settings:", error);
+                    toast.error("Failed to save playback settings", {
+                        duration: 10_000,
+                        id: "recording-player-settings-error",
                     });
-            };
-            pump();
-        },
-        [],
-    );
-
-    const isFieldBusy = useCallback(
-        (field: "defaultPlaybackSpeed" | "defaultVolume") => {
-            const queue = saveQueuesRef.current[field];
-            return (
-                queue.inFlight ||
-                queue.queued !== undefined ||
-                (field === "defaultVolume" && pendingVolumeRef.current !== null)
+                },
             );
         },
         [],
     );
 
-    const cancelPendingVolumeSave = useCallback(() => {
+    const takePendingVolume = useCallback(() => {
         if (volumeSaveTimerRef.current) {
             clearTimeout(volumeSaveTimerRef.current);
             volumeSaveTimerRef.current = null;
         }
+        const pendingVolume = pendingVolumeRef.current;
         pendingVolumeRef.current = null;
+        return pendingVolume;
+    }, []);
+
+    const flushPendingVolume = useCallback(() => {
+        const pendingVolume = takePendingVolume();
+        if (pendingVolume !== null) {
+            persistPlaybackPreference({ defaultVolume: pendingVolume });
+        }
+    }, [persistPlaybackPreference, takePendingVolume]);
+
+    const applyVolume = useCallback((nextVolume: number) => {
+        volumeRef.current = nextVolume;
+        setVolume(nextVolume);
     }, []);
 
     const updateVolume = useCallback(
@@ -142,97 +103,122 @@ export function useRecordingPlayback({
             next: number | ((previous: number) => number),
             options?: { persist?: boolean },
         ) => {
-            if (options?.persist === false) {
-                cancelPendingVolumeSave();
-            }
-            setVolume((previous) => {
-                const resolved = Math.max(
-                    0,
-                    Math.min(
-                        100,
-                        Math.round(
-                            typeof next === "function" ? next(previous) : next,
-                        ),
+            const previous = volumeRef.current;
+            const resolved = Math.max(
+                0,
+                Math.min(
+                    100,
+                    Math.round(
+                        typeof next === "function" ? next(previous) : next,
                     ),
+                ),
+            );
+            touchedRef.current.volume = true;
+            if (options?.persist === false) {
+                // The mute button is transient; the volume chosen just before
+                // it still counts.
+                flushPendingVolume();
+            } else if (resolved === 0) {
+                // Dragging to zero mutes; drop the values passed on the way.
+                takePendingVolume();
+            } else if (resolved !== previous) {
+                // Coalesce slider drags into one write of the latest value.
+                takePendingVolume();
+                pendingVolumeRef.current = resolved;
+                volumeSaveTimerRef.current = setTimeout(
+                    flushPendingVolume,
+                    VOLUME_SAVE_DELAY_MS,
                 );
-                if (resolved !== previous && options?.persist !== false) {
-                    volumeChangedByUserRef.current = true;
-                }
-                return resolved;
-            });
-        },
-        [cancelPendingVolumeSave],
-    );
-
-    useEffect(() => {
-        if (!volumeChangedByUserRef.current) return;
-        volumeChangedByUserRef.current = false;
-        cancelPendingVolumeSave();
-        // Muting is a transient player state, not a new default volume, so it
-        // also drops any drag value that was still waiting to be saved.
-        if (volume === 0) return;
-        // Coalesce slider drags into one settings write of the latest value.
-        pendingVolumeRef.current = volume;
-        volumeSaveTimerRef.current = setTimeout(() => {
-            volumeSaveTimerRef.current = null;
-            const latest = pendingVolumeRef.current;
-            pendingVolumeRef.current = null;
-            if (latest !== null) queuePlaybackSave("defaultVolume", latest);
-        }, 400);
-    }, [cancelPendingVolumeSave, queuePlaybackSave, volume]);
-
-    useEffect(
-        () => () => {
-            if (volumeSaveTimerRef.current) {
-                clearTimeout(volumeSaveTimerRef.current);
-                volumeSaveTimerRef.current = null;
             }
-            const latest = pendingVolumeRef.current;
-            pendingVolumeRef.current = null;
-            if (latest !== null) queuePlaybackSave("defaultVolume", latest);
+            applyVolume(resolved);
         },
-        [queuePlaybackSave],
+        [applyVolume, flushPendingVolume, takePendingVolume],
     );
 
-    // Each default syncs on its own so saving one never resets the others
-    // (for example a speed change must not un-mute the player), and only
-    // store changes from elsewhere (initial load, the settings dialog) apply.
     useEffect(() => {
-        if (!hasLoaded) return;
-        if (isFieldBusy("defaultVolume")) {
-            storeSeenRef.current.defaultVolume = settings.defaultVolume;
-            return;
-        }
-        if (storeSeenRef.current.defaultVolume === settings.defaultVolume) {
-            return;
-        }
-        storeSeenRef.current.defaultVolume = settings.defaultVolume;
-        setVolume(settings.defaultVolume);
-    }, [hasLoaded, isFieldBusy, settings.defaultVolume]);
+        const removePageHideListener = subscribeToBrowserWindowEvent(
+            "pagehide",
+            flushPendingVolume,
+        );
+        return () => {
+            removePageHideListener();
+            flushPendingVolume();
+        };
+    }, [flushPendingVolume]);
+
+    // A new choice made elsewhere (the settings dialog) always applies here.
+    // A load or a rollback only corrects a value the user has not changed
+    // since, and this player's own writes are already in its state. Fields
+    // sync separately, so saving a speed never un-mutes the player.
+    const shouldApplyDefault = useCallback(
+        (
+            field: "defaultPlaybackSpeed" | "defaultVolume",
+            version: number,
+            writer: object | null,
+            touched: boolean,
+        ) => {
+            const isNewChoice = seenVersionsRef.current[field] !== version;
+            seenVersionsRef.current = {
+                ...seenVersionsRef.current,
+                [field]: version,
+            };
+            return isNewChoice ? writer !== writerRef.current : !touched;
+        },
+        [],
+    );
 
     useEffect(() => {
-        if (!hasLoaded) return;
-        if (isFieldBusy("defaultPlaybackSpeed")) {
-            storeSeenRef.current.defaultPlaybackSpeed =
-                settings.defaultPlaybackSpeed;
-            return;
-        }
         if (
-            storeSeenRef.current.defaultPlaybackSpeed ===
-            settings.defaultPlaybackSpeed
+            !hasLoaded ||
+            !shouldApplyDefault(
+                "defaultVolume",
+                versions.defaultVolume,
+                writers.defaultVolume,
+                touchedRef.current.volume,
+            )
         ) {
             return;
         }
-        storeSeenRef.current.defaultPlaybackSpeed =
-            settings.defaultPlaybackSpeed;
-        setPlaybackSpeed(settings.defaultPlaybackSpeed);
-    }, [hasLoaded, isFieldBusy, settings.defaultPlaybackSpeed]);
+        touchedRef.current.volume = false;
+        takePendingVolume();
+        applyVolume(settings.defaultVolume);
+    }, [
+        applyVolume,
+        hasLoaded,
+        settings.defaultVolume,
+        shouldApplyDefault,
+        takePendingVolume,
+        versions.defaultVolume,
+        writers.defaultVolume,
+    ]);
 
     useEffect(() => {
-        if (!hasLoaded) {
+        if (
+            !hasLoaded ||
+            !shouldApplyDefault(
+                "defaultPlaybackSpeed",
+                versions.defaultPlaybackSpeed,
+                writers.defaultPlaybackSpeed,
+                touchedRef.current.speed,
+            )
+        ) {
             return;
         }
-        setAutoPlayNext(settings.autoPlayNext);
+        touchedRef.current.speed = false;
+        playbackSpeedRef.current = settings.defaultPlaybackSpeed;
+        setPlaybackSpeed(settings.defaultPlaybackSpeed);
+    }, [
+        hasLoaded,
+        settings.defaultPlaybackSpeed,
+        shouldApplyDefault,
+        versions.defaultPlaybackSpeed,
+        writers.defaultPlaybackSpeed,
+    ]);
+
+    useEffect(() => {
+        if (hasLoaded) {
+            setAutoPlayNext(settings.autoPlayNext);
+        }
     }, [hasLoaded, settings.autoPlayNext]);
 
     useEffect(() => {
@@ -367,12 +353,16 @@ export function useRecordingPlayback({
     }, []);
 
     const cyclePlaybackSpeed = useCallback(() => {
-        const currentIndex = PLAYBACK_SPEED_OPTIONS.indexOf(playbackSpeed);
+        const currentIndex = PLAYBACK_SPEED_OPTIONS.indexOf(
+            playbackSpeedRef.current,
+        );
         const nextIndex = (currentIndex + 1) % PLAYBACK_SPEED_OPTIONS.length;
         const nextSpeed = PLAYBACK_SPEED_OPTIONS[nextIndex] ?? 1.0;
 
+        touchedRef.current.speed = true;
+        playbackSpeedRef.current = nextSpeed;
         setPlaybackSpeed(nextSpeed);
-        queuePlaybackSave("defaultPlaybackSpeed", nextSpeed);
+        persistPlaybackPreference({ defaultPlaybackSpeed: nextSpeed });
 
         const audio = audioRef.current;
         if (!audio) {
@@ -380,7 +370,7 @@ export function useRecordingPlayback({
         }
 
         audio.playbackRate = nextSpeed;
-    }, [playbackSpeed, queuePlaybackSave]);
+    }, [persistPlaybackPreference]);
 
     useEffect(() => {
         const removeKeydownListener = subscribeToBrowserWindowEvent(
