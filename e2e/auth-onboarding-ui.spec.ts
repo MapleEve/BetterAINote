@@ -422,6 +422,17 @@ async function seedSotDefaultSourceState(page: Page, userId: string) {
     expect(response.ok()).toBe(true);
 }
 
+/** DingTalk is connected; TicNote accepts the known token without a network call. */
+async function seedConnectedDingTalk(page: Page, userId: string) {
+    await seedSotDefaultSourceState(page, userId);
+    await withCoreClient(async (client) => {
+        await client.execute({
+            sql: "UPDATE source_connections SET enabled = 0 WHERE user_id = ? AND provider = 'ticnote'",
+            args: [userId],
+        });
+    });
+}
+
 async function readOnboardingBackendPersistenceRows(
     userId: string,
     provider: string,
@@ -2955,12 +2966,12 @@ test("onboarding never offers an unconnected draft and saves newly typed credent
     ).toBeVisible();
 
     // With one source connected, credentials for another one are saved too.
-    await seedTicnoteFallbackConnectionForOnboarding(userId, true);
+    await seedConnectedDingTalk(page, userId);
     await gotoOnboardingPage(page);
-    await expectOnboardingState(page, "transcription");
-    await page.getByRole("button", { exact: true, name: "返回" }).click();
-    await onboardingProvider(page, /钉钉/).click();
-    await page.locator("#source-secret").fill(ONBOARDING_SOT_DINGTALK_TOKEN);
+    await onboardingStep(page, "source").click();
+    await expectOnboardingState(page, "source");
+    await onboardingProvider(page, "TicNote").click();
+    await page.locator("#source-secret").fill(ONBOARDING_BACKEND_TICNOTE_TOKEN);
     const save = page.waitForResponse(
         (response) =>
             response.url().includes("/api/data-sources") &&
@@ -2968,10 +2979,10 @@ test("onboarding never offers an unconnected draft and saves newly typed credent
     );
     await page.getByRole("button", { exact: true, name: "下一步" }).click();
     expect((await save).request().postDataJSON()).toMatchObject({
-        provider: "dingtalk-a1",
+        provider: "ticnote",
     });
     expect((await save).request().postData()).toContain(
-        ONBOARDING_SOT_DINGTALK_TOKEN,
+        ONBOARDING_BACKEND_TICNOTE_TOKEN,
     );
     expect((await save).ok()).toBe(true);
     const sources = (await (await page.request.get("/api/data-sources")).json())
@@ -3056,12 +3067,12 @@ test("onboarding finish saves a newly typed source, a cleared default, and keeps
     await ensureSignedIn(page);
     const userId = await getPlaywrightUserId();
     await resetOnboardingBackendPersistenceState(userId);
-    await seedTicnoteFallbackConnectionForOnboarding(userId, true);
+    await seedConnectedDingTalk(page, userId);
     for (const [method, path, data] of [
         [
             "put",
             "/api/settings/transcription",
-            { defaultTranscriptionProvider: "ticnote" },
+            { defaultTranscriptionProvider: "dingtalk-a1" },
         ],
         [
             "post",
@@ -3083,12 +3094,12 @@ test("onboarding finish saves a newly typed source, a cleared default, and keeps
     await expect(sotList(page, "finish-summary")).not.toContainText("待保存");
 
     await onboardingStep(page, "transcription").click();
-    await onboardingDefaultSource(page, /TicNote/).click();
+    await onboardingDefaultSource(page, /钉钉/).click();
     await onboardingStep(page, "source").click();
-    await onboardingProvider(page, /钉钉/).click();
-    await page.locator("#source-secret").fill(ONBOARDING_SOT_DINGTALK_TOKEN);
+    await onboardingProvider(page, "TicNote").click();
+    await page.locator("#source-secret").fill(ONBOARDING_BACKEND_TICNOTE_TOKEN);
     await onboardingStep(page, "finish").click();
-    await expect(sotList(page, "finish-summary")).toContainText("钉钉，待保存");
+    await expect(sotList(page, "finish-summary")).toContainText("TicNote，待保存");
     await sotControl(page, "save-enter").click();
     await expect(page).toHaveURL(/\/dashboard/);
 
