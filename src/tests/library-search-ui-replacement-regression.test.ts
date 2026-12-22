@@ -613,21 +613,11 @@ describe("library search runtime interaction regression", () => {
             view.tree,
             (props) => props["aria-live"] === "polite",
         );
-        const progress = findElement(
-            indexingState,
-            (props) =>
-                typeof props.className === "string" &&
-                props.className.includes("w-[36%]"),
-        );
-        const track = findElement(
-            indexingState,
-            (props) =>
-                typeof props.className === "string" &&
-                props.className.includes("h-1 w-full"),
-        );
+        // The shared Progress primitive renders the progressbar role and
+        // its indicator; known job counts make it a determinate bar.
         const progressbar = findElement(
             indexingState,
-            (props) => props.role === "progressbar",
+            (props) => typeof props.indicatorClassName === "string",
         );
         const scopeItem = findElement(
             view.tree,
@@ -647,14 +637,18 @@ describe("library search runtime interaction regression", () => {
         expect(indexingState?.props.className).toContain("gap-2.5");
         expect(indexingState?.props.className).toContain("px-4 py-3.5");
         expect(progressbar?.props.className).toContain("min-w-0 flex-1");
+        expect(progressbar?.props.className).toContain("bg-primary/10");
         expect(progressbar?.props["aria-valuetext"]).toBe(
             "Rebuilding search index",
         );
-        expect(track?.props.className).toContain("bg-primary/10");
-        expect(progress?.props.className).toContain("bg-primary/50");
-        expect(progress?.props.className).toContain(
-            "animate-[sbn-sweep_1.4s_linear_infinite]",
+        expect(progressbar?.props.indicatorClassName).toContain(
+            "bg-primary/50",
         );
+        expect(progressbar?.props.indicatorClassName).not.toContain(
+            "animate-pulse",
+        );
+        expect(progressbar?.props.value).toBe(2);
+        expect(progressbar?.props.max).toBe(5);
         expect(copy?.props.className).toContain("px-4 py-5");
         expect(copy?.props.className).toContain("text-muted-foreground");
     });
