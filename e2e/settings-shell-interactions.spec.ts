@@ -217,6 +217,10 @@ async function openSettingsWithRetry(page: Page) {
 }
 
 async function settingsShellHeight(page: Page) {
+    // The dialog zooms in when it opens; measure it at its final size.
+    await settingsShell(page).evaluate((node) =>
+        Promise.all(node.getAnimations().map((item) => item.finished)),
+    );
     return settingsShell(page).evaluate(
         (node) => node.getBoundingClientRect().height,
     );
