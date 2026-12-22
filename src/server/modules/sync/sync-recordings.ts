@@ -623,11 +623,16 @@ async function cleanupUpstreamDeletedRecordings(
     return flagged.length;
 }
 
+/**
+ * Records a finished read. Like a failed one, it only applies to the connection
+ * the sync started from: a new account must not inherit this read.
+ */
 async function updateConnectionLastSync(
     userId: string,
     provider: ResolvedSourceConnection["provider"],
-    syncedAt: Date,
+    startedAt: Date,
 ) {
+    const syncedAt = new Date();
     await db
         .update(sourceConnections)
         .set({
@@ -643,8 +648,10 @@ async function updateConnectionLastSync(
             and(
                 eq(sourceConnections.userId, userId),
                 eq(sourceConnections.provider, provider),
+                eq(sourceConnections.updatedAt, startedAt),
             ),
         );
+    await stopShowingAsSyncing(userId, provider, startedAt);
 }
 
 async function markConnectionSyncStarted(
@@ -826,7 +833,7 @@ async function syncProviderRecordings(
     await updateConnectionLastSync(
         context.userId,
         connection.provider,
-        new Date(),
+        startedAt,
     );
     return result;
 }

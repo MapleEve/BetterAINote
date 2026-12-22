@@ -9,7 +9,10 @@ import {
     safeNumber,
     toDateOrNull,
 } from "@/lib/data-sources/utils";
-import { SourceUpstreamError } from "../upstream-error";
+import {
+    assertUpstreamListReply,
+    SourceUpstreamError,
+} from "../upstream-error";
 
 interface TicNoteChat {
     id?: string;
@@ -506,9 +509,9 @@ export class TicNoteClient {
         const chatsPayload = await this.requestJson<TicNoteChatsPayload>(
             "/v2/file-index/chats",
         );
-        const projectId = this.resolveRecordingsProjectId(
-            extractTicNoteChats(chatsPayload) ?? [],
-        );
+        const chats = extractTicNoteChats(chatsPayload) ?? [];
+        assertUpstreamListReply(chatsPayload, chats.length, 200);
+        const projectId = this.resolveRecordingsProjectId(chats);
         if (!projectId) {
             return [];
         }
@@ -516,9 +519,9 @@ export class TicNoteClient {
         const treePayload = await this.requestJson<TicNoteFileTreePayload>(
             `/v1/file-index/file-tree?rootId=${encodeURIComponent(projectId)}`,
         );
-        const nodes = flattenFileNodes(
-            extractTicNoteFileTree(treePayload),
-        ).filter(
+        const tree = extractTicNoteFileTree(treePayload);
+        assertUpstreamListReply(treePayload, tree.length, 200);
+        const nodes = flattenFileNodes(tree).filter(
             (node): node is TicNoteFileNode & { id: string } =>
                 typeof node.id === "string",
         );

@@ -41,3 +41,60 @@ export function getConnectionFailureCode(error: unknown) {
         ? "connection-unreachable"
         : "invalid-connection";
 }
+
+const RESULT_CODE_FIELDS = ["code", "status", "errcode", "errorCode"] as const;
+const SIGN_IN_FAILURE_PATTERN =
+    /expired|unauthori[sz]ed|forbidden|not logged in|invalid (?:token|session)|登录|过期|失效/i;
+
+function readFailureCode(value: unknown) {
+    const code =
+        typeof value === "string" && /^-?\d+$/.test(value)
+            ? Number(value)
+            : value;
+    // Codes that are words, or that some platform may use for success, prove
+    // nothing on their own.
+    return typeof code === "number" && ![0, 1, 200].includes(code)
+        ? code
+        : null;
+}
+
+/**
+ * Rejects an HTTP 200 reply that reports a failure instead of a list.
+ *
+ * An account without recordings must keep working, and platforms express that
+ * as an empty array, null, or a missing field. Only an explicit failure marker
+ * counts, and never when the reply did contain items.
+ */
+export function assertUpstreamListReply(
+    payload: unknown,
+    itemCount: number,
+    httpStatus: number,
+) {
+    if (itemCount > 0) return;
+
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        throw new SourceUpstreamError("Unexpected list reply", httpStatus);
+    }
+
+    const reply = payload as Record<string, unknown>;
+    for (const field of RESULT_CODE_FIELDS) {
+        const code = readFailureCode(reply[field]);
+        if (code !== null) {
+            throw new SourceUpstreamError(
+                "List reply failed",
+                httpStatus,
+                code,
+            );
+        }
+    }
+
+    const text = [reply.error, reply.message, reply.msg].find(
+        (value) => typeof value === "string",
+    );
+    if (
+        reply.success === false ||
+        (typeof text === "string" && SIGN_IN_FAILURE_PATTERN.test(text))
+    ) {
+        throw new SourceUpstreamError("List reply failed", httpStatus);
+    }
+}

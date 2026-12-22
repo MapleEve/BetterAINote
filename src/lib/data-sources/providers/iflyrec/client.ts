@@ -4,7 +4,10 @@ import type {
     SourceTranscriptSegment,
 } from "@/lib/data-sources/types";
 import { safeNumber, toDateOrNull } from "@/lib/data-sources/utils";
-import { SourceUpstreamError } from "../upstream-error";
+import {
+    assertUpstreamListReply,
+    SourceUpstreamError,
+} from "../upstream-error";
 
 export const IFLYREC_DEFAULT_BASE_URL = "https://www.iflyrec.com";
 const IFLYREC_BIZ_ID_HEADER = ["X", "Biz", "Id"].join("-");
@@ -167,7 +170,12 @@ export class IflyrecClient {
             };
         };
         const orders =
-            recentPayload.biz?.hjList ?? recentPayload.biz?.hj_list ?? [];
+            recentPayload?.biz?.hjList ?? recentPayload?.biz?.hj_list ?? [];
+        assertUpstreamListReply(
+            recentPayload,
+            orders.length,
+            recentResponse.status,
+        );
 
         return Promise.all(
             orders

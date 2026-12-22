@@ -51,6 +51,7 @@ const CONNECTIONS: Record<Provider, { authMode: string; secret: string }> = {
 };
 
 let core: Client;
+let library: Client;
 let baseUrl = "";
 let reply: Reply = () => 200;
 let dataSources: typeof import("@/server/modules/data-sources");
@@ -148,7 +149,8 @@ const saveIflyrec = (sessionId: string) =>
 describe("data source sync against concurrent changes", () => {
     beforeAll(async () => {
         core = await applyBaseline("core");
-        for (const shard of ["library", "transcripts", "voiceprints", "search"])
+        library = await applyBaseline("library");
+        for (const shard of ["transcripts", "voiceprints", "search"])
             (await applyBaseline(shard)).close();
         await core.execute({
             sql: "INSERT INTO users (id, email, email_verified, created_at, updated_at) VALUES (?, 'race@example.test', 1, 0, 0)",
@@ -176,6 +178,7 @@ describe("data source sync against concurrent changes", () => {
             "user_settings",
         ])
             await core.execute(`DELETE FROM ${table}`);
+        await library.execute("DELETE FROM recordings");
         reply = () => 200;
         requests = [];
         vi.spyOn(console, "error").mockImplementation(() => {});
@@ -191,6 +194,7 @@ describe("data source sync against concurrent changes", () => {
         upstream.closeAllConnections();
         await new Promise((resolve) => upstream.close(resolve));
         core.close();
+        library.close();
         vi.unstubAllGlobals();
         rmSync(testDir, { force: true, recursive: true });
     });
@@ -400,6 +404,206 @@ describe("data source sync against concurrent changes", () => {
             provider: "iflyrec",
         });
         expect((await readState("iflyrec")).connectionStatus).toBe("expired");
+    });
+
+    async function readSyncTimes(provider: string) {
+        const { rows } = await core.execute({
+            sql: `SELECT last_sync, last_sync_finished_at, sync_status, enabled
+                  FROM source_connections WHERE provider = ?`,
+            args: [provider],
+        });
+        return rows[0];
+    }
+
+    async function importedIds() {
+        const { rows } = await library.execute(
+            "SELECT source_recording_id AS id, upstream_deleted AS gone FROM recordings ORDER BY id",
+        );
+        return rows.map((row) => `${row.id}${row.gone ? " (gone)" : ""}`);
+    }
+
+    const iflyrecOrders = (...ids: string[]) => ({
+        body: {
+            biz: {
+                hjList: ids.map((orderId) => ({
+                    createTime: 1_760_000_000_000,
+                    orderId,
+                    orderName: orderId,
+                    originAudioId: "a",
+                })),
+            },
+        },
+        status: 200,
+    });
+
+    it("lets a new account be read first when the old account's sync succeeds late", async () => {
+        await connect("iflyrec", "old");
+        let switched = false;
+        reply = async (path, credential) => {
+            if (!path.includes("recentOperationFiles")) return 200;
+            if (credential === "old" && !switched) {
+                switched = true;
+                await dataSources.reconnectDataSourceForUser(USER_ID, {
+                    baseUrl,
+                    config: { bizId: "tjzs" },
+                    provider: "iflyrec",
+                    secrets: { sessionId: "new" },
+                });
+            }
+            return iflyrecOrders(`${credential}-1`);
+        };
+
+        await sync.syncRecordingsForUser(USER_ID);
+
+        expect(await importedIds()).toEqual(["old-1"]);
+        expect(await readSyncTimes("iflyrec")).toMatchObject({
+            last_sync: null,
+            last_sync_finished_at: null,
+            sync_status: "idle",
+        });
+        const [schedule] = await sync.getUserSyncSchedules();
+        expect(sync.isUserDueForSync(schedule, new Date())).toBe(true);
+    });
+
+    it("leaves a disconnected source untouched when its sync succeeds late", async () => {
+        await connect("iflyrec", "old");
+        reply = async (path) => {
+            if (!path.includes("recentOperationFiles")) return 200;
+            await dataSources.disconnectDataSourceForUser(USER_ID, {
+                provider: "iflyrec",
+            });
+            return iflyrecOrders("old-1");
+        };
+
+        await sync.syncRecordingsForUser(USER_ID);
+
+        expect(await importedIds()).toEqual(["old-1"]);
+        expect(await readSyncTimes("iflyrec")).toMatchObject({
+            enabled: 0,
+            last_sync: null,
+            last_sync_finished_at: null,
+            sync_status: "idle",
+        });
+    });
+
+    it.each([
+        "dingtalk-a1",
+        "iflyrec",
+        "plaud",
+        "ticnote",
+    ] as const)("keeps %s expired when HTTP 200 carries an error", async (provider) => {
+        for (const body of [
+            { code: 401, msg: "login expired", status: -1 },
+            { message: "session expired" },
+        ]) {
+            await core.execute("DELETE FROM source_connections");
+            await connect(provider, "old");
+            await core.execute(
+                "UPDATE source_connections SET config = json_set(config, '$.connectionStatus', 'expired')",
+            );
+            reply = () => ({ body, status: 200 });
+
+            await sync.syncRecordingsForUser(USER_ID);
+
+            expect(await readState(provider)).toMatchObject({
+                connectionStatus: "expired",
+                syncStatus: "error",
+            });
+            expect((await readSyncTimes(provider)).last_sync).toBeNull();
+        }
+    });
+
+    it.each([
+        ["dingtalk-a1", { data: { items: [] } }],
+        ["dingtalk-a1", { data: { items: null } }],
+        ["dingtalk-a1", { data: null, success: true }],
+        ["dingtalk-a1", {}],
+        ["iflyrec", { biz: { hjList: [] } }],
+        ["iflyrec", { biz: { hjList: null }, code: "000000" }],
+        ["iflyrec", { biz: null, message: "success" }],
+        ["iflyrec", {}],
+        ["plaud", { data_file_list: [], msg: "ok", status: 0 }],
+        ["plaud", { data_file_list: null, status: 0 }],
+        ["plaud", { data_file_total: 0, status: 0 }],
+        ["ticnote", { chats: [] }],
+        ["ticnote", { data: null }],
+        ["ticnote", { code: 200, msg: "success" }],
+        ["feishu-minutes", { code: 0, data: { items: [] } }],
+        ["feishu-minutes", { code: 0, data: null }],
+    ] as Array<
+        [Provider, Record<string, unknown>]
+    >)("accepts an empty %s account: %j", async (provider, body) => {
+        await connect(provider, "good");
+        reply = () => ({ body, status: 200 });
+
+        await sync.syncRecordingsForUser(USER_ID);
+
+        expect(await readState(provider)).toMatchObject({
+            connectionStatus: "ready",
+            syncStatus: "idle",
+        });
+        expect((await readSyncTimes(provider)).last_sync).not.toBeNull();
+    });
+
+    it("tells an empty TicNote folder from a failed folder listing", async () => {
+        await connect("ticnote", "good");
+        const withFolder =
+            (tree: Record<string, unknown>): Reply =>
+            (path) => ({
+                body: path.includes("file-tree")
+                    ? tree
+                    : { chats: [{ name: "Recordings", project_id: "p1" }] },
+                status: 200,
+            });
+
+        reply = withFolder({ data: null });
+        await sync.syncRecordingsForUser(USER_ID);
+        expect((await readState("ticnote")).syncStatus).toBe("idle");
+
+        reply = withFolder({ code: 500, msg: "failed" });
+        await sync.syncRecordingsForUser(USER_ID);
+        expect((await readState("ticnote")).syncStatus).toBe("error");
+    });
+
+    it("fails a Plaud sync whose later page is an error and keeps what was imported", async () => {
+        await connect("plaud", "good");
+        const page = (from: number, count: number) => ({
+            body: {
+                data_file_list: Array.from({ length: count }, (_, index) => ({
+                    duration: 1000,
+                    end_time: 1_760_000_001_000,
+                    file_md5: "x",
+                    filename: `file-${from + index}`,
+                    filesize: 0,
+                    id: `file-${from + index}`,
+                    is_trash: false,
+                    serial_number: "sn",
+                    start_time: 1_760_000_000_000,
+                    version_ms: 1,
+                })),
+                status: 0,
+            },
+            status: 200,
+        });
+        const isList = (path: string) => path.startsWith("/file/simple");
+        reply = (path) => (isList(path) ? page(0, 1) : 404);
+        await sync.syncRecordingsForUser(USER_ID);
+        expect(await importedIds()).toEqual(["file-0"]);
+
+        let pages = 0;
+        reply = (path) => {
+            if (!isList(path)) return 404;
+            pages += 1;
+            const query = new URLSearchParams(path.split("?")[1]);
+            return query.get("skip") === "0"
+                ? page(1, Number(query.get("limit")))
+                : { body: { msg: "login expired", status: -1 }, status: 200 };
+        };
+        await sync.syncRecordingsForUser(USER_ID);
+
+        expect(pages).toBe(2);
+        expect((await readState("plaud")).syncStatus).toBe("error");
+        expect(await importedIds()).toEqual(["file-0"]);
     });
 
     it.each(

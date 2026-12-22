@@ -12,7 +12,10 @@ import type {
     PlaudTranscriptSegment,
     PlaudTranssummResponse,
 } from "@/types/plaud";
-import { SourceUpstreamError } from "../upstream-error";
+import {
+    assertUpstreamListReply,
+    SourceUpstreamError,
+} from "../upstream-error";
 import { DEFAULT_SERVER_KEY, PLAUD_SERVERS } from "./servers";
 
 export interface PlaudUpdateFilenameResponse {
@@ -364,7 +367,20 @@ export class PlaudClient {
                 options.sortBy ?? "start_time",
                 options.isDesc ?? true,
             );
-            const items = response.data_file_list ?? [];
+            const items = response?.data_file_list ?? [];
+            // Plaud documents 0 as the only success, also on later pages.
+            if (
+                items.length === 0 &&
+                typeof response?.status === "number" &&
+                response.status !== 0
+            ) {
+                throw new SourceUpstreamError(
+                    "Plaud recording list failed",
+                    200,
+                    response.status,
+                );
+            }
+            assertUpstreamListReply(response, items.length, 200);
 
             for (const item of items) {
                 if (!recordingsById.has(item.id)) {
