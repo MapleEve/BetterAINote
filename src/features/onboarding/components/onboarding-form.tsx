@@ -20,7 +20,6 @@ import {
     FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import { Select } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DataSourceFieldControl } from "@/features/data-sources/data-source-field-control";
@@ -43,88 +42,65 @@ interface OnboardingFormProps {
 const ONBOARDING_DATA_SOURCES_ENDPOINT = "/api/data-sources";
 
 const ONBOARDING_STEPS = [
-    {
-        id: "source",
-        title: "连接来源",
-        hint: "选择第一个录音来源并填写授权",
-    },
-    {
-        id: "transcription",
-        title: "选一个默认转写来源",
-        hint: "未指定来源时，新录音从这里读取",
-    },
-    {
-        id: "speakers",
-        title: "说话人档案",
-        hint: "先建一个常用说话人，之后可继续补充",
-    },
-    {
-        id: "finish",
-        title: "完成",
-        hint: "保存配置并进入工作台",
-    },
+    "source",
+    "transcription",
+    "speakers",
+    "finish",
 ] as const;
 
-type OnboardingStepId = (typeof ONBOARDING_STEPS)[number]["id"];
+type OnboardingStepId = (typeof ONBOARDING_STEPS)[number];
+type ConnectedSource = { provider: SourceProvider; authMode?: string };
 type DefaultTranscriptionSource = "dingtalk-a1" | "ticnote" | "feishu-minutes";
 
-const DEFAULT_TRANSCRIPTION_SOURCE_OPTIONS = [
-    {
-        id: "dingtalk-a1",
-        label: "钉钉 闪记",
-    },
-    {
-        id: "ticnote",
-        label: "TicNote",
-    },
-    {
-        id: "feishu-minutes",
-        label: "飞书妙记",
-    },
-] as const satisfies ReadonlyArray<{
-    id: DefaultTranscriptionSource;
-    label: string;
-}>;
+const DEFAULT_TRANSCRIPTION_SOURCES = [
+    "dingtalk-a1",
+    "ticnote",
+    "feishu-minutes",
+] as const satisfies readonly DefaultTranscriptionSource[];
 
 function isDefaultTranscriptionSource(
     provider: SourceProvider,
 ): provider is DefaultTranscriptionSource {
-    return DEFAULT_TRANSCRIPTION_SOURCE_OPTIONS.some(
-        (option) => option.id === provider,
-    );
+    return DEFAULT_TRANSCRIPTION_SOURCES.some((id) => id === provider);
 }
 
 function getStepIndex(step: OnboardingStepId) {
-    return ONBOARDING_STEPS.findIndex((item) => item.id === step);
+    return ONBOARDING_STEPS.indexOf(step);
 }
 
 export function OnboardingForm({ onConnected }: OnboardingFormProps) {
     const router = useBrowserRouteController();
-    const { language } = useLanguage();
-    const isZh = language === "zh-CN";
+    const { language, t } = useLanguage();
     const [isRestoring, setIsRestoring] = useState(true);
-    const [restoreError, setRestoreError] = useState<string | null>(null);
-    const [existingSourceProvider, setExistingSourceProvider] =
-        useState<SourceProvider | null>(null);
+    const [restoreFailed, setRestoreFailed] = useState(false);
+    const [connectedSource, setConnectedSource] =
+        useState<ConnectedSource | null>(null);
     const [activeStep, setActiveStep] = useState<OnboardingStepId>("source");
     const [defaultTranscriptionSource, setDefaultTranscriptionSource] =
         useState<DefaultTranscriptionSource | null>(null);
     const [speakerName, setSpeakerName] = useState("");
     const [speakerVoiceprint, setSpeakerVoiceprint] = useState("");
+    const [voiceprintEdited, setVoiceprintEdited] = useState(false);
     const [speakerState, setSpeakerState] = useState<
         "idle" | "saving" | "saved" | "error"
     >("idle");
     const [finishError, setFinishError] = useState<string | null>(null);
     const [isFinishing, setIsFinishing] = useState(false);
-    const [transcriptionSaved, setTranscriptionSaved] = useState(false);
+    // What the server has, to tell unsaved edits apart.
+    const [savedTranscription, setSavedTranscription] = useState<{
+        provider: DefaultTranscriptionSource | null;
+    } | null>(null);
+    const [savedSpeaker, setSavedSpeaker] = useState<{
+        name: string;
+        voiceprint: string;
+    } | null>(null);
     const stepPanelRef = useRef<HTMLElement>(null);
     const {
-        connectedProvider,
         connectedProviders,
-        connectedSourceLabel,
         connectSource,
         currentDraft,
         currentProviderCatalog,
+        drafts,
         isSaving,
         provider,
         providerFields,
@@ -132,7 +108,9 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         selectProvider,
         setAuthMode,
         setBaseUrl,
+        setConnectedProviders,
         sourceLabel,
+        unsavedProviders,
         updateField,
         usesCustomServerSelector,
     } = useOnboardingDataSource({
@@ -142,7 +120,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
 
     const restoreOnboarding = useCallback(async () => {
         setIsRestoring(true);
-        setRestoreError(null);
+        setRestoreFailed(false);
 
         try {
             const [sourcesResponse, transcriptionResponse, speakersResponse] =
@@ -157,11 +135,12 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                 !transcriptionResponse.ok ||
                 !speakersResponse.ok
             ) {
-                throw new Error("无法读取现有配置，请重试。");
+                throw new Error("Failed to load the current setup");
             }
 
             const sourcesPayload = (await sourcesResponse.json()) as {
                 sources?: Array<{
+                    authMode?: string;
                     connected?: boolean;
                     provider?: SourceProvider;
                 }>;
@@ -171,7 +150,10 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                     defaultTranscriptionProvider?: SourceProvider | null;
                 };
             const speakersPayload = (await speakersResponse.json()) as {
-                profiles?: Array<{ displayName?: string }>;
+                profiles?: Array<{
+                    displayName?: string;
+                    voiceprintRef?: string | null;
+                }>;
             };
             const savedProvider =
                 transcriptionPayload.defaultTranscriptionProvider;
@@ -181,17 +163,37 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
             const hasConnectedSource = Boolean(savedSource);
             const hasSpeaker = Boolean(speakersPayload.profiles?.length);
 
-            setExistingSourceProvider(savedSource?.provider ?? null);
+            setConnectedProviders(
+                (sourcesPayload.sources ?? []).flatMap((source) =>
+                    source.connected && source.provider
+                        ? [source.provider]
+                        : [],
+                ),
+            );
+            setConnectedSource(
+                savedSource?.provider
+                    ? {
+                          provider: savedSource.provider,
+                          authMode: savedSource.authMode,
+                      }
+                    : null,
+            );
 
             if (savedProvider && isDefaultTranscriptionSource(savedProvider)) {
                 setDefaultTranscriptionSource(savedProvider);
-                setTranscriptionSaved(true);
+                setSavedTranscription({ provider: savedProvider });
             }
 
             if (hasSpeaker) {
-                setSpeakerName(
-                    speakersPayload.profiles?.[0]?.displayName?.trim() ?? "",
-                );
+                const [profile] = speakersPayload.profiles ?? [];
+                const saved = {
+                    name: profile?.displayName?.trim() ?? "",
+                    voiceprint: profile?.voiceprintRef?.trim() ?? "",
+                };
+                setSpeakerName(saved.name);
+                setSpeakerVoiceprint(saved.voiceprint);
+                setVoiceprintEdited(false);
+                setSavedSpeaker(saved);
                 setSpeakerState("saved");
             }
 
@@ -204,16 +206,12 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
             } else {
                 setActiveStep("finish");
             }
-        } catch (error) {
-            setRestoreError(
-                error instanceof Error
-                    ? error.message
-                    : "无法读取现有配置，请重试。",
-            );
+        } catch {
+            setRestoreFailed(true);
         } finally {
             setIsRestoring(false);
         }
-    }, []);
+    }, [setConnectedProviders]);
 
     useEffect(() => {
         void restoreOnboarding();
@@ -229,7 +227,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
             transcription:
                 'button[aria-checked="true"]:not([disabled]), button[aria-checked="false"]:not([disabled])',
             speakers: "#speaker-name",
-            finish: 'fieldset[aria-label="完成配置操作"] button:not([disabled])',
+            finish: 'fieldset[data-step-actions="finish"] button:not([disabled])',
         };
         const animationFrame = window.requestAnimationFrame(() => {
             stepPanelRef.current
@@ -258,31 +256,30 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
 
     const visibleStep = activeStep;
     const visibleStepIndex = getStepIndex(visibleStep);
-    const progressPct = [25, 40, 75, 100][visibleStepIndex] ?? 25;
     const selectedAuthModeLabel = getSourceAuthModeDisplayLabel(
         currentDraft.authMode,
         language,
     );
     const sourceServiceLabel = usesCustomServerSelector
-        ? isZh
-            ? "由来源登录方式决定"
-            : "Handled by the source sign-in method"
+        ? t("onboarding.source.serviceBySignIn")
         : currentDraft.baseUrl;
-    const currentDraftTranscriptionSource = isDefaultTranscriptionSource(
-        provider,
-    )
-        ? provider
-        : null;
+    // The server only accepts connected sources, so a draft cannot be chosen.
     const selectedDefaultTranscriptionSource =
         defaultTranscriptionSource &&
-        (connectedProviders.includes(defaultTranscriptionSource) ||
-            currentDraftTranscriptionSource === defaultTranscriptionSource)
+        connectedProviders.includes(defaultTranscriptionSource)
             ? defaultTranscriptionSource
             : null;
+    // Compares the stored choice, not the selectable one: a saved source that
+    // is no longer connected must not count as a change.
+    const transcriptionChanged =
+        (savedTranscription?.provider ?? null) !== defaultTranscriptionSource;
     const controlsLocked = isRestoring || isSaving || isFinishing;
-    const visibleStepTitle = `第 ${visibleStepIndex + 1} 步 · ${
-        ONBOARDING_STEPS[visibleStepIndex].title
-    }`;
+    const stepTitle = (step: OnboardingStepId) =>
+        t("onboarding.stepTitle", {
+            step: getStepIndex(step) + 1,
+            title: t(`onboarding.steps.${step}.title`),
+        });
+    const visibleStepTitle = stepTitle(visibleStep);
 
     const goToStep = (step: OnboardingStepId) => {
         if (controlsLocked) return;
@@ -290,25 +287,31 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         setActiveStep(step);
     };
 
+    const saveSource = async (target: SourceProvider) => {
+        if (!(await connectSource(target))) return false;
+        setConnectedSource({
+            provider: target,
+            authMode: drafts[target].authMode,
+        });
+        return true;
+    };
+
     const connectSourceAndContinue = async () => {
         setFinishError(null);
-        const didConnect =
-            connectedProvider || existingSourceProvider
-                ? true
-                : await connectSource();
-        if (!didConnect) {
-            setFinishError("来源连接失败，请检查必填信息后重试。");
+        // Without new credentials a returning user keeps the connected source.
+        const needsSave =
+            unsavedProviders.includes(provider) ||
+            (!connectedSource && connectedProviders.length === 0);
+        if (needsSave && !(await saveSource(provider))) {
+            setFinishError(t("onboarding.source.connectFailed"));
             return;
-        }
-        if (!existingSourceProvider) {
-            setExistingSourceProvider(provider);
         }
         setActiveStep("transcription");
     };
 
     const goBack = () => {
         const previousStep =
-            ONBOARDING_STEPS[Math.max(visibleStepIndex - 1, 0)].id;
+            ONBOARDING_STEPS[Math.max(visibleStepIndex - 1, 0)];
         goToStep(previousStep);
     };
 
@@ -332,15 +335,15 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         });
 
         if (!response.ok) {
-            throw new Error("默认转写保存失败");
+            throw new Error("Failed to save transcription defaults");
         }
 
-        setTranscriptionSaved(true);
+        setSavedTranscription({ provider: defaultTranscriptionProvider });
     };
 
     const continueFromTranscription = async (skip: boolean) => {
         if (!skip && !selectedDefaultTranscriptionSource) {
-            setFinishError("请选择一个已连接的默认转写来源，或选择跳过。");
+            setFinishError(t("onboarding.transcription.required"));
             return;
         }
 
@@ -354,10 +357,8 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                 setDefaultTranscriptionSource(null);
             }
             setActiveStep("speakers");
-        } catch (error) {
-            setFinishError(
-                error instanceof Error ? error.message : "默认转写保存失败",
-            );
+        } catch {
+            setFinishError(t("onboarding.transcription.saveFailed"));
         } finally {
             setIsFinishing(false);
         }
@@ -376,35 +377,75 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     displayName: trimmedName,
-                    voiceprintRef: speakerVoiceprint.trim() || null,
+                    // Left out, the server keeps what an existing speaker of
+                    // this name already has.
+                    ...(voiceprintEdited
+                        ? { voiceprintRef: speakerVoiceprint.trim() || null }
+                        : {}),
                 }),
             });
 
             if (!response.ok) {
-                throw new Error("说话人档案保存失败");
+                throw new Error("Failed to save the speaker profile");
             }
 
+            const { profile } = (await response.json()) as {
+                profile?: { voiceprintRef?: string | null };
+            };
+            const voiceprint = profile?.voiceprintRef?.trim() ?? "";
+            setSavedSpeaker({ name: trimmedName, voiceprint });
+            setSpeakerVoiceprint(voiceprint);
+            setVoiceprintEdited(false);
             setSpeakerState("saved");
         } catch (error) {
             setSpeakerState("error");
-            throw error instanceof Error
-                ? error
-                : new Error("说话人档案保存失败");
+            throw error;
         }
+    };
+
+    // The saved voice profile belongs to the saved name only.
+    const knownVoiceprint = (name: string) =>
+        savedSpeaker?.name === name.trim() ? savedSpeaker.voiceprint : "";
+
+    const editSpeaker = (name: string, voiceprint: string, edited: boolean) => {
+        setSpeakerName(name);
+        setSpeakerVoiceprint(voiceprint);
+        setVoiceprintEdited(edited);
+        // Undoing an edit leaves nothing to save.
+        setSpeakerState(
+            savedSpeaker?.name === name.trim() &&
+                savedSpeaker.voiceprint === voiceprint.trim()
+                ? "saved"
+                : "idle",
+        );
+    };
+
+    const showSavedSpeaker = () =>
+        editSpeaker(
+            savedSpeaker?.name ?? "",
+            savedSpeaker?.voiceprint ?? "",
+            false,
+        );
+
+    const renameSpeaker = (name: string) => {
+        if (voiceprintEdited && speakerVoiceprint.trim()) {
+            editSpeaker(name, speakerVoiceprint, true);
+            return;
+        }
+        editSpeaker(name, knownVoiceprint(name), false);
     };
 
     const continueFromSpeakers = async (skip: boolean) => {
         setFinishError(null);
         if (skip) {
-            setSpeakerName("");
-            setSpeakerVoiceprint("");
-            setSpeakerState("idle");
+            // Skipping drops the draft, not a speaker that is already saved.
+            showSavedSpeaker();
             setActiveStep("finish");
             return;
         }
 
         if (!speakerName.trim()) {
-            setFinishError("请填写说话人显示名称，或选择跳过。");
+            setFinishError(t("onboarding.speakers.required"));
             return;
         }
 
@@ -412,10 +453,8 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         try {
             await saveSpeakerProfile();
             setActiveStep("finish");
-        } catch (error) {
-            setFinishError(
-                error instanceof Error ? error.message : "说话人档案保存失败",
-            );
+        } catch {
+            setFinishError(t("onboarding.speakers.saveFailed"));
         } finally {
             setIsFinishing(false);
         }
@@ -424,15 +463,36 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
     const handleFinish = async () => {
         setFinishError(null);
         setIsFinishing(true);
+        let errorKey = "onboarding.finish.confirmFailed";
 
         try {
+            // The step bar can skip a step's own save button.
+            for (const target of unsavedProviders) {
+                if (await saveSource(target)) continue;
+                selectProvider(target);
+                setFinishError(t("onboarding.source.connectFailed"));
+                setActiveStep("source");
+                return;
+            }
+            if (transcriptionChanged) {
+                errorKey = "onboarding.transcription.saveFailed";
+                await saveTranscriptionDefaults(
+                    selectedDefaultTranscriptionSource,
+                );
+            }
+            if (speakerName.trim() && speakerState !== "saved") {
+                errorKey = "onboarding.speakers.saveFailed";
+                await saveSpeakerProfile();
+            }
+            errorKey = "onboarding.finish.confirmFailed";
+
             const responses = await Promise.all([
                 fetch(ONBOARDING_DATA_SOURCES_ENDPOINT),
                 fetch("/api/settings/transcription"),
                 fetch("/api/speakers/profiles"),
             ]);
             if (responses.some((response) => !response.ok)) {
-                throw new Error("配置已保存，但读取确认失败，请重试。");
+                throw new Error("Failed to confirm the setup");
             }
 
             if (onConnected) {
@@ -441,8 +501,8 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
             }
 
             navigateAndRefreshBrowserRoute(router, "/dashboard");
-        } catch (error) {
-            setFinishError(error instanceof Error ? error.message : "保存失败");
+        } catch {
+            setFinishError(t(errorKey));
         } finally {
             setIsFinishing(false);
         }
@@ -465,10 +525,10 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                         id="onboarding-title"
                         role="heading"
                     >
-                        上手 / Onboarding · 4 步
+                        {t("onboarding.title")}
                     </CardTitle>
                     <CardDescription className="mb-3.5 text-xs leading-normal">
-                        连接来源 → 选默认转写 → 设置说话人档案 → 完成
+                        {t("onboarding.summary")}
                     </CardDescription>
                 </CardHeader>
                 <section
@@ -478,33 +538,26 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                     className="overflow-hidden rounded-xl border border-border bg-background p-5"
                     ref={stepPanelRef}
                 >
-                    <Progress
-                        aria-label={`配置进度：${visibleStepTitle}`}
-                        className="mb-3.5"
-                        value={progressPct}
-                    />
-                    <nav aria-label="上手步骤">
+                    <nav aria-label={t("onboarding.stepNav")}>
                         <ol className="mb-3.5 flex list-none gap-1.5 p-0">
                             {ONBOARDING_STEPS.map((step, index) => {
-                                const isActive = step.id === visibleStep;
-                                const isDone =
-                                    connectedProvider !== null ||
-                                    index < visibleStepIndex;
+                                const isActive = step === visibleStep;
+                                const isDone = index < visibleStepIndex;
 
                                 return (
-                                    <li className="flex-1" key={step.id}>
+                                    <li className="flex-1" key={step}>
                                         <Button
                                             aria-current={
                                                 isActive ? "step" : undefined
                                             }
-                                            aria-label={`第 ${index + 1} 步 · ${step.title}`}
+                                            aria-label={stepTitle(step)}
                                             className={cn(
-                                                "h-1 flex-1 rounded-sm bg-muted p-0 hover:bg-muted disabled:cursor-not-allowed",
+                                                "flex h-1 w-full rounded-sm bg-muted p-0 hover:bg-muted disabled:cursor-not-allowed",
                                                 (isDone || isActive) &&
                                                     "bg-primary hover:bg-primary/90",
                                             )}
                                             disabled={controlsLocked}
-                                            onClick={() => goToStep(step.id)}
+                                            onClick={() => goToStep(step)}
                                             size="xs"
                                             type="button"
                                             variant="ghost"
@@ -515,18 +568,20 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                         </ol>
                     </nav>
                     <header className="grid auto-rows-min gap-0 p-0">
-                        <h2
-                            className="text-sm font-semibold text-foreground"
+                        <CardTitle
+                            aria-level={2}
+                            role="heading"
+                            className="mb-0.5 text-sm font-semibold text-foreground"
                             id="onboarding-step-title"
                         >
                             {visibleStepTitle}
-                        </h2>
-                        <p
+                        </CardTitle>
+                        <CardDescription
                             className="mb-3.5 text-xs text-muted-foreground"
                             id="onboarding-step-description"
                         >
-                            {ONBOARDING_STEPS[visibleStepIndex].hint}
-                        </p>
+                            {t(`onboarding.steps.${visibleStep}.hint`)}
+                        </CardDescription>
                     </header>
                     <CardContent className="flex flex-col gap-3 p-0">
                         {isRestoring ? (
@@ -538,10 +593,10 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                     aria-hidden="true"
                                     className="size-4 animate-spin"
                                 />
-                                正在读取现有配置
+                                {t("onboarding.restoring")}
                             </output>
                         ) : null}
-                        {restoreError ? (
+                        {restoreFailed ? (
                             <Alert
                                 aria-live="assertive"
                                 density="compact"
@@ -551,14 +606,14 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                     className="flex items-center justify-between gap-3"
                                     density="compact"
                                 >
-                                    <span>{restoreError}</span>
+                                    <span>{t("onboarding.restoreFailed")}</span>
                                     <Button
                                         onClick={() => void restoreOnboarding()}
                                         size="sm"
                                         type="button"
                                         variant="outline"
                                     >
-                                        重试
+                                        {t("common.retry")}
                                     </Button>
                                 </AlertDescription>
                             </Alert>
@@ -580,6 +635,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                             <SourceStep
                                 currentDraft={currentDraft}
                                 currentProviderCatalog={currentProviderCatalog}
+                                isConnecting={isSaving}
                                 isSaving={controlsLocked}
                                 language={language}
                                 onNext={() => void connectSourceAndContinue()}
@@ -602,9 +658,6 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                         {visibleStep === "transcription" ? (
                             <TranscriptionStep
                                 connectedProviders={connectedProviders}
-                                currentDraftTranscriptionSource={
-                                    currentDraftTranscriptionSource
-                                }
                                 defaultTranscriptionSource={
                                     selectedDefaultTranscriptionSource
                                 }
@@ -628,8 +681,17 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                 onBack={goBack}
                                 onNext={() => void continueFromSpeakers(false)}
                                 onSkip={() => void continueFromSpeakers(true)}
-                                setSpeakerName={setSpeakerName}
-                                setSpeakerVoiceprint={setSpeakerVoiceprint}
+                                setSpeakerName={renameSpeaker}
+                                setSpeakerVoiceprint={(value) =>
+                                    editSpeaker(
+                                        speakerName,
+                                        value,
+                                        // Judged against the name it is typed
+                                        // for, so undoing it is no edit.
+                                        value.trim() !==
+                                            knownVoiceprint(speakerName),
+                                    )
+                                }
                                 speakerName={speakerName}
                                 speakerState={speakerState}
                                 speakerVoiceprint={speakerVoiceprint}
@@ -638,15 +700,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
 
                         {visibleStep === "finish" ? (
                             <FinishStep
-                                connectedSourceLabel={connectedSourceLabel}
-                                existingSourceLabel={
-                                    existingSourceProvider
-                                        ? getSourceProviderLabel(
-                                              existingSourceProvider,
-                                              language,
-                                          )
-                                        : null
-                                }
+                                connectedSource={connectedSource}
                                 defaultTranscriptionSource={
                                     selectedDefaultTranscriptionSource
                                 }
@@ -655,11 +709,10 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                 isSaving={controlsLocked}
                                 onBack={goBack}
                                 onFinish={() => void handleFinish()}
-                                selectedAuthModeLabel={selectedAuthModeLabel}
-                                sourceLabel={sourceLabel}
                                 speakerName={speakerName}
                                 speakerState={speakerState}
-                                transcriptionSaved={transcriptionSaved}
+                                pendingSources={unsavedProviders}
+                                transcriptionChanged={transcriptionChanged}
                             />
                         ) : null}
                     </CardContent>
@@ -672,6 +725,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
 function SourceStep({
     currentDraft,
     currentProviderCatalog,
+    isConnecting,
     isSaving,
     language,
     onBack,
@@ -690,6 +744,7 @@ function SourceStep({
 }: {
     currentDraft: { authMode: string; baseUrl: string };
     currentProviderCatalog: { authModes: string[] };
+    isConnecting: boolean;
     isSaving: boolean;
     language: "zh-CN" | "en";
     onBack?: () => void;
@@ -709,6 +764,8 @@ function SourceStep({
     ) => void;
     usesCustomServerSelector: boolean;
 }) {
+    const { t } = useLanguage();
+
     return (
         <>
             <Field
@@ -717,14 +774,16 @@ function SourceStep({
                 orientation="responsive"
             >
                 <FieldContent className="min-w-0 gap-1">
-                    <FieldLabel htmlFor="source-provider">来源</FieldLabel>
+                    <FieldLabel htmlFor="source-provider">
+                        {t("onboarding.source.label")}
+                    </FieldLabel>
                     <FieldDescription className="max-w-full text-xs">
-                        未指定来源时，新录音从这里读取
+                        {t("onboarding.source.hint")}
                     </FieldDescription>
                 </FieldContent>
                 <FieldControl className="min-w-0 flex-1">
                     <Select
-                        aria-label="来源"
+                        aria-label={t("onboarding.source.label")}
                         disabled={isSaving}
                         id="source-provider"
                         onValueChange={selectProvider}
@@ -738,7 +797,7 @@ function SourceStep({
             </Field>
 
             <fieldset
-                aria-label="来源选项"
+                aria-label={t("onboarding.source.options")}
                 className="mb-5 flex w-full flex-col items-stretch gap-2"
             >
                 {providerOptions.map((item) => {
@@ -769,8 +828,8 @@ function SourceStep({
                                 </span>
                                 <span className="mt-0.5 text-xs font-medium text-muted-foreground">
                                     {isActive
-                                        ? "将作为首次连接来源"
-                                        : "可在后续设置里继续补充"}
+                                        ? t("onboarding.source.optionActive")
+                                        : t("onboarding.source.optionInactive")}
                                 </span>
                             </span>
                         </Button>
@@ -785,14 +844,16 @@ function SourceStep({
                     orientation="responsive"
                 >
                     <FieldContent className="min-w-0 gap-1">
-                        <FieldLabel>登录方式</FieldLabel>
+                        <FieldLabel>
+                            {t("onboarding.source.authMode")}
+                        </FieldLabel>
                         <FieldDescription className="max-w-full text-xs">
-                            按来源支持的方式填写授权
+                            {t("onboarding.source.authModeHint")}
                         </FieldDescription>
                     </FieldContent>
                     <FieldControl className="min-w-0 flex-1">
                         <ToggleGroup
-                            aria-label="登录方式"
+                            aria-label={t("onboarding.source.authMode")}
                             className="grid w-full grid-cols-2 items-stretch"
                             disabled={isSaving}
                             onValueChange={(mode) => {
@@ -822,7 +883,7 @@ function SourceStep({
                                         )}
                                     </span>
                                     <span className="text-left">
-                                        按来源支持的方式填写授权
+                                        {t("onboarding.source.authModeHint")}
                                     </span>
                                 </ToggleGroupItem>
                             ))}
@@ -832,7 +893,7 @@ function SourceStep({
             ) : (
                 <dl className="m-0 flex min-h-8 items-baseline gap-2 border-b border-dashed border-border py-1.5">
                     <dt className="m-0 w-20 flex-none text-xs font-semibold text-muted-foreground">
-                        登录方式
+                        {t("onboarding.source.authMode")}
                     </dt>
                     <dd className="m-0 min-w-0 flex-1 break-words text-xs font-medium text-foreground">
                         {selectedAuthModeLabel}
@@ -848,10 +909,10 @@ function SourceStep({
                 >
                     <FieldContent className="min-w-0 gap-1">
                         <FieldLabel htmlFor="source-base-url">
-                            服务地址
+                            {t("onboarding.source.serviceAddress")}
                         </FieldLabel>
                         <FieldDescription className="max-w-full text-xs">
-                            来源 API 或网页登录入口
+                            {t("onboarding.source.serviceAddressHint")}
                         </FieldDescription>
                     </FieldContent>
                     <FieldControl className="min-w-0 flex-1">
@@ -866,7 +927,7 @@ function SourceStep({
             ) : (
                 <dl className="m-0 flex min-h-8 items-baseline gap-2 border-b border-dashed border-border py-1.5">
                     <dt className="m-0 w-20 flex-none text-xs font-semibold text-muted-foreground">
-                        服务地址
+                        {t("onboarding.source.serviceAddress")}
                     </dt>
                     <dd className="m-0 min-w-0 flex-1 break-words text-xs font-medium text-foreground">
                         {sourceServiceLabel}
@@ -888,7 +949,7 @@ function SourceStep({
             </div>
 
             <fieldset
-                aria-label="来源步骤操作"
+                aria-label={t("onboarding.source.actions")}
                 className="mt-3.5 flex justify-end gap-2"
             >
                 {onBack ? (
@@ -899,7 +960,7 @@ function SourceStep({
                         type="button"
                         variant="outline"
                     >
-                        返回
+                        {t("onboarding.back")}
                     </Button>
                 ) : null}
                 <Button
@@ -909,15 +970,19 @@ function SourceStep({
                     type="button"
                     variant="default"
                 >
-                    {isSaving ? (
+                    {isConnecting ? (
                         <Loader2 aria-hidden="true" className="animate-spin" />
                     ) : null}
-                    {isSaving ? "连接中..." : "下一步"}
+                    {t(
+                        isConnecting
+                            ? "onboarding.source.connecting"
+                            : "onboarding.next",
+                    )}
                 </Button>
             </fieldset>
             <dl className="m-0 flex min-h-8 items-baseline gap-2 border-b border-dashed border-border py-1.5">
                 <dt className="m-0 w-20 flex-none text-xs font-semibold text-muted-foreground">
-                    当前来源
+                    {t("onboarding.source.current")}
                 </dt>
                 <dd className="m-0 min-w-0 flex-1 break-words text-xs font-medium text-foreground">
                     {sourceLabel}
@@ -927,9 +992,8 @@ function SourceStep({
     );
 }
 
-function TranscriptionStep({
+export function TranscriptionStep({
     connectedProviders,
-    currentDraftTranscriptionSource,
     defaultTranscriptionSource,
     isSaving,
     onBack,
@@ -938,7 +1002,6 @@ function TranscriptionStep({
     setDefaultTranscriptionSource,
 }: {
     connectedProviders: SourceProvider[];
-    currentDraftTranscriptionSource: DefaultTranscriptionSource | null;
     defaultTranscriptionSource: DefaultTranscriptionSource | null;
     isSaving: boolean;
     onBack: () => void;
@@ -948,26 +1011,25 @@ function TranscriptionStep({
         value: DefaultTranscriptionSource | null,
     ) => void;
 }) {
-    const options = DEFAULT_TRANSCRIPTION_SOURCE_OPTIONS.map((option) => ({
-        ...option,
-        connected: connectedProviders.includes(option.id),
-        isCurrentDraft: currentDraftTranscriptionSource === option.id,
-        selectable:
-            connectedProviders.includes(option.id) ||
-            currentDraftTranscriptionSource === option.id,
-        statusLabel: `${option.label} · ${
-            connectedProviders.includes(option.id)
-                ? "已连接"
-                : currentDraftTranscriptionSource === option.id
-                  ? "当前草稿（未连接）"
-                  : "未连接"
-        }`,
-    }));
+    const { t } = useLanguage();
+    const options = DEFAULT_TRANSCRIPTION_SOURCES.map((id) => {
+        const connected = connectedProviders.includes(id);
+
+        return {
+            id,
+            connected,
+            statusLabel: `${t(`onboarding.transcription.${id}`)} · ${t(
+                connected
+                    ? "onboarding.transcription.connected"
+                    : "onboarding.transcription.notConnected",
+            )}`,
+        };
+    });
 
     return (
-        <section aria-label="默认转写配置">
+        <section aria-label={t("onboarding.transcription.section")}>
             <ToggleGroup
-                aria-label="默认转写来源"
+                aria-label={t("onboarding.transcription.sources")}
                 className="w-full flex-col items-stretch"
                 disabled={isSaving}
                 onValueChange={(value) => {
@@ -983,7 +1045,7 @@ function TranscriptionStep({
                     const selectedOption = options.find(
                         (option) => option.id === value,
                     );
-                    if (!selectedOption?.selectable) {
+                    if (!selectedOption?.connected) {
                         return;
                     }
 
@@ -1002,10 +1064,10 @@ function TranscriptionStep({
                     return (
                         <ToggleGroupItem
                             aria-label={option.statusLabel}
-                            aria-disabled={isSaving || !option.selectable}
+                            aria-disabled={isSaving || !option.connected}
                             aria-pressed={isActive}
-                            className="h-auto w-full justify-start py-2 text-left whitespace-normal"
-                            disabled={isSaving || !option.selectable}
+                            className="h-auto w-full justify-start py-2 text-left whitespace-normal data-[state=on]:border-primary data-[state=on]:bg-primary/5 data-[state=on]:text-foreground"
+                            disabled={isSaving || !option.connected}
                             key={option.id}
                             value={option.id}
                         >
@@ -1023,8 +1085,13 @@ function TranscriptionStep({
                     );
                 })}
             </ToggleGroup>
+            {options.some((option) => !option.connected) ? (
+                <div className="mt-2 text-xs text-muted-foreground">
+                    {t("onboarding.transcription.connectFirst")}
+                </div>
+            ) : null}
             <fieldset
-                aria-label="默认转写操作"
+                aria-label={t("onboarding.transcription.actions")}
                 className="mt-3.5 flex justify-end gap-2"
             >
                 <Button
@@ -1034,7 +1101,7 @@ function TranscriptionStep({
                     type="button"
                     variant="outline"
                 >
-                    返回
+                    {t("onboarding.back")}
                 </Button>
                 <Button
                     disabled={isSaving}
@@ -1043,7 +1110,7 @@ function TranscriptionStep({
                     type="button"
                     variant="outline"
                 >
-                    跳过
+                    {t("onboarding.skip")}
                 </Button>
                 <Button
                     disabled={isSaving}
@@ -1052,14 +1119,14 @@ function TranscriptionStep({
                     type="button"
                     variant="default"
                 >
-                    下一步
+                    {t("onboarding.next")}
                 </Button>
             </fieldset>
         </section>
     );
 }
 
-function SpeakersStep({
+export function SpeakersStep({
     isSaving,
     onBack,
     onNext,
@@ -1080,6 +1147,8 @@ function SpeakersStep({
     speakerState: "idle" | "saving" | "saved" | "error";
     speakerVoiceprint: string;
 }) {
+    const { t } = useLanguage();
+
     return (
         <>
             <section
@@ -1103,10 +1172,10 @@ function SpeakersStep({
                             id="speaker-profile-title"
                             role="heading"
                         >
-                            第一个说话人
+                            {t("onboarding.speakers.first")}
                         </CardTitle>
                         <CardDescription className="mt-0.5 text-xs font-medium">
-                            可先留空，工作台内继续校对
+                            {t("onboarding.speakers.firstHint")}
                         </CardDescription>
                     </CardHeader>
                 </Card>
@@ -1119,9 +1188,11 @@ function SpeakersStep({
                 orientation="responsive"
             >
                 <FieldContent className="min-w-0 gap-1">
-                    <FieldLabel htmlFor="speaker-name">显示名称</FieldLabel>
+                    <FieldLabel htmlFor="speaker-name">
+                        {t("onboarding.speakers.name")}
+                    </FieldLabel>
                     <FieldDescription className="max-w-full text-xs">
-                        例如主持人、自己或常见会议成员
+                        {t("onboarding.speakers.nameHint")}
                     </FieldDescription>
                 </FieldContent>
                 <FieldControl className="min-w-0 flex-1">
@@ -1129,7 +1200,7 @@ function SpeakersStep({
                         disabled={isSaving || speakerState === "saving"}
                         id="speaker-name"
                         onChange={(event) => setSpeakerName(event.target.value)}
-                        placeholder="林梅"
+                        placeholder={t("onboarding.speakers.namePlaceholder")}
                         value={speakerName}
                     />
                 </FieldControl>
@@ -1143,10 +1214,10 @@ function SpeakersStep({
             >
                 <FieldContent className="min-w-0 gap-1">
                     <FieldLabel htmlFor="speaker-voiceprint">
-                        语音档案引用
+                        {t("onboarding.speakers.voiceprint")}
                     </FieldLabel>
                     <FieldDescription className="max-w-full text-xs">
-                        可选；后续也可在说话人校对里补
+                        {t("onboarding.speakers.voiceprintHint")}
                     </FieldDescription>
                 </FieldContent>
                 <FieldControl className="min-w-0 flex-1">
@@ -1163,16 +1234,21 @@ function SpeakersStep({
             </Field>
             <dl className="m-0 flex min-h-8 items-baseline gap-2 border-b border-dashed border-border py-1.5">
                 <dt className="m-0 w-20 flex-none text-xs font-semibold text-muted-foreground">
-                    档案状态
+                    {t("onboarding.speakers.status")}
                 </dt>
                 <dd className="m-0 min-w-0 flex-1 break-words text-xs font-medium text-foreground">
                     {speakerName.trim()
-                        ? `${speakerName.trim()} · 保存时创建`
-                        : "未填写，跳过创建"}
+                        ? t(
+                              speakerState === "saved"
+                                  ? "onboarding.speakers.created"
+                                  : "onboarding.speakers.willCreate",
+                              { name: speakerName.trim() },
+                          )
+                        : t("onboarding.speakers.empty")}
                 </dd>
             </dl>
             <fieldset
-                aria-label="说话人步骤操作"
+                aria-label={t("onboarding.speakers.actions")}
                 className="mt-3.5 flex justify-end gap-2"
             >
                 <Button
@@ -1182,7 +1258,7 @@ function SpeakersStep({
                     type="button"
                     variant="outline"
                 >
-                    返回
+                    {t("onboarding.back")}
                 </Button>
                 <Button
                     disabled={isSaving || speakerState === "saving"}
@@ -1191,7 +1267,7 @@ function SpeakersStep({
                     type="button"
                     variant="outline"
                 >
-                    跳过
+                    {t("onboarding.skip")}
                 </Button>
                 <Button
                     disabled={isSaving || speakerState === "saving"}
@@ -1203,61 +1279,82 @@ function SpeakersStep({
                     {speakerState === "saving" ? (
                         <Loader2 aria-hidden="true" className="animate-spin" />
                     ) : null}
-                    {speakerState === "saving" ? "保存中..." : "保存并继续"}
+                    {t(
+                        speakerState === "saving"
+                            ? "onboarding.speakers.saving"
+                            : "onboarding.speakers.save",
+                    )}
                 </Button>
             </fieldset>
         </>
     );
 }
 
-function FinishStep({
-    connectedSourceLabel,
-    existingSourceLabel,
+export function FinishStep({
+    connectedSource,
     defaultTranscriptionSource,
     finishError,
     isFinishing,
     isSaving,
     onBack,
     onFinish,
-    selectedAuthModeLabel,
-    sourceLabel,
     speakerName,
+    pendingSources,
     speakerState,
-    transcriptionSaved,
+    transcriptionChanged,
 }: {
-    connectedSourceLabel: string | null;
-    existingSourceLabel: string | null;
+    connectedSource: ConnectedSource | null;
     defaultTranscriptionSource: DefaultTranscriptionSource | null;
     finishError: string | null;
     isFinishing: boolean;
     isSaving: boolean;
     onBack: () => void;
     onFinish: () => void;
-    selectedAuthModeLabel: string;
-    sourceLabel: string;
     speakerName: string;
     speakerState: "idle" | "saving" | "saved" | "error";
-    transcriptionSaved: boolean;
+    /** Sources whose credentials were typed but not saved yet. */
+    pendingSources: SourceProvider[];
+    transcriptionChanged: boolean;
 }) {
+    const { language, t } = useLanguage();
+    const notConnected = t("onboarding.finish.notConnected");
+
     return (
         <>
-            <section aria-label="配置摘要" className="mb-5 flex flex-col gap-2">
+            <section
+                aria-label={t("onboarding.finish.summary")}
+                className="mb-5 flex flex-col gap-2"
+            >
                 <dl className="m-0 flex min-h-8 items-baseline gap-2 border-b border-dashed border-border py-1.5">
                     <dt className="m-0 w-20 flex-none text-xs font-semibold text-muted-foreground">
-                        来源
+                        {t("onboarding.finish.source")}
                     </dt>
                     <dd className="m-0 min-w-0 flex-1 break-words text-xs font-medium text-foreground">
-                        {connectedSourceLabel ??
-                            existingSourceLabel ??
-                            sourceLabel}
+                        {connectedSource
+                            ? getSourceProviderLabel(
+                                  connectedSource.provider,
+                                  language,
+                              )
+                            : notConnected}
+                        {pendingSources.map((source) => (
+                            <span className="block" key={source}>
+                                {getSourceProviderLabel(source, language)}
+                                {t("onboarding.finish.pending")}
+                            </span>
+                        ))}
                     </dd>
                 </dl>
                 <dl className="m-0 flex min-h-8 items-baseline gap-2 border-b border-dashed border-border py-1.5">
                     <dt className="m-0 w-20 flex-none text-xs font-semibold text-muted-foreground">
-                        授权
+                        {t("onboarding.finish.auth")}
                     </dt>
                     <dd className="m-0 min-w-0 flex-1 break-words text-xs font-medium text-foreground">
-                        {selectedAuthModeLabel}
+                        {connectedSource?.authMode
+                            ? getSourceAuthModeDisplayLabel(
+                                  connectedSource.authMode,
+                                  language,
+                              )
+                            : notConnected}
                     </dd>
                 </dl>
                 <dl
@@ -1265,19 +1362,23 @@ function FinishStep({
                     className="m-0 flex min-h-8 items-baseline gap-2 border-b border-dashed border-border py-1.5"
                 >
                     <dt className="m-0 w-20 flex-none text-xs font-semibold text-muted-foreground">
-                        默认转写
+                        {t("onboarding.finish.transcription")}
                     </dt>
                     <dd className="m-0 min-w-0 flex-1 break-words text-xs font-medium text-foreground">
-                        {defaultTranscriptionSource === null
-                            ? "未选择"
-                            : defaultTranscriptionSource === "ticnote"
-                              ? "TicNote"
-                              : defaultTranscriptionSource === "feishu-minutes"
-                                ? "飞书妙记"
-                                : "钉钉 闪记"}
-                        <span className="sr-only">
-                            ，{transcriptionSaved ? "已保存" : "待保存"}
-                        </span>
+                        {t(
+                            defaultTranscriptionSource
+                                ? `onboarding.transcription.${defaultTranscriptionSource}`
+                                : "onboarding.finish.notSelected",
+                        )}
+                        {transcriptionChanged || defaultTranscriptionSource ? (
+                            <span className="sr-only">
+                                {t(
+                                    transcriptionChanged
+                                        ? "onboarding.finish.pending"
+                                        : "onboarding.finish.saved",
+                                )}
+                            </span>
+                        ) : null}
                     </dd>
                 </dl>
                 <dl
@@ -1285,27 +1386,31 @@ function FinishStep({
                     className="m-0 flex min-h-8 items-baseline gap-2 border-b border-dashed border-border py-1.5"
                 >
                     <dt className="m-0 w-20 flex-none text-xs font-semibold text-muted-foreground">
-                        说话人
+                        {t("onboarding.finish.speaker")}
                     </dt>
                     <dd className="m-0 min-w-0 flex-1 break-words text-xs font-medium text-foreground">
                         {speakerName.trim()
                             ? speakerName.trim()
-                            : "暂不创建档案"}
-                        <span className="sr-only">
-                            ，
-                            {speakerState === "saved"
-                                ? "已保存"
-                                : speakerState === "saving"
-                                  ? "保存中"
-                                  : speakerState === "error"
-                                    ? "保存失败"
-                                    : "待保存"}
-                        </span>
+                            : t("onboarding.finish.noProfile")}
+                        {speakerName.trim() ? (
+                            <span className="sr-only">
+                                {t(
+                                    speakerState === "saved"
+                                        ? "onboarding.finish.saved"
+                                        : speakerState === "saving"
+                                          ? "onboarding.finish.saving"
+                                          : speakerState === "error"
+                                            ? "onboarding.finish.failed"
+                                            : "onboarding.finish.pending",
+                                )}
+                            </span>
+                        ) : null}
                     </dd>
                 </dl>
             </section>
             <fieldset
-                aria-label="完成配置操作"
+                aria-label={t("onboarding.finish.actions")}
+                data-step-actions="finish"
                 className="mt-3.5 flex justify-end gap-2"
             >
                 <Button
@@ -1315,7 +1420,7 @@ function FinishStep({
                     disabled={isSaving}
                     onClick={onBack}
                 >
-                    返回
+                    {t("onboarding.back")}
                 </Button>
                 <Button
                     type="button"
@@ -1329,11 +1434,15 @@ function FinishStep({
                     onClick={onFinish}
                 >
                     {isSaving || isFinishing ? (
-                        <Loader2 aria-hidden="true" />
+                        <Loader2 aria-hidden="true" className="animate-spin" />
                     ) : (
                         <CheckCircle2 aria-hidden="true" />
                     )}
-                    {isSaving || isFinishing ? "保存中..." : "保存并进入工作台"}
+                    {t(
+                        isSaving || isFinishing
+                            ? "onboarding.finish.submitting"
+                            : "onboarding.finish.submit",
+                    )}
                 </Button>
             </fieldset>
         </>

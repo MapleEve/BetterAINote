@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
     DATA_SOURCE_CATALOG,
@@ -18,7 +18,7 @@ import {
 } from "@/lib/data-sources/presentation";
 import type { DataSourceUiState } from "@/lib/data-sources/presentation-definition-types";
 import type { UiLanguage } from "@/lib/i18n";
-import { getDataSources, saveDataSource } from "@/services/data-sources";
+import { saveDataSource } from "@/services/data-sources";
 
 interface UseOnboardingDataSourceOptions {
     endpoint: string;
@@ -136,32 +136,6 @@ export function useOnboardingDataSource({
         [currentDraft.secrets, currentState, language, provider],
     );
 
-    useEffect(() => {
-        let isCurrent = true;
-
-        void getDataSources(endpoint)
-            .then(({ sources }) => {
-                if (!isCurrent) {
-                    return;
-                }
-
-                setConnectedProviders(
-                    sources
-                        .filter((source) => source.connected)
-                        .map((source) => source.provider),
-                );
-            })
-            .catch(() => {
-                if (isCurrent) {
-                    setConnectedProviders([]);
-                }
-            });
-
-        return () => {
-            isCurrent = false;
-        };
-    }, [endpoint]);
-
     const updateDraft = useCallback(
         (
             nextProvider: SourceProvider,
@@ -210,68 +184,102 @@ export function useOnboardingDataSource({
         [provider, updateDraft],
     );
 
-    const connectSource = useCallback(async () => {
-        const missingSecret = providerFields.find(
-            (field) => field.target === "secret" && !String(field.value).trim(),
-        );
+    // Only the fields of the chosen sign-in method: what was typed for another
+    // method stays in the draft but is neither shown nor saved.
+    const getSecretFields = useCallback(
+        (target: SourceProvider) =>
+            getProviderFormFields(
+                buildOnboardingSourceState(target, drafts[target]),
+                { [target]: drafts[target].secrets },
+                language,
+                "onboarding",
+            ).filter((field) => field.target === "secret"),
+        [drafts, language],
+    );
+    // Saved credentials are cleared from the draft, so anything left is new.
+    const unsavedProviders = useMemo(
+        () =>
+            DATA_SOURCE_PROVIDERS.filter((item) =>
+                getSecretFields(item).some((field) =>
+                    String(field.value).trim(),
+                ),
+            ),
+        [getSecretFields],
+    );
 
-        if (missingSecret) {
-            toast.error(
-                isZh
-                    ? `请填写${missingSecret.label}`
-                    : `Please enter ${missingSecret.label}`,
+    const connectSource = useCallback(
+        async (target: SourceProvider = provider) => {
+            const draft = drafts[target];
+            const state = buildOnboardingSourceState(target, draft);
+            const secretFields = getSecretFields(target);
+            const missingSecret = secretFields.find(
+                (field) => !field.optional && !String(field.value).trim(),
             );
-            return false;
-        }
 
-        const payload = buildDataSourceSavePayload(
-            currentState,
-            {
-                [provider]: currentDraft.secrets,
-            },
+            if (missingSecret) {
+                toast.error(
+                    isZh
+                        ? `请填写${missingSecret.label}`
+                        : `Please enter ${missingSecret.label}`,
+                );
+                return false;
+            }
+
+            const payload = buildDataSourceSavePayload(
+                state,
+                { [target]: draft.secrets },
+                language,
+            );
+
+            setIsSaving(true);
+            try {
+                await saveDataSource(payload, {
+                    endpoint,
+                    fallbackMessage: isZh
+                        ? "保存数据源失败"
+                        : "Failed to save data source",
+                });
+
+                setConnectedProvider(target);
+                // Saved credentials must not be sent again by a later step.
+                updateDraft(target, (current) => ({
+                    ...current,
+                    secrets: {
+                        ...current.secrets,
+                        ...Object.fromEntries(
+                            secretFields.map((field) => [field.key, ""]),
+                        ),
+                    },
+                }));
+                setConnectedProviders((current) =>
+                    current.includes(target) ? current : [...current, target],
+                );
+                const label = getSourceProviderLabel(target, language);
+                toast.success(isZh ? `${label} 已连接` : `${label} connected`);
+                return true;
+            } catch (error) {
+                toast.error(
+                    error instanceof Error
+                        ? error.message
+                        : isZh
+                          ? "保存数据源失败"
+                          : "Failed to save data source",
+                );
+                return false;
+            } finally {
+                setIsSaving(false);
+            }
+        },
+        [
+            drafts,
+            endpoint,
+            getSecretFields,
+            isZh,
             language,
-        );
-
-        setIsSaving(true);
-        try {
-            await saveDataSource(payload, {
-                endpoint,
-                fallbackMessage: isZh
-                    ? "保存数据源失败"
-                    : "Failed to save data source",
-            });
-
-            setConnectedProvider(provider);
-            setConnectedProviders((current) =>
-                current.includes(provider) ? current : [...current, provider],
-            );
-            toast.success(
-                isZh
-                    ? `${getSourceProviderLabel(provider, language)} 已连接`
-                    : `${getSourceProviderLabel(provider, language)} connected`,
-            );
-            return true;
-        } catch (error) {
-            toast.error(
-                error instanceof Error
-                    ? error.message
-                    : isZh
-                      ? "保存数据源失败"
-                      : "Failed to save data source",
-            );
-            return false;
-        } finally {
-            setIsSaving(false);
-        }
-    }, [
-        currentDraft.secrets,
-        currentState,
-        endpoint,
-        isZh,
-        language,
-        provider,
-        providerFields,
-    ]);
+            provider,
+            updateDraft,
+        ],
+    );
 
     return {
         connectedProvider,
@@ -280,14 +288,17 @@ export function useOnboardingDataSource({
         connectSource,
         currentDraft,
         currentProviderCatalog,
+        drafts,
         isSaving,
         provider,
         providerFields,
         providerOptions,
         setAuthMode,
         setBaseUrl,
+        setConnectedProviders,
         selectProvider,
         sourceLabel,
+        unsavedProviders,
         updateField,
         usesCustomServerSelector: providerUsesCustomServerSelector(provider),
     };
