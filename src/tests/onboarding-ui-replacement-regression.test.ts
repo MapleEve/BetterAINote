@@ -114,7 +114,8 @@ function renderFinishStep(
             onFinish: noop,
             speakerName: "",
             speakerState: "idle",
-            transcriptionSaved: false,
+            pendingSourceLabel: null,
+            transcriptionChanged: false,
             ...props,
         }),
     );
@@ -171,11 +172,19 @@ describe("onboarding runtime render", () => {
         const connected = renderFinishStep({
             connectedSource: { provider: "ticnote", authMode: "bearer" },
             defaultTranscriptionSource: "ticnote",
-            transcriptionSaved: true,
         });
         expect(connected).not.toContain("未连接");
         expect(connected.match(/TicNote/g)?.length).toBeGreaterThanOrEqual(2);
         expect(connected).toContain("，已保存");
+
+        // Nothing chosen and nothing changed is not "waiting to be saved".
+        expect(renderFinishStep()).not.toContain("待保存");
+        expect(renderFinishStep({ transcriptionChanged: true })).toContain(
+            "，待保存",
+        );
+        expect(renderFinishStep({ pendingSourceLabel: "钉钉" })).toContain(
+            "钉钉，待保存",
+        );
     });
 
     it("renders every step in English without leftover Chinese", () => {

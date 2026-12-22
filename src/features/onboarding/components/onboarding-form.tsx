@@ -265,9 +265,10 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         connectedProviders.includes(defaultTranscriptionSource)
             ? defaultTranscriptionSource
             : null;
-    const transcriptionSaved =
-        savedTranscription !== null &&
-        savedTranscription.provider === selectedDefaultTranscriptionSource;
+    // Compares the stored choice, not the selectable one: a saved source that
+    // is no longer connected must not count as a change.
+    const transcriptionChanged =
+        (savedTranscription?.provider ?? null) !== defaultTranscriptionSource;
     const controlsLocked = isRestoring || isSaving || isFinishing;
     const stepTitle = (step: OnboardingStepId) =>
         t("onboarding.stepTitle", {
@@ -282,25 +283,26 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         setActiveStep(step);
     };
 
+    // Saved credentials are cleared from the draft, so anything left is new.
+    const hasNewCredentials = providerFields.some(
+        (field) => field.target === "secret" && String(field.value).trim(),
+    );
+
+    const saveSource = async () => {
+        if (!(await connectSource())) return false;
+        setConnectedSource({ provider, authMode: currentDraft.authMode });
+        return true;
+    };
+
     const connectSourceAndContinue = async () => {
         setFinishError(null);
-        // Without new credentials a returning user keeps the connected source;
-        // anything they typed must be saved, not dropped.
-        const hasNewCredentials = providerFields.some(
-            (field) => field.target === "secret" && String(field.value).trim(),
-        );
-        if (
+        // Without new credentials a returning user keeps the connected source.
+        const needsSave =
             hasNewCredentials ||
-            (!connectedSource && connectedProviders.length === 0)
-        ) {
-            if (!(await connectSource())) {
-                setFinishError(t("onboarding.source.connectFailed"));
-                return;
-            }
-            setConnectedSource({
-                provider,
-                authMode: currentDraft.authMode,
-            });
+            (!connectedSource && connectedProviders.length === 0);
+        if (needsSave && !(await saveSource())) {
+            setFinishError(t("onboarding.source.connectFailed"));
+            return;
         }
         setActiveStep("transcription");
     };
@@ -404,12 +406,32 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         );
     };
 
+    const renameSpeaker = (name: string) => {
+        let voiceprint = speakerVoiceprint;
+        if (savedSpeaker?.voiceprint) {
+            // Another name creates another person, who must not inherit the
+            // saved voice profile; typing the saved name again brings it back.
+            const isSavedName = name.trim() === savedSpeaker.name;
+            if (isSavedName && !voiceprint.trim()) {
+                voiceprint = savedSpeaker.voiceprint;
+            } else if (
+                !isSavedName &&
+                voiceprint.trim() === savedSpeaker.voiceprint
+            ) {
+                voiceprint = "";
+            }
+        }
+        editSpeaker(name, voiceprint);
+    };
+
     const continueFromSpeakers = async (skip: boolean) => {
         setFinishError(null);
         if (skip) {
-            setSpeakerName("");
-            setSpeakerVoiceprint("");
-            setSpeakerState("idle");
+            // Skipping drops the draft, not a speaker that is already saved.
+            editSpeaker(
+                savedSpeaker?.name ?? "",
+                savedSpeaker?.voiceprint ?? "",
+            );
             setActiveStep("finish");
             return;
         }
@@ -437,7 +459,12 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
 
         try {
             // The step bar can skip a step's own save button.
-            if (selectedDefaultTranscriptionSource && !transcriptionSaved) {
+            if (hasNewCredentials && !(await saveSource())) {
+                setFinishError(t("onboarding.source.connectFailed"));
+                setActiveStep("source");
+                return;
+            }
+            if (transcriptionChanged) {
                 errorKey = "onboarding.transcription.saveFailed";
                 await saveTranscriptionDefaults(
                     selectedDefaultTranscriptionSource,
@@ -644,9 +671,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                 onBack={goBack}
                                 onNext={() => void continueFromSpeakers(false)}
                                 onSkip={() => void continueFromSpeakers(true)}
-                                setSpeakerName={(value) =>
-                                    editSpeaker(value, speakerVoiceprint)
-                                }
+                                setSpeakerName={renameSpeaker}
                                 setSpeakerVoiceprint={(value) =>
                                     editSpeaker(speakerName, value)
                                 }
@@ -669,7 +694,10 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                 onFinish={() => void handleFinish()}
                                 speakerName={speakerName}
                                 speakerState={speakerState}
-                                transcriptionSaved={transcriptionSaved}
+                                pendingSourceLabel={
+                                    hasNewCredentials ? sourceLabel : null
+                                }
+                                transcriptionChanged={transcriptionChanged}
                             />
                         ) : null}
                     </CardContent>
@@ -1256,8 +1284,9 @@ export function FinishStep({
     onBack,
     onFinish,
     speakerName,
+    pendingSourceLabel,
     speakerState,
-    transcriptionSaved,
+    transcriptionChanged,
 }: {
     connectedSource: ConnectedSource | null;
     defaultTranscriptionSource: DefaultTranscriptionSource | null;
@@ -1268,7 +1297,9 @@ export function FinishStep({
     onFinish: () => void;
     speakerName: string;
     speakerState: "idle" | "saving" | "saved" | "error";
-    transcriptionSaved: boolean;
+    /** A source whose credentials were typed but not saved yet. */
+    pendingSourceLabel: string | null;
+    transcriptionChanged: boolean;
 }) {
     const { language, t } = useLanguage();
     const notConnected = t("onboarding.finish.notConnected");
@@ -1290,6 +1321,12 @@ export function FinishStep({
                                   language,
                               )
                             : notConnected}
+                        {pendingSourceLabel ? (
+                            <span className="block">
+                                {pendingSourceLabel}
+                                {t("onboarding.finish.pending")}
+                            </span>
+                        ) : null}
                     </dd>
                 </dl>
                 <dl className="m-0 flex min-h-8 items-baseline gap-2 border-b border-dashed border-border py-1.5">
@@ -1318,13 +1355,15 @@ export function FinishStep({
                                 ? `onboarding.transcription.${defaultTranscriptionSource}`
                                 : "onboarding.finish.notSelected",
                         )}
-                        <span className="sr-only">
-                            {t(
-                                transcriptionSaved
-                                    ? "onboarding.finish.saved"
-                                    : "onboarding.finish.pending",
-                            )}
-                        </span>
+                        {transcriptionChanged || defaultTranscriptionSource ? (
+                            <span className="sr-only">
+                                {t(
+                                    transcriptionChanged
+                                        ? "onboarding.finish.pending"
+                                        : "onboarding.finish.saved",
+                                )}
+                            </span>
+                        ) : null}
                     </dd>
                 </dl>
                 <dl
@@ -1338,17 +1377,19 @@ export function FinishStep({
                         {speakerName.trim()
                             ? speakerName.trim()
                             : t("onboarding.finish.noProfile")}
-                        <span className="sr-only">
-                            {t(
-                                speakerState === "saved"
-                                    ? "onboarding.finish.saved"
-                                    : speakerState === "saving"
-                                      ? "onboarding.finish.saving"
-                                      : speakerState === "error"
-                                        ? "onboarding.finish.failed"
-                                        : "onboarding.finish.pending",
-                            )}
-                        </span>
+                        {speakerName.trim() ? (
+                            <span className="sr-only">
+                                {t(
+                                    speakerState === "saved"
+                                        ? "onboarding.finish.saved"
+                                        : speakerState === "saving"
+                                          ? "onboarding.finish.saving"
+                                          : speakerState === "error"
+                                            ? "onboarding.finish.failed"
+                                            : "onboarding.finish.pending",
+                                )}
+                            </span>
+                        ) : null}
                     </dd>
                 </dl>
             </section>

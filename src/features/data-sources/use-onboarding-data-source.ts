@@ -216,6 +216,13 @@ export function useOnboardingDataSource({
             });
 
             setConnectedProvider(provider);
+            // Saved credentials must not be sent again by a later step.
+            updateDraft(provider, (draft) => ({
+                ...draft,
+                secrets: Object.fromEntries(
+                    Object.keys(draft.secrets).map((key) => [key, ""]),
+                ),
+            }));
             setConnectedProviders((current) =>
                 current.includes(provider) ? current : [...current, provider],
             );
@@ -245,6 +252,7 @@ export function useOnboardingDataSource({
         language,
         provider,
         providerFields,
+        updateDraft,
     ]);
 
     return {

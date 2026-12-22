@@ -4,7 +4,6 @@ import { pathToFileURL } from "node:url";
 import { createClient } from "@libsql/client";
 import { expect, type Page, test } from "@playwright/test";
 import { ensureSignedIn } from "./helpers/auth";
-import { openSettingsFromAccountMenu } from "./helpers/settings";
 
 const E2E_DATA_DIR = path.resolve(process.cwd(), "tmp/e2e/data");
 const PLAYWRIGHT_USER_EMAIL = "playwright-admin@example.com";
@@ -747,7 +746,7 @@ test("library search shares the topbar with one overlay at a time", async ({
     await openLibrarySearch(page);
     await expect(activityPanel).toBeHidden();
 
-    await openSettingsFromAccountMenu(page);
+    await page.getByRole("button", { name: "打开设置" }).click();
     const settings = page.getByRole("dialog", { name: "设置" });
     await expect(settings).toBeVisible();
     await expect(panel).toBeHidden();

@@ -5,7 +5,6 @@ import { createClient } from "@libsql/client";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { ensureSignedIn } from "./helpers/auth";
-import { openSettingsFromAccountMenu } from "./helpers/settings";
 
 const E2E_ROOT = path.resolve(
     process.env.PLAYWRIGHT_E2E_ROOT ?? path.join(process.cwd(), "tmp/e2e"),
@@ -386,7 +385,7 @@ test("dashboard player follows the saved defaults and keeps its own changes loca
     await page.reload({ waitUntil: "domcontentloaded" });
     await expectPlayer(60, 1.25);
 
-    await openSettingsFromAccountMenu(page);
+    await page.locator('[data-control="dashboard-settings"]').click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: /杂项/ }).click();
     const speedSelect = dialog.locator("#playback-speed");

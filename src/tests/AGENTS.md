@@ -4,7 +4,6 @@
 Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 
 ## 真实文件
-- `account-menu.test.ts`
 - `audio-format.test.ts`
 - `auth-registration.test.ts`
 - `backend-boundary-regression.test.ts`

@@ -29,15 +29,6 @@ export function writeBrowserHash(nextHash: string) {
     window.location.hash = nextHash;
 }
 
-/** Leaves the app state behind, unlike a client-side route change. */
-export function openBrowserPage(href: string) {
-    if (!hasBrowserWindow()) {
-        return;
-    }
-
-    window.location.assign(href);
-}
-
 export function reloadBrowserWindow() {
     if (!hasBrowserWindow()) {
         return;

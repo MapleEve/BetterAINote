@@ -11,7 +11,6 @@ import {
     test,
     type TestInfo,
 } from "@playwright/test";
-import { accountMenuTrigger } from "./helpers/settings";
 import { ensureSignedIn } from "./helpers/auth";
 import { chooseShadcnSelectOption } from "./helpers/shadcn-select";
 import {
@@ -2880,7 +2879,8 @@ test("auth validates the email before asking the server", async ({ page }) => {
     expect(requests).toBe(0);
 });
 
-test("a sign-in link opens the workspace, the account menu signs out, and the used link is explained", async ({
+test("a sign-in link opens the workspace once and the used link is explained", async ({
+    context,
     page,
 }) => {
     await resetAuthUsers();
@@ -2901,30 +2901,8 @@ test("a sign-in link opens the workspace, the account menu signs out, and the us
     await expect(page).toHaveURL(/\/dashboard/);
     await page.goto("/login", { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/dashboard/);
-    await expect(
-        page.locator(
-            '[data-shell="dashboard-workstation"][data-hydrated="true"]',
-        ),
-    ).toBeVisible();
 
-    const trigger = accountMenuTrigger(page);
-    const menu = page.locator('[data-menu="dashboard-account"]');
-    await trigger.focus();
-    await page.keyboard.press("Enter");
-    await expect(menu).toBeVisible();
-    await expect(menu).toContainText(PLAYWRIGHT_EMAIL);
-    await expect(menu.getByRole("menuitem", { name: "设置" })).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(menu).toHaveCount(0);
-    await expect(trigger).toBeFocused();
-
-    await page.keyboard.press("Enter");
-    await page.keyboard.press("ArrowDown");
-    await expect(
-        menu.getByRole("menuitem", { name: "退出登录" }),
-    ).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/login$/);
+    await context.clearCookies();
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/login$/);
 
@@ -3016,7 +2994,7 @@ test("onboarding keeps a saved speaker's voice profile and saves what the step b
     await seedTicnoteFallbackConnectionForOnboarding(userId, true);
     const profiles = async () =>
         (await (await page.request.get("/api/speakers/profiles")).json())
-            .profiles as Array<{ displayName: string; voiceprintRef: string }>;
+            .profiles as Array<{ displayName: string; voiceprintRef: string | null }>;
     const created = await page.request.post("/api/speakers/profiles", {
         data: { displayName: "林梅", voiceprintRef: "voiceprint-saved" },
     });
@@ -3062,7 +3040,79 @@ test("onboarding keeps a saved speaker's voice profile and saves what the step b
                 displayName: "林梅",
                 voiceprintRef: "voiceprint-saved",
             }),
-            expect.objectContaining({ displayName: "陈一" }),
+            // A different person must not inherit the saved voice profile.
+            expect.objectContaining({
+                displayName: "陈一",
+                voiceprintRef: null,
+            }),
         ]),
     );
+});
+
+test("onboarding finish saves a newly typed source, a cleared default, and keeps a skipped speaker", async ({
+    page,
+}) => {
+    await resetAuthUsers();
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await resetOnboardingBackendPersistenceState(userId);
+    await seedTicnoteFallbackConnectionForOnboarding(userId, true);
+    for (const [method, path, data] of [
+        [
+            "put",
+            "/api/settings/transcription",
+            { defaultTranscriptionProvider: "ticnote" },
+        ],
+        [
+            "post",
+            "/api/speakers/profiles",
+            { displayName: "林梅", voiceprintRef: "voiceprint-saved" },
+        ],
+    ] as const) {
+        expect((await page.request[method](path, { data })).ok()).toBe(true);
+    }
+
+    await gotoOnboardingPage(page);
+    await expectOnboardingState(page, "finish");
+
+    await onboardingStep(page, "speakers").click();
+    await sotControl(page, "speaker-name").fill("草稿");
+    await page.getByRole("button", { exact: true, name: "跳过" }).click();
+    await expectOnboardingState(page, "finish");
+    await expect(sotList(page, "finish-summary")).toContainText("林梅");
+    await expect(sotList(page, "finish-summary")).not.toContainText("待保存");
+
+    await onboardingStep(page, "transcription").click();
+    await onboardingDefaultSource(page, /TicNote/).click();
+    await onboardingStep(page, "source").click();
+    await onboardingProvider(page, /钉钉/).click();
+    await page.locator("#source-secret").fill(ONBOARDING_SOT_DINGTALK_TOKEN);
+    await onboardingStep(page, "finish").click();
+    await expect(sotList(page, "finish-summary")).toContainText("钉钉，待保存");
+    await sotControl(page, "save-enter").click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    const read = async (path: string) =>
+        (await page.request.get(path)).json();
+    expect(await read("/api/settings/transcription")).toMatchObject({
+        defaultTranscriptionProvider: null,
+    });
+    const { sources } = (await read("/api/data-sources")) as {
+        sources: Array<{ connected: boolean; provider: string }>;
+    };
+    expect(
+        sources
+            .filter((source) => source.connected)
+            .map((source) => source.provider)
+            .sort(),
+    ).toEqual(["dingtalk-a1", "ticnote"]);
+    const { profiles } = (await read("/api/speakers/profiles")) as {
+        profiles: Array<{ displayName: string; voiceprintRef: string | null }>;
+    };
+    expect(profiles).toEqual([
+        expect.objectContaining({
+            displayName: "林梅",
+            voiceprintRef: "voiceprint-saved",
+        }),
+    ]);
 });

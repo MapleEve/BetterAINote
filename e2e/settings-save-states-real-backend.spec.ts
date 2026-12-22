@@ -3,7 +3,6 @@ import { pathToFileURL } from "node:url";
 import { createClient } from "@libsql/client";
 import { expect, type Page, test } from "@playwright/test";
 import { ensureSignedIn, putJsonWithRetry } from "./helpers/auth";
-import { openSettingsFromAccountMenu } from "./helpers/settings";
 
 const E2E_ROOT = path.resolve(
     process.env.PLAYWRIGHT_E2E_ROOT ?? path.join(process.cwd(), "tmp/e2e"),
@@ -211,7 +210,7 @@ test("the dashboard top bar never covers the settings header", async ({
         await expect(
             page.locator('[data-surface="dashboard-workstation"]'),
         ).toHaveAttribute("data-state", "ready");
-        await openSettingsFromAccountMenu(page);
+        await page.locator('[data-control="dashboard-settings"]').click();
         const dialog = page.getByRole("dialog", { name: "设置" });
         const title = dialog.getByText("本地部署", { exact: true });
         await expect(title).toBeVisible();

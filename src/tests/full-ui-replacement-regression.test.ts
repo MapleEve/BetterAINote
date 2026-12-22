@@ -62,7 +62,6 @@ vi.mock("@/lib/auth-client", () => ({
         anonymous: runtime.authAnonymous,
         magicLink: runtime.authMagicLink,
     },
-    signOut: vi.fn(),
 }));
 
 vi.mock("@/lib/platform/browser-router", () => ({
@@ -605,7 +604,7 @@ describe("full UI replacement regression coverage", () => {
         expect(dashboard).toContain('data-panel="dashboard-sidebar"');
         expect(dashboard).toContain('data-list="dashboard-nav"');
         expect(dashboard).toContain('data-list="dashboard-sources"');
-        expect(dashboard).toContain('data-control="dashboard-account-menu"');
+        expect(dashboard).toContain('data-control="dashboard-settings"');
         expectProductFilesToExclude(
             ["app/globals.css"],
             ['[data-panel="dashboard-sidebar"]'],
@@ -966,7 +965,7 @@ describe("full UI replacement regression coverage", () => {
         expect(dashboard).toContain('data-control="dashboard-source-provider"');
         expect(dashboard).toContain('data-control="dashboard-search"');
         expect(dashboard).toContain('data-control="dashboard-activity"');
-        expect(dashboard).toContain('data-control="dashboard-account-menu"');
+        expect(dashboard).toContain('data-control="dashboard-settings"');
         expect(dashboard).toContain(
             'data-list="dashboard-recording-list-scroll"',
         );

@@ -15,7 +15,6 @@ export default async function DashboardPage() {
             pagination={pagination}
             user={{
                 email: session.user.email,
-                isAnonymous: session.user.isAnonymous,
                 name: session.user.name,
             }}
         />

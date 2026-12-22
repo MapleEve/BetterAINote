@@ -72,15 +72,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             localStarted: "已进入本地工作空间",
             localFailed: "本地工作空间启动失败",
         },
-        accountMenu: {
-            open: "打开账号菜单",
-            settings: "设置",
-            signOut: "退出登录",
-            signingOut: "正在退出...",
-            signOutFailed: "退出登录失败，请重试",
-            localWorkspace: "本地工作空间",
-            localOnly: "仅本地使用，未登录",
-        },
         onboarding: {
             title: "上手 / Onboarding · 4 步",
             summary: "连接来源 → 选默认转写 → 设置说话人档案 → 完成",
@@ -1065,15 +1056,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             localStarting: "Starting...",
             localStarted: "Local workspace opened",
             localFailed: "Could not start the local workspace",
-        },
-        accountMenu: {
-            open: "Open account menu",
-            settings: "Settings",
-            signOut: "Sign out",
-            signingOut: "Signing out...",
-            signOutFailed: "Could not sign out. Try again.",
-            localWorkspace: "Local workspace",
-            localOnly: "Local only, not signed in",
         },
         onboarding: {
             title: "Onboarding · 4 steps",
