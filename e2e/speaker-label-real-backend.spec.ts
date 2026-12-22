@@ -402,14 +402,13 @@ async function readSpeakerPersistence(
 }
 
 function speakerPanel(page: Page) {
-    return page.locator(
-        '[data-speaker-review-panel="speaker-review"][data-tab-pane="speakers"]',
-    );
+    return page.locator('[data-panel="speaker-review"]');
 }
 
-function speakerRow(page: Page, rawLabel: string) {
+/** `labels` are the original labels of the speaker, joined with commas. */
+function speakerRow(page: Page, labels: string) {
     return page.locator(
-        `[data-speaker-review-item="speaker-review-row"][data-speaker-label="${rawLabel}"]`,
+        `[data-item="speaker-row"][data-speaker-labels="${labels}"]`,
     );
 }
 
@@ -422,7 +421,7 @@ async function openSpeakerEditor(page: Page, recordingId: string) {
     ).toHaveAttribute("data-state", "ready");
     await page.getByRole("tab", { name: "说话人标签", exact: true }).click();
     await expect(speakerPanel(page)).toHaveAttribute(
-        "data-speaker-review-state",
+        "data-state",
         "ready",
     );
 }
@@ -463,9 +462,7 @@ test("renames, saves, and merges speaker labels through the real backend", async
         await speakerPanel(page)
             .getByRole("button", { name: "合并相似…", exact: true })
             .click();
-        const mergePopover = page.locator(
-            '[data-speaker-review-panel="speaker-review-merge"]',
-        );
+        const mergePopover = page.locator('[data-panel="speaker-merge"]');
         await expect(mergePopover).toBeVisible();
         await expect(mergePopover).toContainText(
             "当前没有可合并的相似说话人",
@@ -477,7 +474,7 @@ test("renames, saves, and merges speaker labels through the real backend", async
 
         const firstRow = speakerRow(page, "Speaker 1");
         await firstRow
-            .getByRole("button", { name: "重命名", exact: true })
+            .getByRole("button", { name: "Speaker 1 重命名", exact: true })
             .click();
         const renameInput = firstRow.getByRole("textbox", {
             name: "Speaker 1 重命名",
@@ -504,24 +501,27 @@ test("renames, saves, and merges speaker labels through the real backend", async
             rawLabel: "Speaker 1",
         });
         expect(typeof renameBody.profileId).toBe("string");
-        await expect(firstRow).toHaveAttribute("data-speaker-mapped", "true");
+        await expect(firstRow).toHaveAttribute(
+            "data-state",
+            "voiceprint-missing",
+        );
         await expect(firstRow).toContainText(MERGED_PROFILE_NAME);
 
         const secondRow = speakerRow(page, "Speaker 2");
-        const mappingInput = secondRow.locator(
-            '[data-speaker-review-control="speaker-review-mapping-input"]',
-        );
-        await mappingInput.fill(MERGED_PROFILE_NAME);
+        await secondRow
+            .getByRole("button", { name: "Speaker 2 重命名", exact: true })
+            .click();
+        await secondRow
+            .locator('[data-control="speaker-name-option"]')
+            .filter({ hasText: MERGED_PROFILE_NAME })
+            .click();
         const mergeResponsePromise = waitForSpeakerPatch(
             page,
             WORKFLOW_RECORDING_ID,
             200,
         );
         await secondRow
-            .locator(
-                '[data-speaker-review-control="speaker-review-suggestion"]',
-            )
-            .filter({ hasText: MERGED_PROFILE_NAME })
+            .getByRole("button", { name: "保存", exact: true })
             .click();
         const mergeResponse = await mergeResponsePromise;
         const mergeBody = (await mergeResponse.json()) as {
@@ -534,11 +534,13 @@ test("renames, saves, and merges speaker labels through the real backend", async
             rawLabel: "Speaker 2",
             profileId: renameBody.profileId,
         });
-        await expect(secondRow).toHaveAttribute(
-            "data-speaker-mapped",
-            "true",
-        );
-        await expect(secondRow).toContainText(MERGED_PROFILE_NAME);
+        const mergedRow = speakerRow(page, "Speaker 1,Speaker 2");
+        await expect(mergedRow).toContainText(MERGED_PROFILE_NAME);
+        await expect(speakerPanel(page)).toContainText("1 位说话人 · 共 2 段");
+
+        await page.reload();
+        await page.getByRole("tab", { name: "说话人标签", exact: true }).click();
+        await expect(mergedRow).toContainText(MERGED_PROFILE_NAME);
 
         const speakersApiResponse = await page.request.get(
             `/api/recordings/${WORKFLOW_RECORDING_ID}/speakers`,
@@ -641,7 +643,7 @@ test("shows a real SQLite save failure and retries after the backend recovers", 
 
         const firstRow = speakerRow(page, "Speaker 1");
         await firstRow
-            .getByRole("button", { name: "重命名", exact: true })
+            .getByRole("button", { name: "Speaker 1 重命名", exact: true })
             .click();
         await firstRow
             .getByRole("textbox", {
@@ -699,7 +701,10 @@ test("shows a real SQLite save failure and retries after the backend recovers", 
             rawLabel: "Speaker 1",
         });
         expect(typeof retryBody.profileId).toBe("string");
-        await expect(firstRow).toHaveAttribute("data-speaker-mapped", "true");
+        await expect(firstRow).toHaveAttribute(
+            "data-state",
+            "voiceprint-missing",
+        );
         await expect(firstRow).toContainText(RETRY_PROFILE_NAME);
 
         const speakersApiResponse = await page.request.get(

@@ -11,6 +11,7 @@ const RECORDING_PREFIX = "e2e-dashboard-transcription-";
 const MERGE_RECORDING_ID = `${RECORDING_PREFIX}merge`;
 const QUEUE_RECORDING_ID = `${RECORDING_PREFIX}queue`;
 const MERGE_TITLE = "E2E dashboard transcription merge";
+const MERGED_SPEAKER = "E2E dashboard merged speaker";
 const QUEUE_TITLE = "E2E dashboard transcription queue";
 const E2E_ROOT_MARKER = ".betterainote-e2e-root";
 
@@ -163,8 +164,8 @@ async function cleanupSeeds(userId: string) {
         );
         await withBusyRetry(() =>
             voiceprints.execute({
-                sql: "DELETE FROM speaker_profiles WHERE user_id = ? AND display_name IN ('Speaker 1', 'Speaker 2')",
-                args: [userId],
+                sql: "DELETE FROM speaker_profiles WHERE user_id = ? AND display_name = ?",
+                args: [userId, MERGED_SPEAKER],
             }),
         );
         await withBusyRetry(() =>
@@ -387,9 +388,10 @@ test("dashboard merges speakers through real APIs and SQLite without an update l
         await selectRecording(page, MERGE_TITLE);
         await page.getByRole("tab", { name: "说话人", exact: true }).click();
 
-        await expect(page.getByLabel("选择Speaker 1")).toBeVisible();
-        await page.getByLabel("选择Speaker 1").check();
-        await page.getByLabel("选择Speaker 2").check();
+        const panel = page.locator('[data-panel="speaker-review"]');
+        const row = (labels: string) =>
+            panel.locator(`[data-speaker-labels="${labels}"]`);
+        await expect(panel).toContainText("2 位说话人 · 共 2 段");
 
         const patchResponses: number[] = [];
         page.on("response", (response) => {
@@ -402,15 +404,32 @@ test("dashboard merges speakers through real APIs and SQLite without an update l
                 patchResponses.push(response.status());
             }
         });
-        await page
-            .locator('[data-control="dashboard-speakers-merge"]')
+
+        // Two labels given the same saved name become one speaker.
+        await row("Speaker 1")
+            .locator('[data-control="speaker-rename"]')
             .click();
-        await expect(
-            page.locator(
-                '[data-panel="dashboard-speaker-merge-status"][data-state="success"]',
-            ),
-        ).toBeVisible();
+        await panel
+            .locator('[data-control="speaker-name-input"]')
+            .fill(MERGED_SPEAKER);
+        await panel.locator('[data-control="speaker-name-save"]').click();
+        await expect(row("Speaker 1")).toContainText(MERGED_SPEAKER);
+        await row("Speaker 2")
+            .locator('[data-control="speaker-rename"]')
+            .click();
+        await panel
+            .locator('[data-control="speaker-name-option"]')
+            .filter({ hasText: MERGED_SPEAKER })
+            .click();
+        await panel.locator('[data-control="speaker-name-save"]').click();
+        await expect(panel).toContainText("1 位说话人 · 共 2 段");
+        await expect(row("Speaker 1,Speaker 2")).toContainText(MERGED_SPEAKER);
         await expect.poll(() => patchResponses).toEqual([200, 200]);
+
+        await page.getByRole("tab", { name: "转写", exact: true }).click();
+        await expect(
+            page.locator('[data-part="dashboard-transcript-speaker-name"]'),
+        ).toHaveText([MERGED_SPEAKER, MERGED_SPEAKER]);
 
         const voiceprints = createClient({
             url: databaseUrl(VOICEPRINTS_DB),
@@ -451,8 +470,8 @@ test("dashboard merges speakers through real APIs and SQLite without an update l
             expect(
                 JSON.parse(String(transcript.rows[0]?.speaker_map ?? "{}")),
             ).toEqual({
-                "Speaker 1": "Speaker 1",
-                "Speaker 2": "Speaker 1",
+                "Speaker 1": MERGED_SPEAKER,
+                "Speaker 2": MERGED_SPEAKER,
             });
         } finally {
             await voiceprints.close();

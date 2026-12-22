@@ -49,6 +49,7 @@ vi.mock("@/server/modules/voice-transcribe/access", async () => {
 
 import { getDatabaseLayout } from "@/db/paths";
 import { deleteRecordingForUser } from "@/server/modules/recordings/delete-recording";
+import { queryRecordingsForUser } from "@/server/modules/recordings/read-model";
 import {
     getRecordingSpeakersReview,
     updateRecordingSpeakerReview,
@@ -236,7 +237,7 @@ function transcript(matches: Record<string, [string, string, number]> = {}) {
 
 async function seed(
     matches?: Record<string, [string, string, number]>,
-    storagePath = `${USER}/ticnote/audio.mp3`,
+    storagePath = `${USER}/audio.mp3`,
 ) {
     await clients.library.execute({
         sql: `INSERT INTO recordings (id, user_id, source_provider, source_recording_id,
@@ -271,12 +272,22 @@ async function spokenBy() {
     return { names: segments.map((item) => item.displaySpeaker), displayText };
 }
 
-async function findsRecording(query: string) {
+/** Search lists saved speakers as results of their own. */
+async function searchedSpeakers(query: string) {
     await processPendingSearchIndexJobs({ limit: 50 });
     const hits = await searchLibrary({ userId: USER, query });
-    return hits.some(
-        (hit) => hit.entityType === "recording" && hit.recordingId === REC,
-    );
+    return hits
+        .filter((hit) => hit.entityType === "speaker")
+        .map((hit) => hit.speaker);
+}
+
+/** Choosing a speaker result filters the recording list by that name. */
+async function recordingsWith(speakerName: string) {
+    const { recordings } = await queryRecordingsForUser(USER, {
+        speaker: speakerName,
+        includeTranscript: false,
+    });
+    return recordings.map((recording) => recording.id);
 }
 
 describe("reviewing the speakers of a recording", () => {
@@ -334,7 +345,7 @@ describe("reviewing the speakers of a recording", () => {
 describe("changing a speaker", () => {
     it("renames in the review, the transcript and the search results", async () => {
         await seed({ [B]: ["voice-new", "Grace", 0.8] });
-        expect(await findsRecording("Hopper")).toBe(false);
+        expect(await searchedSpeakers("Hopper")).toEqual([]);
 
         const result = await update({ rawLabel: A, profileName: "Hopper" });
 
@@ -357,11 +368,13 @@ describe("changing a speaker", () => {
             "Hopper",
         ]);
         expect((await spokenBy()).displayText).toContain("Hopper: First topic");
-        expect(await findsRecording("Hopper")).toBe(true);
+        expect(await searchedSpeakers("Hopper")).toEqual(["Hopper"]);
+        expect(await recordingsWith("Hopper")).toEqual([REC]);
 
         await update({ rawLabel: A, profileName: "Lovelace" });
-        expect(await findsRecording("Lovelace")).toBe(true);
-        expect(await findsRecording("Hopper")).toBe(false);
+        expect(await searchedSpeakers("Lovelace")).toEqual(["Lovelace"]);
+        expect(await recordingsWith("Lovelace")).toEqual([REC]);
+        expect(await recordingsWith("Hopper")).toEqual([]);
     });
 
     it("keeps the other recognized names when no names were saved yet", async () => {
@@ -396,7 +409,7 @@ describe("changing a speaker", () => {
         expect((await speaker(A))?.matchedProfileId).toBe("p-ada");
         expect((await speaker(B))?.matchedProfileId).toBe("p-ada");
         expect((await spokenBy()).names).toEqual(["Ada", "Ada", C, "Ada"]);
-        expect(await findsRecording("Ada")).toBe(true);
+        expect(await searchedSpeakers("Ada")).toEqual(["Ada"]);
     });
 
     it("unlinks without falling back to the recognized name, even after a retranscription", async () => {
@@ -406,12 +419,11 @@ describe("changing a speaker", () => {
         await addProfile("p-ada", "Ada", "voice-ada");
         await seed(matches);
         await update({ rawLabel: A, profileId: "p-ada" });
-        expect(await findsRecording("Ada")).toBe(true);
 
         await update({ rawLabel: A, profileId: null });
 
         expect((await spokenBy()).names).toEqual([A, B, C, A]);
-        expect(await findsRecording("Ada")).toBe(false);
+        expect(await recordingsWith("Ada")).toEqual([]);
 
         await persistTranscriptionResult(transcript(matches));
         expect((await spokenBy()).names).toEqual([A, B, C, A]);
@@ -551,7 +563,7 @@ describe("when the voice service fails", () => {
 
 describe("deleting the recording", () => {
     it("is not undone by a late speaker change", async () => {
-        await seed();
+        await seed({}, "");
         await deleteRecordingForUser(USER, REC);
 
         await expect(

@@ -95,7 +95,8 @@ function mapSearchRow(row: SearchStorageRow): SearchResult {
         recordingId: row.recordingId,
         title: row.title,
         body: row.body,
-        speaker: row.speaker,
+        // The index column holds tokenized text; the title is the real name.
+        speaker: row.entityType === "speaker" ? row.title : row.speaker,
         tags: splitTags(row.tags),
         source: row.source,
         startMs: row.startMs,
