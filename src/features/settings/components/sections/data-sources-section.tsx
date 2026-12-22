@@ -35,6 +35,7 @@ import { DataSourceFieldControl } from "@/features/data-sources/data-source-fiel
 import {
     getMissingSourceFields,
     getSourceActionBusyLabel,
+    getSourceActionFailedLabel,
     getSourceActionMessage,
     getSourceStatus,
     hasSavedSecrets,
@@ -144,7 +145,6 @@ function getDisplayedStatus(
         return {
             busy: true,
             label: getSourceActionBusyLabel(action.kind, isZh),
-            muted: false,
             tone: "info" as const,
         };
     }
@@ -152,7 +152,6 @@ function getDisplayedStatus(
     return {
         busy: status.state === "syncing",
         label: status.label,
-        muted: false,
         tone: status.tone,
     };
 }
@@ -175,9 +174,19 @@ function DataSourceProviderTile({
         language,
     );
     const status = getSourceStatus(source, isZh);
-    const displayed = getDisplayedStatus(status, action, isZh);
+    // The card has to say so itself when its own detail pane is not open.
+    const failed =
+        action?.phase === "error" && action.errorCode !== "missing-fields";
+    const displayed = failed
+        ? {
+              busy: false,
+              label: getSourceActionFailedLabel(action.kind, isZh),
+              tone: "err" as const,
+          }
+        : getDisplayedStatus(status, action, isZh);
     const assetPath = PROVIDER_ASSET_PATHS[source.provider];
     const isDim =
+        !failed &&
         !displayed.busy &&
         ["expired", "needs-setup", "paused", "planned"].includes(status.state);
 
@@ -308,7 +317,7 @@ function SourceBanner({
 /** Dashed note closing the detail pane for sources with nothing to import. */
 function SourceNote({ description, title }: Record<string, string>) {
     return (
-        <Empty className="mt-4 flex-none rounded-[10px] border border-dashed p-[18px] md:p-[18px]">
+        <Empty className="mt-4 flex-none rounded-[10px] border border-dashed border-border p-[18px] md:p-[18px]">
             <EmptyHeader>
                 <EmptyTitle className="text-[13px]">{title}</EmptyTitle>
                 <EmptyDescription className="text-xs">
@@ -700,7 +709,11 @@ export function DataSourcesSection({
                     <SourceBanner {...actionMessage} action={bannerAction} />
                 ) : status.state !== "connected" &&
                   selectedAction?.phase !== "busy" ? (
-                    <SourceBanner {...status} action={bannerAction} />
+                    <SourceBanner
+                        {...status}
+                        action={bannerAction}
+                        tone={status.tone === "ok" ? "info" : status.tone}
+                    />
                 ) : isAction("sync", "busy") ? (
                     <SourceBanner
                         description={
@@ -978,7 +991,7 @@ export function DataSourcesSection({
                 className="hidden min-h-0 flex-col gap-1.5 overflow-y-auto border-r border-border bg-secondary/30 px-3.5 py-4 sm:flex"
                 aria-label={isZh ? "数据源列表" : "Data source list"}
             >
-                <h2 className="px-2 pt-1 pb-2 font-mono text-[11px]! font-semibold tracking-[.08em]! text-muted-foreground uppercase">
+                <h2 className="px-2 pt-1 pb-2 font-mono text-[11px]! font-semibold tracking-[.08em]! text-muted-foreground! uppercase">
                     {isZh ? "来源" : "Data Sources"} ·{" "}
                     {orderedSavedSources.length || "…"}
                 </h2>

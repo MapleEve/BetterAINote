@@ -193,6 +193,22 @@ export function getSourceActionBusyLabel(
     return isZh ? BUSY_LABELS[kind].zh : BUSY_LABELS[kind].en;
 }
 
+const FAILED_LABELS: Record<SourceActionKind, { en: string; zh: string }> = {
+    disconnect: { en: "Disconnect failed", zh: "断开失败" },
+    reconnect: { en: "Connect failed", zh: "连接失败" },
+    save: { en: "Save failed", zh: "保存失败" },
+    sync: { en: "Sync failed", zh: "同步失败" },
+    test: { en: "Test failed", zh: "测试失败" },
+};
+
+/** Short enough for a provider card, where the full message has no room. */
+export function getSourceActionFailedLabel(
+    kind: SourceActionKind,
+    isZh: boolean,
+) {
+    return isZh ? FAILED_LABELS[kind].zh : FAILED_LABELS[kind].en;
+}
+
 const ERROR_TITLES: Record<SourceActionKind, { en: string; zh: string }> = {
     disconnect: { en: "Disconnect failed", zh: "断开连接失败" },
     reconnect: { en: "Connection failed", zh: "连接失败" },

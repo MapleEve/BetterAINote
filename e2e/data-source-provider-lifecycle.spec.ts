@@ -715,6 +715,7 @@ test.describe("Data Sources provider Test lifecycle", () => {
             const failedResponse = await failedTestResponse;
             expect(failedResponse.status()).toBe(400);
             await expect(failedResponse.json()).resolves.toEqual({
+                code: "connection-rejected",
                 error: "未能连接数据源",
             });
             await expect(

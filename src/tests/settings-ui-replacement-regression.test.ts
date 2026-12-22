@@ -1048,6 +1048,8 @@ describe("settings replacement runtime regressions", () => {
 
         expect(html).not.toContain("连接测试失败");
         expect(html).not.toContain("来源拒绝了这份登录信息");
+        expect(html).toContain('aria-label="Plaud 云端: 测试失败"');
+        expect(html).toContain('aria-label="TicNote: 已连接"');
     });
 
     it("shows the saved status while the enable switch is only a draft", () => {

@@ -355,7 +355,10 @@ test("Data Sources waits for the real locked core database and preserves failed 
         name: "启用同步",
     });
     await enabledDraft.click();
-    await expect(sourceStatus(plaudDetail, /已配置|Configured/)).toBeVisible();
+    // The pill keeps describing what is saved, not the unsaved switch.
+    await expect(
+        sourceStatus(plaudDetail, /待设置|Not configured/),
+    ).toBeVisible();
 
     const testRequest = page.waitForRequest(
         (request) =>
