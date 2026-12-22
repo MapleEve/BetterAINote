@@ -354,9 +354,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
         const interrupted = busyFocusRef.current;
         busyFocusRef.current = null;
         if (interrupted?.isConnected) {
-            shouldFocusNavOnOpenRef.current = false;
             interrupted.focus({ preventScroll: true });
-            return;
+            if (document.activeElement === interrupted) {
+                shouldFocusNavOnOpenRef.current = false;
+                return;
+            }
         }
 
         const target =
@@ -417,6 +419,15 @@ export function SettingsDialog(props: SettingsDialogProps) {
                         contentFocusRef.current = null;
                     }
                     // Focus in a portaled menu still belongs to its trigger.
+                }}
+                onPointerDownCapture={(event) => {
+                    // Menus opened by pointer never focus their trigger.
+                    const control = (
+                        event.target as HTMLElement
+                    ).closest<HTMLElement>("button, input");
+                    if (control && scrollBodyRef.current?.contains(control)) {
+                        contentFocusRef.current = control;
+                    }
                 }}
                 onOpenAutoFocus={handleOpenAutoFocus}
                 onEscapeKeyDown={(event) => {

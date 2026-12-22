@@ -126,6 +126,13 @@ test("keyboard saves keep focus on the control and typed numbers persist whole",
     await expect(order).toBeEnabled();
     await expect(order).toBeFocused();
 
+    await itemsPerPage.click();
+    await order.click();
+    await page.getByRole("option", { name: "最早在前" }).click();
+    await expect(order).toHaveText("最早在前");
+    await expect(order).toBeEnabled();
+    await expect(order).toBeFocused();
+
     const misc = await openSection(page, "misc", "杂项");
     const toggle = misc.getByRole("switch", { name: "启用后台同步" });
     const original = await toggle.isChecked();
