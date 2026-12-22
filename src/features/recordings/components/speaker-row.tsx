@@ -520,11 +520,14 @@ function SpeakerEditRow({
     );
     const hasName =
         group.name !== group.rawLabels[0] || Boolean(group.profileId);
-    const restoresLabel = !name || group.rawLabels.includes(name);
+    // A saved speaker may be named like the original label; that name still
+    // means the speaker.
+    const restoresLabel =
+        !name || (!existing && group.rawLabels.includes(name));
     const isUnchanged = restoresLabel
         ? !hasName
-        : name === group.name &&
-          Boolean(group.profileId) &&
+        : Boolean(group.profileId) &&
+          name === group.name &&
           group.isInTranscript;
     const submit = () => {
         if (busy) return;

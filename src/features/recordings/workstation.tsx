@@ -562,8 +562,10 @@ export function RecordingWorkstation({
 
     const handleSpeakersChanged = useCallback(
         (changedId: string, speakerMap: Record<string, string>) => {
-            // A save can finish after the user has moved to another recording.
-            if (changedId !== recording.id) return;
+            // Compared with the recording shown now, not when the save began.
+            if (changedId !== transcriptionSnapshotRecordingIdRef.current) {
+                return;
+            }
             // The transcript tab reads the names from the snapshot.
             setTranscriptionSnapshot((current) =>
                 current.transcript
@@ -574,7 +576,7 @@ export function RecordingWorkstation({
                     : current,
             );
         },
-        [recording.id],
+        [],
     );
 
     useEffect(() => {

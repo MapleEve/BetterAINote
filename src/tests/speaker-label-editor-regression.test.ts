@@ -575,6 +575,39 @@ describe("naming a speaker", () => {
         expect(patches[0].body).toEqual({ rawLabels: ["S0"], profileId: null });
     });
 
+    it("keeps a saved speaker that is named like the original label", async () => {
+        const plain = profile("plain", "S0");
+        const editor = await open({
+            speakers: [linked("S0", plain), linked("S1", plain), speaker("S2")],
+            profiles: [plain],
+        });
+
+        editor.press("speaker-rename", "S0,S1");
+        editor.press("speaker-name-save");
+        await settle();
+
+        expect(patches).toEqual([]);
+        expect(editor.rowState("S0,S1")).toBe("linked");
+    });
+
+    it("links to a saved speaker that is named like the original label", async () => {
+        const plain = profile("plain", "S0");
+        const editor = await open({
+            speakers: [speaker("S0")],
+            profiles: [plain],
+        });
+
+        editor.press("speaker-rename", "S0");
+        editor.press("speaker-name-option");
+        editor.press("speaker-name-save");
+        await settle();
+
+        expect(patches[0].body).toEqual({
+            rawLabels: ["S0"],
+            profileId: "plain",
+        });
+    });
+
     it("does not mistake another spelling for the same saved speaker", async () => {
         const editor = await open({
             speakers: [linked("S0", ADA)],

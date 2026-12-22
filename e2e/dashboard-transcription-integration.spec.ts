@@ -505,7 +505,12 @@ test("dashboard queues private retranscription through the real POST 202 flow", 
         });
         await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
         await selectRecording(page, QUEUE_TITLE);
-        await expect(page.getByText("还没有逐字稿")).toBeVisible();
+        // By role: while the page streams in, Next keeps a hidden copy of it.
+        await expect(
+            page
+                .getByRole("tabpanel", { name: "转写", exact: true })
+                .getByText("还没有逐字稿"),
+        ).toBeVisible();
 
         const responsePromise = page.waitForResponse((response) => {
             const url = new URL(response.url());
