@@ -17,7 +17,13 @@ type TranscriptionJobRecord = {
 const NOT_CONFIGURED_ERRORS = new Set([
     "No private transcription service URL configured",
     "No transcription API configured",
+    // Reached when the URL is removed while a job is running.
+    "Private transcription job is missing its remote job id or base URL",
 ]);
+
+// How the runtime itself reports a request that never got through.
+const REQUEST_NOT_DELIVERED =
+    /^(?:unable to connect|fetch failed|connect econnrefused|getaddrinfo)/i;
 
 const UNREACHABLE_ERROR =
     /unable to connect|connection (?:error|refused|was closed)|network socket disconnected|econnrefused|econnreset|enotfound|fetch failed|network error|timed? ?out/i;
@@ -52,6 +58,18 @@ export function classifyTranscriptionFailure(
         return "save-failed";
     }
 
+    // Once a job was accepted, only our own polling message carries a status of
+    // the service; other text is the service describing its failure.
+    const acceptedJobFailed =
+        Boolean(job.providerJobId) &&
+        !error.startsWith("Voice-transcribe job polling failed");
+    if (REQUEST_NOT_DELIVERED.test(error)) {
+        return "service-unreachable";
+    }
+    if (acceptedJobFailed) {
+        return "service-failed";
+    }
+
     switch (readTranscriptionErrorStatus(error)) {
         case null:
             break;
@@ -73,11 +91,6 @@ export function classifyTranscriptionFailure(
             return "service-failed";
     }
 
-    // An accepted job failed on the service; its own message may mention
-    // timeouts or networks without the service being out of reach.
-    if (job.providerJobId) {
-        return "service-failed";
-    }
     return UNREACHABLE_ERROR.test(error) ? "service-unreachable" : "unknown";
 }
 

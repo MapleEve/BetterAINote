@@ -1700,9 +1700,7 @@ describe("recording detail copy and title action UI regressions", () => {
         expect(dashboardWorkspaceClassName).not.toMatch(
             OWNER_WORKSPACE_FORBIDDEN_CLASS_PATTERN,
         );
-        expect(dashboardWorkspaceClassName).toContain(
-            "grid-cols-[380px_1fr]",
-        );
+        expect(dashboardWorkspaceClassName).toContain("grid-cols-[380px_1fr]");
         expect(dashboardWorkspaceClassName).toContain(
             "max-[861px]:grid-cols-[minmax(0,1fr)]",
         );

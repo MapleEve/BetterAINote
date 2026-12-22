@@ -62,6 +62,32 @@ describe("transcription failure reasons", () => {
             { lastError: "GPU timeout", providerJobId: "remote-1" },
             "service-failed",
         ],
+        [
+            { lastError: "401 Client Error: model", providerJobId: "remote-1" },
+            "service-failed",
+        ],
+        [
+            {
+                lastError: "Voice-transcribe job polling failed (401): no",
+                providerJobId: "remote-1",
+            },
+            "unauthorized",
+        ],
+        [
+            {
+                lastError: "Unable to connect. Is the computer able to access",
+                providerJobId: "remote-1",
+            },
+            "service-unreachable",
+        ],
+        [
+            {
+                lastError:
+                    "Private transcription job is missing its remote job id or base URL",
+                providerJobId: "remote-1",
+            },
+            "not-configured",
+        ],
         [{ lastError: null }, "unknown"],
     ])("classifies %o as %s", (job, reason) => {
         expect(classifyTranscriptionFailure(job)).toBe(reason);
