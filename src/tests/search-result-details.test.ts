@@ -343,6 +343,20 @@ describe("search result details on real SQLite", () => {
             speaker: "欧阳小梅",
         });
         expect(filtered.pagination.total).toBe(12);
+
+        // Its newest recording is being deleted; the name stays findable.
+        const entries = await shards.search.execute(
+            "SELECT recording_id FROM search_documents WHERE title = '欧阳小梅' ORDER BY sort_seq_ms DESC, rowid DESC LIMIT 1",
+        );
+        await shards.library.execute({
+            sql: "INSERT INTO recording_deletions (recording_id, user_id) VALUES (?, 'user-1')",
+            args: [entries.rows[0].recording_id],
+        });
+        expect(
+            (await find("欧阳小梅")).filter(
+                (result) => result.entityType === "speaker",
+            ),
+        ).toHaveLength(1);
     });
 
     it("follows a renamed transcript speaker", async () => {

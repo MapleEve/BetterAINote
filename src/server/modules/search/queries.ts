@@ -1,4 +1,4 @@
-import { and, asc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, eq, lte, type SQL, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { searchIndexJobs } from "@/db/schema/search";
 import type { SearchEntityType } from "./search-repository";
@@ -17,9 +17,9 @@ export function buildSearchRowsQuery(input: SearchRowsQueryInput) {
     const excludedIds = (input.excludedRecordingIds ?? []).map(
         (recordingId) => sql`${recordingId}`,
     );
-    const exclusionSql =
+    const excludeRecordings = (recordingId: SQL) =>
         excludedIds.length > 0
-            ? sql`AND coalesce(d.recording_id, '') NOT IN (${sql.join(excludedIds, sql`, `)})`
+            ? sql`AND coalesce(${recordingId}, '') NOT IN (${sql.join(excludedIds, sql`, `)})`
             : sql``;
     const phraseSql = (input.phrases ?? []).map(
         (phrase) => sql`AND instr(c.body, ${phrase}) > 0`,
@@ -50,7 +50,7 @@ export function buildSearchRowsQuery(input: SearchRowsQueryInput) {
         WHERE d.user_id = ${input.userId}
             AND d.deleted_at IS NULL
             AND d.entity_type IN (${sql.join(entityTypeSql, sql`, `)})
-            ${exclusionSql}
+            ${excludeRecordings(sql`d.recording_id`)}
             -- A name bound to several recordings counts as one result.
             AND NOT (
                 d.entity_type = 'speaker'
@@ -62,6 +62,7 @@ export function buildSearchRowsQuery(input: SearchRowsQueryInput) {
                         AND newer.entity_type = 'speaker'
                         AND newer.recording_id IS NOT NULL
                         AND newer.title = d.title
+                        ${excludeRecordings(sql`newer.recording_id`)}
                         AND (newer.sort_seq_ms, newer.rowid) > (d.sort_seq_ms, d.rowid)
                 )
             )
