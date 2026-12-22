@@ -23,9 +23,28 @@ export const PUBLIC_TRANSCRIPTION_REMOTE_STATUSES = [
 export type PublicTranscriptionRemoteStatus =
     (typeof PUBLIC_TRANSCRIPTION_REMOTE_STATUSES)[number];
 
+export const TRANSCRIPTION_FAILURE_REASONS = [
+    "not-configured",
+    "audio-unavailable",
+    "service-unreachable",
+    "unauthorized",
+    "rejected",
+    "service-failed",
+    "result-unknown",
+    "save-failed",
+    "unknown",
+] as const;
+
+export type TranscriptionFailureReason =
+    (typeof TRANSCRIPTION_FAILURE_REASONS)[number];
+
 export interface PublicTranscriptionJob {
     status: TranscriptionJobStatus;
     remoteStatus: PublicTranscriptionRemoteStatus | null;
+    /** A recording reuses its job row; this tells one run from the next. */
+    requestedAt?: string;
+    completedAt?: string;
+    failureReason?: TranscriptionFailureReason;
 }
 
 export interface PublicTranscriptionTranscript {
@@ -81,6 +100,7 @@ const TRANSCRIPTION_JOB_STATUS_SET = new Set<string>(
 const PUBLIC_REMOTE_STATUS_SET = new Set<string>(
     PUBLIC_TRANSCRIPTION_REMOTE_STATUSES,
 );
+const FAILURE_REASON_SET = new Set<string>(TRANSCRIPTION_FAILURE_REASONS);
 
 export function isTranscriptionJobStatus(
     value: unknown,
@@ -94,6 +114,14 @@ export function normalizePublicTranscriptionRemoteStatus(
     return typeof value === "string" && PUBLIC_REMOTE_STATUS_SET.has(value)
         ? (value as PublicTranscriptionRemoteStatus)
         : null;
+}
+
+export function normalizeTranscriptionFailureReason(
+    value: unknown,
+): TranscriptionFailureReason {
+    return typeof value === "string" && FAILURE_REASON_SET.has(value)
+        ? (value as TranscriptionFailureReason)
+        : "unknown";
 }
 
 export function normalizePublicTranscriptionJob(
@@ -113,6 +141,19 @@ export function normalizePublicTranscriptionJob(
         remoteStatus: normalizePublicTranscriptionRemoteStatus(
             candidate.remoteStatus,
         ),
+        ...(typeof candidate.requestedAt === "string"
+            ? { requestedAt: candidate.requestedAt }
+            : {}),
+        ...(typeof candidate.completedAt === "string"
+            ? { completedAt: candidate.completedAt }
+            : {}),
+        ...(candidate.failureReason !== undefined
+            ? {
+                  failureReason: normalizeTranscriptionFailureReason(
+                      candidate.failureReason,
+                  ),
+              }
+            : {}),
     };
 }
 
@@ -132,7 +173,10 @@ export function arePublicTranscriptionJobsEqual(
 ) {
     return (
         (left?.status ?? null) === (right?.status ?? null) &&
-        (left?.remoteStatus ?? null) === (right?.remoteStatus ?? null)
+        (left?.remoteStatus ?? null) === (right?.remoteStatus ?? null) &&
+        left?.requestedAt === right?.requestedAt &&
+        left?.completedAt === right?.completedAt &&
+        left?.failureReason === right?.failureReason
     );
 }
 

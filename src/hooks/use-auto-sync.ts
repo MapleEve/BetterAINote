@@ -42,6 +42,7 @@ interface SyncStatus {
         newRecordings?: number;
         error?: string;
         reason?: SyncWorkerErrorReason | null;
+        finishedAt: Date;
     } | null;
     workerStatus: {
         healthy: boolean;
@@ -199,31 +200,29 @@ export function useAutoSync(options: UseAutoSyncOptions = {}) {
                         result.error ||
                         "Failed to sync recordings from your connected sources";
 
-                    setStatus((prev) => ({
-                        ...prev,
-                        lastSyncResult: {
-                            success: false,
-                            error: errorMessage,
-                            reason: isSyncWorkerErrorReason(result.reason)
-                                ? result.reason
-                                : isSyncWorkerErrorReason(result.error)
-                                  ? result.error
-                                  : null,
-                        },
-                    }));
+                    const lastSyncResult = {
+                        success: false,
+                        error: errorMessage,
+                        reason: isSyncWorkerErrorReason(result.reason)
+                            ? result.reason
+                            : isSyncWorkerErrorReason(result.error)
+                              ? result.error
+                              : null,
+                        finishedAt: new Date(),
+                    };
+                    setStatus((prev) => ({ ...prev, lastSyncResult }));
 
                     onErrorRef.current?.(errorMessage);
                     return false;
                 }
 
-                setStatus((prev) => ({
-                    ...prev,
-                    lastSyncResult: {
-                        success: true,
-                        queued: !!result.queued,
-                        newRecordings: result.newRecordings || 0,
-                    },
-                }));
+                const lastSyncResult = {
+                    success: true,
+                    queued: !!result.queued,
+                    newRecordings: result.newRecordings || 0,
+                    finishedAt: new Date(),
+                };
+                setStatus((prev) => ({ ...prev, lastSyncResult }));
 
                 await refreshStatus();
                 onSuccessRef.current?.({
@@ -235,18 +234,17 @@ export function useAutoSync(options: UseAutoSyncOptions = {}) {
                 const error = await response.json();
                 const errorMessage = error.error || "Sync failed";
 
-                setStatus((prev) => ({
-                    ...prev,
-                    lastSyncResult: {
-                        success: false,
-                        error: errorMessage,
-                        reason: isSyncWorkerErrorReason(error.reason)
-                            ? error.reason
-                            : isSyncWorkerErrorReason(error.error)
-                              ? error.error
-                              : null,
-                    },
-                }));
+                const lastSyncResult = {
+                    success: false,
+                    error: errorMessage,
+                    reason: isSyncWorkerErrorReason(error.reason)
+                        ? error.reason
+                        : isSyncWorkerErrorReason(error.error)
+                          ? error.error
+                          : null,
+                    finishedAt: new Date(),
+                };
+                setStatus((prev) => ({ ...prev, lastSyncResult }));
 
                 onErrorRef.current?.(errorMessage);
                 return false;
@@ -254,13 +252,12 @@ export function useAutoSync(options: UseAutoSyncOptions = {}) {
         } catch {
             const errorMessage =
                 "Failed to sync recordings from your connected sources";
-            setStatus((prev) => ({
-                ...prev,
-                lastSyncResult: {
-                    success: false,
-                    error: errorMessage,
-                },
-            }));
+            const lastSyncResult = {
+                success: false,
+                error: errorMessage,
+                finishedAt: new Date(),
+            };
+            setStatus((prev) => ({ ...prev, lastSyncResult }));
 
             onErrorRef.current?.(errorMessage);
             return false;

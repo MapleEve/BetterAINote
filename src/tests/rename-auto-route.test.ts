@@ -7,6 +7,10 @@ vi.mock("@/db", () => ({
     },
 }));
 
+vi.mock("@/server/modules/search/indexer", () => ({
+    enqueueSearchIndexJob: vi.fn(),
+}));
+
 vi.mock("@/lib/auth", () => ({
     auth: {
         api: {

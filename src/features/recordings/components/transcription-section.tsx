@@ -37,6 +37,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { SpeakerLabelEditor } from "@/features/recordings/components/speaker-label-editor";
 import { writeBrowserClipboardText } from "@/lib/platform/clipboard";
 import {
+    getTranscriptionFailureText,
     getTranscriptionJobDisplayState,
     isActiveTranscriptionJob,
 } from "@/lib/transcription/job-display";
@@ -94,7 +95,11 @@ export function TranscriptionSection({
     const [dismissedFailedJob, setDismissedFailedJob] = useState(false);
     const jobError =
         jobStatus === "failed" && !dismissedFailedJob
-            ? t("recordingDetail.retx.failedDescription")
+            ? getTranscriptionFailureText(
+                  t,
+                  snapshot?.job?.failureReason,
+                  Boolean(transcription.trim()),
+              )
             : null;
     const isTranscribing =
         isSubmitting ||

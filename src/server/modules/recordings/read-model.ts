@@ -162,6 +162,10 @@ const transcriptionJobSelection = {
     status: transcriptionJobs.status,
     remoteStatus: transcriptionJobs.remoteStatus,
     lastError: transcriptionJobs.lastError,
+    providerJobId: transcriptionJobs.providerJobId,
+    submissionState: transcriptionJobs.submissionState,
+    requestedAt: transcriptionJobs.requestedAt,
+    completedAt: transcriptionJobs.completedAt,
     updatedAt: transcriptionJobs.updatedAt,
 };
 

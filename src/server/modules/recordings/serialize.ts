@@ -9,7 +9,7 @@ import {
     isRecordingTagIcon,
     type RecordingTag,
 } from "@/lib/recording-tags";
-import { normalizePublicTranscriptionRemoteStatus } from "@/lib/transcription/job-state";
+import { serializePublicTranscriptionJob } from "@/lib/transcription/public-job";
 import {
     applySpeakerMap,
     buildDisplaySegments,
@@ -59,7 +59,15 @@ export type DashboardTranscriptionRow = Pick<
 
 export type RecordingTranscriptionJobRow = Pick<
     TranscriptionJobRow,
-    "recordingId" | "status" | "remoteStatus" | "lastError" | "updatedAt"
+    | "recordingId"
+    | "status"
+    | "remoteStatus"
+    | "lastError"
+    | "providerJobId"
+    | "submissionState"
+    | "requestedAt"
+    | "completedAt"
+    | "updatedAt"
 >;
 
 export type RecordingTranscriptSegmentRow = Pick<
@@ -96,10 +104,9 @@ export type DashboardTranscriptionData = {
     segments?: DashboardTranscriptSegment[];
 };
 
-export type DashboardTranscriptionJobData = {
-    status: string;
-    remoteStatus?: string | null;
-};
+export type DashboardTranscriptionJobData = ReturnType<
+    typeof serializePublicTranscriptionJob<string>
+>;
 
 export type RecordingDetailTranscriptionData = {
     text: string;
@@ -311,12 +318,7 @@ export function buildDashboardTranscriptionJobMap(
     return new Map<string, DashboardTranscriptionJobData>(
         rows.map((row) => [
             row.recordingId,
-            {
-                status: row.status,
-                remoteStatus: normalizePublicTranscriptionRemoteStatus(
-                    row.remoteStatus,
-                ),
-            },
+            serializePublicTranscriptionJob(row),
         ]),
     );
 }
@@ -350,16 +352,9 @@ export function serializeRecordingDetailTranscription(
 export function serializeRecordingDetailTranscriptionJob(
     transcriptionJob: RecordingTranscriptionJobRow | null,
 ): RecordingDetailTranscriptionJobData | undefined {
-    if (!transcriptionJob) {
-        return undefined;
-    }
-
-    return {
-        status: transcriptionJob.status,
-        remoteStatus: normalizePublicTranscriptionRemoteStatus(
-            transcriptionJob.remoteStatus,
-        ),
-    };
+    return transcriptionJob
+        ? serializePublicTranscriptionJob(transcriptionJob)
+        : undefined;
 }
 
 export function serializeQueriedRecording(
@@ -387,12 +382,7 @@ export function serializeQueriedRecording(
         rawTranscriptUrl: `/api/recordings/${recording.id}/transcript/raw`,
         speakerTranscriptUrl: `/api/recordings/${recording.id}/transcript/speakers`,
         transcriptionJob: transcriptionJob
-            ? {
-                  status: transcriptionJob.status,
-                  remoteStatus: normalizePublicTranscriptionRemoteStatus(
-                      transcriptionJob.remoteStatus,
-                  ),
-              }
+            ? serializePublicTranscriptionJob(transcriptionJob)
             : null,
         transcript:
             !includeTranscript || !transcription

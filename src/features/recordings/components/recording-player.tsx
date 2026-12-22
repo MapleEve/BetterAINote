@@ -25,7 +25,11 @@ import { useRecordingPlayback } from "@/hooks/use-recording-playback";
 import type { RecordingTag } from "@/lib/recording-tags";
 import { cn } from "@/lib/utils";
 import type { Recording } from "@/types/recording";
-import { PlayerTagChip, playerVolumeLevel } from "./player-primitives";
+import {
+    formatPlayerTime,
+    PlayerTagChip,
+    playerVolumeLevel,
+} from "./player-primitives";
 
 interface RecordingPlayerProps {
     recording: Recording;
@@ -112,15 +116,6 @@ function formatPlayerDate(value: string) {
     return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} · ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 }
 
-function formatPlayerTime(value: number) {
-    const seconds =
-        value > 10_000 ? Math.floor(value / 1000) : Math.floor(value);
-    if (!Number.isFinite(seconds) || seconds <= 0) return "0:00";
-    const minutes = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${minutes}:${pad2(secs)}`;
-}
-
 function sourceFallbackLetter(provider: string, label: string) {
     const candidate = Array.from(label.trim())[0] ?? Array.from(provider)[0];
     return candidate?.toUpperCase() ?? "S";
@@ -167,7 +162,8 @@ export function RecordingPlayer({
             : "ready";
     const controlState = playbackDisabled ? "disabled" : "ready";
     const primaryTag = tags[0];
-    const playerDurationValue = duration > 0 ? duration : recording.duration;
+    const playerDurationValue =
+        duration > 0 ? duration : recording.duration / 1000;
     const playerProgressPct = Math.max(0, Math.min(100, Math.round(progress)));
 
     useEffect(() => {

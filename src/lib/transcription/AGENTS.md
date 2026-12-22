@@ -10,6 +10,7 @@
 - `job-state.ts`
 - `jobs.ts`
 - `public-errors.ts`
+- `public-job.ts`
 - `transcribe-recording.ts`
 - `transcript-text-guards.ts`
 - `voice-transcribe-metadata.ts`

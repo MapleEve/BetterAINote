@@ -370,7 +370,13 @@ describe("durable transcription job claims", () => {
                     .from(transcriptionJobs)
                     .get()) as typeof transcriptionJobs.$inferSelect,
             ),
-        ).toEqual({ status: "failed", remoteStatus: null });
+        ).toEqual({
+            status: "failed",
+            remoteStatus: null,
+            requestedAt: expect.any(String),
+            completedAt: expect.any(String),
+            failureReason: "result-unknown",
+        });
     });
 
     it("classifies private submission failures by how certain the outcome is", async () => {

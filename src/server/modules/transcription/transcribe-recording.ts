@@ -17,10 +17,14 @@ import type {
     TranscriptionProvider,
     TranscriptionResult,
 } from "@/lib/transcription/providers/types";
+import { readTranscriptionErrorStatus } from "@/lib/transcription/public-job";
 import { mergeSpeakerMaps } from "@/lib/transcription/voice-transcribe-metadata";
 import { getDefaultTranscriptionCredential } from "@/server/modules/api-credentials/default-transcription";
 import { writeRecordingTitleToSource } from "@/server/modules/data-sources";
-import { replaceTranscriptSegmentsForTranscription } from "@/server/modules/search/indexer";
+import {
+    enqueueSearchIndexJob,
+    replaceTranscriptSegmentsForTranscription,
+} from "@/server/modules/search/indexer";
 import {
     getConfiguredPrivateTranscriptionBaseUrl,
     getTranscriptionRuntimeSettingsForUser,
@@ -275,6 +279,13 @@ export async function persistTranscriptionResult(params: {
                         updatedAt: new Date(),
                     })
                     .where(eq(recordings.id, recordingId));
+                // The transcript job queued above may already have indexed
+                // the previous title.
+                await enqueueSearchIndexJob({
+                    userId,
+                    entityType: "recording",
+                    entityId: recordingId,
+                });
 
                 await writeRecordingTitleToSource({
                     userId,
@@ -311,10 +322,7 @@ function readHttpStatus(error: Error) {
     if (typeof status === "number") {
         return status;
     }
-    const match =
-        error.message.match(/^(\d{3}) /) ??
-        error.message.match(/failed \((\d{3})\)/);
-    return match ? Number(match[1]) : null;
+    return readTranscriptionErrorStatus(error.message);
 }
 
 // A provider failure is definitive only when the provider answered with a

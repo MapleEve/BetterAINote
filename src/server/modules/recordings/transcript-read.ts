@@ -1,5 +1,5 @@
-import { normalizePublicTranscriptionRemoteStatus } from "@/lib/transcription/job-state";
 import { getPublicTranscriptionFailureMessage } from "@/lib/transcription/public-errors";
+import { serializePublicTranscriptionJob } from "@/lib/transcription/public-job";
 import {
     applySpeakerMap,
     buildDisplaySegments,
@@ -30,16 +30,7 @@ function serializeRecording(detail: TranscriptReadDetail) {
 }
 
 function serializeJob(job: TranscriptReadJob) {
-    if (!job) {
-        return null;
-    }
-
-    return {
-        status: job.status,
-        remoteStatus: normalizePublicTranscriptionRemoteStatus(
-            job.remoteStatus,
-        ),
-    };
+    return job ? serializePublicTranscriptionJob(job) : null;
 }
 
 function buildPendingTranscriptResponse(

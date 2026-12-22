@@ -323,6 +323,18 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             identifying: "说话人识别中",
             processing: "后处理中",
         },
+        transcriptionFailure: {
+            "not-configured": "还没有配置转写服务，请先到设置里填写。",
+            "audio-unavailable": "读取不到这条录音的本地音频文件。",
+            "service-unreachable": "连不上转写服务，请检查服务地址和运行状态。",
+            unauthorized: "转写服务拒绝了 API key，请检查后重试。",
+            rejected: "转写服务不接受这次请求，请检查音频格式和转写设置。",
+            "service-failed": "转写服务处理失败，可以稍后重试。",
+            "result-unknown":
+                "请求已发出但没有收到结果，转写服务可能已经在处理。",
+            "save-failed": "转写已完成，但结果没有保存成功，请重试。",
+            unknown: "转写没有完成，可以重试。",
+        },
         activityOverlay: {
             title: "最近动态",
             open: "通知",
@@ -392,7 +404,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 untitledRecording: "未命名录音",
                 transcriptionActive: "转写状态：{status}。",
                 transcriptionFailedTitle: "{name} · 转写失败",
-                transcriptionFailedBody: "服务暂时不可用，可重新加入队列。",
                 transcriptionResolvedBody: "转写已完成，可在右侧查看新版本。",
                 workerDownTitle: "本地转写服务未响应",
                 workerDownBody:
@@ -527,9 +538,9 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 idleDescription: "新任务会保持当前转写可见，完成后替换结果。",
                 queuedDescription: "正在等待工作器领取，期间可继续浏览。",
                 runningDescription:
-                    "已完成 12% · 当前结果仍可阅读，完成后自动刷新。",
-                failedDescription:
-                    "VoScript worker 暂时不可达 · 原稿未被覆盖。",
+                    "{stage} · 当前结果仍可阅读，完成后自动刷新。",
+                transcriptKept: "{reason}原稿未被覆盖。",
+                submitNotSent: "请求没有提交成功，请重试。",
                 completedDescription: "逐字稿、说话人映射与摘要已刷新。",
                 unavailable: "当前来源不支持私有重转写",
                 noAudio: "当前录音没有可用的本地音频，无法重新转写。",
@@ -710,7 +721,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             collapse: "收起",
             retry: "重试",
             retryTranscription: "重试转写",
-            refreshedJustNow: "刚刷新 · 1 秒前",
+            refreshedAt: "{time}刷新",
+            refreshedJustNow: "刚刚",
             transcriptErrorTitle: "无法读取逐字稿",
             transcriptLoading: "正在加载转写",
             transcriptEmptyTitle: "还没有逐字稿",
@@ -1321,6 +1333,25 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             identifying: "Identifying speakers",
             processing: "Post-processing",
         },
+        transcriptionFailure: {
+            "not-configured":
+                "No transcription service is set up yet. Add one in Settings.",
+            "audio-unavailable":
+                "The local audio file of this recording could not be read.",
+            "service-unreachable":
+                "The transcription service could not be reached. Check its URL and that it is running.",
+            unauthorized:
+                "The transcription service rejected the API key. Check it and try again.",
+            rejected:
+                "The transcription service did not accept the request. Check the audio format and transcription settings.",
+            "service-failed":
+                "The transcription service failed to process the recording. Try again later.",
+            "result-unknown":
+                "The request was sent but no result came back. The service may already be working on it.",
+            "save-failed":
+                "The transcription finished but its result could not be saved. Try again.",
+            unknown: "The transcription did not finish. You can try again.",
+        },
         activityOverlay: {
             title: "Recent activity",
             open: "Notifications",
@@ -1402,8 +1433,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 untitledRecording: "Untitled recording",
                 transcriptionActive: "Transcription status: {status}.",
                 transcriptionFailedTitle: "{name} - transcription failed",
-                transcriptionFailedBody:
-                    "The service is temporarily unavailable. You can add it back to the queue.",
                 transcriptionResolvedBody:
                     "Transcription finished. Open it to see the new version.",
                 workerDownTitle:
@@ -1554,9 +1583,10 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 queuedDescription:
                     "Waiting for a worker. You can keep browsing in the meantime.",
                 runningDescription:
-                    "12% complete · The current result remains readable and will refresh automatically.",
-                failedDescription:
-                    "The VoScript worker is temporarily unavailable · The current transcript was not replaced.",
+                    "{stage} · The current result remains readable and will refresh automatically.",
+                transcriptKept:
+                    "{reason} The current transcript was not replaced.",
+                submitNotSent: "The request was not submitted. Try again.",
                 completedDescription:
                     "The transcript, speaker mappings, and summary have been refreshed.",
                 unavailable:
@@ -1747,7 +1777,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             collapse: "Collapse",
             retry: "Retry",
             retryTranscription: "Retry transcription",
-            refreshedJustNow: "Refreshed · 1 second ago",
+            refreshedAt: "Refreshed {time}",
+            refreshedJustNow: "just now",
             transcriptErrorTitle: "Unable to load transcript",
             transcriptLoading: "Loading transcript",
             transcriptEmptyTitle: "No transcript yet",

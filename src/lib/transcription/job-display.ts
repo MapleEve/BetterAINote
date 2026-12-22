@@ -1,3 +1,5 @@
+import { normalizeTranscriptionFailureReason } from "./job-state";
+
 export interface TranscriptionJobLike {
     status?: string | null;
     remoteStatus?: string | null;
@@ -58,4 +60,35 @@ export function getTranscriptionJobStateLabelKey(
 ) {
     const state = getTranscriptionJobDisplayState(job);
     return state ? `transcriptionJobState.${state}` : null;
+}
+
+type Translator = (
+    key: string,
+    replacements?: Record<string, string | number>,
+) => string;
+
+/** What to tell the user about a failed job, never the service's own words. */
+export function getTranscriptionFailureText(
+    t: Translator,
+    reason: string | undefined,
+    hasTranscript: boolean,
+) {
+    if (reason === "not-submitted") {
+        return withKeptTranscript(
+            t,
+            t("recordingDetail.retx.submitNotSent"),
+            hasTranscript,
+        );
+    }
+    const known = normalizeTranscriptionFailureReason(reason);
+    return withKeptTranscript(
+        t,
+        t(`transcriptionFailure.${known}`),
+        // A result that failed to save may have been written in part.
+        hasTranscript && known !== "save-failed",
+    );
+}
+
+function withKeptTranscript(t: Translator, reason: string, kept: boolean) {
+    return kept ? t("recordingDetail.retx.transcriptKept", { reason }) : reason;
 }

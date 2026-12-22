@@ -4,6 +4,7 @@
 仪表盘工作台、搜索、列表和转写轮询。
 
 ## 真实文件
+- `retranscription-dismissals.ts`
 - `workstation.tsx`
 
 ## 下级入口

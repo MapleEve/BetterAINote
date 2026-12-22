@@ -6,6 +6,7 @@ import {
     SourceTitleWritebackError,
     writeRecordingTitleToSourceOrThrow,
 } from "@/lib/data-sources/source-title-writeback";
+import { enqueueSearchIndexJob } from "@/server/modules/search/indexer";
 
 export type RenameableRecording = typeof recordings.$inferSelect;
 
@@ -96,4 +97,10 @@ export async function applyRecordingRename(params: {
         .update(recordings)
         .set({ filename: params.title, updatedAt: new Date() })
         .where(eq(recordings.id, params.recording.id));
+
+    await enqueueSearchIndexJob({
+        userId: params.userId,
+        entityType: "recording",
+        entityId: params.recording.id,
+    });
 }

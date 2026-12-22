@@ -28,6 +28,8 @@ import {
     EmptyTitle,
 } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
+import { formatTimeAgo } from "@/lib/format-date";
+import type { UiLanguage } from "@/lib/i18n";
 import { getTranscriptionJobStateLabelKey } from "@/lib/transcription/job-display";
 import {
     isActiveTranscriptionJob,
@@ -48,6 +50,8 @@ export interface ActivityItem {
     tone: ActivityTone;
     title: string;
     body: string;
+    /** Left out when the time is not known. */
+    occurredAt?: Date | string | null;
     action?: ActivityAction;
     recordingId?: string;
     /** Completion notices disappear once the user opens them. */
@@ -78,6 +82,8 @@ export const WORKER_UNAVAILABLE_ACTIVITY_ID = "worker-unavailable";
 export interface ActivityWorkerStatus {
     healthy: boolean;
     lastHeartbeatAt: Date | null;
+    lastStartedAt: Date | null;
+    lastFinishedAt: Date | null;
     isRunning: boolean;
     manualTriggerRequestedAt: Date | null;
     lastSummary: {
@@ -92,6 +98,7 @@ export interface ActivitySyncResult {
     success: boolean;
     newRecordings?: number;
     error?: string;
+    finishedAt: Date;
 }
 
 /**
@@ -126,6 +133,7 @@ export function buildActivityItems(input: {
             tone: "loading",
             title: t("activityOverlay.items.updateQueuedTitle"),
             body: t("activityOverlay.items.updateQueuedBody"),
+            occurredAt: workerStatus.manualTriggerRequestedAt,
         });
     } else if (workerStatus?.isRunning || isAutoSyncing) {
         items.push({
@@ -133,6 +141,9 @@ export function buildActivityItems(input: {
             tone: "loading",
             title: t("activityOverlay.items.sourceUpdatingTitle"),
             body: t("activityOverlay.items.sourceUpdatingBody"),
+            occurredAt: workerStatus?.isRunning
+                ? workerStatus.lastStartedAt
+                : null,
             action: "sync",
         });
     }
@@ -145,6 +156,7 @@ export function buildActivityItems(input: {
             body:
                 lastSyncResult.error ??
                 t("activityOverlay.items.sourceUpdateFailedBody"),
+            occurredAt: lastSyncResult.finishedAt,
             action: "sync",
         });
     }
@@ -159,6 +171,7 @@ export function buildActivityItems(input: {
             tone: "error",
             title: t("activityOverlay.items.workerDownTitle"),
             body: t("activityOverlay.items.workerDownBody"),
+            occurredAt: workerStatus.lastHeartbeatAt,
             action: "settings",
         });
     }
@@ -171,6 +184,7 @@ export function buildActivityItems(input: {
             body: t("activityOverlay.items.importedRecordings", {
                 count: lastSyncResult.newRecordings ?? 0,
             }),
+            occurredAt: lastSyncResult.finishedAt,
         });
     } else if (workerStatus?.lastSummary) {
         const summary = workerStatus.lastSummary;
@@ -193,6 +207,7 @@ export function buildActivityItems(input: {
                     updated: summary.updatedRecordings,
                 },
             ),
+            occurredAt: workerStatus.lastFinishedAt,
             action: summary.errorCount > 0 ? "sync" : undefined,
         });
     }
@@ -210,6 +225,7 @@ export function buildActivityItems(input: {
                 body: t("activityOverlay.items.transcriptionActive", {
                     status: t(stateLabelKey),
                 }),
+                occurredAt: job.requestedAt,
                 action: "recording",
                 recordingId,
             });
@@ -222,7 +238,10 @@ export function buildActivityItems(input: {
                 title: t("activityOverlay.items.transcriptionFailedTitle", {
                     name,
                 }),
-                body: t("activityOverlay.items.transcriptionFailedBody"),
+                body: t(
+                    `transcriptionFailure.${job.failureReason ?? "unknown"}`,
+                ),
+                occurredAt: job.completedAt,
                 action: "retry-transcription",
                 recordingId,
             });
@@ -237,6 +256,7 @@ export function buildActivityItems(input: {
                 tone: "success",
                 title: name,
                 body: t("activityOverlay.items.transcriptionResolvedBody"),
+                occurredAt: job.completedAt,
                 action: "recording",
                 recordingId,
                 dismissOnOpen: true,
@@ -369,6 +389,7 @@ function activityActionLabel(
 
 export interface ActivityCenterProps {
     t: Translator;
+    language: UiLanguage;
     open: boolean;
     anchorRef: Ref<HTMLDivElement>;
     triggerRef: Ref<HTMLButtonElement>;
@@ -400,6 +421,7 @@ export function ActivityCenter({
     hasProblem,
     itemActionStates,
     items,
+    language,
     onClose,
     onDismissItem,
     onItemAction,
@@ -661,11 +683,20 @@ export function ActivityCenter({
                                                 <div className="m-0 text-[11.5px] leading-normal font-medium text-muted-foreground">
                                                     {item.body}
                                                 </div>
-                                                <span className="font-mono text-[10.5px] leading-snug font-medium text-muted-foreground">
-                                                    {t(
-                                                        "activityOverlay.justNow",
-                                                    )}
-                                                </span>
+                                                {item.occurredAt ? (
+                                                    <span
+                                                        className="font-mono text-[10.5px] leading-snug font-medium text-muted-foreground"
+                                                        data-part="dashboard-activity-time"
+                                                    >
+                                                        {formatTimeAgo(
+                                                            item.occurredAt,
+                                                            language,
+                                                            t(
+                                                                "activityOverlay.justNow",
+                                                            ),
+                                                        )}
+                                                    </span>
+                                                ) : null}
                                                 {item.action ? (
                                                     <div className="mt-1.5 flex items-center gap-1.5">
                                                         <Button
