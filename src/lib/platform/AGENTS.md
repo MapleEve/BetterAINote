@@ -7,6 +7,8 @@
 - `browser-router.ts`
 - `browser-shell.ts`
 - `clipboard.ts`
+- `desktop-session.ts`
+- `network-errors.ts`
 - `runtime.ts`
 
 ## 下级入口

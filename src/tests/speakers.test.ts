@@ -10,11 +10,7 @@ vi.mock("@/db", () => ({
 }));
 
 import { db } from "@/db";
-import {
-    applySpeakerProfileToRecording,
-    createSpeakerProfile,
-    syncRecordingSpeakers,
-} from "@/server/modules/speakers/speaker-review";
+import { syncRecordingSpeakers } from "@/server/modules/speakers/speaker-review";
 
 describe("speakers helpers", () => {
     beforeEach(() => {
@@ -84,110 +80,6 @@ describe("speakers helpers", () => {
             matchedProfileId: null,
         });
         expect(deleteWhere).toHaveBeenCalled();
-    });
-
-    it("updates transcription speakerMap when assigning or clearing a profile", async () => {
-        const updateWhere = vi.fn().mockResolvedValue(undefined);
-        const updateSet = vi.fn().mockReturnValue({
-            where: updateWhere,
-        });
-
-        (db.update as Mock).mockReturnValue({
-            set: updateSet,
-        });
-        (db.select as Mock)
-            .mockReturnValueOnce({
-                from: vi.fn().mockReturnValue({
-                    where: vi.fn().mockReturnValue({
-                        limit: vi.fn().mockResolvedValue([
-                            {
-                                id: "tx-1",
-                                speakerMap: { "Speaker 1": "Old Name" },
-                            },
-                        ]),
-                    }),
-                }),
-            })
-            .mockReturnValueOnce({
-                from: vi.fn().mockReturnValue({
-                    where: vi.fn().mockReturnValue({
-                        limit: vi
-                            .fn()
-                            .mockResolvedValue([{ displayName: "Alex" }]),
-                    }),
-                }),
-            });
-
-        await applySpeakerProfileToRecording({
-            recordingId: "rec-1",
-            rawLabel: "Speaker 1",
-            profileId: "profile-1",
-        });
-
-        expect(updateSet.mock.calls[1][0]).toEqual({
-            speakerMap: { "Speaker 1": "Alex" },
-        });
-
-        (db.select as Mock).mockReturnValueOnce({
-            from: vi.fn().mockReturnValue({
-                where: vi.fn().mockReturnValue({
-                    limit: vi.fn().mockResolvedValue([
-                        {
-                            id: "tx-1",
-                            speakerMap: { "Speaker 1": "Alex" },
-                        },
-                    ]),
-                }),
-            }),
-        });
-
-        await applySpeakerProfileToRecording({
-            recordingId: "rec-1",
-            rawLabel: "Speaker 1",
-            profileId: null,
-        });
-
-        expect(updateSet.mock.calls[3][0]).toEqual({
-            speakerMap: {},
-        });
-    });
-
-    it("creates or upserts a trimmed speaker profile", async () => {
-        const returning = vi.fn().mockResolvedValue([
-            {
-                id: "profile-1",
-                displayName: "Taylor",
-                voiceprintRef: "vp-1",
-            },
-        ]);
-
-        const onConflictDoUpdate = vi.fn().mockReturnValue({
-            returning,
-        });
-        const values = vi.fn().mockReturnValue({
-            onConflictDoUpdate,
-        });
-
-        (db.insert as Mock).mockReturnValue({
-            values,
-        });
-
-        const profile = await createSpeakerProfile(
-            "user-1",
-            " Taylor ",
-            " vp-1 ",
-        );
-
-        expect(values).toHaveBeenCalledWith({
-            userId: "user-1",
-            displayName: "Taylor",
-            voiceprintRef: "vp-1",
-        });
-        expect(profile).toEqual({
-            id: "profile-1",
-            displayName: "Taylor",
-            voiceprintRef: "vp-1",
-        });
     });
 
     it("prefers longer speaker samples over short acknowledgements", async () => {

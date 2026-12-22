@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { anonymous, magicLink } from "better-auth/plugins";
 import { coreDb } from "@/db";
 import { coreSchema } from "@/db/schema/core";
+import { getDesktopSession } from "@/lib/platform/desktop-session";
 import { isBuildRuntime } from "@/lib/platform/runtime";
 import { env } from "./env";
 
@@ -162,5 +163,12 @@ export const auth = betterAuth({
         }),
     ],
 });
+
+// The desktop client has one local user and no sign-in, so every caller gets
+// that user. Web deployments never have a desktop session.
+const getSignedInSession = auth.api.getSession;
+auth.api.getSession = (async (...args: Parameters<typeof getSignedInSession>) =>
+    getDesktopSession() ??
+    getSignedInSession(...args)) as typeof getSignedInSession;
 
 export type Session = typeof auth.$Infer.Session;

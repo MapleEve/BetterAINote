@@ -17,6 +17,7 @@ import {
     parsePersistedSecrets,
     persistSecretConfig,
 } from "../shared";
+import { getConnectionFailureCode } from "../upstream-error";
 import { IFLYREC_DEFAULT_BASE_URL, IflyrecClient } from "./client";
 
 async function prepareIflyrecConnectionWrite(params: {
@@ -108,7 +109,12 @@ async function prepareIflyrecConnectionWrite(params: {
                 client,
                 "Invalid iFLYTEK iflyrec connection",
             ),
-            { code: "invalid-connection" },
+            {
+                code: "invalid-connection",
+                reason: getConnectionFailureCode(
+                    client.getLastConnectionFailure(),
+                ),
+            },
         );
     }
 
@@ -125,6 +131,10 @@ export class IflyrecSourceClient implements SourceProviderClient {
 
     async testConnection() {
         return this.client.testConnection();
+    }
+
+    getLastConnectionFailure() {
+        return this.client.lastFailure;
     }
 
     async listRecordings() {

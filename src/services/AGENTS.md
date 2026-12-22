@@ -8,6 +8,7 @@
 - `display-settings.ts`
 - `playback-settings.ts`
 - `recording-tags.ts`
+- `speaker-review.ts`
 - `sync-settings.ts`
 - `title-generation-settings.ts`
 - `transcription.ts`

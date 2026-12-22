@@ -667,7 +667,7 @@ const row117DataSourcesReadyState = [
     {
         authMode: "device-signin",
         authModes: ["device-signin"],
-        baseUrl: "https://alidocs.dingtalk.com",
+        baseUrl: "https://meeting-ai-tingji.dingtalk.com",
         capabilities: row117DataSourceCapabilities,
         config: { syncTitleToSource: true },
         connected: true,
@@ -705,7 +705,7 @@ const row117DataSourcesReadyState = [
         capabilities: row117DataSourceCapabilities,
         config: { server: "global", syncTitleToSource: false },
         connected: true,
-        connectionStatus: "expired",
+        connectionStatus: "ready",
         displayName: "Plaud 云端",
         enabled: true,
         lastSync: new Date("2026-05-31T07:55:00.000Z").toISOString(),
@@ -797,9 +797,7 @@ const row117VoScriptReadyState = {
 
 const row117ProductDataSourcesFieldLabels = [
     "base URL",
-    "浏览器授权",
-    "网页登录材料",
-    "设备标识",
+    "设备登录凭证",
     "自动更新",
     "标题更新回来源",
     "启用同步",
@@ -810,7 +808,7 @@ const row117ProductDataSourcesFieldLabels = [
 // The handoff detail lists raw credential names; only these rows map to product labels.
 const row117SotDataSourcesFieldLabels =
     row117ProductDataSourcesFieldLabels.filter(
-        (label) => !["浏览器授权", "网页登录材料", "设备标识"].includes(label),
+        (label) => label !== "设备登录凭证",
     );
 
 const row117DataSourcesVisibleActionLabels = [
@@ -1208,9 +1206,7 @@ async function readDataSourcesStructuralEvidence(locator: Locator) {
         };
         const expectedFieldLabelOrder = [
             "base URL",
-            "浏览器授权",
-            "网页登录材料",
-            "设备标识",
+            "设备登录凭证",
             "自动更新",
             "标题更新回来源",
             "启用同步",
@@ -1509,9 +1505,7 @@ async function readProductDataSourcesStructuralEvidence(locator: Locator) {
 
         for (const fieldLabel of [
             "base URL",
-            "浏览器授权",
-            "网页登录材料",
-            "设备标识",
+            "设备登录凭证",
         ] as const) {
             const field = detail.getByRole("textbox", {
                 exact: true,
@@ -1536,14 +1530,6 @@ async function readProductDataSourcesStructuralEvidence(locator: Locator) {
                 await expect(field).toBeVisible();
                 fieldLabels.add(fieldLabel);
             }
-        }
-
-        const browserAuthorization = detail.getByRole("radio", {
-            name: /^浏览器授权/,
-        });
-        if ((await browserAuthorization.count()) > 0) {
-            await expect(browserAuthorization).toBeVisible();
-            fieldLabels.add("浏览器授权");
         }
 
         for (const actionLabel of row117DataSourcesVisibleActionLabels) {
@@ -2611,9 +2597,12 @@ test("settings data source nested scroll containers reset without freezing", asy
     await expect(
         providerListScroll.getByRole("button", { pressed: true }),
     ).toHaveCount(1);
-    const nextProvider = providerListScroll
-        .getByRole("button", { pressed: false })
-        .first();
+    // Pin the button by name: a "first unpressed" locator moves on to another
+    // provider as soon as this one is selected.
+    const nextProvider = providerListScroll.getByRole("button", {
+        name: /TicNote/,
+    });
+    await expect(nextProvider).toHaveAttribute("aria-pressed", "false");
     await nextProvider.click();
     await expect(nextProvider).toHaveAttribute("aria-pressed", "true");
     await expect(

@@ -543,7 +543,7 @@ test.describe("Data Sources enable save readback", () => {
                 name: /^(标题更新回来源|Title updates to source)$/,
             });
             const deviceIdentifier = detail.getByRole("textbox", {
-                name: /^(设备标识|Device identifier)$/,
+                name: /^(设备登录凭证|Device sign-in credential)$/,
             });
             const save = detail.getByRole("button", {
                 name: /^(保存|保存中|已保存|Save|Saving|Saved)$/,
@@ -582,13 +582,14 @@ test.describe("Data Sources enable save readback", () => {
             const failedResponse = await failedSaveResponse;
             expect(failedResponse.status()).toBe(500);
             await expect(failedResponse.json()).resolves.toEqual({
+                code: "database-locked",
                 error: "Failed to save data sources",
             });
             await expect(
                 detail.getByRole("alert", {
                     name: /^(保存失败|Save failed)$/,
                 }),
-            ).toBeVisible();
+            ).toContainText(/本地数据库正忙|local database is busy/);
             await expect(detail).toHaveAttribute("aria-busy", "false");
             await expect(deviceIdentifier).toHaveValue(E2E_PROVIDER_DRAFT);
             await expect(enableSync).toHaveAttribute("aria-checked", "true");

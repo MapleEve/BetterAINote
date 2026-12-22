@@ -6,6 +6,7 @@
 ## 真实文件
 - `use-auto-sync.ts`
 - `use-recording-playback.ts`
+- `use-speaker-review.ts`
 
 ## 下级入口
 - 本层没有更深的已跟踪源码目录。

@@ -91,7 +91,10 @@ export async function PATCH(
     } catch (error) {
         if (error instanceof RecordingSpeakersError) {
             return NextResponse.json(
-                { error: error.message },
+                {
+                    error: error.message,
+                    ...(error.code ? { code: error.code } : {}),
+                },
                 { status: error.status },
             );
         }

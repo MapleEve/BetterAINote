@@ -20,6 +20,7 @@ import {
     parsePersistedSecrets,
     persistSecretConfig,
 } from "../shared";
+import { getConnectionFailureCode } from "../upstream-error";
 import {
     normalizeTicNoteLanguage,
     normalizeTicNoteTimezone,
@@ -198,7 +199,12 @@ async function prepareTicNoteConnectionWrite(params: {
                 client,
                 "连接失败，请重新填写 TicNote Authorization / tic_token。",
             ),
-            { code: "invalid-connection" },
+            {
+                code: "invalid-connection",
+                reason: getConnectionFailureCode(
+                    client.getLastConnectionFailure(),
+                ),
+            },
         );
     }
 
@@ -237,10 +243,14 @@ async function autoDetectTicNoteOrgId(params: {
     let organizationIds: string[];
     try {
         organizationIds = await client.discoverOrganizationIds();
-    } catch {
+    } catch (error) {
+        const reason = getConnectionFailureCode(error);
         throw new SourceProviderSettingsError(
             "无法自动识别组织信息，请检查站点版本和 TicNote Authorization / tic_token，或手动填写组织 ID。",
-            { code: "org-auto-detect-failed" },
+            {
+                code: "org-auto-detect-failed",
+                reason: reason === "invalid-connection" ? null : reason,
+            },
         );
     }
 
@@ -312,6 +322,10 @@ export class TicNoteSourceClient implements SourceProviderClient {
 
     async testConnection() {
         return this.finishConnectionTest(await this.client.testConnection());
+    }
+
+    getLastConnectionFailure() {
+        return this.client.lastFailure;
     }
 
     async listRecordings(): Promise<SourceRecordingData[]> {

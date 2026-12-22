@@ -5,6 +5,7 @@ import { userSettings } from "@/db/schema/core";
 import { recordings } from "@/db/schema/library";
 import { transcriptions } from "@/db/schema/transcripts";
 import { decrypt } from "@/lib/encryption";
+import { isConnectionNeverEstablished } from "@/lib/platform/network-errors";
 import { resolveVoScriptSpeakerBoundsFromStoredSettings } from "@/lib/settings/voscript-provider-settings";
 import { createUserStorageProvider } from "@/lib/storage/factory";
 import {
@@ -198,7 +199,11 @@ export async function persistTranscriptionResult(params: {
                 provider: providerName,
                 model,
                 providerJobId: result.providerJobId ?? null,
-                speakerMap,
+                // Saved names are never rewritten: they may have been edited
+                // since they were read.
+                speakerMap: existingTranscription.speakerMap
+                    ? undefined
+                    : speakerMap,
                 providerPayload: sanitizedPayload ?? null,
             })
             .where(eq(transcriptions.id, existingTranscription.id));
@@ -321,7 +326,7 @@ function readHttpStatus(error: Error) {
 }
 
 // A provider failure is definitive only when the provider answered with a
-// conclusive HTTP status or the connection was refused before anything was
+// conclusive HTTP status or no connection was made, so nothing was
 // sent. Any other failure (reset, timeout, abort) leaves the outcome unknown.
 export function isDefinitiveProviderFailure(error: unknown) {
     if (!(error instanceof Error)) {
@@ -333,16 +338,7 @@ export function isDefinitiveProviderFailure(error: unknown) {
         return !AMBIGUOUS_HTTP_STATUSES.has(status);
     }
 
-    const cause = (error as Error & { cause?: unknown }).cause;
-    const code =
-        cause && typeof cause === "object"
-            ? (cause as Record<string, unknown>).code
-            : (error as Error & { code?: unknown }).code;
-    if (code === "ECONNREFUSED" || code === "ENOTFOUND") {
-        return true;
-    }
-
-    return false;
+    return isConnectionNeverEstablished(error);
 }
 
 /**

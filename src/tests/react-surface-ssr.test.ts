@@ -24,7 +24,6 @@ import { TranscriptionSection } from "@/features/recordings/components/transcrip
 import {
     SpeakerReviewSkeleton,
     TranscriptOutputSkeleton,
-    TranscriptReviewSkeleton,
 } from "@/features/recordings/components/transcription-skeletons";
 import { RecordingWorkstation } from "@/features/recordings/workstation";
 import { SettingFieldControl } from "@/features/settings/components/setting-field-control";
@@ -336,9 +335,8 @@ describe("React surface SSR coverage", () => {
         expect(dataSourcesHtml).toMatch(
             /<section(?=[^>]*id="data-source-provider-detail")(?=[^>]*aria-busy="false")/,
         );
-        expect(dataSourcesHtml.match(/data-slot="empty"/g)).toHaveLength(2);
+        expect(dataSourcesHtml.match(/data-slot="empty"/g)).toHaveLength(1);
         expect(dataSourcesHtml).toContain("正在读取来源");
-        expect(dataSourcesHtml).toContain("没有可用数据源");
         expect(dataSourcesHtml).toContain('aria-live="polite"');
         expect(dataSourcesHtml).not.toContain(`${["data", "sot"].join("-")}-`);
     });
@@ -403,7 +401,7 @@ describe("React surface SSR coverage", () => {
             /<button[^>]*data-control="recording-transcript-retranscribe"[^>]*>[\s\S]*Re-transcribe[\s\S]*<\/button>/,
         );
         expect(html).toMatch(
-            /<section[^>]*aria-label="Speaker Labels"[^>]*aria-busy="true"[^>]*data-speaker-review-panel="speaker-review"[^>]*data-speaker-review-state="loading"[^>]*>/,
+            /<section[^>]*aria-label="Speaker Labels"[^>]*aria-busy="true"[^>]*data-panel="speaker-review"[^>]*data-state="loading"[^>]*>/,
         );
     });
 
@@ -556,27 +554,22 @@ describe("React surface SSR coverage", () => {
                 }),
                 React.createElement(TranscriptOutputSkeleton),
                 React.createElement(SpeakerReviewSkeleton),
-                React.createElement(TranscriptReviewSkeleton),
             ),
         );
         const classTokens = extractClassTokens(html);
 
         expect(html).toContain("登录信息");
         expect(html).toContain("source-report");
-        for (const loadingLabel of [
-            "正在加载转写结果",
-            "正在加载说话人复核",
-            "正在加载转写复核",
-        ]) {
+        for (const loadingLabel of ["正在加载转写结果", "正在加载说话人复核"]) {
             expect(html).toContain(`aria-label="${loadingLabel}"`);
         }
-        expect((html.match(/aria-busy="true"/g) ?? []).length).toBe(4);
+        expect((html.match(/aria-busy="true"/g) ?? []).length).toBe(2);
         expect(
             (html.match(/data-slot="card"/g) ?? []).length,
-        ).toBeGreaterThanOrEqual(2);
+        ).toBeGreaterThanOrEqual(1);
         expect(
             (html.match(/data-slot="skeleton"/g) ?? []).length,
-        ).toBeGreaterThanOrEqual(50);
+        ).toBeGreaterThanOrEqual(25);
         for (const legacyClass of [
             "empty-hint",
             "eh-h",

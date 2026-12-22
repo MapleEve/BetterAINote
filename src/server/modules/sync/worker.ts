@@ -1,4 +1,6 @@
+import { summarizeSourceError } from "@/lib/data-sources/error-log";
 import { env } from "@/lib/env";
+import { getDataSourceSyncPublicReason } from "@/server/modules/data-sources/data-source-sync-public-errors";
 import { processDueRecordingDeletions } from "@/server/modules/recordings/delete-recording";
 import { processPendingSearchIndexJobs } from "@/server/modules/search";
 import {
@@ -7,6 +9,7 @@ import {
 } from "@/server/modules/transcription/jobs";
 import { withSyncWorkerHeartbeat } from "./heartbeat";
 import {
+    clearInterruptedSyncs,
     getUserSyncSchedules,
     hasSyncResultProgress,
     isUserDueForSync,
@@ -30,6 +33,8 @@ class SyncWorker {
     private transcriptionInFlight = false;
     private deletionInFlight = false;
     private queuedTrigger = false;
+    private stopping = false;
+    private readonly activeRuns = new Set<Promise<void>>();
     private readonly tickMs = Math.max(env.SYNC_WORKER_TICK_MS, 10000);
     private readonly transcriptionTickMs = TRANSCRIPTION_JOB_POLL_MS;
 
@@ -40,17 +45,18 @@ class SyncWorker {
 
     start(): void {
         if (this.interval || this.transcriptionInterval) return;
+        this.stopping = false;
 
         const runAndSchedule = (): void => {
-            void this.runOnce().finally(() => {
+            void this.track(this.runOnce()).finally(() => {
                 this.nextRunAt = Date.now() + this.tickMs;
             });
         };
 
         const runTranscription = (): void => {
-            void this.runTranscriptionOnce();
+            void this.track(this.runTranscriptionOnce());
             // Separate from transcription, which can block for a long time.
-            void this.runDeletionsOnce();
+            void this.track(this.runDeletionsOnce());
         };
 
         runAndSchedule();
@@ -77,13 +83,41 @@ class SyncWorker {
         console.info("[worker] sync worker stopped");
     }
 
+    /**
+     * Stops taking new work and waits for the runs in progress. Resolves to
+     * false when they outlast the timeout.
+     */
+    async drain(timeoutMs: number): Promise<boolean> {
+        this.stopping = true;
+        this.stop();
+
+        let timer: NodeJS.Timeout | undefined;
+        const timedOut = new Promise<false>((resolve) => {
+            timer = setTimeout(() => resolve(false), timeoutMs);
+        });
+        const finished = Promise.allSettled([...this.activeRuns]).then(
+            () => true as const,
+        );
+        try {
+            return await Promise.race([finished, timedOut]);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
     async trigger(): Promise<void> {
+        if (this.stopping) return;
         if (this.inFlight) {
             this.queuedTrigger = true;
             return;
         }
 
-        await this.runOnce();
+        await this.track(this.runOnce());
+    }
+
+    private track(run: Promise<void>): Promise<void> {
+        this.activeRuns.add(run);
+        return run.finally(() => this.activeRuns.delete(run));
     }
 
     status(): SyncWorkerStatus {
@@ -115,6 +149,12 @@ class SyncWorker {
                 .map((schedule) => schedule.userId);
 
             allUserIds = runnableSchedules.map((schedule) => schedule.userId);
+            await clearInterruptedSyncs(
+                schedules
+                    .filter((schedule) => schedule.isRunning)
+                    .map((schedule) => schedule.userId),
+                startedAt,
+            );
 
             await upsertSyncWorkerStateForUsers(allUserIds, {
                 lastHeartbeatAt: startedAt,
@@ -179,9 +219,11 @@ class SyncWorker {
                 `[worker] sync cycle done checked=${summary.checkedUsers} synced=${summary.syncedUsers} skipped=${summary.skippedUsers} errors=${summary.errors.length} searchJobs=${searchSummary.processed}/${searchSummary.succeeded}/${searchSummary.failed}`,
             );
         } catch (error) {
-            this.lastError =
-                error instanceof Error ? error.message : String(error);
-            console.error("[worker] sync cycle failed:", error);
+            this.lastError = getDataSourceSyncPublicReason(error);
+            console.error(
+                "[worker] sync cycle failed:",
+                summarizeSourceError(error),
+            );
 
             const finishedAt = new Date();
             const nextRunAt = new Date(finishedAt.getTime() + this.tickMs);
@@ -197,9 +239,9 @@ class SyncWorker {
             this.nextRunAt = this.lastRunAt + this.tickMs;
             this.inFlight = false;
 
-            if (this.queuedTrigger) {
+            if (this.queuedTrigger && !this.stopping) {
                 this.queuedTrigger = false;
-                void this.runOnce();
+                void this.track(this.runOnce());
             }
         }
     }
