@@ -10,6 +10,7 @@
 - `ai-rename-preview-card.tsx`
 - `source-report-panel.tsx`
 - `speaker-label-editor.tsx`
+- `speaker-row.tsx`
 - `transcription-section.tsx`
 - `transcription-skeletons.tsx`
 

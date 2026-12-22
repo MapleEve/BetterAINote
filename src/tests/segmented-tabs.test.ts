@@ -63,19 +63,6 @@ function renderDetailTabs(
                     onRetry: noop,
                     onDismiss: noop,
                 },
-                speakers: [
-                    {
-                        id: "speaker-1",
-                        rawLabel: "Speaker 1",
-                        speakerName: "Speaker 1",
-                        text: "Runtime transcript",
-                    },
-                ],
-                speakerMerge: {
-                    state: "idle",
-                    onMerge: noop,
-                    onRetry: noop,
-                },
                 sourceActions: React.createElement(
                     "button",
                     { type: "button" },

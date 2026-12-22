@@ -175,12 +175,6 @@ function transcriptionPanelProps(
         },
         sourceActions: null,
         sourcePane: null,
-        speakerMerge: {
-            onMerge: vi.fn(),
-            onRetry: vi.fn(),
-            state: "idle",
-        },
-        speakers: [],
         turns: [
             {
                 id: "turn-1",
@@ -2649,43 +2643,6 @@ describe("recording detail copy and title action UI regressions", () => {
             expect(speakerEmptyHtml).toContain(
                 translate(language, "transcriptionPanel.speakerEmptyTitle"),
             );
-
-            for (const state of ["pending", "error", "success"] as const) {
-                const speakerHtml = renderPanel(language, {
-                    activeTab: "speakers",
-                    speakerMerge: {
-                        error:
-                            state === "error"
-                                ? translate(
-                                      language,
-                                      "recordingDetail.speaker.mergeRetry",
-                                  )
-                                : null,
-                        onMerge: vi.fn(),
-                        onRetry: vi.fn(),
-                        state,
-                    },
-                    speakers: [
-                        {
-                            id: "speaker-1",
-                            rawLabel: "speaker-1",
-                            speakerName: "Maple",
-                            text: "data",
-                        },
-                    ],
-                });
-                expect(speakerHtml).toContain(`data-state="${state}"`);
-                expect(speakerHtml).toContain(
-                    translate(
-                        language,
-                        state === "pending"
-                            ? "transcriptionPanel.mergePending"
-                            : state === "error"
-                              ? "transcriptionPanel.mergeFailed"
-                              : "transcriptionPanel.mergeSuccess",
-                    ),
-                );
-            }
         }
     });
 
@@ -2827,7 +2784,6 @@ describe("recording detail copy and title action UI regressions", () => {
             "transcriptionPanel.tabs.transcript",
             "transcriptionPanel.tabs.speakers",
             "transcriptionPanel.tabs.source",
-            "transcriptionPanel.mergePending",
             "transcriptionPanel.speakerEmptyTitle",
         ]) {
             expect(transcriptionPanel).toMatch(
@@ -2899,20 +2855,6 @@ describe("recording detail copy and title action UI regressions", () => {
         expect(retryButton?.onClick).toBeTypeOf("function");
         (retryButton?.onClick as (() => void) | undefined)?.();
         expect(reset).toHaveBeenCalledOnce();
-    });
-
-    it("keeps speaker review raw transcript copy available from the review toolbar", () => {
-        const speakerReview = readSource(
-            "features/recordings/components/speaker-label-editor.tsx",
-        );
-
-        expect(speakerReview).toContain("handleCopyRawTranscript");
-        expect(speakerReview).toContain("speakerReview.copyRawTranscript");
-        expect(speakerReview).toContain("speakerReview.rawTranscriptCopied");
-        expect(speakerReview).toContain(
-            "speakerReview.copyRawTranscriptFailed",
-        );
-        expect(speakerReview).toContain("!canCopyRawTranscript");
     });
 
     it("keeps manual title rename recovery and focus behavior aligned across both detail surfaces", () => {

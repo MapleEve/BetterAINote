@@ -41,6 +41,7 @@ import {
     isActiveTranscriptionJob,
 } from "@/lib/transcription/job-display";
 import type { TranscriptionStateResponse } from "@/lib/transcription/job-state";
+import { applySpeakerMap } from "@/lib/transcription/voice-transcribe-metadata";
 
 interface TranscriptionSectionProps {
     recordingId: string;
@@ -63,26 +64,6 @@ const RECORDING_TRANSCRIPTION_META_BADGE_VARIANT = {
     attribute: "outline",
     measure: "secondary",
 } as const;
-
-function applySpeakerMap(
-    text: string,
-    speakerMap: Record<string, string> | null | undefined,
-): string {
-    if (!speakerMap || Object.keys(speakerMap).length === 0) return text;
-
-    let result = text;
-    const entries = Object.entries(speakerMap).sort(
-        ([a], [b]) => b.length - a.length,
-    );
-
-    for (const [label, name] of entries) {
-        if (!name.trim()) continue;
-        const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        result = result.replace(new RegExp(escaped, "gi"), name);
-    }
-
-    return result;
-}
 
 export function TranscriptionSection({
     recordingId,
@@ -136,6 +117,15 @@ export function TranscriptionSection({
             snapshot?.transcript?.speakerMap ?? initialSpeakerMap ?? null,
         );
     }, [initialSpeakerMap, snapshot?.transcript?.speakerMap]);
+
+    const handleSpeakersChanged = useCallback(
+        (changedId: string, speakerMap: Record<string, string>) => {
+            if (changedId === recordingId) {
+                setLiveSpeakerMap(speakerMap);
+            }
+        },
+        [recordingId],
+    );
 
     const handleTranscribe = useCallback(
         async (force = false) => {
@@ -448,8 +438,10 @@ export function TranscriptionSection({
                                     </header>
                                     <SpeakerLabelEditor
                                         recordingId={recordingId}
-                                        speakerMap={liveSpeakerMap}
-                                        onSpeakerMapChanged={setLiveSpeakerMap}
+                                        refreshKey={jobStatus}
+                                        onSpeakersChanged={
+                                            handleSpeakersChanged
+                                        }
                                     />
                                 </section>
                             </>

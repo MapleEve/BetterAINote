@@ -195,7 +195,11 @@ export async function persistTranscriptionResult(params: {
                 provider: providerName,
                 model,
                 providerJobId: result.providerJobId ?? null,
-                speakerMap,
+                // Saved names are never rewritten: they may have been edited
+                // since they were read.
+                speakerMap: existingTranscription.speakerMap
+                    ? undefined
+                    : speakerMap,
                 providerPayload: sanitizedPayload ?? null,
             })
             .where(eq(transcriptions.id, existingTranscription.id));

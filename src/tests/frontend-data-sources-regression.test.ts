@@ -163,12 +163,6 @@ function renderDashboardSourceTab(
         },
         sourceActions,
         sourcePane,
-        speakerMerge: {
-            onMerge: vi.fn(),
-            onRetry: vi.fn(),
-            state: "idle",
-        },
-        speakers: [],
         transcriptError: null,
         transcriptLanguage: "zh-CN",
         turns: [

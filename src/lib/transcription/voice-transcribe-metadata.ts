@@ -53,18 +53,28 @@ export function applySpeakerMap(
         return text;
     }
 
-    let displayText = text;
-    const entries = Object.entries(speakerMap).sort(
-        ([left], [right]) => right.length - left.length,
+    const nameByLabel = new Map(
+        Object.entries(speakerMap)
+            .filter(([label, name]) => label && name.trim())
+            .map(([label, name]) => [label.toLowerCase(), name]),
     );
-
-    for (const [label, name] of entries) {
-        if (!name.trim()) continue;
-        const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        displayText = displayText.replace(new RegExp(escaped, "gi"), name);
+    if (nameByLabel.size === 0) {
+        return text;
     }
 
-    return displayText;
+    // One pass, so a name that looks like another label is not replaced again.
+    const labels = [...nameByLabel.keys()]
+        .sort((left, right) => right.length - left.length)
+        .map(
+            (label) =>
+                label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
+                // "Speaker 1" must not match the start of "Speaker 10".
+                (/\d$/.test(label) ? "(?!\\d)" : ""),
+        );
+    return text.replace(
+        new RegExp(labels.join("|"), "gi"),
+        (label) => nameByLabel.get(label.toLowerCase()) ?? label,
+    );
 }
 
 export function buildTranscriptMetrics(
@@ -92,9 +102,11 @@ export function buildDisplaySegments(
 
     return payload.segments.map((segment: VoiceTranscribeSegment) => ({
         ...segment,
+        // A saved map is authoritative: a label the user unlinked or dismissed
+        // must not fall back to the provider's name.
         displaySpeaker:
-            speakerMap?.[segment.speakerLabel] ||
-            segment.speakerName?.trim() ||
+            speakerMap?.[segment.speakerLabel]?.trim() ||
+            (speakerMap ? null : segment.speakerName?.trim()) ||
             segment.speakerLabel,
     }));
 }
