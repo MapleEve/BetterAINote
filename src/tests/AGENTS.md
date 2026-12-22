@@ -65,6 +65,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `search-tokenization.test.ts`
 - `search-write-path-contract.test.ts`
 - `search-writeback-integration.test.ts`
+- `sync-interruption-sqlite.test.ts`
 - `sync-worker-liveness.test.ts`
 - `service-url.test.ts`
 - `services-and-settings-coverage.test.ts`
@@ -72,6 +73,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `settings-ui-replacement-regression.test.ts`
 - `shared-sqlite-client.test.ts`
 - `source-connections.test.ts`
+- `source-provider-incomplete.test.ts`
 - `source-report-route.test.ts`
 - `source-title-writeback.test.ts`
 - `speaker-blank-lines.test.ts`

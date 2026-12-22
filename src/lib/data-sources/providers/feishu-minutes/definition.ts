@@ -263,6 +263,7 @@ function toSourceRecordingData(
             transcriptText: snapshot.transcriptText,
             summaryMarkdown: snapshot.summaryMarkdown,
             detailPayload: snapshot.detailPayload,
+            incomplete: snapshot.artifactsIncomplete,
         },
     };
 }

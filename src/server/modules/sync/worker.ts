@@ -35,6 +35,7 @@ class SyncWorker {
     private queuedTrigger = false;
     private readonly tickMs = Math.max(env.SYNC_WORKER_TICK_MS, 10000);
     private readonly transcriptionTickMs = TRANSCRIPTION_JOB_POLL_MS;
+    private readonly startedAt = new Date();
 
     private lastRunAt: number | null = null;
     private nextRunAt: number | null = null;
@@ -142,7 +143,9 @@ class SyncWorker {
                     summary: await syncDueUsers(startedAt, runnableSchedules),
                     searchSummary: externalSyncRunning
                         ? { processed: 0, succeeded: 0, failed: 0 }
-                        : await processPendingSearchIndexJobs(),
+                        : await processPendingSearchIndexJobs({
+                              workerStartedAt: this.startedAt,
+                          }),
                 }),
             );
             const blockingErrors = summary.results.flatMap(

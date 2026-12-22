@@ -9,6 +9,7 @@ import {
     or,
     sql,
 } from "drizzle-orm";
+import { nanoid } from "nanoid";
 import { db } from "@/db";
 import { isDeletedRecordingWriteError } from "@/db/deleted-recordings";
 import {
@@ -51,7 +52,18 @@ import {
     isStorageKeyInUse,
 } from "@/server/modules/recordings/delete-recording";
 import { replaceSourceArtifactSegmentsForArtifact } from "@/server/modules/search/indexer";
-import { enqueueTranscriptionJobs } from "@/server/modules/transcription/jobs";
+import {
+    claimImport,
+    findUnstoredArtifacts,
+    finishImport,
+    hasLocalTranscription,
+    IMPORT_COMPLETE,
+    isImportState,
+    markAudioReplacement,
+    newImportState,
+    queueIndexCheck,
+    writeRecordingWithJob,
+} from "./import-state";
 import { isPersistedSyncWorkerRunning } from "./worker-state";
 
 const SYNC_CONFIG = {
@@ -78,6 +90,8 @@ export function hasSyncResultProgress(result: SyncResult) {
 interface SyncContext {
     userId: string;
     autoTranscribe: boolean;
+    /** Null while the user never changed any setting. */
+    settingsUpdatedAt: Date | null;
 }
 
 export interface SyncSchedule {
@@ -210,17 +224,24 @@ function hasUsableSourceArtifacts(
     );
 }
 
-async function upsertSourceArtifacts(
-    recordingId: string,
-    userId: string,
-    provider: string,
-    artifacts: SourceArtifacts | null | undefined,
+async function writeTranscriptSegments(
+    artifact: typeof sourceArtifacts.$inferSelect,
 ) {
-    const rows = buildArtifactRows(recordingId, userId, provider, artifacts);
-    if (rows.length === 0) {
-        return;
-    }
+    await replaceSourceArtifactSegmentsForArtifact({
+        sourceArtifactId: artifact.id,
+        recordingId: artifact.recordingId,
+        userId: artifact.userId,
+        provider: artifact.provider,
+        artifactType: artifact.artifactType,
+        textContent: artifact.textContent,
+        markdownContent: artifact.markdownContent,
+        payload: artifact.payload,
+    });
+}
 
+async function writeSourceArtifacts(
+    rows: Array<typeof sourceArtifacts.$inferInsert>,
+) {
     for (const row of rows) {
         await db
             .insert(sourceArtifacts)
@@ -249,24 +270,15 @@ async function upsertSourceArtifacts(
             .from(sourceArtifacts)
             .where(
                 and(
-                    eq(sourceArtifacts.recordingId, recordingId),
-                    eq(sourceArtifacts.provider, provider),
+                    eq(sourceArtifacts.recordingId, row.recordingId),
+                    eq(sourceArtifacts.provider, row.provider),
                     eq(sourceArtifacts.artifactType, "official-transcript"),
                 ),
             )
             .limit(1);
 
         if (artifact) {
-            await replaceSourceArtifactSegmentsForArtifact({
-                sourceArtifactId: artifact.id,
-                recordingId,
-                userId,
-                provider,
-                artifactType: "official-transcript",
-                textContent: artifact.textContent,
-                markdownContent: artifact.markdownContent,
-                payload: artifact.payload,
-            });
+            await writeTranscriptSegments(artifact);
         }
     }
 }
@@ -283,6 +295,7 @@ async function resolveDownloadedAudio(
             downloadedAt: existingRecording?.downloadedAt ?? null,
             filesize:
                 sourceRecording.filesize ?? existingRecording?.filesize ?? 0,
+            isNew: false,
         };
     }
 
@@ -293,6 +306,7 @@ async function resolveDownloadedAudio(
             downloadedAt: existingRecording?.downloadedAt ?? null,
             filesize:
                 sourceRecording.filesize ?? existingRecording?.filesize ?? 0,
+            isNew: false,
         };
     }
 
@@ -333,9 +347,13 @@ async function resolveDownloadedAudio(
             downloadedAt: existingRecording?.downloadedAt ?? null,
             filesize:
                 sourceRecording.filesize ?? existingRecording?.filesize ?? 0,
+            isNew: false,
         };
     }
 
+    if (existingRecording?.storagePath === storageKey) {
+        await markAudioReplacement(existingRecording.id);
+    }
     await uploadArchivedRecordingAudio({
         storage,
         storageKey,
@@ -348,6 +366,7 @@ async function resolveDownloadedAudio(
         storagePath: storageKey,
         downloadedAt: new Date(),
         filesize: sourceRecording.filesize ?? audioBuffer.length,
+        isNew: true,
     };
 }
 
@@ -386,17 +405,93 @@ function sourceRecordingNeedsAudioBackfill(
     );
 }
 
+interface ProcessedRecording {
+    status: "new" | "updated" | "skipped" | "error";
+    recordingId?: string;
+    error?: string;
+    shouldQueueTranscription?: boolean;
+}
+
+/**
+ * Stores what an interrupted import left out. The recording itself did not
+ * change, so its row and its audio stay as they are.
+ *
+ * Recordings from before imports were tracked get the same check once. They may
+ * also have lost their transcription job, but so does it look when automatic
+ * transcription was off at the time. They are only queued with proof, because
+ * a transcription can cost money and sends the audio to a provider.
+ */
+async function resumeImport(
+    recording: typeof recordings.$inferSelect,
+    sourceRecording: SourceRecordingData,
+    context: SyncContext,
+): Promise<ProcessedRecording> {
+    const { sourceProvider, artifacts } = sourceRecording;
+    const state = recording.sourceImportState ?? null;
+    const rows = buildArtifactRows(
+        recording.id,
+        context.userId,
+        sourceProvider,
+        artifacts,
+    );
+    const incomplete = artifacts?.incomplete === true;
+    const unstored = await findUnstoredArtifacts({
+        recordingId: recording.id,
+        provider: sourceProvider,
+        state,
+        rows,
+        incomplete,
+    });
+    const hasUnstored =
+        unstored.rows.length > 0 || unstored.transcript !== null;
+    if (isImportState(state, "partial") && incomplete && !hasUnstored) {
+        return { status: "skipped" };
+    }
+
+    const autoTranscribeWasOn =
+        !context.settingsUpdatedAt ||
+        context.settingsUpdatedAt <= recording.createdAt;
+    const lostTranscription =
+        state === null &&
+        context.autoTranscribe &&
+        (unstored.provesInterruption || autoTranscribeWasOn) &&
+        canRecordingUsePrivateTranscribe({
+            sourceProvider,
+            hasAudio: recording.storagePath.trim().length > 0,
+        }) &&
+        !(await hasLocalTranscription(recording.id));
+
+    if (state === null && unstored.hasTranscript) {
+        await queueIndexCheck(context.userId);
+    }
+    const claim = await claimImport(
+        recording.id,
+        state,
+        lostTranscription
+            ? { userId: context.userId, recordingId: recording.id }
+            : null,
+    );
+    if (!claim) return { status: "skipped" };
+
+    await writeSourceArtifacts(unstored.rows);
+    if (unstored.transcript) {
+        await writeTranscriptSegments(unstored.transcript);
+    }
+    await finishImport(recording.id, claim.state, { incomplete });
+
+    return {
+        status: hasUnstored || claim.queued ? "updated" : "skipped",
+        recordingId: recording.id,
+        shouldQueueTranscription: claim.queued,
+    };
+}
+
 async function processSourceRecording(
     sourceRecording: SourceRecordingData,
     context: SyncContext,
     storage: Awaited<ReturnType<typeof createUserStorageProvider>>,
     options?: { force?: boolean },
-): Promise<{
-    status: "new" | "updated" | "skipped" | "error";
-    recordingId?: string;
-    error?: string;
-    shouldQueueTranscription?: boolean;
-}> {
+): Promise<ProcessedRecording> {
     try {
         const [existingRecording] = await db
             .select()
@@ -429,9 +524,24 @@ async function processSourceRecording(
                 existingRecording,
                 sourceRecording,
             ) &&
-            !sourceRecording.upstreamDeleted
+            !sourceRecording.upstreamDeleted &&
+            !(
+                isImportState(existingRecording.sourceImportState, "audio") &&
+                sourceRecording.audioDownload?.url
+            )
         ) {
-            return { status: "skipped" };
+            if (
+                existingRecording.sourceImportState === IMPORT_COMPLETE ||
+                // The file has to be downloaded again, which needs its URL.
+                isImportState(existingRecording.sourceImportState, "audio")
+            ) {
+                return { status: "skipped" };
+            }
+            return await resumeImport(
+                existingRecording,
+                sourceRecording,
+                context,
+            );
         }
 
         const downloaded = await resolveDownloadedAudio(
@@ -442,6 +552,18 @@ async function processSourceRecording(
         );
         const hasAudio = downloaded.storagePath.trim().length > 0;
         const now = new Date();
+        const previousState = existingRecording?.sourceImportState ?? null;
+        // Only a new download repairs a file that was cut off.
+        const isAudioBroken =
+            isImportState(previousState, "audio") && !downloaded.isNew;
+        // A manual re-pull does not count as the check that recordings from
+        // before import tracking still need.
+        const isUncheckedRepull = Boolean(
+            options?.force && existingRecording && previousState === null,
+        );
+        const importState = isUncheckedRepull
+            ? null
+            : newImportState(isAudioBroken ? "audio" : "pending");
 
         const recordValues = {
             userId: context.userId,
@@ -461,18 +583,32 @@ async function processSourceRecording(
             downloadedAt: downloaded.downloadedAt,
             upstreamTrashed: sourceRecording.upstreamTrashed ?? false,
             upstreamDeleted: sourceRecording.upstreamDeleted ?? false,
+            sourceImportState: importState,
             updatedAt: now,
         } satisfies Partial<typeof recordings.$inferInsert>;
 
+        const shouldQueueTranscription =
+            context.autoTranscribe &&
+            canRecordingUsePrivateTranscribe({
+                sourceProvider: sourceRecording.sourceProvider,
+                hasAudio,
+            });
+        const jobFor = (id: string) =>
+            shouldQueueTranscription
+                ? { userId: context.userId, recordingId: id }
+                : null;
         let recordingId: string;
         let status: "new" | "updated";
 
         if (existingRecording) {
-            const [updated] = await db
-                .update(recordings)
-                .set(recordValues)
-                .where(eq(recordings.id, existingRecording.id))
-                .returning({ id: recordings.id });
+            const { row: updated } = await writeRecordingWithJob(
+                db
+                    .update(recordings)
+                    .set(recordValues)
+                    .where(eq(recordings.id, existingRecording.id))
+                    .returning({ id: recordings.id }),
+                jobFor(existingRecording.id),
+            );
             if (!updated) {
                 // Deleted locally while this sync was running.
                 if (hasAudio) {
@@ -487,34 +623,43 @@ async function processSourceRecording(
             recordingId = existingRecording.id;
             status = "updated";
         } else {
-            const [inserted] = await db
-                .insert(recordings)
-                .values({
-                    ...recordValues,
-                    createdAt: now,
-                })
-                .returning({ id: recordings.id });
+            const id = nanoid();
+            const { row: inserted } = await writeRecordingWithJob(
+                db
+                    .insert(recordings)
+                    .values({
+                        ...recordValues,
+                        id,
+                        createdAt: now,
+                    })
+                    .returning({ id: recordings.id }),
+                jobFor(id),
+            );
             recordingId = inserted.id;
             status = "new";
         }
 
-        await upsertSourceArtifacts(
+        const artifactRows = buildArtifactRows(
             recordingId,
             context.userId,
             sourceRecording.sourceProvider,
             sourceRecording.artifacts,
         );
+        await writeSourceArtifacts(artifactRows);
 
-        return {
-            status,
-            recordingId,
-            shouldQueueTranscription:
-                context.autoTranscribe &&
-                canRecordingUsePrivateTranscribe({
-                    sourceProvider: sourceRecording.sourceProvider,
-                    hasAudio,
-                }),
-        };
+        if (importState && !isAudioBroken) {
+            // A normal import takes the answer as it is. One that makes up for
+            // an earlier one has to get everything.
+            const hasGaps =
+                existingRecording !== undefined &&
+                previousState !== IMPORT_COMPLETE &&
+                sourceRecording.artifacts?.incomplete === true;
+            await finishImport(recordingId, importState, {
+                incomplete: hasGaps,
+            });
+        }
+
+        return { status, recordingId, shouldQueueTranscription };
     } catch (error) {
         if (isDeletedRecordingWriteError(error)) {
             return { status: "skipped" };
@@ -850,7 +995,6 @@ async function syncProviderRecordings(
 
 export async function syncRecordingsForUser(
     userId: string,
-    options?: { awaitTranscriptionQueue?: boolean },
 ): Promise<SyncResult> {
     const result: SyncResult = {
         newRecordings: 0,
@@ -890,6 +1034,7 @@ export async function syncRecordingsForUser(
             autoTranscribe:
                 settings?.autoTranscribe ??
                 DEFAULT_TRANSCRIPTION_SETTINGS.autoTranscribe,
+            settingsUpdatedAt: settings?.updatedAt ?? null,
         };
 
         for (const connection of workerSyncConnections) {
@@ -934,29 +1079,9 @@ export async function syncRecordingsForUser(
             }
         }
 
-        const pendingIds = [...new Set(result.pendingTranscriptionIds)];
-        result.pendingTranscriptionIds = pendingIds;
-
-        if (context.autoTranscribe && pendingIds.length > 0) {
-            if (options?.awaitTranscriptionQueue) {
-                try {
-                    await enqueueTranscriptionJobs(userId, pendingIds);
-                } catch (error) {
-                    console.error(
-                        "Failed to enqueue background transcriptions:",
-                        summarizeSourceError(error),
-                    );
-                }
-            } else {
-                enqueueTranscriptionJobs(userId, pendingIds).catch((error) => {
-                    console.error(
-                        "Failed to enqueue background transcriptions:",
-                        summarizeSourceError(error),
-                    );
-                });
-            }
-        }
-
+        result.pendingTranscriptionIds = [
+            ...new Set(result.pendingTranscriptionIds),
+        ];
         return result;
     } catch (error) {
         console.error("Data source sync failed:", summarizeSourceError(error));
@@ -1192,7 +1317,7 @@ export async function repullSourceRecordingForUser(
 
     const result = await processSourceRecording(
         sourceRecording,
-        { userId, autoTranscribe: false },
+        { userId, autoTranscribe: false, settingsUpdatedAt: null },
         await createUserStorageProvider(userId),
         { force: true },
     );

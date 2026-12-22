@@ -9,6 +9,9 @@ vi.mock("@/db", () => ({
         insert: vi.fn(),
         update: vi.fn(),
     },
+    libraryDb: {
+        batch: (queries: unknown[]) => Promise.all(queries),
+    },
 }));
 
 vi.mock("@/lib/data-sources", () => ({
@@ -40,13 +43,14 @@ vi.mock("@/lib/storage/factory", () => ({
 }));
 
 vi.mock("@/server/modules/transcription/jobs", () => ({
-    enqueueTranscriptionJobs: vi.fn().mockResolvedValue({ queued: 0 }),
+    buildQueueTranscriptionQuery: vi.fn(async () => []),
 }));
 
 vi.mock("@/server/modules/search/indexer", () => ({
     replaceSourceArtifactSegmentsForArtifact: vi
         .fn()
         .mockResolvedValue(undefined),
+    runWithSqliteBusyRetry: (operation: () => Promise<unknown>) => operation(),
 }));
 
 import { db } from "@/db";
@@ -59,7 +63,7 @@ import {
     repullSourceRecordingForUser,
     SourceRepullError,
 } from "@/server/modules/sync/sync-recordings";
-import { enqueueTranscriptionJobs } from "@/server/modules/transcription/jobs";
+import { buildQueueTranscriptionQuery } from "@/server/modules/transcription/jobs";
 
 const USER_ID = "user-1";
 const RECORDING_ID = "rec-1";
@@ -210,6 +214,7 @@ describe("repullSourceRecordingForUser", () => {
                 limitSelect([
                     {
                         id: "artifact-1",
+                        recordingId: RECORDING_ID,
                         textContent: "Speaker 1: hello",
                         markdownContent: null,
                         payload: null,
@@ -259,7 +264,7 @@ describe("repullSourceRecordingForUser", () => {
                 recordingId: RECORDING_ID,
             }),
         );
-        expect(enqueueTranscriptionJobs).not.toHaveBeenCalled();
+        expect(buildQueueTranscriptionQuery).not.toHaveBeenCalled();
     });
 
     it("fails when persisting the re-pulled recording fails", async () => {

@@ -17,6 +17,9 @@ vi.mock("@/db", () => ({
         insert: vi.fn(),
         update: vi.fn(),
     },
+    libraryDb: {
+        batch: (queries: unknown[]) => Promise.all(queries),
+    },
 }));
 
 vi.mock("@/lib/data-sources", () => ({
@@ -56,7 +59,7 @@ vi.mock("@/lib/storage/factory", () => ({
 }));
 
 vi.mock("@/server/modules/transcription/jobs", () => ({
-    enqueueTranscriptionJobs: vi.fn().mockResolvedValue({ queued: 0 }),
+    buildQueueTranscriptionQuery: vi.fn(async () => []),
 }));
 
 vi.mock("@/lib/data-sources/utils", async () => {
@@ -78,7 +81,7 @@ import {
     getUserSyncSchedules,
     syncRecordingsForUser,
 } from "@/server/modules/sync/sync-recordings";
-import { enqueueTranscriptionJobs } from "@/server/modules/transcription/jobs";
+import { buildQueueTranscriptionQuery } from "@/server/modules/transcription/jobs";
 
 function mockWhereSelect(value: unknown) {
     return {
@@ -299,6 +302,7 @@ describe("Sync", () => {
                             {
                                 id: "rec-1",
                                 sourceVersion: "1000",
+                                sourceImportState: "complete",
                                 storagePath: "user-123/recordings/file.mp3",
                                 duration: 60000,
                                 startTime: new Date("2024-01-01T10:00:00Z"),
@@ -357,6 +361,7 @@ describe("Sync", () => {
                             {
                                 id: "rec-1",
                                 sourceVersion: "1000",
+                                sourceImportState: "complete",
                                 storagePath: "",
                                 downloadedAt: null,
                                 duration: 60000,
@@ -445,6 +450,7 @@ describe("Sync", () => {
                             {
                                 id: "rec-1",
                                 sourceVersion: "1000",
+                                sourceImportState: "complete",
                                 storagePath: "   \n  ",
                                 downloadedAt: null,
                                 duration: 60000,
@@ -519,6 +525,7 @@ describe("Sync", () => {
                             {
                                 id: "rec-1",
                                 sourceVersion: "1000",
+                                sourceImportState: "complete",
                                 storagePath: "user-123/plaud/existing.mp3",
                                 downloadedAt: new Date("2024-01-01T10:02:00Z"),
                                 duration: 60000,
@@ -578,6 +585,7 @@ describe("Sync", () => {
                             {
                                 id: "rec-1",
                                 sourceVersion: "1000",
+                                sourceImportState: "complete",
                                 storagePath: "",
                                 downloadedAt: null,
                                 duration: 60000,
@@ -634,6 +642,7 @@ describe("Sync", () => {
                             {
                                 id: "rec-1",
                                 sourceVersion: "1000",
+                                sourceImportState: "complete",
                                 storagePath: "",
                                 downloadedAt: null,
                                 duration: 60000,
@@ -699,6 +708,7 @@ describe("Sync", () => {
                             {
                                 id: "rec-1",
                                 sourceVersion: "1000",
+                                sourceImportState: "complete",
                                 storagePath: "",
                                 duration: 60000,
                                 startTime: new Date("2026-04-26T16:52:23Z"),
@@ -1288,15 +1298,13 @@ describe("Sync", () => {
             ]),
         });
 
-        const result = await syncRecordingsForUser(mockUserId, {
-            awaitTranscriptionQueue: true,
-        });
+        const result = await syncRecordingsForUser(mockUserId);
 
         expect(result.errors).toEqual([]);
         expect(result.newRecordings).toBe(1);
         expect(result.pendingTranscriptionIds).toEqual([]);
         expect(uploadFileMock).not.toHaveBeenCalled();
-        expect(enqueueTranscriptionJobs).not.toHaveBeenCalled();
+        expect(buildQueueTranscriptionQuery).not.toHaveBeenCalled();
         expect(recordingValues).toHaveBeenCalledWith(
             expect.objectContaining({
                 sourceProvider: "plaud",
@@ -1489,7 +1497,7 @@ describe("Sync", () => {
         expect(result.errors).toEqual([]);
         expect(result.newRecordings).toBe(1);
         expect(result.pendingTranscriptionIds).toEqual([]);
-        expect(enqueueTranscriptionJobs).not.toHaveBeenCalled();
+        expect(buildQueueTranscriptionQuery).not.toHaveBeenCalled();
         expect(downloadSourceAudioBufferMock).not.toHaveBeenCalled();
         expect(uploadFileMock).not.toHaveBeenCalled();
     });

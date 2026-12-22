@@ -56,6 +56,11 @@ export const recordings = sqliteTable(
         downloadedAt: timestampMs("downloaded_at"),
         upstreamTrashed: bool("upstream_trashed").notNull().default(false),
         upstreamDeleted: bool("upstream_deleted").notNull().default(false),
+        /**
+         * How far the last import got, see `sync/import-state.ts`. Null for
+         * recordings imported before this was tracked.
+         */
+        sourceImportState: text("source_import_state"),
         createdAt: timestampMs("created_at").notNull().defaultNow(),
         updatedAt: timestampMs("updated_at").notNull().defaultNow(),
     },

@@ -20,6 +20,7 @@ import {
 import {
     buildPendingSearchIndexJobsQuery,
     buildRecoverStaleSearchIndexJobsQuery,
+    buildResumeSearchIndexJobsQuery,
 } from "./queries";
 import { rebuildSearchIndexForUser } from "./rebuild";
 import { indexRecordingSpeakers } from "./recording-speakers";
@@ -27,6 +28,9 @@ import { indexRecordingSpeakers } from "./recording-speakers";
 // A job still "indexing" after this long belongs to a worker that died; without
 // recovery it would keep search in the indexing state forever.
 const STALE_INDEXING_JOB_MS = 15 * 60 * 1000;
+// A job from before this worker started was cut off with the previous one. The
+// margin keeps a previous worker that is still shutting down from losing it.
+const INTERRUPTED_INDEXING_JOB_MS = 60 * 1000;
 
 type SearchIndexAction = "upsert" | "delete" | "rebuild";
 type SearchIndexJobStatus = "pending" | "indexing" | "completed" | "failed";
@@ -47,7 +51,10 @@ type SearchIndexEntityRef = {
 };
 
 type SearchIndexJobProcessorDeps = {
-    recoverStaleJobs(input: { maxAttempts: number }): Promise<void>;
+    recoverStaleJobs(input: {
+        maxAttempts: number;
+        workerStartedAt?: Date;
+    }): Promise<void>;
     loadPendingJobs(input: { limit: number }): Promise<PendingSearchIndexJob[]>;
     markJobStarted(input: { jobId: string }): Promise<void>;
     markJobCompleted(input: { jobId: string }): Promise<void>;
@@ -210,8 +217,20 @@ async function upsertSearchEntity(input: SearchIndexEntityRef) {
 }
 
 const defaultDeps: SearchIndexJobProcessorDeps = {
-    async recoverStaleJobs({ maxAttempts }) {
+    async recoverStaleJobs({ maxAttempts, workerStartedAt }) {
         const now = new Date();
+        if (workerStartedAt) {
+            // Quitting the app is not a failed attempt.
+            await buildResumeSearchIndexJobsQuery({
+                startedBefore: new Date(
+                    Math.min(
+                        workerStartedAt.getTime(),
+                        now.getTime() - INTERRUPTED_INDEXING_JOB_MS,
+                    ),
+                ),
+                now,
+            });
+        }
         await buildRecoverStaleSearchIndexJobsQuery({
             startedBefore: new Date(now.getTime() - STALE_INDEXING_JOB_MS),
             maxAttempts,
@@ -335,11 +354,18 @@ export function createSearchIndexJobProcessor(
 ) {
     return {
         async processPending(
-            options: { limit?: number; maxAttempts?: number } = {},
+            options: {
+                limit?: number;
+                maxAttempts?: number;
+                workerStartedAt?: Date;
+            } = {},
         ) {
             const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
             const maxAttempts = Math.max(options.maxAttempts ?? 3, 1);
-            await deps.recoverStaleJobs({ maxAttempts });
+            await deps.recoverStaleJobs({
+                maxAttempts,
+                workerStartedAt: options.workerStartedAt,
+            });
             const jobs = await deps.loadPendingJobs({ limit });
             let succeeded = 0;
             let failed = 0;
@@ -394,6 +420,7 @@ export function createSearchIndexJobProcessor(
 export async function processPendingSearchIndexJobs(options?: {
     limit?: number;
     maxAttempts?: number;
+    workerStartedAt?: Date;
 }) {
     return createSearchIndexJobProcessor().processPending(options);
 }

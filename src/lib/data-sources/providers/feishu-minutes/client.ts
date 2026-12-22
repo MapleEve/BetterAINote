@@ -27,6 +27,8 @@ export interface FeishuMinutesRecordingSnapshot {
     audioExtension: string;
     transcriptText: string | null;
     summaryMarkdown: string | null;
+    /** A request failed, so the transcript, summary or detail may lack data. */
+    artifactsIncomplete: boolean;
     detailPayload: {
         meeting: Record<string, unknown>;
         recording: Record<string, unknown>;
@@ -211,6 +213,7 @@ export class FeishuMinutesClient {
                   artifacts: {},
                   transcriptText: null,
                   mediaUrl: null,
+                  incomplete: false,
               };
 
         const startTime =
@@ -258,6 +261,7 @@ export class FeishuMinutesClient {
             summaryMarkdown: normalizeFeishuText(
                 minuteArtifacts.artifacts.summary,
             ),
+            artifactsIncomplete: minuteArtifacts.incomplete,
             detailPayload: {
                 meeting: meetingDetail,
                 recording: recordingData,
@@ -269,6 +273,13 @@ export class FeishuMinutesClient {
     }
 
     private async fetchMinuteArtifacts(minuteToken: string) {
+        let incomplete = false;
+        const orElse =
+            <T>(value: T) =>
+            () => {
+                incomplete = true;
+                return value;
+            };
         const emptyRecord: Record<string, unknown> = {};
         const [minute, artifacts, transcriptText, mediaUrl] = await Promise.all(
             [
@@ -276,17 +287,17 @@ export class FeishuMinutesClient {
                     `/open-apis/minutes/v1/minutes/${encodeURIComponent(
                         minuteToken,
                     )}`,
-                ).catch(() => emptyRecord),
+                ).catch(orElse(emptyRecord)),
                 this.getJson(
                     `/open-apis/minutes/v1/minutes/${encodeURIComponent(
                         minuteToken,
                     )}/artifacts`,
-                ).catch(() => emptyRecord),
+                ).catch(orElse(emptyRecord)),
                 this.getText(
                     `/open-apis/minutes/v1/minutes/${encodeURIComponent(
                         minuteToken,
                     )}/transcript?need_speaker=true&need_timestamp=true&file_format=txt`,
-                ).catch(() => null),
+                ).catch(orElse(null)),
                 this.getJson(
                     `/open-apis/minutes/v1/minutes/${encodeURIComponent(
                         minuteToken,
@@ -302,6 +313,7 @@ export class FeishuMinutesClient {
             artifacts,
             transcriptText: normalizeFeishuText(transcriptText),
             mediaUrl,
+            incomplete,
         };
     }
 

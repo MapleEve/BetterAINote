@@ -222,7 +222,9 @@ export async function replaceSourceArtifactSegmentsForArtifact(params: {
             ? buildTranscriptSegmentRowsFromSourceArtifact(params)
             : [];
 
-    await Promise.all([
+    // One transaction, so a process that is killed here cannot leave the
+    // recording without its old and its new segments.
+    await transcriptsDb.batch([
         db
             .delete(sourceArtifactSegments)
             .where(
@@ -242,14 +244,13 @@ export async function replaceSourceArtifactSegmentsForArtifact(params: {
                     eq(transcriptSegments.transcriptOrigin, "source"),
                 ),
             ),
-    ]);
-
-    if (artifactRows.length > 0) {
-        await db.insert(sourceArtifactSegments).values(artifactRows);
-    }
-    if (transcriptRows.length > 0) {
-        await db.insert(transcriptSegments).values(transcriptRows);
-    }
+        ...(artifactRows.length > 0
+            ? [db.insert(sourceArtifactSegments).values(artifactRows)]
+            : []),
+        ...(transcriptRows.length > 0
+            ? [db.insert(transcriptSegments).values(transcriptRows)]
+            : []),
+    ] as unknown as Parameters<typeof transcriptsDb.batch>[0]);
 
     await enqueueSearchIndexJob({
         userId: params.userId,
