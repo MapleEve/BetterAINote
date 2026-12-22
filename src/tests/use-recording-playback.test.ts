@@ -315,9 +315,20 @@ vi.mock("sonner", () => ({
         error: toastError,
     },
 }));
+const pressKey = vi.hoisted(() => ({
+    handledElsewhere: false,
+    listener: null as ((event: unknown) => void) | null,
+}));
 vi.mock("@/lib/platform/browser-shell", () => ({
+    isBrowserKeyHandledElsewhere: () => pressKey.handledElsewhere,
     isEditableBrowserEventTarget: () => false,
-    subscribeToBrowserWindowEvent: () => () => {},
+    subscribeToBrowserWindowEvent: (
+        _name: string,
+        listener: (event: unknown) => void,
+    ) => {
+        pressKey.listener = listener;
+        return () => {};
+    },
     syncBrowserAudioElementSource: (audio: { src?: string }, src: string) => {
         audio.src = src;
     },
@@ -563,5 +574,139 @@ describe("useRecordingPlayback", () => {
             duration: 10_000,
             id: "recording-player-playback-error",
         });
+    });
+});
+
+describe("useRecordingPlayback local player state", () => {
+    type Playback = ReturnType<typeof useRecordingPlayback>;
+    type AudioStub = ReturnType<typeof createAudioElementStub>;
+
+    let audio: AudioStub | null;
+    let audioUrl: string;
+    let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+    let finishLoad: () => Promise<void>;
+
+    const player = () => hookHarness.getResult<Playback>();
+    const render = () =>
+        hookHarness.render(() => useRecordingPlayback({ audioUrl }), {
+            beforeEffects(playback) {
+                playback.audioRef.current =
+                    audio as unknown as HTMLAudioElement;
+            },
+        });
+    const act = (action: () => void) => {
+        action();
+        hookHarness.flush();
+    };
+    const press = (key: string) =>
+        act(() => pressKey.listener?.({ key, preventDefault() {} }));
+
+    beforeEach(() => {
+        hookHarness.reset();
+        __resetPlaybackSettingsStoreForTests();
+        pressKey.handledElsewhere = false;
+        audio = createAudioElementStub();
+        audio.volume = 1;
+        audioUrl = "https://example.com/first.mp3";
+        let resolveLoad: (response: Response) => void = () => {};
+        fetchMock = vi.fn<typeof fetch>((_input, init) =>
+            init?.method === "PUT"
+                ? Promise.resolve(new Response(null, { status: 200 }))
+                : new Promise((resolve) => {
+                      resolveLoad = resolve;
+                  }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        finishLoad = async () => {
+            resolveLoad(
+                Response.json({
+                    defaultPlaybackSpeed: 1.5,
+                    defaultVolume: 40,
+                    autoPlayNext: false,
+                }),
+            );
+            await ensurePlaybackSettingsLoaded();
+            hookHarness.flush();
+        };
+    });
+
+    afterEach(() => {
+        hookHarness.reset();
+        __resetPlaybackSettingsStoreForTests();
+        vi.unstubAllGlobals();
+    });
+
+    it("matches the shown volume and speed when the audio element mounts late or is replaced", async () => {
+        audio = null;
+        render();
+        await finishLoad();
+        expect(player().volume).toBe(40);
+
+        for (const url of ["first", "second"]) {
+            audio = createAudioElementStub();
+            audio.volume = 1;
+            audioUrl = `https://example.com/${url}.mp3`;
+            render();
+            expect(audio).toMatchObject({
+                volume: 0.4,
+                playbackRate: 1.5,
+                defaultPlaybackRate: 1.5,
+            });
+        }
+    });
+
+    it("keeps player changes local and returns to the saved defaults on a new mount", async () => {
+        render();
+        await finishLoad();
+        act(() => player().setVolume(20));
+        act(() => player().cyclePlaybackSpeed());
+        press("ArrowUp");
+        act(() => player().toggleMute());
+        expect(player().volume).toBe(0);
+        expect(player().playbackSpeedLabel).toBe("2.0×");
+        expect(
+            fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT"),
+        ).toEqual([]);
+
+        hookHarness.reset();
+        render();
+        hookHarness.flush();
+        expect(player().volume).toBe(40);
+        expect(player().playbackSpeedLabel).toBe("1.5×");
+    });
+
+    it("does not let late defaults undo a change already made in the player", async () => {
+        render();
+        act(() => player().setVolume(20));
+        await finishLoad();
+        expect(player().volume).toBe(20);
+        expect(player().playbackSpeedLabel).toBe("1.5×");
+    });
+
+    it("restores the volume from before the mute", async () => {
+        render();
+        await finishLoad();
+        act(() => player().setVolume(35));
+        act(() => player().toggleMute());
+        expect(audio?.volume).toBe(0);
+        act(() => player().toggleMute());
+        expect(player().volume).toBe(35);
+        expect(audio?.volume).toBe(0.35);
+    });
+
+    it("ignores shortcut keys that another control handled", async () => {
+        render();
+        await finishLoad();
+        pressKey.handledElsewhere = true;
+        for (const key of ["ArrowUp", "ArrowDown", "ArrowRight", " "]) {
+            press(key);
+        }
+        expect(player().volume).toBe(40);
+        expect(player().currentTime).toBe(0);
+        expect(audio?.play).not.toHaveBeenCalled();
+
+        pressKey.handledElsewhere = false;
+        press("ArrowUp");
+        expect(player().volume).toBe(45);
     });
 });

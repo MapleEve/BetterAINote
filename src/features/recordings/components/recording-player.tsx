@@ -147,6 +147,7 @@ export function RecordingPlayer({
         progress,
         seekToSliderValue,
         setVolume,
+        toggleMute,
         togglePlayPause,
         volume,
     } = useRecordingPlayback({
@@ -473,15 +474,19 @@ export function RecordingPlayer({
                         }}
                         onKeyDown={(event) => {
                             if (event.key === "ArrowLeft") {
+                                event.preventDefault();
                                 seekToPercent(progress - 5);
                             }
                             if (event.key === "ArrowRight") {
+                                event.preventDefault();
                                 seekToPercent(progress + 5);
                             }
                             if (event.key === "Home") {
+                                event.preventDefault();
                                 seekToPercent(0);
                             }
                             if (event.key === "End") {
+                                event.preventDefault();
                                 seekToPercent(100);
                             }
                         }}
@@ -611,11 +616,7 @@ export function RecordingPlayer({
                                         volumeMuted ? "muted" : "audible"
                                     }
                                     disabled={playbackDisabled}
-                                    onClick={() =>
-                                        setVolume(volumeMuted ? 70 : 0, {
-                                            persist: false,
-                                        })
-                                    }
+                                    onClick={toggleMute}
                                 >
                                     {volumeMuted ? (
                                         <VolumeX

@@ -44,8 +44,9 @@ type DashboardRecordingPlayerControlsProps = {
     onCyclePlaybackSpeed: () => void;
     onSeekBySeconds: (seconds: number) => void;
     onSeekToPercent: (percent: number) => void;
+    onToggleMute: () => void;
     onTogglePlayPause: () => void;
-    onVolumeChange: (volume: number, options?: { persist?: boolean }) => void;
+    onVolumeChange: (volume: number) => void;
     onVolumeOpenChange: (open: boolean) => void;
     playbackDisabled: boolean;
     playbackSpeedLabel: string;
@@ -107,15 +108,19 @@ function DashboardPlayerSeekSlider({
                 }}
                 onKeyDown={(event) => {
                     if (event.key === "ArrowLeft") {
+                        event.preventDefault();
                         onSeekToPercent(progress - 5);
                     }
                     if (event.key === "ArrowRight") {
+                        event.preventDefault();
                         onSeekToPercent(progress + 5);
                     }
                     if (event.key === "Home") {
+                        event.preventDefault();
                         onSeekToPercent(0);
                     }
                     if (event.key === "End") {
+                        event.preventDefault();
                         onSeekToPercent(100);
                     }
                 }}
@@ -134,6 +139,7 @@ export function DashboardRecordingPlayerControls({
     onCyclePlaybackSpeed,
     onSeekBySeconds,
     onSeekToPercent,
+    onToggleMute,
     onTogglePlayPause,
     onVolumeChange,
     onVolumeOpenChange,
@@ -360,11 +366,7 @@ export function DashboardRecordingPlayerControls({
                                 data-control="dashboard-player-volume-mute"
                                 data-state={volumeMuted ? "muted" : "audible"}
                                 disabled={playbackDisabled}
-                                onClick={() =>
-                                    onVolumeChange(volumeMuted ? 70 : 0, {
-                                        persist: false,
-                                    })
-                                }
+                                onClick={onToggleMute}
                             >
                                 {volumeMuted ? (
                                     <VolumeX

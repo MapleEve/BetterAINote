@@ -75,8 +75,7 @@ describe("recording player semantic regression", () => {
         expect(source).toContain("onValueChange={seekToSliderValue}");
         expect(source).toContain("onValueCommit={seekToSliderValue}");
         expect(source).toContain("onClick={cyclePlaybackSpeed}");
-        expect(source).toContain("setVolume(volumeMuted ? 70 : 0, {");
-        expect(source).toContain("persist: false,");
+        expect(source).toContain("onClick={toggleMute}");
         expect(source).toContain("setVolume(nextValue[0] ?? volume)");
         for (const key of ["ArrowLeft", "ArrowRight", "Home", "End"]) {
             expect(source).toContain(`event.key === "${key}"`);

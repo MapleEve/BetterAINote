@@ -33,7 +33,7 @@ describe("player tag chip", () => {
         expect(html).not.toContain("data-recording-tag-overflow");
     });
 
-    it("renders the SOT +N counter for extra tags and routes clicks to the trigger", () => {
+    it("renders the SOT +N counter for extra tags beside the open manager trigger", () => {
         const onClick = vi.fn();
         const html = renderChip({
             count: 3,

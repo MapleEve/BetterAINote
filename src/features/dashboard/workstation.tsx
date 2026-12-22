@@ -2788,6 +2788,7 @@ export function Workstation({
         progress,
         seekToSliderValue,
         setVolume,
+        toggleMute,
         togglePlayPause,
         volume,
     } = useRecordingPlayback({
@@ -7219,6 +7220,7 @@ export function Workstation({
                                         onSeekToPercent={
                                             seekDashboardPlayerToPercent
                                         }
+                                        onToggleMute={toggleMute}
                                         onTogglePlayPause={togglePlayPause}
                                         onVolumeChange={setVolume}
                                         onVolumeOpenChange={setVolumeOpen}

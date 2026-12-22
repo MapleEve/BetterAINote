@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { usePlaybackSettingsStore } from "@/features/settings/playback-settings-store";
 import {
+    isBrowserKeyHandledElsewhere,
     isEditableBrowserEventTarget,
     subscribeToBrowserWindowEvent,
     syncBrowserAudioElementSource,
@@ -40,6 +41,9 @@ export function useRecordingPlayback({
     const { hasLoaded, settings } = usePlaybackSettingsStore();
     const audioRef = useRef<HTMLAudioElement>(null);
     const isSeekingRef = useRef(false);
+    const hasAppliedDefaultsRef = useRef(false);
+    const changedByUserRef = useRef({ speed: false, volume: false });
+    const mutedFromVolumeRef = useRef<number | null>(null);
     const audioSrc = audioUrl ?? "";
 
     useEffect(() => {
@@ -47,8 +51,16 @@ export function useRecordingPlayback({
             return;
         }
 
-        setVolume(settings.defaultVolume);
-        setPlaybackSpeed(settings.defaultPlaybackSpeed);
+        // Defaults that arrive late must not undo a change already made here.
+        const isFirstLoad = !hasAppliedDefaultsRef.current;
+        hasAppliedDefaultsRef.current = true;
+        if (!isFirstLoad || !changedByUserRef.current.volume) {
+            mutedFromVolumeRef.current = null;
+            setVolume(settings.defaultVolume);
+        }
+        if (!isFirstLoad || !changedByUserRef.current.speed) {
+            setPlaybackSpeed(settings.defaultPlaybackSpeed);
+        }
         setAutoPlayNext(settings.autoPlayNext);
     }, [
         hasLoaded,
@@ -72,23 +84,45 @@ export function useRecordingPlayback({
         syncBrowserAudioElementSource(audio, audioSrc);
     }, [audioSrc]);
 
+    // Runs after every render because the audio element can mount later than
+    // the values it has to match.
     useEffect(() => {
         const audio = audioRef.current;
         if (!audio) {
             return;
         }
 
-        audio.volume = volume / 100;
+        if (audio.volume !== volume / 100) {
+            audio.volume = volume / 100;
+        }
+        // Loading a new source resets playbackRate to defaultPlaybackRate.
+        if (audio.defaultPlaybackRate !== playbackSpeed) {
+            audio.defaultPlaybackRate = playbackSpeed;
+        }
+        if (audio.playbackRate !== playbackSpeed) {
+            audio.playbackRate = playbackSpeed;
+        }
+    });
+
+    const changeVolume = useCallback(
+        (next: number | ((previous: number) => number)) => {
+            changedByUserRef.current.volume = true;
+            mutedFromVolumeRef.current = null;
+            setVolume(next);
+        },
+        [],
+    );
+
+    const toggleMute = useCallback(() => {
+        changedByUserRef.current.volume = true;
+        if (volume > 0) {
+            mutedFromVolumeRef.current = volume;
+            setVolume(0);
+            return;
+        }
+        setVolume(mutedFromVolumeRef.current ?? 70);
+        mutedFromVolumeRef.current = null;
     }, [volume]);
-
-    useEffect(() => {
-        const audio = audioRef.current;
-        if (!audio) {
-            return;
-        }
-
-        audio.playbackRate = playbackSpeed;
-    }, [playbackSpeed]);
 
     useEffect(() => {
         const audio = audioRef.current;
@@ -193,6 +227,7 @@ export function useRecordingPlayback({
         const nextIndex = (currentIndex + 1) % PLAYBACK_SPEED_OPTIONS.length;
         const nextSpeed = PLAYBACK_SPEED_OPTIONS[nextIndex] ?? 1.0;
 
+        changedByUserRef.current.speed = true;
         setPlaybackSpeed(nextSpeed);
 
         const audio = audioRef.current;
@@ -207,7 +242,10 @@ export function useRecordingPlayback({
         const removeKeydownListener = subscribeToBrowserWindowEvent(
             "keydown",
             (event) => {
-                if (isEditableBrowserEventTarget(event.target)) {
+                if (
+                    isEditableBrowserEventTarget(event.target) ||
+                    isBrowserKeyHandledElsewhere(event)
+                ) {
                     return;
                 }
 
@@ -242,12 +280,12 @@ export function useRecordingPlayback({
                     }
                     case "ArrowUp": {
                         event.preventDefault();
-                        setVolume((previous) => Math.min(100, previous + 5));
+                        changeVolume((previous) => Math.min(100, previous + 5));
                         break;
                     }
                     case "ArrowDown": {
                         event.preventDefault();
-                        setVolume((previous) => Math.max(0, previous - 5));
+                        changeVolume((previous) => Math.max(0, previous - 5));
                         break;
                     }
                 }
@@ -255,7 +293,7 @@ export function useRecordingPlayback({
         );
 
         return removeKeydownListener;
-    }, [currentTime, duration, togglePlayPause]);
+    }, [changeVolume, currentTime, duration, togglePlayPause]);
 
     const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
     const playbackSpeedLabel = `${
@@ -274,7 +312,8 @@ export function useRecordingPlayback({
         playbackSpeedLabel,
         progress,
         seekToSliderValue,
-        setVolume,
+        setVolume: changeVolume,
+        toggleMute,
         togglePlayPause,
         volume,
     };

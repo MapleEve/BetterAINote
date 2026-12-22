@@ -122,6 +122,7 @@ describe("recording player runtime interaction regression", () => {
             progress: 50,
             seekToSliderValue: vi.fn(),
             setVolume: vi.fn(),
+            toggleMute: vi.fn(),
             togglePlayPause: vi.fn(),
             volume: 70,
         };
@@ -178,9 +179,14 @@ describe("recording player runtime interaction regression", () => {
             className:
                 "size-[14px] border-0 bg-white shadow-[0_1px_4px_rgb(0_0_0_/_0.15),0_0_0_1px_var(--line-hairline)]",
         });
-        (progress?.props.onKeyDown as (event: { key: string }) => void)({
-            key: "End",
-        });
+        const preventDefault = vi.fn();
+        (
+            progress?.props.onKeyDown as (event: {
+                key: string;
+                preventDefault: () => void;
+            }) => void
+        )({ key: "End", preventDefault });
+        expect(preventDefault).toHaveBeenCalledOnce();
         expect(seekToSliderValue).toHaveBeenLastCalledWith([100]);
 
         const speed = findElement(
@@ -195,7 +201,7 @@ describe("recording player runtime interaction regression", () => {
             (props) => props["aria-label"] === "静音切换",
         );
         (mute?.props.onClick as () => void)();
-        expect(setVolume).toHaveBeenLastCalledWith(0);
+        expect(playbackState.value?.toggleMute).toHaveBeenCalledOnce();
 
         const volume = findElement(
             tree,
@@ -209,7 +215,9 @@ describe("recording player runtime interaction regression", () => {
         const tag = findElement(
             tree,
             (props) =>
-                props["aria-expanded"] === false && props.children != null,
+                props.trigger === true &&
+                props.state === "idle" &&
+                typeof props.onClick === "function",
         );
         (tag?.props.onClick as () => void)();
         expect(onToggleTagManager).toHaveBeenCalledOnce();

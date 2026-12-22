@@ -36,7 +36,7 @@ describe("dashboard recording player controls regression", () => {
             "onClick={onTogglePlayPause}",
             "onClick={() => onSeekBySeconds(5)}",
             "onClick={onCyclePlaybackSpeed}",
-            "onVolumeChange(volumeMuted ? 70 : 0)",
+            "onClick={onToggleMute}",
             "onVolumeChange(nextValue[0] ?? volume)",
             "disabled={playbackDisabled}",
             "tabIndex={disabled ? -1 : 0}",
