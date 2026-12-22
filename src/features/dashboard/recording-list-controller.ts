@@ -18,6 +18,7 @@ export type RecordingListTagFacet = {
 };
 
 export type RecordingListFacets = {
+    favorites: Record<RecordingListQueryInput["favorite"], number> | null;
     sources: Record<string, number> | null;
     timeline: Record<RecordingListTimelineFilter, number>;
     tags: {
@@ -121,7 +122,17 @@ export function adaptRecordingListFacets(
           )
         : null;
 
+    const rawFavorites = recordValue(raw.favorites);
+    const favorites = rawFavorites
+        ? {
+              all: finiteCount(rawFavorites.all) ?? 0,
+              tags: finiteCount(rawFavorites.tags) ?? 0,
+              transcribed: finiteCount(rawFavorites.transcribed) ?? 0,
+          }
+        : null;
+
     return {
+        favorites,
         sources,
         timeline: timelineCounts(raw.timeline),
         tags: {
