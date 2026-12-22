@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 export type SettingsSaveState = "idle" | "saving" | "saved" | "error";
 
 const SAVED_STATUS_MS = 2400;
-const NUMBER_COMMIT_DELAY_MS = 600;
+const NUMBER_COMMIT_DELAY_MS = 1000;
 
 /** Tracks one settings block; only the latest save decides what is shown. */
 export function useSettingsSave() {

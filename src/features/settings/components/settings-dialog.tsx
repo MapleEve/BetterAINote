@@ -196,6 +196,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
     const scrollBodyRef = React.useRef<HTMLDivElement | null>(null);
     const shouldFocusNavOnOpenRef = React.useRef(false);
     const busyFocusRef = React.useRef<HTMLElement | null>(null);
+    const contentFocusRef = React.useRef<HTMLElement | null>(null);
 
     const settingsUserName = t("settingsDialog.localDeployment");
     const settingsUserSubtitle = t("settingsDialog.singleUserSelfHosted");
@@ -372,12 +373,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
     React.useLayoutEffect(() => {
         if (props.open && isSettingsBusy) {
-            const focused = document.activeElement;
-            busyFocusRef.current =
-                focused instanceof HTMLElement &&
-                scrollBodyRef.current?.contains(focused)
-                    ? focused
-                    : null;
+            busyFocusRef.current = contentFocusRef.current;
             shouldFocusNavOnOpenRef.current = true;
         }
     }, [isSettingsBusy, props.open]);
@@ -413,6 +409,15 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 aria-label={t("settingsDialog.title")}
                 aria-busy={isSettingsBusy}
                 className="box-border flex h-[min(94svh,980px)] max-h-[calc(100svh_-_1rem)] w-[920px] max-w-[calc(100vw_-_40px)] flex-col gap-0 overflow-hidden border-border bg-card p-0 sm:max-w-[min(920px,calc(100vw_-_40px))] max-[899px]:w-[calc(100vw_-_32px)] max-[899px]:max-w-[calc(100vw_-_32px)] max-[639px]:top-0 max-[639px]:left-0 max-[639px]:h-[100svh] max-[639px]:max-h-[100svh] max-[639px]:w-full max-[639px]:max-w-none max-[639px]:translate-x-0 max-[639px]:translate-y-0 max-[639px]:rounded-none max-[639px]:border-0"
+                onFocusCapture={(event) => {
+                    const target = event.target as HTMLElement;
+                    if (scrollBodyRef.current?.contains(target)) {
+                        contentFocusRef.current = target;
+                    } else if (event.currentTarget.contains(target)) {
+                        contentFocusRef.current = null;
+                    }
+                    // Focus in a portaled menu still belongs to its trigger.
+                }}
                 onOpenAutoFocus={handleOpenAutoFocus}
                 onEscapeKeyDown={(event) => {
                     if (isSettingsBusy) {

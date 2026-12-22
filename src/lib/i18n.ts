@@ -417,6 +417,9 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             },
             page: {
                 navigation: "录音详情导航",
+                loadingTranscript: "正在加载转写结果",
+                loadingReview: "正在加载转写复核",
+                loadingSpeakers: "正在加载说话人复核",
                 recordings: "录音",
                 current: "当前录音",
                 opened: "已打开",
@@ -1294,6 +1297,9 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             },
             page: {
                 navigation: "Recording details navigation",
+                loadingTranscript: "Loading transcript",
+                loadingReview: "Loading transcript review",
+                loadingSpeakers: "Loading speaker review",
                 recordings: "Recordings",
                 current: "Current recording",
                 opened: "Open",

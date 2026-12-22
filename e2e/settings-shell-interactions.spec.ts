@@ -3519,11 +3519,15 @@ test("settings shell keeps six sections coherent in light and dark desktop table
 
                     const shell = settingsShell(page);
                     await expect(shell).toBeVisible();
-                    const expectedHeight = Math.min(
-                        frame.viewport.height * 0.94,
-                        980,
-                        frame.viewport.height - 16,
-                    );
+                    // Phones get the full screen instead of a floating dialog.
+                    const expectedHeight =
+                        frame.viewport.width < 640
+                            ? frame.viewport.height
+                            : Math.min(
+                                  frame.viewport.height * 0.94,
+                                  980,
+                                  frame.viewport.height - 16,
+                              );
                     await expect
                         .poll(() => settingsShellHeight(page))
                         .toBeCloseTo(expectedHeight, 0);
