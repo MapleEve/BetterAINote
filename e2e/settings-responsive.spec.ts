@@ -422,9 +422,11 @@ test("mobile Data Sources save holds busy state and persists through API, SQLite
     await save.click();
     await expect(detail).toHaveAttribute("aria-busy", "true");
     await expect(enableSync).toBeDisabled();
+    await expect(save).toBeDisabled();
+    await expect(save).toHaveAttribute("aria-busy", "true");
     await expect(
-        detail.getByRole("button", { name: "保存中", exact: true }),
-    ).toBeDisabled();
+        detail.getByRole("status").filter({ hasText: /^保存中$/ }).first(),
+    ).toBeVisible();
 
     releaseResponse();
     const response = await saveResponse;

@@ -411,7 +411,7 @@ test("Data Sources waits for the real locked core database and preserves failed 
             response.request().method() === "PUT",
     );
     const saveButton = plaudDetail.getByRole("button", {
-        name: /保存|保存中/,
+        name: /^(保存|保存中)$/,
     });
     const saveLock = await lockCoreDatabase();
     try {
