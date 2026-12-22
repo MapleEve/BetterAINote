@@ -1160,16 +1160,6 @@ function getUserDisplayName(user: WorkstationProps["user"]) {
     return user?.name?.trim() || user?.email?.split("@")[0] || "BetterAINote";
 }
 
-function hasTranscript(
-    recording: Recording,
-    transcriptions: Map<string, TranscriptionData>,
-) {
-    const transcription = transcriptions.get(recording.id);
-    return Boolean(
-        transcription?.hasTranscript || hasTranscriptContent(transcription),
-    );
-}
-
 function hasTranscriptContent(
     transcription: TranscriptionData | null | undefined,
 ) {
@@ -1530,6 +1520,8 @@ export function Workstation({
     const { favorite, listMode, selectedTagFilter } = dashboardFilterState;
     const [source, setSource] = useState<DashboardSourceFilter>("all");
     const [selectedId, setSelectedId] = useState(recordings[0]?.id ?? "");
+    const selectedIdRef = useRef(selectedId);
+    selectedIdRef.current = selectedId;
     const [requestedRecordingId, setRequestedRecordingId] = useState<
         string | null
     >(null);
@@ -1553,6 +1545,7 @@ export function Workstation({
     const [recordingListError, setRecordingListError] = useState(false);
     const recordingListPendingRef = useRef(false);
     const quietRecordingListReloadRef = useRef(false);
+    const loadedRecordingListQueryRef = useRef<string | null>(null);
     const [recordingListRequestVersion, setRecordingListRequestVersion] =
         useState(0);
     // Re-reads the page and its totals in place, without the loading skeleton.
@@ -1908,14 +1901,6 @@ export function Workstation({
         },
     });
     const syncFinishedAt = workerStatus?.lastFinishedAt?.getTime() ?? null;
-    const lastSyncSummary = workerStatus?.lastSummary;
-    const syncChangedLibrary = Boolean(
-        lastSyncSummary &&
-            lastSyncSummary.newRecordings +
-                lastSyncSummary.updatedRecordings +
-                lastSyncSummary.removedRecordings >
-                0,
-    );
     const observedSyncFinishedAtRef = useRef<number | null | undefined>(
         undefined,
     );
@@ -1926,16 +1911,11 @@ export function Workstation({
         if (
             previous !== undefined &&
             previous !== syncFinishedAt &&
-            syncChangedLibrary
+            syncFinishedAt !== null
         ) {
             reloadRecordingListQuietly();
         }
-    }, [
-        reloadRecordingListQuietly,
-        syncChangedLibrary,
-        syncFinishedAt,
-        workerStatus,
-    ]);
+    }, [reloadRecordingListQuietly, syncFinishedAt, workerStatus]);
     const syncSystemBannerKind = syncSystemBannerState(
         workerStatus?.lastErrorReason ?? lastSyncResult?.reason,
         workerStatus?.lastError ?? lastSyncResult?.error,
@@ -2044,10 +2024,17 @@ export function Workstation({
             timeline: timelineFilter,
         });
 
+        const listQuery = params.toString();
         const quiet =
             quietRecordingListReloadRef.current &&
-            !recordingListPendingRef.current;
+            !recordingListPendingRef.current &&
+            loadedRecordingListQueryRef.current === listQuery;
         quietRecordingListReloadRef.current = false;
+        loadedRecordingListQueryRef.current = listQuery;
+        // A quiet reload must not swap the open recording for another one.
+        const heldRecordingId =
+            quiet && !requestedRecordingId ? selectedIdRef.current : "";
+        if (heldRecordingId) params.set("anchorRecordingId", heldRecordingId);
         if (!quiet) {
             recordingListPendingRef.current = true;
             setRecordingListLoading(true);
@@ -2071,6 +2058,18 @@ export function Workstation({
                 const payload =
                     (await response.json()) as RecordingQueryResponse;
                 if (controller.signal.aborted) return;
+                if (
+                    heldRecordingId &&
+                    typeof payload.anchorPage === "number" &&
+                    payload.anchorPage !== listPage
+                ) {
+                    // It moved to another page: keep the rows, refresh totals.
+                    setRecordingPage({ ...payload.pagination, page: listPage });
+                    setRecordingFacets(
+                        adaptRecordingListFacets(payload.facets),
+                    );
+                    return;
+                }
                 const {
                     transcriptions: nextTranscriptions,
                     transcriptionJobs: nextJobs,

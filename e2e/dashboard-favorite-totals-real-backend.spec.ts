@@ -39,9 +39,17 @@ test("sidebar favorites show library totals across paging, filters, source, and 
     page,
 }) => {
     const fixture = await createRecordingListCompletionFixture();
+    let savedDisplay: {
+        itemsPerPage: number;
+        recordingListSortOrder: string;
+        uiLanguage: string;
+    } | null = null;
     try {
         await ensureSignedIn(page);
         const seed = await fixture.seed(await fixture.getUserId());
+        const saved = await page.request.get("/api/settings/display");
+        expect(saved.ok()).toBe(true);
+        savedDisplay = await saved.json();
         const display = await putJsonWithRetry(page, "/api/settings/display", {
             itemsPerPage: 10,
             recordingListSortOrder: "newest",
@@ -95,6 +103,15 @@ test("sidebar favorites show library totals across paging, filters, source, and 
         await page.reload({ waitUntil: "domcontentloaded" });
         await expectFavorites(page, { ...library, all: 23 });
     } finally {
+        if (savedDisplay) {
+            const { itemsPerPage, recordingListSortOrder, uiLanguage } =
+                savedDisplay;
+            await putJsonWithRetry(page, "/api/settings/display", {
+                itemsPerPage,
+                recordingListSortOrder,
+                uiLanguage,
+            });
+        }
         await fixture.dispose();
     }
 });
