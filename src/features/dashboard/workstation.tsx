@@ -1577,6 +1577,7 @@ export function Workstation({
     const tagFilterRef = useRef<HTMLDivElement | null>(null);
     const detailPanelRef = useRef<HTMLElement | null>(null);
     const detailBackRef = useRef<HTMLButtonElement | null>(null);
+    const detailWasSheetRef = useRef(false);
     const recordingRowRefs = useRef(new Map<string, HTMLButtonElement>());
     const restoreActivityFocusRef = useRef(false);
     const activityFocusRestoreTimerRefs = useRef<number[]>([]);
@@ -4182,6 +4183,7 @@ export function Workstation({
     useEffect(() => {
         if (!detailOpen || !detailMobileViewport) return;
 
+        detailWasSheetRef.current = true;
         const previousOverflow = document.body.style.overflow;
         document.body.style.overflow = "hidden";
         const focusFrame = window.requestAnimationFrame(() => {
@@ -4235,10 +4237,16 @@ export function Workstation({
     }, [detailMobileViewport, detailOpen]);
 
     useEffect(() => {
+        if (detailMobileViewport) return;
+        const wasSheet = detailWasSheetRef.current;
+        detailWasSheetRef.current = false;
+        // Widening the window hides the back button. The browser may already
+        // have dropped its focus to the body by now.
         if (
             detailOpen &&
-            !detailMobileViewport &&
-            document.activeElement === detailBackRef.current
+            wasSheet &&
+            (document.activeElement === detailBackRef.current ||
+                document.activeElement === document.body)
         ) {
             detailPanelRef.current?.focus({ preventScroll: true });
         }
