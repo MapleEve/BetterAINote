@@ -88,7 +88,7 @@ export function AccountMenu({
             <DropdownMenuContent
                 align="end"
                 sideOffset={6}
-                className="w-56"
+                className="w-56 rounded-xl border-border p-1.5"
                 data-menu="dashboard-account"
                 onCloseAutoFocus={(event) => {
                     if (!openingSettingsRef.current) return;
@@ -114,6 +114,7 @@ export function AccountMenu({
                 <DropdownMenuGroup>
                     <DropdownMenuItem
                         density="compact"
+                        className="text-[13px] font-medium focus:bg-muted focus:text-foreground"
                         data-control="dashboard-settings"
                         disabled={isSigningOut}
                         onSelect={() => {
@@ -127,6 +128,7 @@ export function AccountMenu({
                     {isAnonymous ? null : (
                         <DropdownMenuItem
                             density="compact"
+                            className="text-[13px] font-medium focus:bg-muted focus:text-foreground"
                             aria-busy={isSigningOut}
                             data-control="dashboard-sign-out"
                             disabled={isSigningOut}
