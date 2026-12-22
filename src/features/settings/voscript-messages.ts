@@ -11,6 +11,11 @@ import {
  * specific validation message and is shown as received.
  */
 const VOSCRIPT_MESSAGES: Record<string, { en: string; zh: string }> = {
+    // The browser's own message when BetterAINote itself cannot be reached.
+    "Failed to fetch": {
+        en: "BetterAINote could not be reached. Check that it is running.",
+        zh: "无法连接 BetterAINote，请确认服务正在运行。",
+    },
     "Failed to fetch VoScript settings": {
         en: "VoScript settings could not be loaded. Try again.",
         zh: "VoScript 设置加载失败，请重试。",

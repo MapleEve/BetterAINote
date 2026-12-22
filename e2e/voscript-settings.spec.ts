@@ -186,7 +186,7 @@ test("VoScript settings shows settings load failure and retries", async ({
 
     const section = settingsSection(page, "voscript");
     await expect(section).toHaveAttribute("aria-busy", "false");
-    await expect(section.getByText("加载失败")).toBeVisible();
+    await expect(section.getByText("加载失败", { exact: true })).toBeVisible();
     await expect(
         section.getByText("VoScript 设置加载失败，请重试。"),
     ).toBeVisible();

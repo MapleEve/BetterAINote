@@ -884,6 +884,14 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
         const profileId = url.pathname.split("/").pop();
         if (profileId && method === "PATCH") {
             const payload = request.postDataJSON();
+            if (payload.displayName === "E2E Speaker Rejected") {
+                await route.fulfill({
+                    contentType: "application/json",
+                    status: 409,
+                    body: JSON.stringify({ error: "名称已被使用" }),
+                });
+                return;
+            }
             if (payload.displayName === "E2E Speaker Renamed") {
                 await profilePatchBlocked;
             }
@@ -1072,6 +1080,16 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
     });
     await expect(speakerRenameButton).toBeFocused();
     await speakerRenameButton.click();
+    await page.keyboard.press("Escape");
+    await expect(speakerNameInput).toHaveCount(0);
+    await expect(section).toBeVisible();
+    await expect(speakerRenameButton).toBeFocused();
+    await speakerRenameButton.click();
+    await speakerNameInput.fill("E2E Speaker Rejected");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("名称已被使用")).toBeVisible();
+    await expect(speakerNameInput).toHaveValue("E2E Speaker Rejected");
+    await expect(speakerNameInput).toBeFocused();
     await speakerNameInput.fill("E2E Speaker Renamed");
     const speakerSaveButton = speakerRows.getByRole("button", {
         name: "保存",

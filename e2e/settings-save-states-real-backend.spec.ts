@@ -321,11 +321,16 @@ test("VoScript keeps the form after a locked save, then stores it without exposi
         await page.reload({ waitUntil: "domcontentloaded" });
         await expect(snr).toHaveValue("12.5");
         await snr.fill("");
+        // Blank falls back to the default instead of lifting the job limit.
+        await panel.locator("#voscript-max-inflight-jobs").fill("");
         await runtime.getByRole("button", { name: "保存转录运行参数" }).click();
         await expect(runtime.getByRole("status")).toHaveText("已保存");
         await page.reload({ waitUntil: "domcontentloaded" });
         await expect(panel).toHaveAttribute("aria-busy", "false");
         await expect(snr).toHaveValue("");
+        await expect(
+            panel.locator("#voscript-max-inflight-jobs"),
+        ).toHaveValue("1");
         expect(await page.content()).not.toContain(apiKey);
     } finally {
         await resetVoScript();

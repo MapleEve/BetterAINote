@@ -22,6 +22,7 @@ import { SettingsSectionSkeleton } from "@/features/settings/components/settings
 import { localizeVoScriptMessage } from "@/features/settings/voscript-messages";
 import { useVoScriptSettingsStore } from "@/features/settings/voscript-settings-store";
 import { cn } from "@/lib/utils";
+import { PUBLIC_VOICEPRINT_AUTH_ERROR } from "@/lib/voice-transcribe/public-errors";
 import type {
     VoScriptDenoiseModel,
     VoScriptSettings,
@@ -305,10 +306,11 @@ function VoScriptSettingsForm({
                     toInteger(params.noRepeatNgram),
                     20,
                 ),
-                privateTranscriptionMaxInflightJobs: Math.min(
-                    toInteger(params.maxInflightJobs),
-                    20,
-                ),
+                // Blank means the default of one job; only a typed 0 is unlimited.
+                privateTranscriptionMaxInflightJobs:
+                    params.maxInflightJobs.trim()
+                        ? Math.min(toInteger(params.maxInflightJobs), 20)
+                        : 1,
             }).then(() => setParamsDraft({})),
         );
     };
@@ -351,10 +353,21 @@ function VoScriptSettingsForm({
         }
     };
 
+    const testedWithoutKey =
+        hasStoredApiKey &&
+        !isClearingApiKey &&
+        !apiKey.trim() &&
+        baseUrl.trim() !== settings.privateTranscriptionBaseUrl;
     const testError =
-        connectionTest.status === "error"
-            ? localizeVoScriptMessage(connectionTest.message, isZh)
-            : null;
+        connectionTest.status !== "error"
+            ? null
+            : // The stored key is never sent to an address it was not saved for.
+              testedWithoutKey &&
+                connectionTest.message === PUBLIC_VOICEPRINT_AUTH_ERROR
+              ? isZh
+                  ? "测试新地址时不会带上已存储的 key。请输入 API key 再测试，或保存后再测试。"
+                  : "The stored key is not sent to a new address. Enter the API key to test it, or save first."
+              : localizeVoScriptMessage(connectionTest.message, isZh);
     const showBanner =
         testError !== null ||
         !settings.privateTranscriptionBaseUrl ||

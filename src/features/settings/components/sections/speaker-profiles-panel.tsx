@@ -224,6 +224,7 @@ function RegistryError({
 function RegistryRow({
     busy,
     detail,
+    disabled,
     inputId,
     labels,
     linked,
@@ -234,6 +235,8 @@ function RegistryRow({
 }: {
     busy: boolean;
     detail: string;
+    /** Another row of the same list is being saved. */
+    disabled: boolean;
     inputId: string;
     labels: {
         cancel: string;
@@ -259,16 +262,34 @@ function RegistryRow({
 
     useEffect(() => {
         if (isEditing) {
+            // Saving disables the field, so a failed save hands focus back.
+            if (busy) return;
             inputRef.current?.focus();
-            inputRef.current?.select();
+            if (!wasEditingRef.current) inputRef.current?.select();
         } else if (wasEditingRef.current) {
             renameRef.current?.focus();
         }
         wasEditingRef.current = isEditing;
+    }, [busy, isEditing]);
+
+    // The settings dialog closes on Escape, which would drop every draft.
+    useEffect(() => {
+        if (!isEditing) return;
+        const cancelOnEscape = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || event.target !== inputRef.current) {
+                return;
+            }
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            setDraft(null);
+        };
+        window.addEventListener("keydown", cancelOnEscape, true);
+        return () =>
+            window.removeEventListener("keydown", cancelOnEscape, true);
     }, [isEditing]);
 
     const save = async () => {
-        if (draft === null) return;
+        if (draft === null || disabled || busy) return;
         if (await onRename(draft)) setDraft(null);
     };
 
@@ -345,7 +366,7 @@ function RegistryRow({
                     <>
                         <SettingsActionButton
                             aria-busy={busy}
-                            disabled={busy || !draft.trim()}
+                            disabled={disabled || busy || !draft.trim()}
                             onClick={() => void save()}
                             variant="default"
                         >
@@ -366,14 +387,14 @@ function RegistryRow({
                         <SettingsActionButton
                             ref={renameRef}
                             aria-label={labels.renameName}
-                            disabled={busy}
+                            disabled={disabled || busy}
                             onClick={() => setDraft(name)}
                         >
                             {labels.rename}
                         </SettingsActionButton>
                         <SettingsActionButton
                             aria-label={labels.deleteName}
-                            disabled={busy}
+                            disabled={disabled || busy}
                             onClick={onDelete}
                         >
                             {labels.delete}
@@ -502,6 +523,7 @@ export function SpeakerProfilesPanel({
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: A saved connection changes which service answers, so its voiceprints are read again.
     useEffect(() => {
+        setVoiceprints([]);
         void refreshVoiceprints();
     }, [connectionRevision, refreshVoiceprints]);
 
@@ -1049,6 +1071,7 @@ export function SpeakerProfilesPanel({
                                 key={profile.id}
                                 busy={localSavingId === profile.id}
                                 detail={describeProfile(profile)}
+                                disabled={localSavingId !== null}
                                 inputId={`speaker-profile-${profile.id}-name`}
                                 labels={{
                                     ...rowLabels,
@@ -1146,6 +1169,7 @@ export function SpeakerProfilesPanel({
                                     key={voiceprint.id}
                                     busy={voiceprintSavingId === voiceprint.id}
                                     detail={describeVoiceprint(voiceprint)}
+                                    disabled={voiceprintSavingId !== null}
                                     inputId={`voiceprint-${voiceprint.id}`}
                                     labels={{
                                         ...rowLabels,
