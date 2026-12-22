@@ -192,6 +192,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                 };
                 setSpeakerName(saved.name);
                 setSpeakerVoiceprint(saved.voiceprint);
+                setVoiceprintEdited(false);
                 setSavedSpeaker(saved);
                 setSpeakerState("saved");
             }
@@ -402,6 +403,10 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
         }
     };
 
+    // The saved voice profile belongs to the saved name only.
+    const knownVoiceprint = (name: string) =>
+        savedSpeaker?.name === name.trim() ? savedSpeaker.voiceprint : "";
+
     const editSpeaker = (name: string, voiceprint: string, edited: boolean) => {
         setSpeakerName(name);
         setSpeakerVoiceprint(voiceprint);
@@ -427,9 +432,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
             editSpeaker(name, speakerVoiceprint, true);
             return;
         }
-        // The saved voice profile belongs to the saved name only.
-        const isSavedName = savedSpeaker?.name === name.trim();
-        editSpeaker(name, isSavedName ? savedSpeaker.voiceprint : "", false);
+        editSpeaker(name, knownVoiceprint(name), false);
     };
 
     const continueFromSpeakers = async (skip: boolean) => {
@@ -680,7 +683,14 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                 onSkip={() => void continueFromSpeakers(true)}
                                 setSpeakerName={renameSpeaker}
                                 setSpeakerVoiceprint={(value) =>
-                                    editSpeaker(speakerName, value, true)
+                                    editSpeaker(
+                                        speakerName,
+                                        value,
+                                        // Judged against the name it is typed
+                                        // for, so undoing it is no edit.
+                                        value.trim() !==
+                                            knownVoiceprint(speakerName),
+                                    )
                                 }
                                 speakerName={speakerName}
                                 speakerState={speakerState}

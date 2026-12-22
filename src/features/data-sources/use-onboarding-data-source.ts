@@ -184,30 +184,36 @@ export function useOnboardingDataSource({
         [provider, updateDraft],
     );
 
+    // Only the fields of the chosen sign-in method: what was typed for another
+    // method stays in the draft but is neither shown nor saved.
+    const getSecretFields = useCallback(
+        (target: SourceProvider) =>
+            getProviderFormFields(
+                buildOnboardingSourceState(target, drafts[target]),
+                { [target]: drafts[target].secrets },
+                language,
+                "onboarding",
+            ).filter((field) => field.target === "secret"),
+        [drafts, language],
+    );
     // Saved credentials are cleared from the draft, so anything left is new.
     const unsavedProviders = useMemo(
         () =>
             DATA_SOURCE_PROVIDERS.filter((item) =>
-                Object.values(drafts[item].secrets).some((value) =>
-                    value.trim(),
+                getSecretFields(item).some((field) =>
+                    String(field.value).trim(),
                 ),
             ),
-        [drafts],
+        [getSecretFields],
     );
 
     const connectSource = useCallback(
         async (target: SourceProvider = provider) => {
             const draft = drafts[target];
             const state = buildOnboardingSourceState(target, draft);
-            const secrets = { [target]: draft.secrets };
-            const missingSecret = getProviderFormFields(
-                state,
-                secrets,
-                language,
-                "onboarding",
-            ).find(
-                (field) =>
-                    field.target === "secret" && !String(field.value).trim(),
+            const secretFields = getSecretFields(target);
+            const missingSecret = secretFields.find(
+                (field) => !field.optional && !String(field.value).trim(),
             );
 
             if (missingSecret) {
@@ -221,7 +227,7 @@ export function useOnboardingDataSource({
 
             const payload = buildDataSourceSavePayload(
                 state,
-                secrets,
+                { [target]: draft.secrets },
                 language,
             );
 
@@ -238,9 +244,12 @@ export function useOnboardingDataSource({
                 // Saved credentials must not be sent again by a later step.
                 updateDraft(target, (current) => ({
                     ...current,
-                    secrets: Object.fromEntries(
-                        Object.keys(current.secrets).map((key) => [key, ""]),
-                    ),
+                    secrets: {
+                        ...current.secrets,
+                        ...Object.fromEntries(
+                            secretFields.map((field) => [field.key, ""]),
+                        ),
+                    },
                 }));
                 setConnectedProviders((current) =>
                     current.includes(target) ? current : [...current, target],
@@ -261,7 +270,15 @@ export function useOnboardingDataSource({
                 setIsSaving(false);
             }
         },
-        [drafts, endpoint, isZh, language, provider, updateDraft],
+        [
+            drafts,
+            endpoint,
+            getSecretFields,
+            isZh,
+            language,
+            provider,
+            updateDraft,
+        ],
     );
 
     return {

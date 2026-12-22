@@ -3278,3 +3278,217 @@ test("login only calls a link expired when the link was the problem", async ({
     await page.goto("/login?error=failed_to_create_session");
     await expect(alert).toHaveText("登录失败，请重试");
 });
+
+const SEEDED_VOICEPRINTS = { 林梅: "voiceprint-lin", 王安: "voiceprint-wang" };
+
+/** Opens the speaker step with 林梅 as the restored speaker. */
+async function openSpeakersWithSavedProfiles(page: Page) {
+    await resetAuthUsers();
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await resetOnboardingBackendPersistenceState(userId);
+    await seedConnectedDingTalk(page, userId);
+    const create = async (displayName: "林梅" | "王安") => {
+        const response = await page.request.post("/api/speakers/profiles", {
+            data: {
+                displayName,
+                voiceprintRef: SEEDED_VOICEPRINTS[displayName],
+            },
+        });
+        expect(response.ok()).toBe(true);
+    };
+    // The first profile is the restored one, so add 王安 after loading.
+    await create("林梅");
+    await gotoOnboardingPage(page);
+    await expectOnboardingState(page, "finish");
+    await create("王安");
+    await onboardingStep(page, "speakers").click();
+    await expectOnboardingState(page, "speakers");
+    const name = sotControl(page, "speaker-name");
+    const voiceprint = sotControl(page, "speaker-voiceprint");
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue("林梅");
+    await expect(voiceprint).toHaveValue(SEEDED_VOICEPRINTS.林梅);
+    return { name, voiceprint };
+}
+
+async function saveSpeakerAndReadVoiceprints(page: Page) {
+    await page.getByRole("button", { exact: true, name: "保存并继续" }).click();
+    await expectOnboardingState(page, "finish");
+    const response = await page.request.get("/api/speakers/profiles");
+    const { profiles } = (await response.json()) as {
+        profiles: Array<{ displayName: string; voiceprintRef: string | null }>;
+    };
+    return Object.fromEntries(
+        profiles.map((item) => [item.displayName, item.voiceprintRef]),
+    );
+}
+
+for (const scenario of [
+    {
+        title: "an undone edit does not follow to a new name",
+        edits: ["voiceprint-typo", "voiceprint-lin"],
+        name: "陈一",
+        expected: { ...SEEDED_VOICEPRINTS, 陈一: null },
+    },
+    {
+        title: "a cleared field does not clear another speaker",
+        edits: [""],
+        name: "王安",
+        expected: SEEDED_VOICEPRINTS,
+    },
+    {
+        title: "a newly typed reference follows to a new name",
+        edits: ["voiceprint-new"],
+        name: "陈一",
+        expected: { ...SEEDED_VOICEPRINTS, 陈一: "voiceprint-new" },
+    },
+    {
+        title: "clearing and saving still clears",
+        edits: [""],
+        name: null,
+        expected: { ...SEEDED_VOICEPRINTS, 林梅: null },
+    },
+] as const) {
+    test(`onboarding voice profile edits: ${scenario.title}`, async ({
+        page,
+    }) => {
+        const { name, voiceprint } = await openSpeakersWithSavedProfiles(page);
+        for (const value of scenario.edits) await voiceprint.fill(value);
+        if (scenario.name) await name.fill(scenario.name);
+        expect(await saveSpeakerAndReadVoiceprints(page)).toEqual(
+            scenario.expected,
+        );
+    });
+}
+
+test("onboarding voice profile edits: typing and emptying under another speaker's name changes nothing", async ({
+    page,
+}) => {
+    const { name, voiceprint } = await openSpeakersWithSavedProfiles(page);
+    await name.fill("陈一");
+    await expect(voiceprint).toHaveValue("");
+    await name.fill("林梅");
+    await expect(voiceprint).toHaveValue(SEEDED_VOICEPRINTS.林梅);
+
+    await name.fill("王安");
+    await voiceprint.fill("oops");
+    await voiceprint.fill("");
+    expect(await saveSpeakerAndReadVoiceprints(page)).toEqual(
+        SEEDED_VOICEPRINTS,
+    );
+});
+
+test("onboarding resets the voice profile edit when a failed load is retried", async ({
+    page,
+}) => {
+    await openSpeakersWithSavedProfiles(page);
+    const name = sotControl(page, "speaker-name");
+    const voiceprint = sotControl(page, "speaker-voiceprint");
+    const retry = page.getByRole("button", { exact: true, name: "重试" });
+    await withCoreClient(async (client) => {
+        await client.execute(
+            "ALTER TABLE source_connections RENAME TO source_connections_e2e",
+        );
+        try {
+            await gotoOnboardingPage(page);
+            await expect(retry).toBeVisible();
+            await onboardingStep(page, "speakers").click();
+            await voiceprint.fill("typed-before-retry");
+        } finally {
+            await client.execute(
+                "ALTER TABLE source_connections_e2e RENAME TO source_connections",
+            );
+        }
+    });
+    await retry.click();
+    await expect(retry).toHaveCount(0);
+    await expectOnboardingState(page, "finish");
+    await onboardingStep(page, "speakers").click();
+    await expect(name).toBeFocused();
+    await expect(voiceprint).not.toHaveValue("typed-before-retry");
+    await name.fill("陈一");
+    expect(await saveSpeakerAndReadVoiceprints(page)).toEqual({
+        ...SEEDED_VOICEPRINTS,
+        陈一: null,
+    });
+});
+
+test("onboarding saves only the visible Feishu sign-in method and lets optional fields stay empty", async ({
+    page,
+}) => {
+    await resetAuthUsers();
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await resetOnboardingBackendPersistenceState(userId);
+    await seedConnectedDingTalk(page, userId);
+    const saves: Array<Record<string, unknown>> = [];
+    page.on("request", (request) => {
+        if (
+            new URL(request.url()).pathname === "/api/data-sources" &&
+            request.method() === "PUT"
+        ) {
+            saves.push(request.postDataJSON().secrets);
+        }
+    });
+    const openSource = async () => {
+        await onboardingStep(page, "source").click();
+        await expectOnboardingState(page, "source");
+    };
+    const next = page.getByRole("button", { exact: true, name: "下一步" });
+    const error = page.locator("#onboarding-finish-error");
+    const method = (name: RegExp) => page.getByRole("radio", { name });
+    const token = page.locator("#source-secret");
+    const cookie = page.locator("#source-web-cookie");
+    const extra = page.locator("#source-web-token");
+
+    await gotoOnboardingPage(page);
+    await expect(onboardingStep(page, "source")).toBeEnabled();
+    await openSource();
+    await onboardingProvider(page, "飞书妙记").click();
+    await method(/开放平台授权/).click();
+    await token.fill("fake-feishu-token");
+    await method(/网页登录信息/).click();
+    await expect(cookie).toHaveValue("");
+
+    // Hidden credentials are kept, but do not block finishing.
+    await method(/开放平台授权/).click();
+    await expect(token).toHaveValue("fake-feishu-token");
+    await method(/网页登录信息/).click();
+    await onboardingStep(page, "finish").click();
+    await expect(sotList(page, "finish-summary")).not.toContainText("待保存");
+
+    // A required field still blocks; the optional one does not.
+    await openSource();
+    await expect(page.getByText("补充校验信息（可选）")).toBeVisible();
+    await extra.fill("only-the-optional-field");
+    await next.click();
+    await expect(error).toContainText("来源连接失败");
+    expect(saves).toEqual([]);
+    await extra.fill("");
+    await cookie.fill("fake-web-session");
+    await next.click();
+    await expect.poll(() => saves).toEqual([
+        { webCookie: "fake-web-session", webToken: "" },
+    ]);
+});
+
+test("onboarding finishes with credentials left under another sign-in method", async ({
+    page,
+}) => {
+    await resetAuthUsers();
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await resetOnboardingBackendPersistenceState(userId);
+    await seedConnectedDingTalk(page, userId);
+    await gotoOnboardingPage(page);
+    await expect(onboardingStep(page, "source")).toBeEnabled();
+    await onboardingStep(page, "source").click();
+    await onboardingProvider(page, "飞书妙记").click();
+    await page.getByRole("radio", { name: /开放平台授权/ }).click();
+    await page.locator("#source-secret").fill("fake-feishu-token");
+    await page.getByRole("radio", { name: /网页登录信息/ }).click();
+    await onboardingStep(page, "finish").click();
+    await sotControl(page, "save-enter").click();
+    await expect(page).toHaveURL(/\/dashboard/);
+});

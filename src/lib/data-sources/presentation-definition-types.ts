@@ -58,6 +58,8 @@ export interface DataSourceFormField {
     className?: string;
     options?: DataSourceFieldOption[];
     readOnly?: boolean;
+    /** May stay empty; drives both the label suffix and the save check. */
+    optional?: boolean;
 }
 
 export interface SourceCapabilityDisplayItem {
