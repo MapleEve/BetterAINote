@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     LIBRARY_SEARCH_DEBOUNCE_MS,
+    LIBRARY_SEARCH_INDEXING_MAX_FAILURES,
     LIBRARY_SEARCH_INDEXING_POLL_MS,
     type LibrarySearchOutcome,
     startLibrarySearch,
@@ -108,6 +109,43 @@ describe("library search request", () => {
             new Set(["/api/search?q=Alpha&limit=8&type=tag"]),
         );
         expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it("keeps following a rebuild that briefly locks the database", async () => {
+        const locked = () => new Response("{}", { status: 500 });
+        fetchMock
+            .mockResolvedValueOnce(Response.json(indexing(0)))
+            .mockResolvedValueOnce(locked())
+            .mockResolvedValueOnce(locked())
+            .mockResolvedValueOnce(Response.json({ results: [RESULT] }));
+        search("Alpha");
+        await vi.advanceTimersByTimeAsync(
+            LIBRARY_SEARCH_DEBOUNCE_MS + 4 * LIBRARY_SEARCH_INDEXING_POLL_MS,
+        );
+
+        expect(outcomes.map((outcome) => outcome.status)).toEqual([
+            "indexing",
+            "results",
+        ]);
+    });
+
+    it("reports an error once polling keeps failing", async () => {
+        fetchMock.mockResolvedValueOnce(Response.json(indexing(0)));
+        fetchMock.mockImplementation(
+            async () => new Response("{}", { status: 500 }),
+        );
+        search("Alpha");
+        await vi.advanceTimersByTimeAsync(
+            LIBRARY_SEARCH_DEBOUNCE_MS + 20 * LIBRARY_SEARCH_INDEXING_POLL_MS,
+        );
+
+        expect(outcomes.map((outcome) => outcome.status)).toEqual([
+            "indexing",
+            "error",
+        ]);
+        expect(fetchMock).toHaveBeenCalledTimes(
+            2 + LIBRARY_SEARCH_INDEXING_MAX_FAILURES,
+        );
     });
 
     it("stops polling when cancelled", async () => {

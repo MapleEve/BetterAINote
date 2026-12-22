@@ -26,11 +26,13 @@ export type LibrarySearchOutcome =
 
 export const LIBRARY_SEARCH_DEBOUNCE_MS = 180;
 export const LIBRARY_SEARCH_INDEXING_POLL_MS = 2000;
+export const LIBRARY_SEARCH_INDEXING_MAX_FAILURES = 5;
 
 /**
  * Runs one debounced search. While the server reports an index rebuild, the
- * same search repeats until it returns results. Calling the returned function
- * cancels the pending request and the polling; no update follows it.
+ * same search repeats until it returns results. The rebuild can lock the
+ * database, so a few failed polls in a row do not end it. Calling the returned
+ * function cancels the pending request and the polling; no update follows it.
  */
 export function startLibrarySearch(input: {
     query: string;
@@ -40,6 +42,7 @@ export function startLibrarySearch(input: {
     const params = new URLSearchParams({ q: input.query, limit: "8" });
     if (input.scope !== "all") params.set("type", input.scope);
     const controller = new AbortController();
+    let toleratedFailures = 0;
 
     async function load(): Promise<LibrarySearchOutcome> {
         try {
@@ -62,10 +65,15 @@ export function startLibrarySearch(input: {
     async function run() {
         const outcome = await load();
         if (controller.signal.aborted) return;
+        const retry = outcome.status === "error" && toleratedFailures > 0;
         if (outcome.status === "indexing") {
+            toleratedFailures = LIBRARY_SEARCH_INDEXING_MAX_FAILURES;
+        }
+        if (retry) toleratedFailures -= 1;
+        if (retry || outcome.status === "indexing") {
             timer = setTimeout(run, LIBRARY_SEARCH_INDEXING_POLL_MS);
         }
-        input.onUpdate(outcome);
+        if (!retry) input.onUpdate(outcome);
     }
 
     let timer = setTimeout(run, LIBRARY_SEARCH_DEBOUNCE_MS);
