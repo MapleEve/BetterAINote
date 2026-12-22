@@ -295,6 +295,82 @@
     --glass-blur-sm: 14px;
     --glass-saturate: 140%;
 
+    /* Dashboard shell + sidebar surfaces (Web kit .app/body, .sidebar.glass.glass-strong, .nav-item) */
+    --dashboard-canvas:
+        radial-gradient(
+            ellipse 1200px 800px at 12% -8%,
+            color-mix(in srgb, var(--steel-500) 18%, transparent),
+            transparent 58%
+        ),
+        radial-gradient(
+            ellipse 1000px 800px at 112% 112%,
+            color-mix(in srgb, var(--steel-500) 14%, transparent),
+            transparent 55%
+        ),
+        radial-gradient(
+            ellipse 700px 600px at 60% 50%,
+            color-mix(in srgb, var(--graphite-300) 30%, transparent),
+            transparent 60%
+        ), var(--graphite-150);
+    --sidebar-glass:
+        linear-gradient(180deg, var(--glass-highlight-top), transparent 55%),
+        color-mix(in srgb, white 86%, transparent);
+    --sidebar-glass-border: color-mix(
+        in srgb,
+        var(--graphite-300) 60%,
+        transparent
+    );
+    --sidebar-glass-border-end: var(--line-hairline);
+    --sidebar-glass-blur: 22px;
+    --sidebar-glass-saturate: 140%;
+    --dashboard-stack-bg: var(--bg-recessed);
+    --dashboard-stack-border: var(--line-hairline);
+    --dashboard-stack-chip-bg: var(--bg-elevated);
+    --dashboard-stack-chip-border: var(--line-hairline);
+    --sidebar-glass-shadow:
+        var(--shadow-sm), inset 0 1px 0 rgb(255 255 255 / 0.65);
+    --sidebar-item-hover-bg: color-mix(
+        in srgb,
+        var(--fg-primary) 5%,
+        transparent
+    );
+    --sidebar-item-focus-bg: color-mix(
+        in srgb,
+        var(--fg-primary) 6%,
+        transparent
+    );
+    --sidebar-item-focus-border: color-mix(
+        in srgb,
+        var(--accent) 55%,
+        transparent
+    );
+    --sidebar-item-focus-ring: color-mix(
+        in srgb,
+        var(--accent) 18%,
+        transparent
+    );
+    --sidebar-item-active-bg: var(--bg-elevated);
+    --sidebar-item-active-border: var(--line-hairline);
+    --sidebar-item-active-shadow: var(--shadow-xs);
+    --sidebar-count-bg: var(--bg-recessed);
+    --sidebar-count-border: transparent;
+    --sidebar-count-active-bg: color-mix(
+        in srgb,
+        var(--fg-primary) 9%,
+        transparent
+    );
+    --sidebar-count-active-border: color-mix(
+        in srgb,
+        var(--fg-primary) 8%,
+        transparent
+    );
+    --sidebar-source-mark-bg: white;
+    --sidebar-source-letter-bg: var(--bg-recessed);
+    --sidebar-source-mark-border: var(--line-hairline);
+    --sidebar-action-bg: var(--bg-elevated);
+    --sidebar-action-border: var(--line-hairline);
+    --sidebar-action-hover-bg: white;
+
     --glass-highlight-top: rgb(255 255 255 / 0.55);
     --glass-highlight-bottom: rgb(255 255 255 / 0.05);
     --glass-shadow-cast:
@@ -577,6 +653,40 @@
     --glass-tint-base: rgb(255 255 255 / 0.05);
     --glass-tint-subtle: rgb(255 255 255 / 0.03);
     --glass-border: rgb(255 255 255 / 0.1);
+    --dashboard-canvas:
+        radial-gradient(
+            ellipse 1100px 700px at 8% -6%,
+            color-mix(in srgb, var(--steel-500) 9%, transparent),
+            transparent 60%
+        ),
+        radial-gradient(
+            ellipse 900px 700px at 110% 110%,
+            color-mix(in srgb, var(--steel-500) 7%, transparent),
+            transparent 58%
+        ), var(--graphite-950);
+    --sidebar-glass: var(--glass-tint-strong);
+    --sidebar-glass-border: var(--glass-border-soft);
+    --sidebar-glass-border-end: var(--glass-border-soft);
+    --sidebar-glass-blur: 36px;
+    --sidebar-glass-saturate: 180%;
+    --dashboard-stack-bg: rgb(255 255 255 / 0.03);
+    --dashboard-stack-border: var(--glass-border-soft);
+    --dashboard-stack-chip-bg: rgb(255 255 255 / 0.06);
+    --dashboard-stack-chip-border: var(--glass-border);
+    --sidebar-glass-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.04);
+    --sidebar-item-active-bg: rgb(255 255 255 / 0.07);
+    --sidebar-item-active-border: var(--glass-border);
+    --sidebar-item-active-shadow: none;
+    --sidebar-count-bg: rgb(255 255 255 / 0.04);
+    --sidebar-count-border: rgb(255 255 255 / 0.04);
+    --sidebar-count-active-bg: rgb(255 255 255 / 0.09);
+    --sidebar-count-active-border: rgb(255 255 255 / 0.06);
+    --sidebar-source-mark-bg: rgb(255 255 255 / 0.04);
+    --sidebar-source-letter-bg: rgb(255 255 255 / 0.04);
+    --sidebar-source-mark-border: var(--glass-border);
+    --sidebar-action-bg: rgb(255 255 255 / 0.05);
+    --sidebar-action-border: var(--glass-border);
+    --sidebar-action-hover-bg: rgb(255 255 255 / 0.1);
     --glass-border-soft: rgb(255 255 255 / 0.06);
     --glass-highlight-top: rgb(255 255 255 / 0.07);
     --glass-highlight-bottom: rgb(255 255 255 / 0);

@@ -32,13 +32,6 @@ export function parseDashboardSourceFilter(
     return "all";
 }
 
-export function toggleDashboardSourceFilter(
-    current: DashboardSourceFilter,
-    requested: Exclude<DashboardSourceFilter, "all">,
-): DashboardSourceFilter {
-    return current === requested ? "all" : requested;
-}
-
 export function resolveConnectedSourceStatus({
     active,
     currentResultCount,

@@ -222,7 +222,7 @@ describe("dashboard search semantic regression", () => {
             expect(dashboardSourceFilterE2E).toContain(testName);
         }
         for (const interaction of [
-            "await clearSource.click();",
+            'await stack.getByRole("button", { name: "Clear source filter" }).click();',
             'sourceFilterAction(page, "source-filter-retry-sync").click();',
             'sourceFilterAction(page, "source-filter-widen").click();',
         ]) {
