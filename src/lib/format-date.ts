@@ -75,6 +75,40 @@ export function formatTimeAgo(
         : formatDateTime(dateObj, "absolute", language);
 }
 
+/** "in 4 minutes"; empty once the moment has passed. */
+export function formatTimeUntil(date: Date, language: UiLanguage): string {
+    const minutes = Math.ceil((date.getTime() - Date.now()) / 60_000);
+    if (!(minutes > 0)) return "";
+    const relative = new Intl.RelativeTimeFormat(language);
+    return minutes < 60
+        ? relative.format(minutes, "minute")
+        : relative.format(Math.round(minutes / 60), "hour");
+}
+
+/** Short time of a list row: it never needs more than the day it belongs to. */
+export function formatListTime(
+    date: Date | string,
+    formatType: DateTimeFormat,
+    language: UiLanguage,
+    labels: { justNow: string; today: string; yesterday: string },
+): string {
+    const dateObj = typeof date === "string" ? new Date(date) : date;
+    if (formatType !== "absolute") {
+        return formatTimeAgo(dateObj, language, labels.justNow);
+    }
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const startOfDate = new Date(dateObj);
+    startOfDate.setHours(0, 0, 0, 0);
+    const days = Math.round(
+        (startOfToday.getTime() - startOfDate.getTime()) / 86_400_000,
+    );
+    const time = format(dateObj, "HH:mm");
+    if (days === 0) return `${labels.today} ${time}`;
+    if (days === 1) return `${labels.yesterday} ${time}`;
+    return formatCalendarDay(dateObj, language);
+}
+
 export function formatDateTime(
     date: Date | string,
     formatType: DateTimeFormat = "relative",

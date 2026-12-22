@@ -186,7 +186,7 @@ describe("source report framework integration", () => {
         }
 
         expect(recordingPanel).not.toContain(
-            "@/features/source-report/primitives",
+            "@/components/business/source-report",
         );
         expect(recordingPanel).not.toContain("<SourceReportPane");
         expect(dashboardComposition).toContain('surface="dashboard"');

@@ -24,16 +24,16 @@ import {
     useState,
 } from "react";
 import { toast } from "sonner";
+import { SourceTag } from "@/components/business/source-tag";
 import { useLanguage } from "@/components/language-provider";
 import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import { Badge, StatusPill } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
     DropdownMenu,
     DropdownMenuContent,
-    DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuShortcut,
@@ -53,6 +53,7 @@ import {
     FieldDescription,
     FieldTitle,
 } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import {
     type SegmentedTabItem,
@@ -64,10 +65,6 @@ import {
     aiRenameFailureFromResponse,
 } from "@/features/recordings/ai-rename-flow";
 import { AiRenamePreviewCard as AiRenamePreview } from "@/features/recordings/components/ai-rename-preview-card";
-import {
-    PlayerSourceTag,
-    PlayerStatusBadge,
-} from "@/features/recordings/components/player-primitives";
 import { RecordingPlayer } from "@/features/recordings/components/recording-player";
 import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
 import {
@@ -135,9 +132,9 @@ const RECORDING_DETAIL_HEADER_STATUS_BADGE_CLASS_NAME = "ml-1 shrink-0";
 const RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME =
     "[--card-popover-bg:color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] [--card-popover-footer-bg:rgb(255_255_255_/_0.03)] [--card-popover-shadow:0_18px_44px_rgb(0_0_0_/_0.4)]";
 const RECORDING_WORKSTATION_SHELL_CLASS_NAME =
-    "grid h-screen min-h-[720px] grid-cols-[264px_1fr] transition-[grid-template-columns] duration-300 ease-out max-[860px]:h-auto max-[860px]:min-h-[100svh] max-[860px]:grid-cols-[minmax(0,1fr)] max-[860px]:overflow-x-clip";
+    "grid h-[calc(100svh-var(--window-inset))] min-h-[720px] grid-cols-[264px_1fr] transition-[grid-template-columns] duration-300 ease-out max-[860px]:h-auto max-[860px]:min-h-[100svh] max-[860px]:grid-cols-[minmax(0,1fr)] max-[860px]:overflow-x-clip";
 const RECORDING_WORKSTATION_MAIN_CLASS_NAME =
-    "flex h-screen min-w-0 flex-col max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border";
+    "flex h-[calc(100svh-var(--window-inset))] min-w-0 flex-col max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border";
 const RECORDING_WORKSTATION_WORKSPACE_CLASS_NAME =
     "grid flex-1 min-h-0 grid-cols-[380px_1fr] gap-4 px-5 pt-4 pb-5 max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border max-[860px]:grid-cols-[minmax(0,1fr)]";
 const RECORDING_WORKSTATION_DETAIL_PANEL_CLASS_NAME =
@@ -1270,8 +1267,7 @@ export function RecordingWorkstation({
                         {t("recordingDetail.page.recordings")}
                     </div>
                     <Button
-                        variant="secondary"
-                        size="default"
+                        variant="neutral"
                         className={
                             recordingWorkstationButtonClassNames.detailBack
                         }
@@ -1396,17 +1392,17 @@ export function RecordingWorkstation({
                                             >
                                                 {durationLabel}
                                             </span>
-                                            <PlayerSourceTag
+                                            <SourceTag
                                                 label={sourceLabel}
                                                 provider={
                                                     recording.sourceProvider
                                                 }
                                             />
-                                            <PlayerStatusBadge
-                                                label={t(
+                                            <StatusPill tone="ok">
+                                                {t(
                                                     "recordingDetail.page.opened",
                                                 )}
-                                            />
+                                            </StatusPill>
                                         </div>
                                     </div>
                                 </div>
@@ -1443,7 +1439,7 @@ export function RecordingWorkstation({
                             {recordingDetailHeaderState === "normal" &&
                             localDeleteAvailable ? (
                                 <Badge
-                                    variant="secondary"
+                                    tone="neu"
                                     className={
                                         RECORDING_DETAIL_HEADER_LOCAL_BADGE_CLASS_NAME
                                     }
@@ -1488,7 +1484,7 @@ export function RecordingWorkstation({
                             ) : null}
                             {recordingDetailHeaderState === "saving" ? (
                                 <Badge
-                                    variant="secondary"
+                                    tone="neu"
                                     className={cn(
                                         RECORDING_DETAIL_HEADER_STATUS_BADGE_CLASS_NAME,
                                         "items-center gap-1 overflow-visible rounded-none border-0 bg-transparent p-0 text-[11.5px] leading-[1.4] font-medium text-muted-foreground shadow-none [font-family:var(--font-mono)]",
@@ -1505,9 +1501,7 @@ export function RecordingWorkstation({
 
                             {recordingDetailHeaderState === "normal" &&
                             canRenameRecording ? (
-                                <Button
-                                    variant="ghost"
-                                    size="icon-sm"
+                                <IconButton
                                     className={
                                         recordingWorkstationButtonClassNames.headerIconButton
                                     }
@@ -1527,7 +1521,7 @@ export function RecordingWorkstation({
                                         data-icon="inline-start"
                                         strokeWidth={1.8}
                                     />
-                                </Button>
+                                </IconButton>
                             ) : null}
 
                             {recordingDetailHeaderState === "normal" ? (
@@ -1538,8 +1532,6 @@ export function RecordingWorkstation({
                                     data-mode="normal"
                                 >
                                     <Button
-                                        variant="outline"
-                                        size="sm"
                                         className={cn(
                                             recordingWorkstationButtonClassNames.headerActionButton,
                                             "gap-[7px] rounded-[9px] border-border bg-[var(--glass-tint-base)] px-3 text-[12.5px] leading-normal font-semibold shadow-xs backdrop-blur-[14px] backdrop-saturate-[1.4] [font-family:var(--font-sans)]",
@@ -1582,9 +1574,7 @@ export function RecordingWorkstation({
 
                             {recordingDetailHeaderState === "editing" ? (
                                 <>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
+                                    <IconButton
                                         className={
                                             recordingWorkstationButtonClassNames.headerIconButton
                                         }
@@ -1605,10 +1595,8 @@ export function RecordingWorkstation({
                                             data-icon="inline-start"
                                             strokeWidth={1.8}
                                         />
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
+                                    </IconButton>
+                                    <IconButton
                                         className={
                                             recordingWorkstationButtonClassNames.headerIconButton
                                         }
@@ -1627,7 +1615,7 @@ export function RecordingWorkstation({
                                             data-icon="inline-start"
                                             strokeWidth={1.8}
                                         />
-                                    </Button>
+                                    </IconButton>
                                 </>
                             ) : null}
                             {recordingDetailHeaderState === "normal" ? (
@@ -1644,9 +1632,7 @@ export function RecordingWorkstation({
                                         onOpenChange={setMoreOpen}
                                     >
                                         <DropdownMenuTrigger asChild>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-sm"
+                                            <IconButton
                                                 className={
                                                     recordingWorkstationButtonClassNames.headerIconButton
                                                 }
@@ -1667,12 +1653,11 @@ export function RecordingWorkstation({
                                                     data-icon="inline-start"
                                                     strokeWidth={1.8}
                                                 />
-                                            </Button>
+                                            </IconButton>
                                         </DropdownMenuTrigger>
                                         <DropdownMenuContent
                                             align="end"
                                             sideOffset={6}
-                                            variant="glass"
                                             id="recording-detail-more-menu"
                                             aria-label={t(
                                                 "dashboardChrome.moreActions",
@@ -1689,116 +1674,98 @@ export function RecordingWorkstation({
                                             }
                                             data-state={moreActionsState}
                                         >
-                                            <DropdownMenuGroup>
-                                                <DropdownMenuItem
-                                                    density="compact"
-                                                    data-menu-item="rename"
-                                                    onSelect={handleMoreRename}
-                                                >
-                                                    {moreActionsShowPrimaryIcons ? (
-                                                        <Pen
-                                                            aria-hidden="true"
-                                                            focusable="false"
-                                                        />
-                                                    ) : null}
-                                                    {t(
-                                                        "recordingDetail.page.rename",
-                                                    )}
-                                                </DropdownMenuItem>
-                                                <DropdownMenuItem
-                                                    density="compact"
-                                                    data-menu-item="ai-rename"
-                                                    onSelect={
-                                                        handleMoreAutoRename
-                                                    }
-                                                >
-                                                    {moreActionsShowPrimaryIcons ? (
-                                                        <Sparkle
-                                                            aria-hidden="true"
-                                                            focusable="false"
-                                                        />
-                                                    ) : null}
-                                                    {t(
-                                                        "transcription.aiRename",
-                                                    )}
-                                                </DropdownMenuItem>
-                                                {moreActionsShowRetranscribe ? (
-                                                    <DropdownMenuItem
-                                                        density="compact"
-                                                        data-menu-item="retranscribe"
-                                                        disabled={
-                                                            transcriptionJobActive ||
-                                                            transcriptionSubmitting
-                                                        }
-                                                        onSelect={() =>
-                                                            void handleMoreRetranscribe()
-                                                        }
-                                                    >
-                                                        {moreActionsShowPrimaryIcons ? (
-                                                            <RotateCcw
-                                                                aria-hidden="true"
-                                                                focusable="false"
-                                                            />
-                                                        ) : null}
-                                                        {t(
-                                                            "transcription.retranscribe",
-                                                        )}
-                                                    </DropdownMenuItem>
-                                                ) : null}
-                                                {moreActionsShowSeparator ? (
-                                                    <DropdownMenuSeparator
-                                                        density="compact"
-                                                        data-menu-separator="delete"
+                                            <DropdownMenuItem
+                                                data-menu-item="rename"
+                                                onSelect={handleMoreRename}
+                                            >
+                                                {moreActionsShowPrimaryIcons ? (
+                                                    <Pen
+                                                        aria-hidden="true"
+                                                        focusable="false"
                                                     />
                                                 ) : null}
+                                                {t(
+                                                    "recordingDetail.page.rename",
+                                                )}
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                data-menu-item="ai-rename"
+                                                onSelect={handleMoreAutoRename}
+                                            >
+                                                {moreActionsShowPrimaryIcons ? (
+                                                    <Sparkle
+                                                        aria-hidden="true"
+                                                        focusable="false"
+                                                    />
+                                                ) : null}
+                                                {t("transcription.aiRename")}
+                                            </DropdownMenuItem>
+                                            {moreActionsShowRetranscribe ? (
                                                 <DropdownMenuItem
-                                                    density="compact"
-                                                    variant="destructive"
-                                                    data-menu-item="delete-local"
-                                                    data-tone="danger"
+                                                    data-menu-item="retranscribe"
                                                     disabled={
-                                                        !localDeleteAvailable
-                                                    }
-                                                    aria-disabled={
-                                                        !localDeleteAvailable
+                                                        transcriptionJobActive ||
+                                                        transcriptionSubmitting
                                                     }
                                                     onSelect={() =>
-                                                        void handleDeleteLocalRecording()
+                                                        void handleMoreRetranscribe()
                                                     }
                                                 >
-                                                    {moreActionsShowDeleteIcon ? (
-                                                        moreActionsState ===
-                                                        "upstream-deleted" ? (
-                                                            <Minus
-                                                                aria-hidden="true"
-                                                                focusable="false"
-                                                            />
-                                                        ) : (
-                                                            <Trash2
-                                                                aria-hidden="true"
-                                                                focusable="false"
-                                                            />
-                                                        )
+                                                    {moreActionsShowPrimaryIcons ? (
+                                                        <RotateCcw
+                                                            aria-hidden="true"
+                                                            focusable="false"
+                                                        />
                                                     ) : null}
                                                     {t(
-                                                        "recordingDetail.page.deleteLocal",
+                                                        "transcription.retranscribe",
                                                     )}
-                                                    {recording.sourceProvider ? (
-                                                        <DropdownMenuShortcut
-                                                            variant="hint"
-                                                            data-menu-hint=""
-                                                        >
-                                                            {recording.upstreamDeleted
-                                                                ? t(
-                                                                      "recordingDetail.page.upstreamDeleted",
-                                                                  )
-                                                                : t(
-                                                                      "recordingDetail.page.sourceOwned",
-                                                                  )}
-                                                        </DropdownMenuShortcut>
-                                                    ) : null}
                                                 </DropdownMenuItem>
-                                            </DropdownMenuGroup>
+                                            ) : null}
+                                            {moreActionsShowSeparator ? (
+                                                <DropdownMenuSeparator data-menu-separator="delete" />
+                                            ) : null}
+                                            <DropdownMenuItem
+                                                variant="destructive"
+                                                data-menu-item="delete-local"
+                                                data-tone="danger"
+                                                disabled={!localDeleteAvailable}
+                                                aria-disabled={
+                                                    !localDeleteAvailable
+                                                }
+                                                onSelect={() =>
+                                                    void handleDeleteLocalRecording()
+                                                }
+                                            >
+                                                {moreActionsShowDeleteIcon ? (
+                                                    moreActionsState ===
+                                                    "upstream-deleted" ? (
+                                                        <Minus
+                                                            aria-hidden="true"
+                                                            focusable="false"
+                                                        />
+                                                    ) : (
+                                                        <Trash2
+                                                            aria-hidden="true"
+                                                            focusable="false"
+                                                        />
+                                                    )
+                                                ) : null}
+                                                {t(
+                                                    "recordingDetail.page.deleteLocal",
+                                                )}
+                                                {recording.sourceProvider ? (
+                                                    <DropdownMenuShortcut data-menu-hint="">
+                                                        {recording.upstreamDeleted
+                                                            ? t(
+                                                                  "recordingDetail.page.upstreamDeleted",
+                                                              )
+                                                            : t(
+                                                                  "recordingDetail.page.sourceOwned",
+                                                              )}
+                                                    </DropdownMenuShortcut>
+                                                ) : null}
+                                            </DropdownMenuItem>
                                         </DropdownMenuContent>
                                     </DropdownMenu>
                                 </div>
@@ -1818,9 +1785,8 @@ export function RecordingWorkstation({
                                 <Button
                                     disabled={isSavingRename}
                                     onClick={() => void handleRenameSave()}
-                                    size="sm"
                                     type="button"
-                                    variant="outline"
+                                    variant="glass"
                                 >
                                     {t("common.retry")}
                                 </Button>
@@ -1989,8 +1955,7 @@ export function RecordingWorkstation({
                                         >
                                             <Button
                                                 type="button"
-                                                variant="outline"
-                                                size="sm"
+                                                variant="glass"
                                                 onClick={
                                                     handleCopyLocalTranscript
                                                 }
@@ -2011,8 +1976,7 @@ export function RecordingWorkstation({
                                             </Button>
                                             <Button
                                                 type="button"
-                                                variant="outline"
-                                                size="sm"
+                                                variant="glass"
                                                 onClick={
                                                     handleCopyRawTranscript
                                                 }
@@ -2077,8 +2041,6 @@ export function RecordingWorkstation({
                                             data-part="recording-source-record-tabs"
                                         >
                                             <SegmentedTabs
-                                                variant="segmented"
-                                                size="segmentedSm"
                                                 data-control="segmented-tabs"
                                                 data-size="sm"
                                                 getItemProps={

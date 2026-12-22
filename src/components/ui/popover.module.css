@@ -1,0 +1,29 @@
+@layer components {
+    .content {
+        z-index: var(--z-dropdown);
+        width: 288px;
+        max-width: calc(100vw - 32px);
+        padding: 14px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 12px;
+        background: var(--bg-elevated);
+        box-shadow: var(--card-popover-shadow);
+        color: var(--fg-primary);
+        outline: none;
+        transform-origin: var(--radix-popover-content-transform-origin);
+    }
+    .sm {
+        padding: 8px 10px;
+    }
+    .none {
+        padding: 0;
+        overflow: hidden;
+    }
+    .content[data-state="open"] {
+        animation: popover-in 180ms var(--ease-out);
+    }
+    :global([data-theme="dark"]) .content {
+        border-color: var(--glass-border);
+        background: var(--graphite-900);
+    }
+}

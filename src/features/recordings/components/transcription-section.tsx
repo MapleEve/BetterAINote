@@ -32,6 +32,7 @@ import {
     EmptyTitle,
 } from "@/components/ui/empty";
 import { FieldDescription } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { SpeakerLabelEditor } from "@/features/recordings/components/speaker-label-editor";
@@ -60,11 +61,6 @@ interface TranscriptionSectionProps {
     initialJobError?: string | null;
     showSpeakerReview?: boolean;
 }
-
-const RECORDING_TRANSCRIPTION_META_BADGE_VARIANT = {
-    attribute: "outline",
-    measure: "secondary",
-} as const;
 
 export function TranscriptionSection({
     recordingId,
@@ -276,8 +272,7 @@ export function TranscriptionSection({
                                 <AlertDescription className="mt-2 flex flex-row flex-wrap items-center gap-2">
                                     <Button
                                         type="button"
-                                        size="sm"
-                                        variant="outline"
+                                        variant="glass"
                                         data-control="recording-transcript-retry"
                                         onClick={() =>
                                             void handleTranscribe(true)
@@ -298,10 +293,8 @@ export function TranscriptionSection({
                                         />
                                         {t("common.retry")}
                                     </Button>
-                                    <Button
+                                    <IconButton
                                         type="button"
-                                        size="icon-sm"
-                                        variant="ghost"
                                         data-control="recording-transcript-dismiss-error"
                                         aria-label={
                                             uiLanguage === "zh-CN"
@@ -313,7 +306,7 @@ export function TranscriptionSection({
                                         }
                                     >
                                         <X aria-hidden="true" />
-                                    </Button>
+                                    </IconButton>
                                 </AlertDescription>
                             </div>
                         </Alert>
@@ -337,8 +330,7 @@ export function TranscriptionSection({
                                 <div className="inline-flex min-w-0 flex-wrap items-center justify-end gap-2 max-[860px]:justify-start">
                                     <Button
                                         onClick={handleCopyTranscript}
-                                        size="sm"
-                                        variant="outline"
+                                        variant="glass"
                                         data-control="recording-transcript-copy"
                                         disabled={
                                             isCopyingTranscript ||
@@ -356,8 +348,7 @@ export function TranscriptionSection({
                                     </Button>
                                     <Button
                                         onClick={handleConfirmRetranscribe}
-                                        size="sm"
-                                        variant="destructive"
+                                        variant="danger"
                                         data-control="recording-transcript-retranscribe"
                                         disabled={
                                             !canTranscribe || isTranscribing
@@ -388,11 +379,7 @@ export function TranscriptionSection({
                             <Separator />
                             <div className="mb-1.5 flex flex-wrap items-center gap-2.5 pt-2">
                                 {language ? (
-                                    <Badge
-                                        variant={
-                                            RECORDING_TRANSCRIPTION_META_BADGE_VARIANT.attribute
-                                        }
-                                    >
+                                    <Badge>
                                         <Languages aria-hidden="true" />
                                         <span>
                                             {t("transcription.languagePrefix")}:{" "}
@@ -401,27 +388,15 @@ export function TranscriptionSection({
                                     </Badge>
                                 ) : null}
                                 {transcriptionType ? (
-                                    <Badge
-                                        variant={
-                                            RECORDING_TRANSCRIPTION_META_BADGE_VARIANT.attribute
-                                        }
-                                    >
+                                    <Badge>
                                         {t("transcription.sourcePrefix")}:{" "}
                                         {transcriptionType}
                                     </Badge>
                                 ) : null}
-                                <Badge
-                                    variant={
-                                        RECORDING_TRANSCRIPTION_META_BADGE_VARIANT.measure
-                                    }
-                                >
+                                <Badge>
                                     {wordCount} {t("transcription.words")}
                                 </Badge>
-                                <Badge
-                                    variant={
-                                        RECORDING_TRANSCRIPTION_META_BADGE_VARIANT.measure
-                                    }
-                                >
+                                <Badge>
                                     {transcription.length}{" "}
                                     {t("transcription.characters")}
                                 </Badge>
@@ -470,8 +445,7 @@ export function TranscriptionSection({
                                 onClick={() =>
                                     handleTranscribe(jobStatus === "failed")
                                 }
-                                size="sm"
-                                variant="default"
+                                variant="primary"
                                 data-control="recording-transcript-transcribe"
                                 disabled={!canTranscribe || isTranscribing}
                                 title={

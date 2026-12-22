@@ -103,7 +103,7 @@ function SourceStatusBadge({
 } & Omit<ComponentProps<typeof Badge>, "children">) {
     return (
         <Badge
-            variant="outline"
+            tone="neu"
             role="status"
             aria-label={`${providerName}: ${label}`}
             className={cn(
@@ -194,7 +194,6 @@ function DataSourceProviderTile({
         <Button
             type="button"
             variant="ghost"
-            size="default"
             className={cn(
                 "grid h-auto w-full grid-cols-[28px_minmax(0,1fr)_auto] items-center justify-start gap-2.5 rounded-[10px] border border-transparent p-2.5 text-left whitespace-normal hover:bg-foreground/5",
                 isSelected &&
@@ -366,7 +365,7 @@ function SourceAuthModePicker({
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-semibold text-foreground">
                             {getSourceAuthModeDisplayLabel(mode, language)}
                             <Badge
-                                variant="outline"
+                                tone="neu"
                                 className={cn(
                                     "rounded-[4px] bg-muted px-1.5 font-mono text-[10px] text-muted-foreground",
                                     isOpenPlatform &&
@@ -547,8 +546,7 @@ export function DataSourcesSection({
                 </span>
                 <Button
                     type="button"
-                    variant="default"
-                    size="sm"
+                    variant="primary"
                     className="mt-3 flex"
                     disabled={isLoading}
                     onClick={() => void refreshSources()}
@@ -652,13 +650,13 @@ export function DataSourcesSection({
             isAction("sync", "error");
         const bannerAction = canRetrySync ? (
             <SettingsActionButton
-                variant="default"
+                variant="primary"
                 onClick={() => void syncSource(source)}
             >
                 {isZh ? "重试同步" : "Retry sync"}
             </SettingsActionButton>
         ) : status.state === "expired" && !actionMessage ? (
-            <SettingsActionButton variant="default" onClick={focusSignInField}>
+            <SettingsActionButton variant="primary" onClick={focusSignInField}>
                 {isZh ? "填写登录信息" : "Update sign-in"}
             </SettingsActionButton>
         ) : null;
@@ -857,7 +855,7 @@ export function DataSourcesSection({
                     }
                 >
                     <SettingsActionButton
-                        variant="outline"
+                        variant="glass"
                         aria-busy={isAction("test", "busy")}
                         disabled={interactionDisabled}
                         onClick={testSource}
@@ -874,7 +872,7 @@ export function DataSourcesSection({
                                 ? "测试连接"
                                 : "Test"}
                         {isAction("test", "busy") ? (
-                            <Spinner size="2xs" aria-hidden="true" />
+                            <Spinner size="xs" aria-hidden="true" />
                         ) : null}
                     </SettingsActionButton>
                 </SettingsActions>
@@ -887,8 +885,8 @@ export function DataSourcesSection({
                         <SettingsActionButton
                             variant={
                                 ["needs-setup", "paused"].includes(status.state)
-                                    ? "default"
-                                    : "outline"
+                                    ? "primary"
+                                    : "glass"
                             }
                             aria-busy={isAction("reconnect", "busy")}
                             disabled={interactionDisabled}
@@ -900,7 +898,7 @@ export function DataSourcesSection({
                                     : "Connecting"
                                 : reconnectLabel}
                             {isAction("reconnect", "busy") ? (
-                                <Spinner size="2xs" aria-hidden="true" />
+                                <Spinner size="xs" aria-hidden="true" />
                             ) : null}
                         </SettingsActionButton>
                     </SettingsRow>
@@ -914,7 +912,7 @@ export function DataSourcesSection({
                             label={isZh ? "断开连接" : "Disconnect"}
                         >
                             <SettingsActionButton
-                                variant="outline"
+                                variant="glass"
                                 className="text-destructive hover:text-destructive"
                                 aria-busy={isAction("disconnect", "busy")}
                                 disabled={interactionDisabled}
@@ -930,7 +928,7 @@ export function DataSourcesSection({
                                       ? "断开连接"
                                       : "Disconnect"}
                                 {isAction("disconnect", "busy") ? (
-                                    <Spinner size="2xs" aria-hidden="true" />
+                                    <Spinner size="xs" aria-hidden="true" />
                                 ) : null}
                             </SettingsActionButton>
                         </SettingsRow>

@@ -1,0 +1,80 @@
+@layer components {
+    .sidebar {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        padding: var(--sidebar-pad);
+        border: 1px solid
+            color-mix(in srgb, var(--graphite-300) 60%, transparent);
+        border-right-color: var(--line-hairline);
+        background:
+            linear-gradient(180deg, var(--glass-highlight-top), transparent 55%),
+            color-mix(in srgb, white 86%, transparent);
+        box-shadow:
+            var(--shadow-sm),
+            inset 0 1px 0 rgb(255 255 255 / 0.65);
+        color: var(--fg-primary);
+        backdrop-filter: blur(22px) saturate(140%);
+    }
+    .collapsed {
+        padding: 16px 6px 12px;
+    }
+    .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: var(--brand-pad);
+    }
+    .collapsed .brand {
+        justify-content: center;
+        padding: 4px 0 16px;
+    }
+    .brand img {
+        width: var(--brand-mark);
+        height: var(--brand-mark);
+        border-radius: 9px;
+    }
+    .name {
+        color: var(--fg-primary);
+        font: 600 var(--brand-fs) var(--font-sans);
+        letter-spacing: -0.012em;
+    }
+    .subtitle {
+        margin-top: 1px;
+        color: var(--fg-tertiary);
+        font: 500 11px var(--font-sans);
+    }
+    .nav {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 2px;
+        min-height: 0;
+        /* Room for the focus ring, which the scroll container would cut off. */
+        margin: 0 -4px;
+        padding: 0 4px 12px;
+        overflow-y: auto;
+    }
+    .label {
+        padding: var(--nav-label-pad);
+        color: var(--fg-tertiary);
+        font: 600 var(--nav-label-fs) var(--font-sans);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+    .error {
+        padding: 6px 10px;
+        color: var(--signal-danger);
+        font: 500 11.5px var(--font-sans);
+    }
+    .footer {
+        padding-top: 10px;
+        border-top: 1px solid var(--line-hairline);
+    }
+    :global([data-theme="dark"]) .sidebar {
+        border-color: var(--glass-border-soft);
+        background: var(--glass-tint-strong);
+        box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.04);
+        backdrop-filter: blur(36px) saturate(180%);
+    }
+}

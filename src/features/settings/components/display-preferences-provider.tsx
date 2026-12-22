@@ -5,6 +5,7 @@ import type * as React from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { LanguageProvider } from "@/components/language-provider";
 import { ThemeProvider } from "@/components/theme-provider";
+import { DISPLAY_DENSITY_COOKIE } from "@/lib/display-density";
 import {
     DEFAULT_UI_LANGUAGE,
     UI_LANGUAGE_COOKIE,
@@ -50,6 +51,24 @@ function DisplayThemeSync() {
     useEffect(() => {
         synchronizeDisplayTheme(hasLoaded, theme, setThemeRef.current);
     }, [hasLoaded, theme]);
+
+    return null;
+}
+
+function DisplayDensitySync() {
+    const {
+        settings: { displayDensity },
+        hasLoaded,
+    } = useDisplaySettingsStore();
+
+    useEffect(() => {
+        if (!hasLoaded) {
+            return;
+        }
+
+        writeBrowserCookie(DISPLAY_DENSITY_COOKIE, displayDensity);
+        document.documentElement.dataset.density = displayDensity;
+    }, [displayDensity, hasLoaded]);
 
     return null;
 }
@@ -110,6 +129,7 @@ export function DisplayPreferencesProvider({
             storageKey={DISPLAY_PREFERENCES_THEME_STORAGE_KEY}
         >
             <DisplayThemeSync />
+            <DisplayDensitySync />
             <DisplayLanguageSync initialLanguage={initialLanguage}>
                 {children}
             </DisplayLanguageSync>

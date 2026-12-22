@@ -1,0 +1,157 @@
+@layer components {
+    .pane {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-width: 0;
+        padding: 16px 20px 22px;
+        container-type: inline-size;
+    }
+    .pane[hidden] {
+        display: none;
+    }
+    .state {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-width: 0;
+    }
+    .cards {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .card {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+        padding: 10px 12px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 10px;
+        background: var(--bg-recessed);
+    }
+    .cardLabel {
+        color: var(--fg-tertiary);
+        font: 600 10.5px var(--font-sans);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+    .cardValue {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        min-height: 20px;
+        color: var(--fg-primary);
+        font: 600 13px var(--font-sans);
+        overflow-wrap: anywhere;
+    }
+    .number {
+        font: 600 16px var(--font-mono);
+    }
+    .section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+        padding-top: 8px;
+        border-top: 1px solid var(--line-hairline);
+    }
+    .sectionHead {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 10px;
+    }
+    .sectionTitle {
+        margin: 0;
+        color: var(--fg-primary);
+        font: 600 12.5px var(--font-sans);
+        letter-spacing: 0;
+    }
+    .sectionNote {
+        color: var(--fg-tertiary);
+        font: 500 11.5px var(--font-sans);
+    }
+    .meta {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 14px;
+        margin: 0;
+    }
+    .metaRow {
+        display: grid;
+        grid-template-columns: 80px minmax(0, 1fr);
+        align-items: baseline;
+        gap: 8px;
+        padding: 6px 0;
+        border-bottom: 1px dashed var(--line-hairline);
+    }
+    .metaRow dt {
+        margin: 0;
+        color: var(--fg-tertiary);
+        font: 600 11px var(--font-sans);
+    }
+    .metaRow dd {
+        margin: 0;
+        color: var(--fg-primary);
+        font: 500 12px var(--font-sans);
+        overflow-wrap: anywhere;
+    }
+    .metaRow .mono {
+        font-family: var(--font-mono);
+    }
+    .paragraph {
+        margin: 0;
+        color: var(--fg-primary);
+        font: 500 12.5px / 1.55 var(--font-sans);
+        overflow-wrap: anywhere;
+        text-wrap: pretty;
+        white-space: pre-wrap;
+    }
+    .notice {
+        padding: 10px 12px;
+        border: 1px solid
+            color-mix(in srgb, var(--signal-warning) 28%, transparent);
+        border-radius: 10px;
+        background: color-mix(
+            in srgb,
+            var(--signal-warning) 8%,
+            var(--bg-elevated)
+        );
+        color: var(--fg-secondary);
+        font: 500 12.5px / 1.55 var(--font-sans);
+    }
+    .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 4px;
+    }
+    .failure {
+        flex-basis: 100%;
+        margin: 0;
+        color: var(--signal-danger);
+        font: 500 12px / 1.5 var(--font-sans);
+    }
+    @container (width < 640px) {
+        .cards {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .meta {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+    :global([data-theme="dark"]) .card {
+        border-color: var(--glass-border-soft);
+        background: rgb(255 255 255 / 0.03);
+    }
+    :global([data-theme="dark"]) .section {
+        border-top-color: var(--glass-border-soft);
+    }
+    :global([data-theme="dark"]) .metaRow {
+        border-bottom-color: var(--glass-border-soft);
+    }
+}

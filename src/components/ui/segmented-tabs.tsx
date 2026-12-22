@@ -176,11 +176,7 @@ export function SegmentedTabs<T extends string>({
         <ToggleGroupPrimitive.Root
             data-slot="segmented-tabs"
             {...props}
-            className={cn(
-                styles.tabs,
-                size === "sm" && styles.sm,
-                className,
-            )}
+            className={cn(styles.tabs, size === "sm" && styles.sm, className)}
             type="single"
             value={value}
             onValueChange={(nextValue) => {

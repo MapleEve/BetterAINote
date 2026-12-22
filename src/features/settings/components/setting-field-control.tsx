@@ -112,7 +112,7 @@ export function SettingFieldControl({
                             }
                             disabled={disabled}
                             className={cn(
-                                "h-[30px] w-full px-2.5 font-mono text-xs! sm:w-60",
+                                "w-full sm:w-60",
                                 field.masked && "tracking-widest",
                             )}
                             options={field.options ?? []}
@@ -124,7 +124,7 @@ export function SettingFieldControl({
                             rows={field.rows ?? 3}
                             spellCheck={field.spellCheck}
                             className={cn(
-                                "h-[30px] w-full px-2.5 font-mono text-xs! sm:w-60",
+                                "w-full sm:w-60",
                                 field.masked && "tracking-widest",
                             )}
                             value={String(field.value)}
@@ -167,7 +167,7 @@ export function SettingFieldControl({
                             readOnly={field.readOnly}
                             spellCheck={field.spellCheck}
                             className={cn(
-                                "h-[30px] w-full px-2.5 font-mono text-xs! sm:w-60",
+                                "w-full sm:w-60",
                                 field.masked && "tracking-widest",
                             )}
                         />

@@ -18,9 +18,10 @@ import {
     useRef,
     useState,
 } from "react";
+import { UserTag } from "@/components/business/user-tag";
+import { TitlebarSearchButton } from "@/components/business/window-titlebar";
 import { useLanguage } from "@/components/language-provider";
 import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -38,11 +39,6 @@ import {
     type SearchScope,
     startLibrarySearch,
 } from "@/features/dashboard/components/library-search-request";
-import {
-    recordingListTagChipClassName,
-    recordingListTagColorClassName,
-} from "@/features/dashboard/components/recording-list";
-import { RecordingTagIconGlyph } from "@/features/recordings/components/recording-tag-visuals";
 import { getSourceProviderLabel } from "@/lib/data-sources/presentation";
 import { formatCalendarDay, formatCalendarDayShort } from "@/lib/format-date";
 import type { UiLanguage } from "@/lib/i18n";
@@ -446,15 +442,13 @@ export function LibrarySearch({
 
     return (
         <div
-            className="relative inline-flex size-8 items-center justify-center p-0"
+            className="relative inline-flex"
+            data-no-drag=""
             ref={searchOverlayRef}
         >
-            <Button
+            <TitlebarSearchButton
                 ref={searchTriggerRef}
-                variant="ghost"
-                size="icon-sm"
-                className="relative"
-                type="button"
+                shortcut="⌘K"
                 aria-label={t("librarySearch.openSearch")}
                 aria-expanded={open}
                 aria-haspopup="dialog"
@@ -465,8 +459,8 @@ export function LibrarySearch({
                     open ? closeAndRestoreFocus() : onOpenChange(true)
                 }
             >
-                <Search aria-hidden="true" />
-            </Button>
+                {t("librarySearch.placeholder")}
+            </TitlebarSearchButton>
             {open ? (
                 <Card
                     hasNoPadding
@@ -653,7 +647,7 @@ export function LibrarySearch({
                                 </AlertTitle>
                                 <Button
                                     variant="ghost"
-                                    size="xs"
+                                    size="sm"
                                     className="h-[26px] rounded-[7px] px-2.5 font-semibold text-[var(--fg-secondary)]"
                                     type="button"
                                     onClick={() => {
@@ -712,7 +706,6 @@ export function LibrarySearch({
                                                 return (
                                                     <Button
                                                         variant="ghost"
-                                                        size="default"
                                                         className="grid h-auto w-full grid-cols-[28px_minmax(0,1fr)_auto] items-center justify-normal gap-2.5 rounded-[8px] px-2.5 py-2 text-left hover:bg-muted aria-disabled:cursor-default aria-disabled:opacity-65 aria-selected:bg-muted"
                                                         type="button"
                                                         key={`${result.entityType}:${result.entityId}`}
@@ -756,43 +749,23 @@ export function LibrarySearch({
                                                         <span className="flex min-w-0 flex-col items-start gap-px">
                                                             {result.entityType ===
                                                             "tag" ? (
-                                                                <Badge
-                                                                    variant="outline"
-                                                                    className={cn(
-                                                                        recordingListTagChipClassName,
-                                                                        recordingListTagColorClassName[
+                                                                <UserTag
+                                                                    className="max-w-full"
+                                                                    tag={{
+                                                                        color:
                                                                             result.tagColor ??
-                                                                                "slate"
-                                                                        ],
-                                                                        "max-w-full",
-                                                                    )}
-                                                                    data-tag-color={
-                                                                        result.tagColor
-                                                                    }
-                                                                    data-tag-icon={
-                                                                        result.tagIcon
-                                                                    }
-                                                                >
-                                                                    <RecordingTagIconGlyph
-                                                                        className="!size-[11px]"
-                                                                        icon={
+                                                                            "slate",
+                                                                        icon:
                                                                             result.tagIcon ??
-                                                                            "tag"
-                                                                        }
-                                                                        size={
-                                                                            11
-                                                                        }
-                                                                        strokeWidth={
-                                                                            2
-                                                                        }
-                                                                    />
-                                                                    <span className="truncate">
-                                                                        {highlightSearchText(
-                                                                            title,
-                                                                            query,
-                                                                        )}
-                                                                    </span>
-                                                                </Badge>
+                                                                            "tag",
+                                                                        name: title,
+                                                                    }}
+                                                                >
+                                                                    {highlightSearchText(
+                                                                        title,
+                                                                        query,
+                                                                    )}
+                                                                </UserTag>
                                                             ) : (
                                                                 <span className="max-w-full truncate text-[12.5px] leading-normal font-semibold text-foreground">
                                                                     {highlightSearchText(

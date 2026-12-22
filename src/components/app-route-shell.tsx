@@ -5,8 +5,10 @@ import { Menu, PanelLeft, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ComponentType, type ReactNode, useEffect, useState } from "react";
+import { WindowDragBar } from "@/components/business/window-titlebar";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/utils";
 
 type NavigationItem = {
@@ -63,9 +65,8 @@ function RouteNavigation({
                         data-control="app-route-navigation"
                         data-state={active ? "active" : "idle"}
                         key={item.href}
-                        size="sm"
                         title={collapsed ? t(item.labelKey) : undefined}
-                        variant={active ? "secondary" : "ghost"}
+                        variant={active ? "neutral" : "ghost"}
                     >
                         <Link href={item.href} onClick={onNavigate}>
                             <span
@@ -126,16 +127,14 @@ function MobileNavigation({
     return (
         <Dialog.Root onOpenChange={onOpenChange} open={open}>
             <Dialog.Trigger asChild>
-                <Button
+                <IconButton
                     aria-label={t("appShell.openNavigation")}
                     data-control="app-mobile-navigation-trigger"
                     data-state={open ? "open" : "closed"}
-                    size="icon"
                     title={t("appShell.openNavigation")}
-                    variant="ghost"
                 >
                     <Menu aria-hidden="true" />
-                </Button>
+                </IconButton>
             </Dialog.Trigger>
             <Dialog.Portal>
                 <Dialog.Overlay className="fixed inset-0 z-40 bg-foreground/20 data-[state=closed]:animate-out data-[state=open]:animate-in" />
@@ -151,14 +150,12 @@ function MobileNavigation({
                     <div className="flex items-center justify-between gap-3 pb-3">
                         <RouteBrand />
                         <Dialog.Close asChild>
-                            <Button
+                            <IconButton
                                 aria-label={t("appShell.closeNavigation")}
-                                size="icon"
                                 title={t("appShell.closeNavigation")}
-                                variant="ghost"
                             >
                                 <X aria-hidden="true" />
-                            </Button>
+                            </IconButton>
                         </Dialog.Close>
                     </div>
                     <RouteNavigation onNavigate={() => onOpenChange(false)} />
@@ -212,72 +209,85 @@ export function AppRouteShell({
         });
     };
 
-    if (isFeatureOwnedRoute(pathname)) {
+    // The workbench brings its own title bar.
+    if (pathname === "/dashboard") {
         return children;
     }
 
+    if (isFeatureOwnedRoute(pathname)) {
+        return (
+            <>
+                <WindowDragBar />
+                {children}
+            </>
+        );
+    }
+
     return (
-        <div
-            className={cn(
-                "min-h-svh bg-background text-foreground lg:grid",
-                collapsed
-                    ? "lg:grid-cols-[4rem_minmax(0,1fr)]"
-                    : "lg:grid-cols-[16rem_minmax(0,1fr)]",
-            )}
-            data-control="app-route-shell"
-            data-hydrated={hydrated ? "true" : "false"}
-            data-state={collapsed ? "collapsed" : "expanded"}
-        >
-            <aside
+        <>
+            <WindowDragBar />
+            <div
                 className={cn(
-                    "hidden min-h-svh flex-col border-r border-border bg-card px-3 pb-3 pt-4 text-card-foreground lg:flex",
-                    collapsed && "items-center px-2",
+                    "min-h-[calc(100svh-var(--window-inset))] bg-background text-foreground lg:grid",
+                    collapsed
+                        ? "lg:grid-cols-[4rem_minmax(0,1fr)]"
+                        : "lg:grid-cols-[16rem_minmax(0,1fr)]",
                 )}
+                data-control="app-route-shell"
+                data-hydrated={hydrated ? "true" : "false"}
+                data-state={collapsed ? "collapsed" : "expanded"}
             >
-                <RouteBrand collapsed={collapsed} />
-                <RouteNavigation collapsed={collapsed} />
-            </aside>
-            <div className="min-w-0">
-                <header className="flex min-h-14 items-center gap-2 border-b border-border bg-background px-3 py-2 lg:px-4">
-                    <div className="lg:hidden">
-                        <MobileNavigation
-                            ThemeAction={ThemeAction}
-                            onOpenChange={setMobileNavigationOpen}
-                            open={mobileNavigationOpen}
-                        />
-                    </div>
-                    <Button
-                        aria-label={
-                            collapsed
-                                ? t("appShell.expandSidebar")
-                                : t("appShell.collapseSidebar")
-                        }
-                        className="hidden lg:inline-flex"
-                        data-control="app-sidebar-collapse"
-                        data-state={collapsed ? "collapsed" : "expanded"}
-                        onClick={toggleSidebar}
-                        size="icon"
-                        title={
-                            collapsed
-                                ? t("appShell.expandSidebar")
-                                : t("appShell.collapseSidebar")
-                        }
-                        variant="ghost"
-                    >
-                        <PanelLeft aria-hidden="true" />
-                    </Button>
-                    <p
-                        className="min-w-0 flex-1 truncate text-sm font-semibold"
-                        data-control="app-route-title"
-                    >
-                        {activeItem ? t(activeItem.labelKey) : "BetterAINote"}
-                    </p>
-                    <ThemeAction />
-                </header>
-                <main className="min-w-0" id="app-route-content">
-                    {children}
-                </main>
+                <aside
+                    className={cn(
+                        "hidden min-h-[calc(100svh-var(--window-inset))] flex-col border-r border-border bg-card px-3 pb-3 pt-4 text-card-foreground lg:flex",
+                        collapsed && "items-center px-2",
+                    )}
+                >
+                    <RouteBrand collapsed={collapsed} />
+                    <RouteNavigation collapsed={collapsed} />
+                </aside>
+                <div className="min-w-0">
+                    <header className="flex min-h-14 items-center gap-2 border-b border-border bg-background px-3 py-2 lg:px-4">
+                        <div className="lg:hidden">
+                            <MobileNavigation
+                                ThemeAction={ThemeAction}
+                                onOpenChange={setMobileNavigationOpen}
+                                open={mobileNavigationOpen}
+                            />
+                        </div>
+                        <IconButton
+                            aria-label={
+                                collapsed
+                                    ? t("appShell.expandSidebar")
+                                    : t("appShell.collapseSidebar")
+                            }
+                            className="hidden lg:inline-flex"
+                            data-control="app-sidebar-collapse"
+                            data-state={collapsed ? "collapsed" : "expanded"}
+                            onClick={toggleSidebar}
+                            title={
+                                collapsed
+                                    ? t("appShell.expandSidebar")
+                                    : t("appShell.collapseSidebar")
+                            }
+                        >
+                            <PanelLeft aria-hidden="true" />
+                        </IconButton>
+                        <p
+                            className="min-w-0 flex-1 truncate text-sm font-semibold"
+                            data-control="app-route-title"
+                        >
+                            {activeItem
+                                ? t(activeItem.labelKey)
+                                : "BetterAINote"}
+                        </p>
+                        <ThemeAction />
+                    </header>
+                    <main className="min-w-0" id="app-route-content">
+                        {children}
+                    </main>
+                </div>
             </div>
-        </div>
+        </>
     );
 }

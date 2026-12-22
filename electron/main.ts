@@ -122,6 +122,9 @@ function createWindow(paths: DataPaths) {
         minHeight: 760,
         show: false,
         title: "BetterAINote",
+        // The page draws the title bar; the traffic lights sit in its row.
+        titleBarStyle: "hiddenInset",
+        trafficLightPosition: { x: 16, y: 12 },
         backgroundColor: nativeTheme.shouldUseDarkColors
             ? "#111318"
             : "#ffffff",
@@ -155,6 +158,16 @@ function createWindow(paths: DataPaths) {
     };
     webContents.on("will-navigate", (event) => keepInApp(event, event.url));
     webContents.on("will-redirect", (event) => keepInApp(event, event.url));
+
+    // Full screen hides the traffic lights, so the page can use their space.
+    const syncFullScreen = () => {
+        void webContents.executeJavaScript(
+            `document.documentElement.toggleAttribute("data-fullscreen", ${window.isFullScreen()})`,
+        );
+    };
+    window.on("enter-full-screen", syncFullScreen);
+    window.on("leave-full-screen", syncFullScreen);
+    webContents.on("dom-ready", syncFullScreen);
 
     // Onboarding opens until the user has left it once.
     let onboarded = readOnboarded(paths);

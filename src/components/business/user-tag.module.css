@@ -1,0 +1,96 @@
+@layer components {
+    .tag {
+        --tag-c: var(--graphite-500);
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+        max-width: 160px;
+        height: 22px;
+        padding: 0 9px 0 7px;
+        border: 1px solid color-mix(in srgb, var(--tag-c) 32%, transparent);
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--tag-c) 12%, var(--bg-elevated));
+        box-shadow: var(--shadow-xs);
+        color: color-mix(in srgb, var(--tag-c) 72%, var(--fg-primary));
+        font: 600 11.5px var(--font-sans);
+        outline: none;
+    }
+    .tag svg {
+        width: 11px;
+        height: 11px;
+        flex: none;
+        stroke-width: 2;
+    }
+    .label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .blue {
+        --tag-c: var(--tag-blue);
+    }
+    .purple {
+        --tag-c: var(--tag-violet);
+    }
+    .red {
+        --tag-c: var(--tag-rose);
+    }
+    .orange {
+        --tag-c: var(--tag-amber);
+    }
+    .green {
+        --tag-c: var(--tag-green);
+    }
+    .slate {
+        --tag-c: var(--tag-slate);
+    }
+    .control {
+        height: 24px;
+        cursor: pointer;
+    }
+    .control:is(:hover, [aria-expanded="true"], [data-pin="hover"]) {
+        box-shadow:
+            var(--shadow-xs),
+            inset 0 0 0 1px color-mix(in srgb, var(--tag-c) 36%, transparent);
+    }
+    .tag:is(:focus-visible, [data-pin="focus"]),
+    .dashed:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+    }
+    .dashed {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex: none;
+        height: 22px;
+        padding: 0 8px;
+        border: 1px dashed var(--line-hairline);
+        border-radius: 6px;
+        background: var(--bg-recessed);
+        color: var(--fg-tertiary);
+        font: 600 11px var(--font-sans);
+        outline: none;
+    }
+    .dashed svg {
+        width: 11px;
+        height: 11px;
+        stroke-width: 2;
+    }
+    .add {
+        background: transparent;
+    }
+    button.dashed {
+        height: 24px;
+        cursor: pointer;
+    }
+    button.dashed:is(:hover, [aria-expanded="true"], [data-pin="hover"]) {
+        border-color: var(--line-strong);
+        color: var(--fg-primary);
+    }
+    :global([data-theme="dark"]) .tag {
+        border-color: color-mix(in srgb, var(--tag-c) 36%, transparent);
+        background: color-mix(in srgb, var(--tag-c) 18%, transparent);
+        color: color-mix(in srgb, var(--tag-c) 30%, var(--fg-primary));
+    }
+}

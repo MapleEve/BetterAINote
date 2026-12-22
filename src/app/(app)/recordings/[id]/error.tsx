@@ -43,15 +43,10 @@ export default function RecordingError({ reset }: { reset: () => void }) {
                 }
                 actions={
                     <>
-                        <Button
-                            variant="default"
-                            size="default"
-                            type="button"
-                            onClick={reset}
-                        >
+                        <Button variant="primary" type="button" onClick={reset}>
                             {t("common.retry")}
                         </Button>
-                        <Button asChild variant="ghost" size="default">
+                        <Button asChild variant="ghost">
                             <Link href="/dashboard">
                                 {t("appShell.backToWorkspace")}
                             </Link>

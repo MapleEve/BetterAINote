@@ -1,0 +1,45 @@
+@layer components {
+    .topbar {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex: none;
+        min-width: 0;
+        height: var(--topbar-h);
+        padding: 0 var(--topbar-px);
+        border-bottom: 1px solid
+            color-mix(in srgb, var(--graphite-300) 50%, transparent);
+        background: color-mix(in srgb, white 60%, transparent);
+        backdrop-filter: blur(20px) saturate(140%);
+    }
+    .crumbs {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        color: var(--fg-tertiary);
+        font: 500 13px var(--font-sans);
+        list-style: none;
+    }
+    .crumb {
+        flex: none;
+    }
+    .separator {
+        flex: none;
+        opacity: 0.6;
+    }
+    .current {
+        overflow: hidden;
+        color: var(--fg-primary);
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    :global([data-theme="dark"]) .topbar {
+        border-bottom-color: var(--glass-border-soft);
+        background: rgb(255 255 255 / 0.03);
+        backdrop-filter: blur(28px) saturate(160%);
+    }
+}

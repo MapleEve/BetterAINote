@@ -21,6 +21,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@/components/ui/dialog";
+import { IconButton } from "@/components/ui/icon-button";
 import { Select } from "@/components/ui/select";
 import {
     addBrowserWindowEventListener,
@@ -468,9 +469,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                         </div>
 
                         <DialogClose asChild>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
+                            <IconButton
                                 aria-label={t("settingsDialog.close")}
                                 className="size-[30px] shrink-0"
                                 disabled={isSettingsBusy}
@@ -481,7 +480,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                                     data-icon="inline-start"
                                     aria-hidden="true"
                                 />
-                            </Button>
+                            </IconButton>
                         </DialogClose>
                     </header>
 
@@ -537,10 +536,9 @@ export function SettingsDialog(props: SettingsDialogProps) {
                                                     }}
                                                     variant={
                                                         isActive
-                                                            ? "outline"
+                                                            ? "glass"
                                                             : "ghost"
                                                     }
-                                                    size="sm"
                                                     className="h-[34px] w-full min-w-0 justify-start gap-2.5 truncate rounded-lg px-2.5 text-left text-[13px] font-medium text-[var(--fg-secondary)] hover:text-foreground aria-[current=page]:text-foreground"
                                                     onClick={() => {
                                                         if (!isSettingsBusy) {

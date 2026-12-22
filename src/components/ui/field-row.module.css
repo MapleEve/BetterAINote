@@ -1,0 +1,30 @@
+@layer components {
+    .row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 18px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--line-hairline);
+    }
+    .row:last-child {
+        border-bottom: 0;
+    }
+    .name {
+        display: block;
+        color: var(--fg-primary);
+        font: 600 11.5px var(--font-mono);
+        letter-spacing: 0.02em;
+    }
+    .description {
+        margin-top: 3px;
+        color: var(--fg-tertiary);
+        font: 12px / 1.5 var(--font-sans);
+    }
+    .control {
+        min-width: 240px;
+    }
+    :global([data-theme="dark"]) .row {
+        border-bottom-color: var(--glass-border-soft);
+    }
+}

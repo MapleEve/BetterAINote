@@ -1,0 +1,93 @@
+@layer components {
+    .row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 14px;
+        width: 100%;
+        padding: var(--row-pad);
+        border: 1px solid transparent;
+        border-radius: 10px;
+        background: transparent;
+        color: var(--fg-primary);
+        text-align: left;
+        cursor: pointer;
+        outline: none;
+        transition:
+            background var(--duration-fast) var(--ease-out),
+            border-color var(--duration-fast) var(--ease-out);
+    }
+    .row:is(:hover, [data-pin="hover"]) {
+        background: var(--bg-recessed);
+    }
+    .row[aria-current="true"] {
+        border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+        background: var(--accent-soft);
+    }
+    .row:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+    }
+    .row:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+    }
+    .body {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        min-width: 0;
+    }
+    .title {
+        overflow: hidden;
+        color: var(--fg-primary);
+        font: 600 var(--row-title-fs) var(--font-sans);
+        letter-spacing: -0.005em;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+    .duration {
+        color: var(--fg-secondary);
+        font: 500 var(--row-meta-fs) var(--font-mono);
+        letter-spacing: 0.02em;
+    }
+    .time {
+        color: var(--fg-tertiary);
+        font: 500 11px var(--font-mono);
+        letter-spacing: 0.015em;
+    }
+    .tags {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+    }
+    .day {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        padding: var(--day-pad);
+    }
+    .dayLabel {
+        margin: 0;
+        color: var(--fg-tertiary);
+        font: 600 11px var(--font-mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+    .dayCount {
+        color: var(--fg-disabled);
+        font: 500 11px var(--font-mono);
+    }
+    .line {
+        flex: 1;
+        height: 1px;
+        margin-left: 4px;
+        background: var(--line-hairline);
+    }
+}

@@ -116,7 +116,7 @@ async function loadRenderedRuntime() {
         import("@/features/recordings/components/player-primitives"),
         import("@/features/recordings/components/transcription-section"),
         import("@/features/recordings/components/source-report-panel"),
-        import("@/features/source-report/primitives"),
+        import("@/components/business/source-report"),
         import("@/app/(app)/recordings/[id]/loading"),
         import("@/app/(app)/recordings/[id]/not-found"),
         import("@/app/(app)/recordings/[id]/error"),

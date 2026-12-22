@@ -359,7 +359,7 @@ function RegistryRow({
                 </span>
             </div>
             <Badge
-                variant="outline"
+                tone="neu"
                 className={cn(
                     "col-span-2 h-5 justify-self-start px-2 py-0 text-[10.5px] font-semibold before:size-[5px] before:rounded-full before:bg-current sm:col-span-1",
                     linked
@@ -376,11 +376,11 @@ function RegistryRow({
                             aria-busy={busy}
                             disabled={disabled || busy || !draft.trim()}
                             onClick={() => void save()}
-                            variant="default"
+                            variant="primary"
                         >
                             {labels.save}
                             {busy ? (
-                                <Spinner size="2xs" aria-hidden="true" />
+                                <Spinner size="xs" aria-hidden="true" />
                             ) : null}
                         </SettingsActionButton>
                         <SettingsActionButton
@@ -996,8 +996,7 @@ export function SpeakerProfilesPanel({
                     />
                     <Button
                         type="button"
-                        size="sm"
-                        variant="outline"
+                        variant="glass"
                         className="h-[30px] rounded-[7px] px-2.5 text-xs"
                         aria-busy={isCreatingSpeakerProfile}
                         aria-describedby="new-speaker-name-description"
@@ -1014,8 +1013,7 @@ export function SpeakerProfilesPanel({
                         action={
                             <Button
                                 type="button"
-                                size="sm"
-                                variant="outline"
+                                variant="glass"
                                 onClick={() =>
                                     void handleRetrySpeakerProfileOperation()
                                 }

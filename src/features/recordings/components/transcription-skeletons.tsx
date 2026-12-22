@@ -56,14 +56,7 @@ function SkeletonLine({
             break;
     }
 
-    return (
-        <Skeleton
-            aria-hidden="true"
-            className={className}
-            size="default"
-            variant="default"
-        />
-    );
+    return <Skeleton aria-hidden="true" className={className} />;
 }
 
 function SkeletonLineGroup({ lines = 3 }: { lines?: number }) {
@@ -148,24 +141,17 @@ export function SpeakerReviewSkeleton() {
                     className="flex items-center gap-2.5 rounded-md border border-border bg-card px-3 py-2.5"
                 >
                     <Skeleton
-                        variant="shimmer"
                         aria-hidden="true"
                         className="size-8 flex-none rounded-full"
                     />
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                         <Skeleton
-                            variant="shimmer"
                             aria-hidden="true"
                             className={cn("h-4", width)}
                         />
-                        <Skeleton
-                            variant="shimmer"
-                            aria-hidden="true"
-                            className="h-2.5 w-1/4"
-                        />
+                        <Skeleton aria-hidden="true" className="h-2.5 w-1/4" />
                     </div>
                     <Skeleton
-                        variant="shimmer"
                         aria-hidden="true"
                         className="h-2 w-20 flex-none"
                     />

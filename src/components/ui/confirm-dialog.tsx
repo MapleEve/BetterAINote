@@ -30,7 +30,7 @@ interface ConfirmDialogOptions {
     description: string;
     confirmLabel: string;
     cancelLabel: string;
-    confirmVariant?: "default" | "destructive";
+    confirmVariant?: "primary" | "danger";
     surface?: "default" | "recording-retranscribe";
     details?: string[];
     warning?: string;
@@ -206,7 +206,7 @@ export function ConfirmDialogProvider({
     };
 
     const value = useMemo(() => ({ confirm }), [confirm]);
-    const confirmButtonVariant = state?.confirmVariant ?? "destructive";
+    const confirmButtonVariant = state?.confirmVariant ?? "danger";
     const contentSlotProps = slotProps?.content;
     const overlaySlotProps = slotProps?.overlay;
     const portalWrapperSlotProps = slotProps?.portalWrapper;
@@ -390,8 +390,7 @@ export function ConfirmDialogProvider({
                         <Button
                             {...cancelButtonSlotProps}
                             type="button"
-                            variant="outline"
-                            size="sm"
+                            variant="glass"
                             disabled={busy}
                             onClick={() => close(false)}
                             className={cn(
@@ -408,7 +407,6 @@ export function ConfirmDialogProvider({
                             {...confirmButtonSlotProps}
                             type="button"
                             variant={confirmButtonVariant}
-                            size="sm"
                             // Stays focusable so keyboard focus is not lost.
                             aria-disabled={busy || undefined}
                             aria-busy={busy || undefined}
@@ -423,7 +421,7 @@ export function ConfirmDialogProvider({
                             )}
                         >
                             {busy ? (
-                                <Spinner size="2xs" aria-hidden="true" />
+                                <Spinner size="xs" aria-hidden="true" />
                             ) : null}
                             {failure && state?.retryLabel
                                 ? state.retryLabel

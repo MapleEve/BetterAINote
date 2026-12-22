@@ -1,0 +1,22 @@
+@layer components {
+    .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex: none;
+        height: 22px;
+        padding: 0 8px 0 3px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 6px;
+        background: var(--bg-elevated);
+        box-shadow: var(--shadow-xs);
+        color: var(--fg-secondary);
+        font: 600 11.5px var(--font-sans);
+        white-space: nowrap;
+    }
+    :global([data-theme="dark"]) .tag {
+        border-color: var(--glass-border);
+        background: rgb(255 255 255 / 0.04);
+        color: var(--fg-primary);
+    }
+}

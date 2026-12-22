@@ -11,7 +11,7 @@ import {
     X,
 } from "lucide-react";
 import type { KeyboardEvent as ReactKeyboardEvent, Ref } from "react";
-import { Badge } from "@/components/ui/badge";
+import { BellGlyph } from "@/components/icons/glyphs";
 import { Button } from "@/components/ui/button";
 import {
     Card,
@@ -27,6 +27,7 @@ import {
     EmptyMedia,
     EmptyTitle,
 } from "@/components/ui/empty";
+import { IconButton } from "@/components/ui/icon-button";
 import { Separator } from "@/components/ui/separator";
 import { formatTimeAgo } from "@/lib/format-date";
 import type { UiLanguage } from "@/lib/i18n";
@@ -474,16 +475,21 @@ export function ActivityCenter({
 
     return (
         <div
-            className="relative inline-flex size-[32px] items-center justify-center p-0"
+            className="relative inline-flex"
+            data-no-drag=""
             data-part="dashboard-activity-anchor"
             ref={anchorRef}
         >
-            <Button
+            <IconButton
                 ref={triggerRef}
-                variant="ghost"
-                size="icon-sm"
-                className="relative"
-                type="button"
+                size="titlebar"
+                badge={
+                    pendingCount > 0
+                        ? pendingCount > 99
+                            ? "99+"
+                            : pendingCount
+                        : null
+                }
                 aria-label={t("activityOverlay.open")}
                 aria-haspopup="dialog"
                 aria-expanded={open}
@@ -492,19 +498,8 @@ export function ActivityCenter({
                 data-state={open ? "open" : "idle"}
                 onClick={onToggle}
             >
-                <Bell data-icon="inline-start" />
-                <Badge
-                    variant="destructive"
-                    className={cn(
-                        "pointer-events-none absolute top-0.5 right-0.5 h-4 min-w-4 px-1 text-[9.5px] font-bold",
-                        pendingCount === 0 && "hidden",
-                    )}
-                    aria-hidden="true"
-                    data-part="dashboard-activity-badge"
-                >
-                    {pendingCount > 99 ? "99+" : pendingCount}
-                </Badge>
-            </Button>
+                <BellGlyph />
+            </IconButton>
             {open ? (
                 <Card
                     hasNoPadding
@@ -533,9 +528,8 @@ export function ActivityCenter({
                             </span>
                         </div>
                         <CardAction>
-                            <Button
-                                variant="ghost"
-                                size="icon-xs"
+                            <IconButton
+                                size="close"
                                 className="size-[26px] [&_svg]:size-3"
                                 type="button"
                                 aria-label={t("activityOverlay.close")}
@@ -543,7 +537,7 @@ export function ActivityCenter({
                                 onClick={onClose}
                             >
                                 <X data-icon="inline-start" />
-                            </Button>
+                            </IconButton>
                         </CardAction>
                     </CardHeader>
                     <Separator />
@@ -573,7 +567,6 @@ export function ActivityCenter({
                             </div>
                             <Button
                                 variant="ghost"
-                                size="sm"
                                 className="h-7 px-2.5 disabled:cursor-not-allowed"
                                 type="button"
                                 aria-busy={syncBusy}
@@ -700,8 +693,7 @@ export function ActivityCenter({
                                                 {item.action ? (
                                                     <div className="mt-1.5 flex items-center gap-1.5">
                                                         <Button
-                                                            variant="outline"
-                                                            size="sm"
+                                                            variant="glass"
                                                             className="h-7 px-2.5 disabled:cursor-not-allowed"
                                                             type="button"
                                                             aria-busy={
@@ -729,9 +721,8 @@ export function ActivityCenter({
                                                     </div>
                                                 ) : null}
                                             </div>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-xs"
+                                            <IconButton
+                                                size="close"
                                                 className="size-[22px] rounded-md p-0 text-muted-foreground [&_svg]:size-[11px]"
                                                 type="button"
                                                 aria-label={t(
@@ -744,7 +735,7 @@ export function ActivityCenter({
                                                 }
                                             >
                                                 <X data-icon="inline-start" />
-                                            </Button>
+                                            </IconButton>
                                         </li>
                                     );
                                 })}

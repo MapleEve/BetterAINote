@@ -31,6 +31,7 @@
         gap: 6px;
     }
     .dot {
+        margin-right: 4px;
         width: 5px;
         height: 5px;
         flex: none;
@@ -41,12 +42,20 @@
         background: var(--fg-tertiary);
     }
     .ok {
-        border-color: color-mix(in srgb, var(--signal-success) 30%, transparent);
+        border-color: color-mix(
+            in srgb,
+            var(--signal-success) 30%,
+            transparent
+        );
         background: color-mix(in srgb, var(--signal-success) 14%, transparent);
         color: var(--signal-success);
     }
     .warn {
-        border-color: color-mix(in srgb, var(--signal-warning) 32%, transparent);
+        border-color: color-mix(
+            in srgb,
+            var(--signal-warning) 32%,
+            transparent
+        );
         background: color-mix(in srgb, var(--signal-warning) 18%, transparent);
         color: var(--signal-warning-strong);
     }

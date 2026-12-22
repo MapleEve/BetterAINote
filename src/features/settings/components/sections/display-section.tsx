@@ -116,7 +116,6 @@ export function DisplaySection({
                     <Select
                         id="display-ui-language"
                         aria-label={isZh ? "界面语言" : "Interface language"}
-                        className="h-[30px] px-2.5 text-xs"
                         disabled={busy}
                         onValueChange={(value) =>
                             appearance.trackSave(
@@ -211,7 +210,6 @@ export function DisplaySection({
                     <Select
                         id="display-recording-list-sort-order"
                         aria-label={isZh ? "列表排序" : "List order"}
-                        className="h-[30px] px-2.5 text-xs"
                         disabled={busy}
                         onValueChange={(value) =>
                             list.trackSave(

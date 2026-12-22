@@ -14,7 +14,7 @@ import {
     SourceReportCopyButton,
     SourceReportPane,
     SourceReportSection,
-} from "@/features/source-report/primitives";
+} from "@/components/business/source-report";
 
 type SegmentedTabsCapture = {
     items: Array<{

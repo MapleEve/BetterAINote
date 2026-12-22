@@ -1,0 +1,11 @@
+@layer components {
+    .status {
+        flex: none;
+        margin-left: 4px;
+        color: var(--fg-tertiary);
+        font: 500 11.5px / 1.4 var(--font-mono);
+    }
+    .danger {
+        color: var(--signal-danger);
+    }
+}

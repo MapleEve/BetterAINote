@@ -1,0 +1,39 @@
+@layer components {
+    .input {
+        width: 100%;
+        min-width: 0;
+        height: 30px;
+        padding: 0 10px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 7px;
+        background: var(--bg-recessed);
+        color: var(--fg-primary);
+        font: 500 12px var(--font-mono);
+        outline: none;
+        transition:
+            border-color var(--duration-fast) var(--ease-out),
+            box-shadow var(--duration-fast) var(--ease-out);
+    }
+    .sans {
+        font: 500 13px var(--font-sans);
+    }
+    .title {
+        height: 32px;
+        border-radius: 8px;
+        font: 600 16px / 1.35 var(--font-display);
+    }
+    .input:is(:focus, [data-pin="focus"]) {
+        border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+    .input[aria-invalid="true"] {
+        border-color: color-mix(in srgb, var(--signal-danger) 55%, transparent);
+        box-shadow: 0 0 0 3px
+            color-mix(in srgb, var(--signal-danger) 16%, transparent);
+    }
+    .input:disabled {
+        background: var(--bg-canvas);
+        color: var(--fg-disabled);
+        cursor: not-allowed;
+    }
+}

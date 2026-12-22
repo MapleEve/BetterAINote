@@ -16,29 +16,23 @@ import {
     useState,
 } from "react";
 import { toast } from "sonner";
+import { speakerToneAt } from "@/components/business/speaker-avatar";
+import {
+    SpeakerRawRow,
+    SpeakerRow,
+    VoiceprintBadge,
+} from "@/components/business/speaker-row";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
-import {
-    Empty,
-    EmptyContent,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-} from "@/components/ui/empty";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import {
     Popover,
     PopoverContent,
     PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-    GhostButton,
-    SpeakerRawRow,
-    SpeakerRow,
-    VoiceprintBadge,
-} from "@/features/recordings/components/speaker-row";
 import { SpeakerReviewSkeleton } from "@/features/recordings/components/transcription-skeletons";
 import {
     type SpeakerSaveRequest,
@@ -163,10 +157,16 @@ function SpeakerPanel({
         setView({ kind: "rows" });
     };
     const backToRows = (
-        <GhostButton data-control="speaker-view-back" onClick={showRows}>
+        <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            data-control="speaker-view-back"
+            onClick={showRows}
+        >
             <ArrowLeft aria-hidden="true" />
             {t("speakerReview.back")}
-        </GhostButton>
+        </Button>
     );
 
     if (status === "loading") {
@@ -190,12 +190,15 @@ function SpeakerPanel({
                     title={t("speakerReview.failedToLoadSpeakers")}
                     description={t("speakerReview.failedToLoadSpeakersHint")}
                 >
-                    <GhostButton
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
                         data-control="speaker-load-retry"
                         onClick={retryLoad}
                     >
                         {t("common.retry")}
-                    </GhostButton>
+                    </Button>
                 </StateBlock>
             </PanelShell>
         );
@@ -208,14 +211,17 @@ function SpeakerPanel({
                 title={t("speakerReview.reviewFailed")}
                 hint={t("speakerReview.serviceUnavailable")}
                 actions={
-                    <GhostButton
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
                         data-control="speaker-view-back"
                         disabled={Boolean(saving)}
                         onClick={dismissServiceError}
                     >
                         <ArrowLeft aria-hidden="true" />
                         {t("speakerReview.back")}
-                    </GhostButton>
+                    </Button>
                 }
             >
                 <StateBlock
@@ -224,18 +230,24 @@ function SpeakerPanel({
                     title={t("speakerReview.serviceUnavailable")}
                     description={t("speakerReview.serviceUnavailableHint")}
                 >
-                    <GhostButton
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
                         data-control="speaker-service-retry"
                         onClick={() => void save(failed)}
                     >
                         {t("common.retry")}
-                    </GhostButton>
-                    <GhostButton
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
                         data-control="speaker-manual-mode"
                         onClick={() => void switchToManualMode()}
                     >
                         {t("speakerReview.manualMode")}
-                    </GhostButton>
+                    </Button>
                 </StateBlock>
             </PanelShell>
         );
@@ -252,13 +264,10 @@ function SpeakerPanel({
     if (groups.length === 0) {
         return (
             <PanelShell state="empty">
-                <Empty variant="compact">
-                    <EmptyHeader>
-                        <EmptyTitle variant="compact">
-                            {t("speakerReview.noDetectedSpeakers")}
-                        </EmptyTitle>
-                    </EmptyHeader>
-                </Empty>
+                <EmptyState
+                    icon={<UserRoundPlus />}
+                    title={t("speakerReview.noDetectedSpeakers")}
+                />
             </PanelShell>
         );
     }
@@ -280,17 +289,25 @@ function SpeakerPanel({
                         title={t("speakerReview.noSampleMessage")}
                         description={t("speakerReview.noSampleDescription")}
                     >
-                        <GhostButton disabled>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled
+                        >
                             {t("speakerReview.playSample")}
-                        </GhostButton>
-                        <GhostButton
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
                             data-control="speaker-review-text"
                             onClick={() =>
                                 setView({ kind: "raw-review", textOnly: true })
                             }
                         >
                             {t("speakerReview.reviewByText")}
-                        </GhostButton>
+                        </Button>
                     </StateBlock>
                 </PanelShell>
             );
@@ -380,7 +397,10 @@ function SpeakerPanel({
             })}
             actions={
                 <>
-                    <GhostButton
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
                         data-control="speaker-raw-review"
                         onClick={() => {
                             setEditingId(null);
@@ -388,7 +408,7 @@ function SpeakerPanel({
                         }}
                     >
                         {t("speakerReview.rawReview")}
-                    </GhostButton>
+                    </Button>
                     <MergeSimilar
                         candidates={findMergeCandidates(groups, profiles)}
                         busy={Boolean(saving)}
@@ -404,9 +424,10 @@ function SpeakerPanel({
             }
         >
             <SpeakerList>
-                {groups.map((group) => (
+                {groups.map((group, index) => (
                     <SpeakerRow
                         key={group.id}
+                        avatarTone={speakerToneAt(index)}
                         group={group}
                         profiles={profiles}
                         canEnrollVoiceprint={canEnrollVoiceprint}
@@ -453,12 +474,12 @@ function PanelShell({
         <section
             aria-label={t("speakerReview.title")}
             aria-busy={state === "loading"}
-            className="flex flex-col gap-2 p-3"
+            className="flex flex-col gap-2 px-5 pt-3 pb-5.5"
             data-panel="speaker-review"
             data-state={state}
         >
             {title ? (
-                <header className="flex min-h-8 flex-wrap items-center gap-2.5 px-1">
+                <header className="flex min-h-8 flex-wrap items-center gap-2.5">
                     <h3 className="min-w-40 flex-1">
                         <span className="text-[12.5px] font-semibold text-foreground">
                             {title}
@@ -507,32 +528,16 @@ function StateBlock({
     children: ReactNode;
 }) {
     return (
-        <Empty
-            variant="compact"
-            className="rounded-md border border-solid border-border bg-card"
+        <EmptyState
+            actions={children}
+            className="m-0"
+            description={description}
+            icon={icon}
             role={tone === "danger" ? "alert" : undefined}
-        >
-            <EmptyHeader>
-                <EmptyMedia
-                    variant="icon"
-                    aria-hidden="true"
-                    className={
-                        tone === "danger"
-                            ? "bg-destructive/10 text-destructive"
-                            : undefined
-                    }
-                >
-                    {icon}
-                </EmptyMedia>
-                <EmptyTitle variant="compact">{title}</EmptyTitle>
-                <EmptyDescription variant="compact">
-                    {description}
-                </EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent className="flex-row flex-wrap justify-center gap-2">
-                {children}
-            </EmptyContent>
-        </Empty>
+            title={title}
+            tone={tone === "danger" ? "danger" : "neutral"}
+            variant="inset"
+        />
     );
 }
 
@@ -551,13 +556,19 @@ function MergeSimilar({
     return (
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-                <GhostButton data-control="speaker-merge">
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    data-control="speaker-merge"
+                >
                     {t("speakerReview.merge")}
-                </GhostButton>
+                </Button>
             </PopoverTrigger>
             <PopoverContent
                 align="end"
-                className="w-80 max-w-[calc(100vw-2rem)] border-border bg-card p-0"
+                className="w-80"
+                padding="none"
                 aria-label={t("speakerReview.mergeTitle")}
                 data-panel="speaker-merge"
             >
@@ -567,17 +578,16 @@ function MergeSimilar({
                             {t("speakerReview.mergeTitle")}
                         </span>
                     </h4>
-                    <Button
+                    <IconButton
                         type="button"
-                        variant="ghost"
-                        size="icon-xs"
+                        size="close"
                         className="hover:bg-muted hover:text-foreground"
                         aria-label={t("speakerReview.close")}
                         data-control="speaker-merge-close"
                         onClick={() => setOpen(false)}
                     >
                         <X aria-hidden="true" />
-                    </Button>
+                    </IconButton>
                 </header>
                 {candidates.length > 0 ? (
                     <ul className="m-0 max-h-70 list-none overflow-y-auto p-1.5">
@@ -609,7 +619,6 @@ function MergeSimilar({
                                 </div>
                                 <Button
                                     type="button"
-                                    size="sm"
                                     data-control="speaker-merge-confirm"
                                     disabled={busy}
                                     onClick={() => {
@@ -623,22 +632,11 @@ function MergeSimilar({
                         ))}
                     </ul>
                 ) : (
-                    <Empty variant="compact" className="border-0">
-                        <EmptyHeader variant="popover">
-                            <EmptyMedia variant="subtleIcon">
-                                <Check
-                                    className="size-3.5"
-                                    aria-hidden="true"
-                                />
-                            </EmptyMedia>
-                            <EmptyTitle variant="compact">
-                                {t("speakerReview.mergeEmptyTitle")}
-                            </EmptyTitle>
-                            <EmptyDescription variant="compact">
-                                {t("speakerReview.mergeEmptyDescription")}
-                            </EmptyDescription>
-                        </EmptyHeader>
-                    </Empty>
+                    <EmptyState
+                        description={t("speakerReview.mergeEmptyDescription")}
+                        icon={<Check />}
+                        title={t("speakerReview.mergeEmptyTitle")}
+                    />
                 )}
             </PopoverContent>
         </Popover>
@@ -723,12 +721,16 @@ function CreateProfileForm({
                 )}
             </div>
             <div className="flex justify-end gap-2">
-                <GhostButton onClick={onCancel}>
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={onCancel}
+                >
                     {t("common.cancel")}
-                </GhostButton>
+                </Button>
                 <Button
                     type="submit"
-                    size="sm"
                     disabled={!name}
                     data-control="speaker-profile-save"
                 >

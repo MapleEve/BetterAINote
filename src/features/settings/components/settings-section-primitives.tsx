@@ -191,8 +191,7 @@ export function SettingsLoadError({
                     <span>{message}</span>
                     <Button
                         type="button"
-                        variant="default"
-                        size="sm"
+                        variant="primary"
                         className="mt-3"
                         onClick={onRetry}
                     >
@@ -259,7 +258,6 @@ export function SettingsActionButton({
         <Button
             type="button"
             variant="ghost"
-            size="sm"
             className={cn("h-[26px] rounded-[7px] px-2.5 text-xs", className)}
             {...props}
         />
@@ -297,7 +295,7 @@ export function SettingsActions({
             className="mt-[18px] flex flex-wrap items-center justify-end gap-2"
         >
             <SettingsActionButton
-                variant="default"
+                variant="primary"
                 aria-busy={state === "saving"}
                 aria-label={saveLabel}
                 disabled={disabled}
@@ -305,7 +303,7 @@ export function SettingsActions({
             >
                 {isZh ? "保存" : "Save"}
                 {state === "saving" ? (
-                    <Spinner size="2xs" aria-hidden="true" />
+                    <Spinner size="xs" aria-hidden="true" />
                 ) : null}
             </SettingsActionButton>
             {children}

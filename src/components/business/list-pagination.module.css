@@ -1,0 +1,25 @@
+@layer components {
+    .divider {
+        position: relative;
+        height: 1px;
+        margin: 6px 0 14px;
+        background: var(--line-hairline);
+    }
+    .loaded {
+        position: absolute;
+        top: 0;
+        left: 50%;
+        padding: 0 10px;
+        background: var(--bg-elevated);
+        color: var(--fg-tertiary);
+        font: 500 10.5px var(--font-mono);
+        white-space: nowrap;
+        transform: translate(-50%, -50%);
+    }
+    .page {
+        min-width: 56px;
+        color: var(--fg-tertiary);
+        font: 500 11.5px var(--font-mono);
+        text-align: center;
+    }
+}

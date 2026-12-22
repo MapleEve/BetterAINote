@@ -10,16 +10,14 @@ import {
     WifiOff,
     X,
 } from "lucide-react";
+import { type ComponentProps, useEffect, useState } from "react";
 import {
-    type ComponentProps,
-    type ReactNode,
-    useEffect,
-    useState,
-} from "react";
+    SystemBanner as SystemBannerView,
+    type SystemBannerProps as SystemBannerViewProps,
+} from "@/components/business/system-banner";
 import { useLanguage } from "@/components/language-provider";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button, type ButtonProps } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { hasBrowserWindow } from "@/lib/platform/runtime";
 
 type SystemBannerState =
@@ -58,7 +56,6 @@ interface SystemBannerDefaultActions {
 }
 
 type SystemBannerActionRole = "primary" | "secondary";
-type SystemBannerButtonTone = "action" | "primary" | "dismiss";
 
 interface SystemBannerItemProps {
     banner: VisibleSystemBanner;
@@ -68,41 +65,17 @@ interface SystemBannerItemProps {
     onDismiss: (banner: VisibleSystemBanner) => void;
 }
 
-interface SystemBannerAlertProps {
-    a11y: ReturnType<typeof getBannerA11y>;
-    banner: VisibleSystemBanner;
-    children: ReactNode;
-    className?: string;
-}
-
-type SystemBannerButtonProps = Omit<ButtonProps, "size" | "variant"> & {
-    tone?: SystemBannerButtonTone;
-};
-
-type SystemBannerAlertVariant = NonNullable<
-    Parameters<typeof Alert>[0]["variant"]
->;
 type SystemBannerIconProps = Omit<ComponentProps<typeof WifiOff>, "children">;
 
-interface SystemBannerProgressProps {
-    indeterminate: boolean | undefined;
-    /** Accessible name; also the value text while the amount is unknown. */
-    label: string;
-    value: number;
-}
-
-const systemBannerAlertVariantByState: Record<
-    SystemBannerState,
-    SystemBannerAlertVariant
-> = {
-    "db-locked": "destructiveSoftNeutral",
-    "runtime-unavailable": "destructiveSoftNeutral",
-    "export-progress": "default",
-    "import-progress": "default",
-    offline: "default",
-    "permission-denied": "destructiveSoftNeutral",
-    "update-available": "default",
-} as const;
+const TONE: Record<SystemBannerState, SystemBannerViewProps["tone"]> = {
+    "db-locked": "danger",
+    "export-progress": "progress",
+    "import-progress": "progress",
+    offline: "warning",
+    "permission-denied": "danger",
+    "runtime-unavailable": "danger",
+    "update-available": "info",
+};
 
 function getDefaultCopy(state: SystemBannerState, isZh: boolean) {
     switch (state) {
@@ -301,73 +274,6 @@ function SystemBannerIcon({
     }
 }
 
-function SystemBannerAlert({
-    a11y,
-    banner,
-    children,
-    className,
-}: SystemBannerAlertProps) {
-    return (
-        <Alert
-            aria-live={a11y["aria-live"]}
-            data-control="system-banner"
-            data-state={banner.state}
-            density="comfortable"
-            layout="inline"
-            role={a11y.role}
-            variant={systemBannerAlertVariantByState[banner.state]}
-            className={className}
-        >
-            {children}
-        </Alert>
-    );
-}
-
-function SystemBannerButton({
-    className,
-    tone = "action",
-    ...props
-}: SystemBannerButtonProps) {
-    return (
-        <Button
-            size="sm"
-            variant={tone === "primary" ? "outline" : "ghost"}
-            className={className}
-            {...props}
-        />
-    );
-}
-
-function SystemBannerProgress({
-    indeterminate,
-    label,
-    value,
-}: SystemBannerProgressProps) {
-    // An unknown amount of work fills the track and pulses instead of
-    // claiming a percentage; assistive tech hears "processing".
-    return (
-        <Progress
-            aria-label={label}
-            {...(indeterminate
-                ? { "aria-valuenow": undefined, "aria-valuetext": label }
-                : {})}
-            className="h-1.5 w-full min-w-[120px] shrink-0 bg-muted-foreground/15"
-            getValueLabel={
-                indeterminate
-                    ? undefined
-                    : (current) => `${Math.round(current)}%`
-            }
-            indicatorClassName={
-                indeterminate
-                    ? "animate-pulse bg-signal-info opacity-60"
-                    : "bg-signal-info"
-            }
-            value={indeterminate ? 100 : value}
-            data-state={indeterminate ? "indeterminate" : "determinate"}
-        />
-    );
-}
-
 function getRenderedActions(
     banner: VisibleSystemBanner,
     defaultActions: SystemBannerDefaultActions,
@@ -493,11 +399,6 @@ function SystemBannerItem({
         banner.state === "export-progress";
     const { dismissLabel, primaryLabel, primaryRole, secondaryLabel } =
         getRenderedActions(banner, defaultActions, isStacked, isZh);
-    const bannerA11y = getBannerA11y(banner.state);
-    const primaryActionTone =
-        banner.state === "update-available" && !isStacked
-            ? "primary"
-            : "action";
     const handleAction = (role: SystemBannerActionRole) => {
         dispatchSystemBannerAction(banner, role);
 
@@ -513,78 +414,76 @@ function SystemBannerItem({
         }
     };
 
+    const scanning = Boolean(
+        banner.indeterminate && banner.state === "import-progress",
+    );
+
     return (
-        <SystemBannerAlert
-            a11y={bannerA11y}
-            banner={banner}
+        <SystemBannerView
+            {...getBannerA11y(banner.state)}
+            actions={
+                <>
+                    {primaryLabel ? (
+                        <Button
+                            aria-busy={scanning || undefined}
+                            disabled={scanning}
+                            onClick={() => handleAction(primaryRole)}
+                            size="sm"
+                            type="button"
+                            variant={
+                                banner.state === "update-available" &&
+                                !isStacked
+                                    ? "glass"
+                                    : "ghost"
+                            }
+                        >
+                            {primaryLabel}
+                        </Button>
+                    ) : null}
+                    {secondaryLabel ? (
+                        <Button
+                            onClick={() => handleAction("secondary")}
+                            size="sm"
+                            type="button"
+                            variant="ghost"
+                        >
+                            {secondaryLabel}
+                        </Button>
+                    ) : null}
+                    {dismissLabel ? (
+                        <IconButton
+                            aria-label={dismissLabel}
+                            onClick={() => onDismiss(banner)}
+                            size="close"
+                        >
+                            <X aria-hidden="true" />
+                        </IconButton>
+                    ) : null}
+                </>
+            }
             className={className}
-        >
-            <SystemBannerIcon
-                indeterminate={banner.indeterminate}
-                state={banner.state}
-                aria-hidden="true"
-            />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <AlertTitle>{banner.title ?? defaultCopy.title}</AlertTitle>
-                <AlertDescription>
-                    {banner.message ?? defaultCopy.message}
-                </AlertDescription>
-                {hasProgress ? (
-                    <SystemBannerProgress
-                        indeterminate={banner.indeterminate}
-                        label={
-                            banner.indeterminate
-                                ? isZh
-                                    ? "处理中"
-                                    : "Processing"
-                                : isZh
-                                  ? "进度"
-                                  : "Progress"
-                        }
-                        value={progress ?? 0}
-                    />
-                ) : null}
-            </div>
-            <div className="flex flex-none gap-1.5">
-                {primaryLabel ? (
-                    <SystemBannerButton
-                        aria-busy={
-                            banner.indeterminate &&
-                            banner.state === "import-progress"
-                                ? true
-                                : undefined
-                        }
-                        disabled={
-                            banner.indeterminate &&
-                            banner.state === "import-progress"
-                        }
-                        onClick={() => handleAction(primaryRole)}
-                        tone={primaryActionTone}
-                        type="button"
-                    >
-                        {primaryLabel}
-                    </SystemBannerButton>
-                ) : null}
-                {secondaryLabel ? (
-                    <SystemBannerButton
-                        onClick={() => handleAction("secondary")}
-                        type="button"
-                    >
-                        {secondaryLabel}
-                    </SystemBannerButton>
-                ) : null}
-                {dismissLabel ? (
-                    <SystemBannerButton
-                        aria-label={dismissLabel}
-                        onClick={() => onDismiss(banner)}
-                        tone="dismiss"
-                        type="button"
-                    >
-                        <X data-icon="inline-start" aria-hidden="true" />
-                    </SystemBannerButton>
-                ) : null}
-            </div>
-        </SystemBannerAlert>
+            data-control="system-banner"
+            data-state={banner.state}
+            description={banner.message ?? defaultCopy.message}
+            icon={
+                <SystemBannerIcon
+                    indeterminate={banner.indeterminate}
+                    state={banner.state}
+                />
+            }
+            progress={
+                hasProgress
+                    ? banner.indeterminate
+                        ? { label: isZh ? "处理中" : "Processing" }
+                        : {
+                              label: isZh ? "进度" : "Progress",
+                              value: progress ?? 0,
+                          }
+                    : null
+            }
+            title={banner.title ?? defaultCopy.title}
+            tone={TONE[banner.state]}
+        />
     );
 }
 

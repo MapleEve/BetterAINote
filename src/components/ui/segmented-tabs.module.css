@@ -50,9 +50,6 @@
         outline: none;
         transition: color 220ms var(--ease-out);
     }
-    .sm .tab {
-        border-radius: 7px;
-    }
     .tab:is(:hover, [data-pin="hover"]) {
         color: var(--fg-primary);
     }
@@ -60,7 +57,8 @@
         color: white;
     }
     .tab:is(:focus-visible, [data-pin="focus"]) {
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+        outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+        outline-offset: 2px;
     }
     .tab:disabled {
         opacity: 0.5;

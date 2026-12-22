@@ -1,0 +1,146 @@
+.shell {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    min-height: 100vh;
+    background: var(--bg-canvas);
+    color: var(--fg-primary);
+    font: 14px / 1.5 var(--font-sans);
+}
+.toc {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    overflow: auto;
+    padding: 20px 16px;
+    border-right: 1px solid var(--line-hairline);
+}
+.tocLabel {
+    padding: 12px 8px 4px;
+    color: var(--fg-tertiary);
+    font-size: 11px;
+}
+.toc a {
+    display: block;
+    padding: 6px 10px;
+    border-radius: 8px;
+    color: inherit;
+    font-size: 13px;
+    text-decoration: none;
+}
+.toc a:hover {
+    background: var(--bg-recessed);
+}
+.main {
+    max-width: 1280px;
+    padding: 32px 36px 80px;
+}
+.head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+.head h1 {
+    margin: 0;
+    font: 700 28px var(--font-display);
+}
+.controls {
+    display: flex;
+    gap: 12px;
+}
+.section {
+    margin: 56px 0 0;
+    scroll-margin-top: 16px;
+}
+.sectionHead {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line-hairline);
+}
+.sectionHead h2 {
+    margin: 0;
+    font: 600 18px var(--font-sans);
+}
+.sectionHead span {
+    color: var(--fg-tertiary);
+    font-size: 12px;
+}
+.pending {
+    color: var(--fg-tertiary);
+    font-size: 13px;
+}
+.grid {
+    display: grid;
+    gap: 14px;
+}
+.auto {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+.wide {
+    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+}
+.full {
+    grid-template-columns: minmax(0, 1fr);
+}
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
+    padding: 14px 16px 16px;
+    border: 1px solid var(--line-hairline);
+    border-radius: 14px;
+    background: var(--bg-elevated);
+}
+.wideCard {
+    grid-column: 1 / -1;
+}
+.cardHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.state {
+    color: var(--fg-tertiary);
+    font: 600 10px / 1 var(--font-mono);
+}
+.stage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    min-height: 56px;
+    padding: 10px 0 4px;
+}
+.column {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 6px;
+}
+.canvas {
+    display: block;
+    min-height: auto;
+    padding: 0;
+    border: 1px dashed var(--line-hairline);
+    border-radius: 10px;
+    background: var(--bg-canvas);
+}
+.sidebar {
+    width: 220px;
+    padding: 8px;
+    border: 1px solid var(--line-hairline);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--bg-elevated) 70%, transparent);
+}
+/* An open menu hangs below its trigger, outside the flow. */
+.menu {
+    align-items: flex-start;
+    justify-content: flex-end;
+    min-height: 220px;
+}

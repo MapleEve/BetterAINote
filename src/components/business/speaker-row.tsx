@@ -1,14 +1,13 @@
 "use client";
 
 import { CircleAlert, Play, Plus, Square } from "lucide-react";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import { StatusPill } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import type { SpeakerSaveRequest } from "@/hooks/use-speaker-review";
 import { cn } from "@/lib/utils";
@@ -21,6 +20,8 @@ import {
     type SpeakerReviewSpeaker,
     type SpeakerReviewUpdate,
 } from "@/services/speaker-review";
+import { SpeakerAvatar, type SpeakerTone } from "./speaker-avatar";
+import styles from "./speaker-row.module.css";
 
 export type SpeakerRowState =
     | "linked"
@@ -33,30 +34,6 @@ export type SpeakerRowState =
     | "saving"
     | "error";
 
-function getAvatarLabel(name: string) {
-    const generic = name.trim().match(/^(?:speaker|说话人)[\s_-]*(\d+)$/i);
-    return generic?.[1] ?? Array.from(name.trim())[0] ?? "?";
-}
-
-/** Quiet text action, as used throughout the speaker panel. */
-export function GhostButton({
-    className,
-    ...props
-}: Omit<ComponentProps<typeof Button>, "variant" | "size">) {
-    return (
-        <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className={cn(
-                "px-2.5 hover:bg-muted hover:text-foreground",
-                className,
-            )}
-            {...props}
-        />
-    );
-}
-
 function RowShell({
     avatar,
     name,
@@ -66,7 +43,7 @@ function RowShell({
     footer,
     ...data
 }: {
-    avatar?: string;
+    avatar?: { name: string; tone?: SpeakerTone };
     name: ReactNode;
     sub?: ReactNode;
     tone?: "default" | "warning" | "danger";
@@ -75,22 +52,17 @@ function RowShell({
 } & { [key: `data-${string}`]: string | undefined }) {
     return (
         <li
-            className="flex flex-col gap-2.5 rounded-md border border-border bg-card px-3 py-2.5"
+            className={styles.row}
             data-item="speaker-row"
+            data-slot="speaker-row"
             {...data}
         >
-            <div className="flex flex-wrap items-center gap-2.5">
-                {avatar ? (
-                    <Avatar aria-hidden="true">
-                        <AvatarFallback className="text-xs font-semibold">
-                            {avatar}
-                        </AvatarFallback>
-                    </Avatar>
-                ) : null}
-                <div className="flex min-w-40 flex-1 flex-col gap-0.5">
+            <div className={styles.main}>
+                {avatar ? <SpeakerAvatar {...avatar} /> : null}
+                <div className={styles.identity}>
                     {typeof name === "string" ? (
                         <span
-                            className="truncate text-[13px] font-semibold text-foreground"
+                            className={styles.name}
                             data-part="speaker-row-name"
                         >
                             {name}
@@ -101,10 +73,8 @@ function RowShell({
                     {sub ? (
                         <div
                             className={cn(
-                                "flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[11.5px] tracking-[0.02em] text-muted-foreground",
-                                tone === "warning" &&
-                                    "text-signal-warning-strong",
-                                tone === "danger" && "text-destructive",
+                                styles.facts,
+                                tone !== "default" && styles[tone],
                             )}
                             data-part="speaker-row-sub"
                         >
@@ -113,10 +83,8 @@ function RowShell({
                     ) : null}
                 </div>
                 {children ? (
-                    // Wraps below the name as one group on narrow screens.
-                    <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5 max-sm:w-full">
-                        {children}
-                    </div>
+                    // Wraps below the name as one group when space runs out.
+                    <div className={styles.controls}>{children}</div>
                 ) : null}
             </div>
             {footer}
@@ -124,19 +92,22 @@ function RowShell({
     );
 }
 
-export function SpeakerShareBar({ share }: { share: number }) {
+function SpeakerShareBar({ share }: { share: number }) {
     const { t } = useLanguage();
     const label = t("speakerReview.share", { percent: share });
     return (
-        <Progress
-            value={share}
-            max={100}
+        <div
             aria-label={label}
-            className="h-1 w-25 flex-none bg-muted max-sm:w-full"
-            indicatorClassName="bg-primary"
+            aria-valuemax={100}
+            aria-valuemin={0}
+            aria-valuenow={share}
+            aria-valuetext={label}
+            className={styles.share}
             data-part="speaker-row-share"
-            getValueLabel={() => label}
-        />
+            role="progressbar"
+        >
+            <div className={styles.shareFill} style={{ width: `${share}%` }} />
+        </div>
     );
 }
 
@@ -148,35 +119,34 @@ export function VoiceprintBadge({
     label: string;
 }) {
     return (
-        <Badge
-            variant="outline"
-            className={
-                ready
-                    ? "border-signal-success/30 text-signal-success"
-                    : "border-signal-warning/30 text-signal-warning-strong"
-            }
+        <StatusPill
             data-part="speaker-voiceprint"
             data-state={ready ? "ready" : "missing"}
+            tone={ready ? "ok" : "neu"}
         >
             {label}
-        </Badge>
+        </StatusPill>
     );
 }
 
 export function SpeakerRow({
     group,
+    avatarTone,
     profiles,
     canEnrollVoiceprint,
     showVoiceprints,
     saving,
     failed,
     editing,
+    defaultConfirmingUnlink = false,
     onEdit,
     onCloseEdit,
     onSave,
     onCreateProfile,
 }: {
+    defaultConfirmingUnlink?: boolean;
     group: SpeakerGroup;
+    avatarTone?: SpeakerTone;
     profiles: SpeakerReviewProfile[];
     canEnrollVoiceprint: boolean;
     /** Another speaker lacks a voiceprint, so ready ones say so too. */
@@ -190,7 +160,9 @@ export function SpeakerRow({
     onCreateProfile: () => void;
 }) {
     const { t } = useLanguage();
-    const [confirmingUnlink, setConfirmingUnlink] = useState(false);
+    const [confirmingUnlink, setConfirmingUnlink] = useState(
+        defaultConfirmingUnlink,
+    );
     const busy = Boolean(saving);
     const isLinked = Boolean(group.profileId);
     const state: SpeakerRowState =
@@ -233,28 +205,37 @@ export function SpeakerRow({
               }),
     ].filter(Boolean);
     const renameButton = (
-        <GhostButton
+        <Button
+            type="button"
+            size="sm"
+            variant="ghost"
             data-control="speaker-rename"
             aria-label={t("speakerReview.renameAria", { name: group.name })}
             disabled={busy}
             onClick={onEdit}
         >
             {t("speakerReview.rename")}
-        </GhostButton>
+        </Button>
     );
 
     if (state === "saving") {
         return (
             <RowShell
                 {...data}
-                avatar={getAvatarLabel(saving?.name ?? group.name)}
+                avatar={{ name: saving?.name ?? group.name, tone: avatarTone }}
                 name={saving?.name ?? group.name}
                 sub={t("common.saving")}
             >
-                <GhostButton aria-busy="true" disabled>
-                    <Spinner size="xs" aria-hidden="true" />
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-busy="true"
+                    disabled
+                >
+                    <Spinner size="sm" aria-hidden="true" />
                     {t("common.save")}
-                </GhostButton>
+                </Button>
             </RowShell>
         );
     }
@@ -263,7 +244,7 @@ export function SpeakerRow({
         return (
             <RowShell
                 {...data}
-                avatar={getAvatarLabel(failed.name)}
+                avatar={{ name: failed.name, tone: avatarTone }}
                 name={failed.name}
                 tone="danger"
                 sub={
@@ -273,13 +254,16 @@ export function SpeakerRow({
                 }
             >
                 {renameButton}
-                <GhostButton
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
                     data-control="speaker-save-retry"
                     disabled={busy}
                     onClick={() => onSave(failed)}
                 >
                     {t("common.retry")}
-                </GhostButton>
+                </Button>
             </RowShell>
         );
     }
@@ -288,6 +272,7 @@ export function SpeakerRow({
         return (
             <SpeakerEditRow
                 {...data}
+                avatarTone={avatarTone}
                 group={group}
                 profiles={profiles}
                 busy={busy}
@@ -302,23 +287,23 @@ export function SpeakerRow({
         return (
             <RowShell
                 {...data}
-                avatar={getAvatarLabel(group.name)}
+                avatar={{ name: group.name, tone: avatarTone }}
                 name={group.name}
                 sub={[...facts, t("speakerReview.notLinked")].join(" · ")}
             >
                 <div
-                    className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 rounded-sm border border-signal-warning/30 bg-signal-warning/10 px-1.5 py-1"
+                    className={styles.suggestion}
                     data-part="speaker-suggestion"
                 >
-                    <span className="font-mono text-xs font-semibold text-signal-warning-strong">
+                    <span className={styles.suggestionLabel}>
                         {t("speakerReview.suggestion")}
                     </span>
-                    <span className="min-w-0 truncate text-xs font-semibold text-foreground">
+                    <span className={styles.suggestionName}>
                         {suggestion.name}
                     </span>
                     {suggestion.similarity == null ? null : (
                         <span
-                            className="font-mono text-xs text-muted-foreground max-sm:hidden"
+                            className={styles.score}
                             title={t("speakerReview.similarity", {
                                 score: suggestion.similarity.toFixed(2),
                             })}
@@ -341,7 +326,10 @@ export function SpeakerRow({
                     >
                         {t("speakerReview.link")}
                     </Button>
-                    <GhostButton
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
                         data-control="speaker-suggestion-dismiss"
                         disabled={busy}
                         onClick={() =>
@@ -352,7 +340,7 @@ export function SpeakerRow({
                         }
                     >
                         {t("speakerReview.notThisSpeaker")}
-                    </GhostButton>
+                    </Button>
                 </div>
                 {renameButton}
             </RowShell>
@@ -364,7 +352,11 @@ export function SpeakerRow({
         return (
             <RowShell
                 {...data}
-                avatar={noMatch ? "?" : getAvatarLabel(group.name)}
+                avatar={
+                    noMatch
+                        ? { name: "?", tone: "unknown" }
+                        : { name: group.name, tone: avatarTone }
+                }
                 name={group.name}
                 tone={noMatch ? "warning" : "default"}
                 sub={[
@@ -377,13 +369,16 @@ export function SpeakerRow({
                 <SpeakerShareBar share={group.share} />
                 {renameButton}
                 {noMatch ? (
-                    <GhostButton
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
                         data-control="speaker-create-profile"
                         disabled={busy}
                         onClick={onCreateProfile}
                     >
                         {t("speakerReview.createSaved")}
-                    </GhostButton>
+                    </Button>
                 ) : null}
             </RowShell>
         );
@@ -392,7 +387,7 @@ export function SpeakerRow({
     return (
         <RowShell
             {...data}
-            avatar={getAvatarLabel(group.name)}
+            avatar={{ name: group.name, tone: avatarTone }}
             name={group.name}
             sub={
                 <>
@@ -416,43 +411,44 @@ export function SpeakerRow({
             }
             footer={
                 state === "confirm-unlink" ? (
-                    <div
-                        className="flex flex-wrap items-center gap-2.5 rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2.5 text-sm"
+                    <Banner
+                        actions={
+                            <>
+                                <Button
+                                    data-control="speaker-unlink-cancel"
+                                    onClick={() => setConfirmingUnlink(false)}
+                                    size="sm"
+                                    type="button"
+                                    variant="ghost"
+                                >
+                                    {t("common.cancel")}
+                                </Button>
+                                <Button
+                                    data-control="speaker-unlink-confirm"
+                                    disabled={busy}
+                                    onClick={() => {
+                                        setConfirmingUnlink(false);
+                                        save(group.name, { profileId: null });
+                                    }}
+                                    size="sm"
+                                    type="button"
+                                    variant="danger"
+                                >
+                                    {t("speakerReview.unlink")}
+                                </Button>
+                            </>
+                        }
                         data-part="speaker-unlink-confirm"
-                    >
-                        <CircleAlert
-                            className="size-3.5 shrink-0"
-                            aria-hidden="true"
-                        />
-                        <span className="min-w-40 flex-1">
-                            {t("speakerReview.confirmUnlinkPrefix")}
-                            <strong className="font-semibold">
-                                {group.name}
-                            </strong>
-                            {t("speakerReview.confirmUnlinkSuffix")}
-                        </span>
-                        <div className="ml-auto flex items-center gap-1.5">
-                            <GhostButton
-                                data-control="speaker-unlink-cancel"
-                                onClick={() => setConfirmingUnlink(false)}
-                            >
-                                {t("common.cancel")}
-                            </GhostButton>
-                            <Button
-                                type="button"
-                                variant="destructive"
-                                size="sm"
-                                data-control="speaker-unlink-confirm"
-                                disabled={busy}
-                                onClick={() => {
-                                    setConfirmingUnlink(false);
-                                    save(group.name, { profileId: null });
-                                }}
-                            >
-                                {t("speakerReview.unlink")}
-                            </Button>
-                        </div>
-                    </div>
+                        icon={<CircleAlert />}
+                        title={
+                            <span className={styles.confirm}>
+                                {t("speakerReview.confirmUnlinkPrefix")}
+                                <strong>{group.name}</strong>
+                                {t("speakerReview.confirmUnlinkSuffix")}
+                            </span>
+                        }
+                        tone="err"
+                    />
                 ) : null
             }
         >
@@ -476,13 +472,16 @@ export function SpeakerRow({
                         </Button>
                     ) : null}
                     {renameButton}
-                    <GhostButton
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
                         data-control="speaker-unlink"
                         disabled={busy}
                         onClick={() => setConfirmingUnlink(true)}
                     >
                         {t("speakerReview.unlink")}
-                    </GhostButton>
+                    </Button>
                 </>
             )}
         </RowShell>
@@ -490,6 +489,7 @@ export function SpeakerRow({
 }
 
 function SpeakerEditRow({
+    avatarTone,
     group,
     profiles,
     busy,
@@ -497,6 +497,7 @@ function SpeakerEditRow({
     onSave,
     ...data
 }: {
+    avatarTone?: SpeakerTone;
     group: SpeakerGroup;
     profiles: SpeakerReviewProfile[];
     busy: boolean;
@@ -545,7 +546,7 @@ function SpeakerEditRow({
     return (
         <RowShell
             {...data}
-            avatar={getAvatarLabel(group.name)}
+            avatar={{ name: group.name, tone: avatarTone }}
             name={
                 <Field>
                     <FieldLabel className="sr-only" htmlFor={inputId}>
@@ -553,7 +554,7 @@ function SpeakerEditRow({
                     </FieldLabel>
                     <Input
                         id={inputId}
-                        className="h-8"
+                        variant="sans"
                         maxLength={100}
                         value={value}
                         placeholder={t("speakerReview.namePlaceholder")}
@@ -592,59 +593,70 @@ function SpeakerEditRow({
             }
             footer={
                 <div
-                    className="flex max-h-40 flex-col gap-px overflow-y-auto rounded-md border border-border bg-muted p-1"
+                    className={styles.options}
                     data-list="speaker-name-options"
                 >
                     {matches.map((profile) => (
-                        <GhostButton
-                            key={profile.id}
-                            className="w-full justify-between hover:bg-card"
+                        <button
+                            className={styles.option}
                             data-control="speaker-name-option"
+                            key={profile.id}
                             onClick={() => setDraft(profile.displayName)}
+                            type="button"
                         >
-                            <span className="truncate">
+                            <span className={styles.optionLabel}>
                                 {profile.displayName}
                             </span>
-                            <span className="text-xs text-muted-foreground">
+                            <span className={styles.hint}>
                                 {profile.hasVoiceprint
                                     ? t("speakerReview.voiceprintReady")
                                     : t("speakerReview.voiceprintMissing")}
                             </span>
-                        </GhostButton>
+                        </button>
                     ))}
                     {matches.length > 0 ? null : name && draft != null ? (
-                        <GhostButton
-                            className="w-full justify-start hover:bg-card"
+                        <button
+                            className={styles.option}
                             data-control="speaker-name-create"
                             onClick={submit}
+                            type="button"
                         >
                             <Plus aria-hidden="true" />
-                            <span className="truncate">
+                            <span className={styles.optionLabel}>
                                 {t("speakerReview.createOption", { name })}
                             </span>
-                        </GhostButton>
+                        </button>
                     ) : (
-                        <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                            <div className="font-semibold text-foreground">
+                        <div className={cn("px-2 py-1.5", styles.hint)}>
+                            <strong>
                                 {t("speakerReview.noSavedSpeakers")}
-                            </div>
-                            <div>{t("speakerReview.noSavedSpeakersHint")}</div>
+                            </strong>
+                            {t("speakerReview.noSavedSpeakersHint")}
                         </div>
                     )}
                 </div>
             }
         >
             {hasName ? (
-                <GhostButton
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
                     data-control="speaker-name-clear"
                     onClick={() => setDraft("")}
                 >
                     {t("speakerReview.clearName")}
-                </GhostButton>
+                </Button>
             ) : null}
-            <GhostButton data-control="speaker-name-cancel" onClick={onClose}>
+            <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                data-control="speaker-name-cancel"
+                onClick={onClose}
+            >
                 {t("common.cancel")}
-            </GhostButton>
+            </Button>
             <Button
                 type="button"
                 size="sm"
@@ -692,7 +704,7 @@ export function SpeakerRawRow({
             footer={
                 sampleText ? (
                     <div
-                        className="text-[13px] text-pretty text-muted-foreground"
+                        className={styles.sample}
                         data-part="speaker-sample-text"
                     >
                         {sampleText}
@@ -701,7 +713,10 @@ export function SpeakerRawRow({
             }
         >
             <SpeakerShareBar share={share} />
-            <GhostButton
+            <Button
+                type="button"
+                size="sm"
+                variant="ghost"
                 data-control="speaker-play-sample"
                 disabled={!speaker.hasPlayableSample}
                 aria-pressed={isPlaying}
@@ -715,16 +730,19 @@ export function SpeakerRawRow({
                 {isPlaying
                     ? t("speakerReview.stopSample")
                     : t("speakerReview.playSample")}
-            </GhostButton>
-            <GhostButton
+            </Button>
+            <Button
+                type="button"
+                size="sm"
+                variant="ghost"
                 data-control="speaker-restore-raw"
                 aria-busy={saving}
                 disabled={busy || name === speaker.rawLabel}
                 onClick={onRestore}
             >
-                {saving ? <Spinner size="xs" aria-hidden="true" /> : null}
+                {saving ? <Spinner size="sm" aria-hidden="true" /> : null}
                 {t("speakerReview.restoreRaw")}
-            </GhostButton>
+            </Button>
         </RowShell>
     );
 }

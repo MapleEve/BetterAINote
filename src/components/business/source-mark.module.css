@@ -1,0 +1,70 @@
+@layer components {
+    .mark {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        width: var(--size);
+        height: var(--size);
+        overflow: hidden;
+        border: 1px solid var(--line-hairline);
+        border-radius: 4px;
+        background: white;
+        color: var(--fg-secondary);
+        font: 700 9px var(--font-sans);
+    }
+    .mark img {
+        display: block;
+        flex: none;
+        width: var(--size);
+        max-width: none;
+        height: var(--size);
+        object-fit: contain;
+    }
+    .cover img {
+        object-fit: cover;
+    }
+    .letter {
+        background: var(--bg-recessed);
+    }
+    .nav {
+        --size: 18px;
+    }
+    .tag {
+        --size: 16px;
+    }
+    .chip {
+        --size: 14px;
+    }
+    /* Neutral mark inside a list row. */
+    .mini {
+        --size: 14px;
+        border: 0;
+        border-radius: 3px;
+        background: none;
+        opacity: 0.55;
+    }
+    .mini img {
+        filter: grayscale(1) contrast(0.85);
+    }
+    .mini.letter {
+        border: 1px solid var(--line-hairline);
+        background: var(--bg-recessed);
+        color: var(--fg-tertiary);
+    }
+    .faded {
+        filter: grayscale(1);
+        opacity: 0.6;
+    }
+    :global([data-theme="dark"]) .nav,
+    :global([data-theme="dark"]) .letter {
+        border-color: var(--glass-border);
+        background: rgb(255 255 255 / 0.04);
+    }
+    :global([data-theme="dark"]) .mini {
+        opacity: 0.6;
+    }
+    :global([data-theme="dark"]) .mini img {
+        filter: grayscale(1) brightness(1.4) contrast(0.85);
+    }
+}

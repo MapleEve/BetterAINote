@@ -233,8 +233,6 @@ function RecordingSourceReportCardSkeleton({
 }) {
     return (
         <Skeleton
-            variant="shimmer"
-            size="default"
             className={cn(
                 "inline-block h-[1.125rem] rounded-[0.375rem] align-middle",
                 size === "count" && "w-12",
@@ -336,8 +334,6 @@ function RecordingSourceReportSegmentSkeleton({
 }) {
     return (
         <Skeleton
-            variant="shimmer"
-            size="default"
             className={cn(
                 "inline-block h-3 rounded-[0.25rem] align-middle",
                 size.startsWith("line-") && "mt-1.5 h-[0.8125rem]",
@@ -699,7 +695,7 @@ function RecordingSourceReportCompactStatusBadge({
 }) {
     return (
         <Badge
-            variant="outline"
+            tone="neu"
             className={cn(
                 "h-[1.375rem] max-w-full gap-[0.3125rem] text-[0.6875rem] font-semibold",
                 tone === "ok" && "border-chart-3/30 bg-chart-3/15 text-chart-3",
@@ -1170,7 +1166,7 @@ export function SourceReportPanel({
         >
             <Button
                 variant="ghost"
-                size="xs"
+                size="sm"
                 className="text-xs"
                 type="button"
                 disabled={!openSourceUrl}
@@ -1187,7 +1183,7 @@ export function SourceReportPanel({
             </Button>
             <Button
                 variant="ghost"
-                size="xs"
+                size="sm"
                 className="text-xs"
                 type="button"
                 disabled={repullDisabled}
@@ -1257,11 +1253,11 @@ export function SourceReportPanel({
                             variant={
                                 copyFeedback?.action === "source-transcript"
                                     ? copyFeedback.state === "ok"
-                                        ? "secondary"
-                                        : "destructive"
+                                        ? "neutral"
+                                        : "danger"
                                     : "ghost"
                             }
-                            size="xs"
+                            size="sm"
                             data-control="copy-source-transcript"
                             data-testid="source-report-copy-source-transcript"
                             data-state={sourceTranscriptCopyState}
@@ -1295,11 +1291,11 @@ export function SourceReportPanel({
                             variant={
                                 copyFeedback?.action === "source-report"
                                     ? copyFeedback.state === "ok"
-                                        ? "secondary"
-                                        : "destructive"
+                                        ? "neutral"
+                                        : "danger"
                                     : "ghost"
                             }
-                            size="xs"
+                            size="sm"
                             data-control="copy-source-report"
                             data-testid="source-report-copy-source-report"
                             data-state={sourceReportCopyState}
@@ -1332,8 +1328,8 @@ export function SourceReportPanel({
                 ) : null}
                 <Button
                     type="button"
-                    variant="outline"
-                    size="xs"
+                    variant="glass"
+                    size="sm"
                     data-control="source-report-refresh"
                     onClick={loadReport}
                     disabled={isLoading}
@@ -1414,8 +1410,8 @@ export function SourceReportPanel({
                             data-testid="source-report-empty-actions"
                         >
                             <Button
-                                variant="default"
-                                size="xs"
+                                variant="primary"
+                                size="sm"
                                 className="text-xs"
                                 type="button"
                                 data-control="source-report-retry"
@@ -1428,7 +1424,7 @@ export function SourceReportPanel({
                             </Button>
                             <Button
                                 variant="ghost"
-                                size="xs"
+                                size="sm"
                                 className="text-xs"
                                 type="button"
                                 data-testid="source-report-activity-log"

@@ -1,0 +1,43 @@
+@layer components {
+    .switch {
+        position: relative;
+        flex: none;
+        width: 36px;
+        height: 20px;
+        padding: 0;
+        border: 0;
+        border-radius: 999px;
+        background: var(--graphite-300);
+        cursor: pointer;
+        outline: none;
+        transition: background 220ms var(--ease-out);
+    }
+    :global([data-theme="dark"]) .switch {
+        background: rgb(255 255 255 / 0.14);
+    }
+    .switch[data-state="checked"],
+    :global([data-theme="dark"]) .switch[data-state="checked"] {
+        background: var(--accent);
+    }
+    .switch:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+    }
+    .switch:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+    .thumb {
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: white;
+        box-shadow: var(--shadow-xs);
+        transition: transform 220ms var(--ease-out);
+    }
+    .thumb[data-state="checked"] {
+        transform: translateX(16px);
+    }
+}

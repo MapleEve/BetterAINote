@@ -759,6 +759,14 @@
     --turn-fs: 14.5px;
     --turn-lh: 1.65;
 }
+/* Height taken by the row that WindowDragBar draws on pages without a title bar
+   of their own. */
+:root {
+    --window-inset: 0px;
+}
+[data-desktop="mac"]:not([data-fullscreen]) {
+    --window-inset: var(--titlebar-h);
+}
 [data-density="compact"] {
     --topbar-h: 44px;
     --topbar-px: 14px;
@@ -970,6 +978,13 @@
     }
     100% {
         transform: translateX(360%);
+    }
+}
+
+@keyframes popover-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.99);
     }
 }
 

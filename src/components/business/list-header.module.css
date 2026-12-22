@@ -1,0 +1,21 @@
+@layer components {
+    .title {
+        margin: 0;
+        color: var(--fg-primary);
+        font: 600 13px var(--font-sans);
+        letter-spacing: 0;
+    }
+    .count {
+        margin-left: auto;
+        color: var(--fg-tertiary);
+        font: 500 11.5px var(--font-mono);
+    }
+    .mode {
+        color: var(--fg-secondary);
+        font: 600 12px var(--font-sans);
+    }
+    .modeCount {
+        color: var(--fg-tertiary);
+        font: 500 11px var(--font-mono);
+    }
+}

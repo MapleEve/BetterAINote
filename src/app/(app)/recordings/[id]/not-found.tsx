@@ -42,7 +42,7 @@ export default function RecordingNotFound() {
                     </span>
                 }
                 actions={
-                    <Button asChild variant="default" size="default">
+                    <Button asChild variant="primary">
                         <Link href="/dashboard">
                             {t("appShell.backToWorkspace")}
                         </Link>

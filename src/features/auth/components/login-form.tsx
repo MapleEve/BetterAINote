@@ -263,7 +263,7 @@ export function LoginForm({
                                     type="submit"
                                     disabled={!isMounted || isBusy}
                                     aria-busy={isLoading}
-                                    variant="default"
+                                    variant="primary"
                                     className="w-full"
                                 >
                                     {isLoading ? (

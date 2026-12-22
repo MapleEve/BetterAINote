@@ -31,6 +31,8 @@
         color: var(--fg-primary);
     }
     .button:is(:focus-visible, [data-pin="focus"]) {
+        outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+        outline-offset: 2px;
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
     }
     .button:is(:disabled, [aria-disabled="true"]) {

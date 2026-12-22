@@ -1,0 +1,119 @@
+@layer components {
+    .banner {
+        --tint: 8%;
+        --edge: 28%;
+        --well: 16%;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 14px;
+        border: 1px solid
+            color-mix(in srgb, var(--tone) var(--edge), transparent);
+        border-radius: var(--radius-md);
+        background: color-mix(
+            in srgb,
+            var(--tone) var(--tint),
+            var(--bg-elevated)
+        );
+        box-shadow: var(--shadow-xs);
+        color: var(--fg-primary);
+        font-size: var(--text-body-sm);
+        line-height: var(--lh-body-sm);
+    }
+    .banner + .banner {
+        margin-top: 8px;
+    }
+    .warning {
+        --tone: var(--signal-warning);
+    }
+    .danger {
+        --tone: var(--signal-danger);
+        --well: 14%;
+    }
+    .info {
+        --tone: var(--signal-info);
+        --tint: 9%;
+    }
+    .progress {
+        --tone: var(--signal-info);
+        --tint: 6%;
+        --edge: 22%;
+        --well: 14%;
+    }
+    :global([data-theme="dark"]) .banner {
+        --tint: 10%;
+    }
+    :global([data-theme="dark"]) .info {
+        --tint: 11%;
+    }
+    :global([data-theme="dark"]) .progress {
+        --tint: 6%;
+    }
+    .icon {
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-sm);
+        background: color-mix(in srgb, var(--tone) var(--well), transparent);
+        color: var(--tone);
+    }
+    .icon svg {
+        width: 14px;
+        height: 14px;
+        stroke-width: 2;
+    }
+    .body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+    .title {
+        font-weight: 600;
+    }
+    .description {
+        color: var(--fg-tertiary);
+        font: 500 12px / 1.45 var(--font-sans);
+    }
+    .mono {
+        font-family: var(--font-mono);
+    }
+    .track {
+        position: relative;
+        width: 100%;
+        min-width: 120px;
+        height: 6px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--fg-tertiary) 14%, transparent);
+    }
+    .bar {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: inherit;
+        background: var(--signal-info);
+        transition: width var(--duration-base) var(--ease-out);
+    }
+    .indeterminate {
+        background: color-mix(in srgb, var(--signal-info) 12%, transparent);
+    }
+    .indeterminate .bar {
+        width: 32%;
+        background: linear-gradient(
+            90deg,
+            transparent,
+            var(--signal-info) 50%,
+            transparent
+        );
+        animation: sbn-sweep 1.4s linear infinite;
+    }
+    .actions {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 6px;
+    }
+}

@@ -1,0 +1,47 @@
+@layer components {
+    .controls {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+    .time {
+        flex: none;
+        min-width: 44px;
+        color: var(--fg-tertiary);
+        font: 500 12px var(--font-mono);
+        letter-spacing: 0.03em;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+    }
+    .muted {
+        opacity: 0.42;
+    }
+    .volume {
+        min-width: 24px;
+        color: var(--fg-tertiary);
+        font: 500 11px var(--font-mono);
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+    @container (width < 480px) {
+        .controls {
+            flex-wrap: wrap;
+            gap: 8px 12px;
+        }
+        .timeline {
+            order: 1;
+            flex-basis: 100%;
+        }
+        .controls > :nth-child(5) {
+            margin-left: auto;
+        }
+    }
+    .timeline {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+}

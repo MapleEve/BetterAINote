@@ -53,64 +53,28 @@ export default function DashboardLoading() {
                                 className="flex flex-col gap-0.5 p-1"
                             >
                                 <div className="flex items-center gap-2.5 px-2.5 pb-1.5 pt-3.5">
-                                    <Skeleton
-                                        variant="default"
-                                        size="default"
-                                        className="h-3 w-24"
-                                    />
+                                    <Skeleton className="h-3 w-24" />
                                     <span className="h-px flex-1 bg-border" />
                                 </div>
                                 <div className="flex items-center gap-3.5 px-3 py-3">
                                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                                        <Skeleton
-                                            variant="default"
-                                            size="default"
-                                            className="h-3.5 w-full"
-                                        />
+                                        <Skeleton className="h-3.5 w-full" />
                                         <div className="flex items-center gap-2">
-                                            <Skeleton
-                                                variant="default"
-                                                size="default"
-                                                className="h-3 w-20"
-                                            />
-                                            <Skeleton
-                                                variant="default"
-                                                size="default"
-                                                className="h-5 w-16 rounded-md"
-                                            />
+                                            <Skeleton className="h-3 w-20" />
+                                            <Skeleton className="h-5 w-16 rounded-md" />
                                         </div>
                                     </div>
                                     <div className="shrink-0">
-                                        <Skeleton
-                                            variant="default"
-                                            size="default"
-                                            className="h-6 w-20 rounded-md"
-                                        />
+                                        <Skeleton className="h-6 w-20 rounded-md" />
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-3.5 px-3 py-3">
                                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                                        <Skeleton
-                                            variant="default"
-                                            size="default"
-                                            className="h-3.5 w-4/5"
-                                        />
+                                        <Skeleton className="h-3.5 w-4/5" />
                                         <div className="flex items-center gap-2">
-                                            <Skeleton
-                                                variant="default"
-                                                size="default"
-                                                className="h-3 w-20"
-                                            />
-                                            <Skeleton
-                                                variant="default"
-                                                size="default"
-                                                className="h-5 w-16 rounded-md"
-                                            />
-                                            <Skeleton
-                                                variant="default"
-                                                size="default"
-                                                className="h-5 w-16 rounded-full"
-                                            />
+                                            <Skeleton className="h-3 w-20" />
+                                            <Skeleton className="h-5 w-16 rounded-md" />
+                                            <Skeleton className="h-5 w-16 rounded-full" />
                                         </div>
                                     </div>
                                     <div />

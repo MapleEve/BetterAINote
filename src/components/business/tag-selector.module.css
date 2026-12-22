@@ -1,0 +1,97 @@
+@layer components {
+    .selector {
+        position: relative;
+    }
+    .selector[hidden] {
+        display: none;
+    }
+    .trigger {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        height: 30px;
+        padding: 0 10px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 8px;
+        background: var(--bg-elevated);
+        color: var(--fg-primary);
+        font: 600 12.5px var(--font-sans);
+        text-align: left;
+        cursor: pointer;
+        outline: none;
+    }
+    .trigger:is(:hover, [data-pin="hover"]) {
+        background: white;
+    }
+    .trigger:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+    }
+    .caret {
+        width: 11px;
+        height: 11px;
+        flex: none;
+        color: var(--fg-tertiary);
+    }
+    .label {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .count {
+        color: var(--fg-tertiary);
+        font: 500 11px var(--font-mono);
+    }
+    .list {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        left: 0;
+        z-index: var(--z-popover-inline);
+        max-height: 260px;
+        overflow-y: auto;
+        padding: 4px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 8px;
+        background: var(--bg-elevated);
+        box-shadow: var(--shadow-lg);
+    }
+    .list[hidden] {
+        display: none;
+    }
+    .option {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding: 7px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--fg-primary);
+        font: 500 12.5px var(--font-sans);
+        text-align: left;
+        cursor: pointer;
+        outline: none;
+    }
+    .option:is(:hover, :focus-visible) {
+        background: var(--bg-recessed);
+    }
+    .option:focus-visible {
+        box-shadow: inset 0 0 0 2px
+            color-mix(in srgb, var(--accent) 50%, transparent);
+    }
+    .option[aria-selected="true"] {
+        background: var(--accent-soft);
+        color: var(--accent);
+    }
+    :global([data-theme="dark"]) .trigger:is(:hover, [data-pin="hover"]) {
+        background: rgb(255 255 255 / 0.06);
+    }
+    :global([data-theme="dark"]) .list {
+        border-color: var(--glass-border);
+        background: var(--graphite-900);
+    }
+}

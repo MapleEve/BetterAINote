@@ -1,52 +1,40 @@
 "use client";
 
-import {
-    Check,
-    CircleAlert,
-    CloudDownload,
-    EllipsisVertical,
-    FileText,
-    Menu,
-    Mic,
-    Music,
-    PanelLeft,
-    Pencil,
-    RefreshCw,
-    Search,
-    Settings as SettingsGlyph,
-    Sparkle,
-    Tags,
-    Trash2,
-    X,
-} from "lucide-react";
-import Image from "next/image";
+import { Menu, MessageSquare, Mic, Music, PanelLeft, X } from "lucide-react";
+import type { ComponentType } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { CopyButton } from "@/components/business/copy-button";
+import { DetailHeader } from "@/components/business/detail-header";
+import { FavoriteNavItem } from "@/components/business/favorite-nav-item";
+import {
+    FilterStack,
+    type FilterStackNotice,
+} from "@/components/business/filter-stack";
+import { ListTitle } from "@/components/business/list-header";
+import { RecordingListSkeleton } from "@/components/business/recording-list-skeleton";
+import { RenameEditor } from "@/components/business/rename-editor";
+import { Sidebar, SidebarSection } from "@/components/business/sidebar";
+import { SOURCE_PROVIDER_MARKS } from "@/components/business/source-providers";
+import type { SourceReportTone } from "@/components/business/source-report";
+import {
+    SourceRow,
+    type SourceRowState,
+} from "@/components/business/source-row";
+import { SyncPill } from "@/components/business/sync-pill";
+import { Breadcrumbs, Topbar } from "@/components/business/topbar";
+import {
+    TitlebarAvatarButton,
+    WindowTitlebar,
+} from "@/components/business/window-titlebar";
+import { RefreshGlyph, TagGlyph } from "@/components/icons/glyphs";
 import { useLanguage } from "@/components/language-provider";
-import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import type { BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuGroup,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuShortcut,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-    Empty,
-    EmptyContent,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-} from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconButton } from "@/components/ui/icon-button";
+import { Panel, PanelHeader, PanelScroll } from "@/components/ui/panel";
 import {
     type ActivityActionState,
     ActivityCenter,
@@ -58,7 +46,7 @@ import {
     hasActivityProblem,
     isActivityWorkerDown,
 } from "@/features/dashboard/components/activity-overlay";
-import { DashboardRecordingPlayerControls } from "@/features/dashboard/components/dashboard-recording-player-controls";
+import { DetailActions } from "@/features/dashboard/components/detail-actions";
 import {
     LibrarySearch,
     type LibrarySearchFilter,
@@ -68,9 +56,13 @@ import {
     RecordingListControls,
     type RecordingListGroup,
     RecordingListPagination,
-    RecordingListSkeleton,
     type RecordingListTagOption,
 } from "@/features/dashboard/components/recording-list";
+import {
+    type RecordingListEmptyKind,
+    RecordingListState,
+} from "@/features/dashboard/components/recording-list-state";
+import { SourceReportView } from "@/features/dashboard/components/source-report-view";
 import { SystemBanner } from "@/features/dashboard/components/system-banner";
 import { TranscriptionPanel } from "@/features/dashboard/components/transcription-panel";
 import {
@@ -123,60 +115,26 @@ import {
     nextTitleGenerationConfigured,
 } from "@/features/recordings/ai-rename-flow";
 import { AiRenamePreviewCard as AiRenamePreview } from "@/features/recordings/components/ai-rename-preview-card";
-import {
-    formatPlayerDate,
-    PlayerNoAudioAlert,
-    PlayerSourceTag,
-    PlayerStatusBadge,
-    type PlayerStatusTone,
-    PlayerTagChip,
-} from "@/features/recordings/components/player-primitives";
+import { RecordingPlayer } from "@/features/recordings/components/recording-player";
 import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
 import { useDeleteLocalRecording } from "@/features/recordings/use-delete-local-recording";
 import { SettingsDialog } from "@/features/settings/components/settings-dialog";
 import { useDisplaySettingsStore } from "@/features/settings/display-settings-store";
 import { usePlaybackSettingsStore } from "@/features/settings/playback-settings-store";
 import {
-    DashboardSourceReportState,
-    SourceReportActionButton,
-    SourceReportActionRow,
-    SourceReportCardSkeleton,
-    SourceReportCopyButton,
-    SourceReportCopyIcon,
-    SourceReportCopyLabel,
-    SourceReportEmptyDescription,
-    SourceReportEmptyIcon,
-    SourceReportEmptySurface,
-    SourceReportEmptyTitle,
-    SourceReportMetaList,
-    SourceReportMetaRow,
-    SourceReportMetricCard,
-    SourceReportMetricCards,
-    SourceReportMissingNotice,
-    SourceReportPane,
-    SourceReportRepullError,
-    SourceReportSection,
-    SourceReportSegment,
-    SourceReportSegmentSkeleton,
-    SourceReportSegmentSkeletonBlock,
-    SourceReportSegments,
-    SourceReportSourceIdentity,
-    SourceReportStatusBadge,
-    SourceReportSummaryBody,
-    SourceReportSummaryLine,
-    type SourceReportTone,
-} from "@/features/source-report/primitives";
-import {
     type SourceRepullSnapshot,
     useSourceRepull,
 } from "@/features/source-report/use-source-repull";
 import { type SyncWorkerErrorReason, useAutoSync } from "@/hooks/use-auto-sync";
-import { useRecordingPlayback } from "@/hooks/use-recording-playback";
 import {
     type DataSourceDisplayState,
     getSourceProviderLabel,
 } from "@/lib/data-sources/presentation";
-import { formatRecordingDuration, formatTimeAgo } from "@/lib/format-date";
+import {
+    formatRecordingDuration,
+    formatTimeAgo,
+    formatTimeUntil,
+} from "@/lib/format-date";
 import type { UiLanguage } from "@/lib/i18n";
 import {
     refreshBrowserRoute,
@@ -412,14 +370,7 @@ function reconcileTranscriptionMaps(
 
 type DetailTab = "transcript" | "speakers" | "source";
 type TimelineFilter = RecordingListTimelineFilter;
-type RecordingListState =
-    | "loading"
-    | "ready"
-    | "error"
-    | "empty"
-    | "no-match"
-    | "timeline-empty"
-    | "tag-empty";
+type RecordingListViewState = "loading" | "ready" | RecordingListEmptyKind;
 type RetxState =
     | "idle"
     | "queued"
@@ -502,187 +453,20 @@ const SOURCE_DRAWER_FOCUSABLE_SELECTOR =
     'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 const DETAIL_FOCUSABLE_SELECTOR =
     'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
+// Below this the sidebar folds to its icons so that list and detail keep a
+// readable width; page zoom counts as a narrower window.
+const NARROW_WORKSPACE_MEDIA_QUERY = "(width < 1024px)";
 // The same condition Tailwind emits for `max-[861px]`, so the script and the
 // styles switch together at every width, fractional ones included.
 const MOBILE_DETAIL_MEDIA_QUERY = "(width < 861px)";
-const DASHBOARD_WORKSTATION_SHELL_CLASS_NAME =
-    "isolate grid h-screen min-h-[720px] grid-cols-[264px_1fr] [background:var(--dashboard-canvas)] transition-[grid-template-columns] duration-[320ms] ease-[var(--ease-out)] data-[sidebar-collapsed=true]:grid-cols-[56px_1fr] max-[861px]:h-auto max-[861px]:min-h-[100svh] max-[861px]:grid-cols-[minmax(0,1fr)] max-[861px]:overflow-x-clip";
-
-const DASHBOARD_MAIN_CLASS_NAME =
-    "flex h-screen min-w-0 flex-col max-[861px]:min-w-0 max-[861px]:max-w-full max-[861px]:box-border";
-const DASHBOARD_WORKSPACE_CLASS_NAME =
-    "grid flex-1 min-h-0 grid-cols-[380px_1fr] gap-4 px-5 pt-4 pb-5 max-[861px]:grid-cols-[minmax(0,1fr)] max-[861px]:min-w-0 max-[861px]:max-w-full max-[861px]:box-border";
-const DASHBOARD_RECORDING_LIST_CARD_CLASS_NAME =
-    "min-h-0 gap-0 rounded-2xl max-[861px]:min-w-0 max-[861px]:max-w-full max-[861px]:box-border";
-const DASHBOARD_DETAIL_PANEL_CLASS_NAME =
-    "flex min-h-0 min-w-0 flex-col gap-4 max-[861px]:hidden max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-[330] max-[861px]:overflow-y-auto max-[861px]:rounded-lg max-[861px]:bg-background max-[861px]:p-4 max-[861px]:shadow-lg max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex";
-const DASHBOARD_DETAIL_SCRIM_CLASS_NAME =
-    "pointer-events-none fixed inset-0 z-[320] hidden bg-background/60 backdrop-blur-sm max-[861px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[861px]:group-data-[detail-state=open]/dashboard-workstation:block";
-const DASHBOARD_RECORDING_LIST_CONTENT_CLASS_NAME = "flex min-h-0 flex-col p-0";
-const DASHBOARD_DETAIL_EMPTY_STATE_CLASS_NAME = "min-h-[280px] p-9 md:p-9";
-
-const dashboardDrawerClassNames = {
-    scrim: "pointer-events-none fixed inset-0 z-[300] hidden max-[861px]:block max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:pointer-events-auto",
-    activeDot:
-        "absolute top-1.5 right-1.5 hidden size-1.5 rounded-full bg-primary group-data-[source-filter-active=true]/dashboard-workstation:inline-block",
-} as const;
-
-const dashboardTopbarClassNames = {
-    topbar: "relative z-[60] flex h-14 flex-none flex-row items-center gap-3.5 border-b border-border bg-background/80 px-5 py-3 supports-[backdrop-filter]:bg-background/60 supports-[backdrop-filter]:backdrop-blur-[28px] supports-[backdrop-filter]:backdrop-saturate-[160%] max-[861px]:min-w-0 max-[861px]:max-w-full max-[861px]:box-border",
-    crumbs: "flex items-center gap-2 text-sm font-medium text-muted-foreground",
-    crumb: "text-muted-foreground",
-    separator: "text-muted-foreground/60 max-[861px]:hidden",
-    current: "font-semibold text-foreground max-[861px]:hidden",
-} as const;
-
-const dashboardSidebarCollapseClassNames = {
-    sidebar:
-        "relative flex flex-col rounded-none border border-(--sidebar-glass-border) border-r-(--sidebar-glass-border-end) [background:var(--sidebar-glass)] px-3 pt-4 pb-3 text-sidebar-foreground [box-shadow:var(--sidebar-glass-shadow)] backdrop-blur-(--sidebar-glass-blur) backdrop-saturate-(--sidebar-glass-saturate) group-data-[sidebar-collapsed=true]/dashboard-workstation:px-1.5 group-data-[sidebar-collapsed=true]/dashboard-workstation:pt-4 group-data-[sidebar-collapsed=true]/dashboard-workstation:pb-3 max-[861px]:hidden max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:fixed max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:top-0 max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:bottom-0 max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:left-0 max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:z-[310] max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:flex max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:max-w-[min(320px,calc(100vw-32px))]",
-    hidden: "group-data-[sidebar-collapsed=true]/dashboard-workstation:hidden",
-    brand: "group-data-[sidebar-collapsed=true]/dashboard-workstation:justify-center group-data-[sidebar-collapsed=true]/dashboard-workstation:px-0 group-data-[sidebar-collapsed=true]/dashboard-workstation:pt-1 group-data-[sidebar-collapsed=true]/dashboard-workstation:pb-4",
-    favorite:
-        "group-data-[sidebar-collapsed=true]/dashboard-workstation:justify-center group-data-[sidebar-collapsed=true]/dashboard-workstation:gap-0 group-data-[sidebar-collapsed=true]/dashboard-workstation:px-0 group-data-[sidebar-collapsed=true]/dashboard-workstation:py-2",
-} as const;
-
-const dashboardBrandClassNames = {
-    wrapper: "flex items-center gap-2.5 px-2 pt-1 pb-4",
-    image: "size-9 rounded-[9px]",
-    name: "text-[15px] leading-[normal] font-semibold tracking-[-0.012em] text-(--fg-primary)",
-    subtitle:
-        "mt-px text-[11px] leading-[normal] font-medium text-(--fg-tertiary)",
-} as const;
-
-const dashboardNavClassNames = {
-    root: "flex flex-1 flex-col gap-0.5 overflow-y-auto pb-3",
-    sectionLabel:
-        "px-2.5 pt-3.5 pb-1.5 text-[10px] leading-[normal] font-semibold uppercase tracking-[0.08em] text-(--fg-tertiary)",
-    favoriteCount:
-        "ml-auto min-w-[22px] justify-center rounded-[5px] border border-(--sidebar-count-border) bg-(--sidebar-count-bg) px-1.5 py-px text-center font-mono text-[11px] leading-[1.45] font-medium text-(--fg-tertiary) data-[state=selected]:border-(--sidebar-count-active-border) data-[state=selected]:bg-(--sidebar-count-active-bg) data-[state=selected]:text-(--fg-primary)",
-} as const;
-
-const SOURCE_ORDER = [
-    {
-        key: "dingtalk-a1",
-        label: "钉钉",
-        icon: "/assets/sources/dingtalk.svg",
-        cover: false,
-    },
-    {
-        key: "ticnote",
-        label: "TicNote",
-        icon: "/assets/sources/ticnote.png",
-        cover: false,
-    },
-    {
-        key: "plaud",
-        label: "Plaud",
-        icon: "/assets/sources/plaud.png",
-        cover: true,
-    },
-    {
-        key: "feishu-minutes",
-        label: "飞书妙记",
-        icon: "/assets/sources/feishu.jpeg",
-        cover: true,
-    },
-    {
-        key: "iflyrec",
-        label: "讯飞听见",
-        icon: null,
-        cover: false,
-    },
-] as const;
-
-const FAVORITES: { value: DashboardFavoriteFilter; icon: typeof Mic }[] = [
+const FAVORITES: {
+    value: DashboardFavoriteFilter;
+    icon: ComponentType<{ "aria-hidden": "true" }>;
+}[] = [
     { value: "all", icon: Mic },
-    { value: "transcribed", icon: FileText },
-    { value: "tags", icon: Tags },
+    { value: "transcribed", icon: MessageSquare },
+    { value: "tags", icon: TagGlyph },
 ];
-const dashboardTabPaneHiddenClassName = "[&[hidden]]:hidden";
-
-const DASHBOARD_SIDEBAR_FOOTER_CLASS_NAME =
-    "border-t border-(--line-hairline) pt-2.5";
-
-const DASHBOARD_RECORDING_LIST_HEADER_CLASS_NAME =
-    "border-b border-border px-3 pt-3 pb-2.5";
-
-const dashboardRecordingListTitlebarStyles = {
-    root: "flex items-center gap-2.5",
-    title: "m-0 font-sans text-[13px] font-semibold text-foreground",
-    count: "ml-auto font-mono text-[11.5px] font-medium text-muted-foreground",
-} as const;
-
-const dashboardRecordingListScrollClassName =
-    "flex-1 overflow-y-auto p-1 [scrollbar-width:thin] [scrollbar-color:var(--muted-foreground)_transparent] [&::-webkit-scrollbar]:size-[10px] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-2 [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb]:bg-muted-foreground/35 [&::-webkit-scrollbar-thumb]:bg-clip-padding [&::-webkit-scrollbar-thumb:hover]:bg-muted-foreground/55 [&::-webkit-scrollbar-thumb:hover]:bg-clip-padding";
-
-const dashboardRecordingListStateStyles = {
-    root: "m-2",
-    content: "mt-2",
-} as const;
-
-const dashboardButtonClassNames = {
-    nav: "h-auto w-full justify-start gap-2.5 rounded-[9px] border border-transparent px-2.5 py-[7px] has-[>svg]:px-2.5 text-left text-[13px] leading-[normal] font-medium text-(--fg-secondary) hover:bg-(--sidebar-item-hover-bg) hover:text-(--fg-primary) focus-visible:border-(--sidebar-item-focus-border) focus-visible:bg-(--sidebar-item-focus-bg) focus-visible:text-(--fg-primary) focus-visible:ring-(--sidebar-item-focus-ring) [&_svg]:size-4 [&_svg]:opacity-85 [&_svg]:[stroke-width:1.7] data-[state=selected]:border-(--sidebar-item-active-border) data-[state=selected]:bg-(--sidebar-item-active-bg) data-[state=selected]:text-(--fg-primary) data-[state=selected]:[box-shadow:var(--sidebar-item-active-shadow)] data-[state=selected]:[&_svg]:opacity-100",
-    sync: "rounded-lg text-(--fg-secondary) hover:bg-(--bg-recessed) hover:text-(--fg-primary) [&_svg]:size-4 [&_svg]:[stroke-width:1.8]",
-    drawerTrigger:
-        "relative hidden h-[2px] w-[22.5px] px-[11.25px] py-px after:absolute after:-inset-[21px] after:content-[''] max-[861px]:inline-flex",
-    sidebarCollapse:
-        "absolute top-[18px] -left-[11px] z-[5] size-[22px] rounded-full border-border bg-sidebar p-0 text-muted-foreground hover:bg-accent hover:text-accent-foreground max-[861px]:hidden",
-    settingsAvatar:
-        "size-[30px] rounded-full bg-linear-to-b from-(--steel-500) to-(--steel-700) text-xs font-semibold text-white shadow-(--shadow-xs) hover:scale-[1.04]",
-    listPagination: "text-muted-foreground",
-    headerIconButton: "text-muted-foreground",
-    headerActionButton: "min-w-[103px]",
-} as const;
-
-const dashboardSourceErrorClassName =
-    "px-[10px] py-1.5 font-sans text-[11.5px] font-medium text-destructive";
-
-const dashboardSourceClassNames = {
-    root: "group/source-provider relative h-auto w-full justify-start gap-2.5 rounded-[9px] border border-transparent px-2.5 py-[7px] has-[>svg]:px-2.5 text-left text-[13px] leading-[normal] font-medium text-(--fg-secondary) hover:bg-(--sidebar-item-hover-bg) hover:text-(--fg-primary) focus-visible:border-(--sidebar-item-focus-border) focus-visible:bg-(--sidebar-item-focus-bg) focus-visible:text-(--fg-primary) focus-visible:ring-(--sidebar-item-focus-ring) disabled:opacity-[0.55] data-[active=true]:border-(--sidebar-item-active-border) data-[active=true]:bg-(--sidebar-item-active-bg) data-[active=true]:[box-shadow:var(--sidebar-item-active-shadow)] data-[state=connected-active]:text-(--fg-primary) data-[state=sync-error]:text-(--fg-primary) data-[state=no-results]:text-(--fg-tertiary) data-[state=needs-setup]:text-(--fg-tertiary) data-[state=disabled]:text-(--fg-tertiary) data-[state=disabled]:opacity-[0.55]",
-    mark: "inline-flex size-[18px] flex-none items-center justify-center overflow-hidden rounded-[4px] border border-(--sidebar-source-mark-border) bg-(--sidebar-source-mark-bg) data-[variant=letter]:bg-(--sidebar-source-letter-bg) data-[state=no-results]:opacity-65 data-[state=needs-setup]:opacity-60 data-[state=needs-setup]:grayscale data-[state=disabled]:grayscale-[0.7]",
-    markImage: "block size-[18px] max-w-none object-contain align-baseline",
-    markImageCover: "object-cover",
-    markLetter: "text-[9px] leading-[normal] font-bold text-(--fg-secondary)",
-    action: "ml-1.5 h-[22px] flex-none cursor-pointer gap-1 rounded-full border border-(--sidebar-action-border) bg-(--sidebar-action-bg) px-[9px] has-[>svg]:px-[9px] text-[11px] leading-none font-semibold whitespace-nowrap text-(--fg-secondary) shadow-none hover:bg-(--sidebar-action-hover-bg) hover:text-(--fg-primary) [&_svg]:size-[11px] [&_svg]:opacity-85 [&_svg]:[stroke-width:2] data-[action=connect]:border-[color-mix(in_srgb,var(--accent)_35%,transparent)] data-[action=connect]:bg-(--accent-soft) data-[action=connect]:text-(--accent) data-[action=retry-sync]:hidden data-[action=retry-sync]:border-[color-mix(in_srgb,var(--signal-danger)_30%,transparent)] data-[action=retry-sync]:bg-[color-mix(in_srgb,var(--signal-danger)_12%,var(--bg-elevated))] data-[action=retry-sync]:text-(--signal-danger) group-hover/source-provider:data-[action=retry-sync]:inline-flex group-focus-within/source-provider:data-[action=retry-sync]:inline-flex group-data-[sidebar-collapsed=true]/dashboard-workstation:hidden",
-    status: "ml-0.5 size-1.5 min-w-1.5 flex-none self-center rounded-full border-0 p-0 data-[tone=disabled]:bg-(--graphite-400) data-[tone=err]:bg-(--signal-danger) data-[tone=err]:ring-2 data-[tone=err]:ring-[color-mix(in_srgb,var(--signal-danger)_24%,transparent)] data-[tone=ok]:bg-(--signal-success) data-[tone=syncing]:animate-[bpulse_1.2s_ease-in-out_infinite] data-[tone=syncing]:bg-(--signal-info) data-[tone=syncing]:ring-2 data-[tone=syncing]:ring-[color-mix(in_srgb,var(--signal-info)_24%,transparent)] data-[tone=warn]:bg-(--signal-warning) data-[effect=ring]:ring-2 data-[effect=ring]:ring-[color-mix(in_srgb,var(--signal-warning)_24%,transparent)]",
-    count: "ml-auto min-w-[22px] justify-center rounded-[5px] border border-(--sidebar-count-border) bg-(--sidebar-count-bg) px-1.5 py-px text-center font-mono text-[11px] leading-[1.45] font-medium text-(--fg-tertiary) data-[tone=active]:border-(--sidebar-count-active-border) data-[tone=active]:bg-(--sidebar-count-active-bg) data-[tone=active]:text-(--fg-primary) data-[tone=empty]:border-(--line-hairline) data-[tone=empty]:bg-transparent data-[tone=empty]:text-(--fg-disabled) data-[tone=empty]:line-through data-[tone=err]:border-[color-mix(in_srgb,var(--signal-danger)_28%,transparent)] data-[tone=err]:bg-[color-mix(in_srgb,var(--signal-danger)_14%,transparent)] data-[tone=err]:text-(--signal-danger) group-hover/source-provider:data-[tone=err]:hidden group-focus-within/source-provider:data-[tone=err]:hidden",
-} as const;
-
-const sourceFilterClassNames = {
-    clear: "size-4 rounded-full p-0 text-(--fg-tertiary) hover:bg-(--bg-recessed) hover:text-(--fg-primary) [&_svg]:size-[9px] [&_svg]:[stroke-width:2]",
-    librarySearchFilterClear: "size-4 p-0 text-muted-foreground",
-    action: "ml-auto h-auto gap-1 rounded-[4px] px-1.5 py-0.5 text-[11px] leading-[normal] font-semibold text-current hover:bg-transparent hover:underline [&_svg]:size-3",
-    clearAll:
-        "h-auto rounded-[4px] px-1.5 py-0.5 text-[11px] leading-[normal] font-semibold text-(--accent) no-underline hover:bg-(--accent-soft) hover:no-underline",
-} as const;
-
-const sourceFilterStackClassNames = {
-    root: "flex min-w-0 flex-row flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-(--dashboard-stack-border) bg-(--dashboard-stack-bg) px-3 py-2 text-[11.5px] leading-[normal] font-medium text-(--fg-tertiary)",
-    from: "inline-flex min-w-0 max-w-full flex-[0_1_auto] items-baseline truncate leading-[22px]",
-    strong: "whitespace-nowrap font-bold text-(--fg-secondary)",
-    separator:
-        "inline-flex h-[22px] w-2.5 flex-none select-none items-center justify-center text-[13px] leading-none text-(--fg-disabled)",
-    chip: "h-[22px] max-w-full flex-none gap-1.5 rounded-full border border-(--dashboard-stack-chip-border) bg-(--dashboard-stack-chip-bg) pr-1 pl-1.5 text-[11.5px] leading-none font-semibold text-(--fg-primary)",
-    chipMark:
-        "inline-flex size-3.5 flex-none items-center justify-center overflow-hidden rounded-[4px] border border-(--sidebar-source-mark-border) bg-(--sidebar-source-mark-bg) text-[8px] font-bold text-(--fg-secondary)",
-    chipMarkImage: "block size-3.5 max-w-none object-contain",
-    label: "truncate",
-    info: "inline-flex min-w-0 flex-[0_1_auto] items-center truncate leading-[22px] text-(--fg-tertiary)",
-    infoStrong: "mx-0.5 font-bold text-(--fg-secondary)",
-    banner: "mt-0.5 flex w-full flex-[0_0_100%] items-center gap-2 rounded-md border border-(--line-hairline) bg-(--bg-elevated) px-2.5 py-1.5 text-[11.5px] leading-[normal] font-medium text-(--fg-secondary) [&>svg]:size-3.5 [&>svg]:flex-none data-[state=sync-error]:border-[color-mix(in_srgb,var(--signal-danger)_24%,transparent)] data-[state=sync-error]:bg-[color-mix(in_srgb,var(--signal-danger)_8%,transparent)] data-[state=sync-error]:text-(--signal-danger) data-[state=no-results]:border-[color-mix(in_srgb,var(--signal-warning)_28%,transparent)] data-[state=no-results]:bg-[color-mix(in_srgb,var(--signal-warning)_10%,transparent)] data-[state=no-results]:text-(--signal-warning) data-[state=needs-setup]:border-[color-mix(in_srgb,var(--signal-info)_26%,transparent)] data-[state=needs-setup]:bg-[color-mix(in_srgb,var(--signal-info)_8%,transparent)] data-[state=needs-setup]:text-(--signal-info) data-[state=expired]:border-[color-mix(in_srgb,var(--signal-warning)_28%,transparent)] data-[state=expired]:bg-[color-mix(in_srgb,var(--signal-warning)_10%,transparent)] data-[state=expired]:text-(--signal-warning)",
-    bannerText: "min-w-0 flex-1",
-    libraryRoot:
-        "mt-1.5 flex items-center gap-1.5 font-sans text-xs font-medium text-muted-foreground",
-    libraryLabel: "truncate",
-} as const;
-
-function dashboardSourceButtonClassName(collapsed: boolean) {
-    return cn(
-        dashboardSourceClassNames.root,
-        collapsed && "justify-center gap-0 px-0 py-2",
-    );
-}
-
 function tagFilterValue(tagId: string): DashboardTagFilter {
     return `tag:${tagId}`;
 }
@@ -694,7 +478,8 @@ function tagIdFromFilter(value: DashboardTagFilter) {
 function providerLabel(provider: string, language: UiLanguage) {
     return (
         getSourceProviderLabel(provider, language) ??
-        SOURCE_ORDER.find((source) => source.key === provider)?.label ??
+        SOURCE_PROVIDER_MARKS.find((source) => source.key === provider)
+            ?.label ??
         provider
     );
 }
@@ -710,10 +495,6 @@ function sourceOpenLabel(
 
     const label = providerLabel(provider, language);
     return t("sourceReport.openInProvider", { provider: label });
-}
-
-function sourceDefinition(provider: string | null | undefined) {
-    return SOURCE_ORDER.find((source) => source.key === provider) ?? null;
 }
 
 function sourceReportDetailText(
@@ -1057,7 +838,7 @@ function hasTranscriptContent(
 
 type RecordingListStatus = {
     label: string;
-    tone: PlayerStatusTone;
+    tone: BadgeTone;
 };
 
 function getRecordingListStatus(
@@ -1069,31 +850,31 @@ function getRecordingListStatus(
     if (job?.status === "failed") {
         return {
             label: t("recordingList.status.failed"),
-            tone: "err" satisfies PlayerStatusTone,
+            tone: "err",
         };
     }
     const activeStateKey = getTranscriptionJobStateLabelKey(job);
     if (activeStateKey) {
         return {
             label: t(activeStateKey),
-            tone: "warn" satisfies PlayerStatusTone,
+            tone: "warn",
         };
     }
     if (hasTranscriptContent(transcription) || transcription?.hasTranscript) {
         return {
             label: t("recordingList.status.updated"),
-            tone: "ok" satisfies PlayerStatusTone,
+            tone: "ok",
         };
     }
     if (recording.upstreamDeleted) {
         return {
             label: t("recordingList.status.localOnly"),
-            tone: "info" satisfies PlayerStatusTone,
+            tone: "info",
         };
     }
     return {
         label: t("recordingList.status.pending"),
-        tone: "neu" satisfies PlayerStatusTone,
+        tone: "neu",
     };
 }
 
@@ -1110,7 +891,10 @@ function getRetxStateFromActiveJob(
         : "running";
 }
 
-function getSourceRowState(status: SourceStatus, active: boolean) {
+function getSourceRowState(
+    status: SourceStatus,
+    active: boolean,
+): SourceRowState {
     if (status === "syncing" || status === "loading") {
         return "syncing";
     }
@@ -1141,40 +925,6 @@ function sourceActionKind(status: SourceStatus) {
     if (status === "needs-setup") return "connect";
     if (status === "expired") return "reauth";
     return null;
-}
-
-type SourceRowState = ReturnType<typeof getSourceRowState>;
-
-function sourceProviderStatusTone(sourceRowState: SourceRowState) {
-    switch (sourceRowState) {
-        case "connected-active":
-        case "connected-idle":
-            return "ok";
-        case "syncing":
-            return "syncing";
-        case "sync-error":
-            return "err";
-        case "expired":
-        case "no-results":
-            return "warn";
-        case "disabled":
-            return "disabled";
-        case "needs-setup":
-            return "neu";
-    }
-}
-
-function sourceProviderCountTone(sourceRowState: SourceRowState) {
-    switch (sourceRowState) {
-        case "connected-active":
-            return "active";
-        case "sync-error":
-            return "err";
-        case "no-results":
-            return "empty";
-        default:
-            return "neutral";
-    }
 }
 
 function getFavoriteLabel(value: DashboardFavoriteFilter, t: Translator) {
@@ -1268,84 +1018,6 @@ function syncSystemBannerState(
     return null;
 }
 
-function DashboardDetailEmptyIcon() {
-    return <Music aria-hidden="true" focusable="false" />;
-}
-
-function DashboardDetailEmptyState() {
-    const { t } = useLanguage();
-    return (
-        <Empty
-            className={DASHBOARD_DETAIL_EMPTY_STATE_CLASS_NAME}
-            data-detail-empty=""
-            data-panel="dashboard-detail-empty"
-        >
-            <EmptyHeader>
-                <EmptyMedia
-                    data-part="dashboard-detail-empty-icon"
-                    variant="icon"
-                    aria-hidden="true"
-                >
-                    <DashboardDetailEmptyIcon />
-                </EmptyMedia>
-                <EmptyTitle data-part="dashboard-detail-empty-title">
-                    {t("recordingDetail.emptyTitle")}
-                </EmptyTitle>
-                <EmptyDescription data-part="dashboard-detail-empty-description">
-                    {t("recordingDetail.emptyDescription")}
-                </EmptyDescription>
-            </EmptyHeader>
-        </Empty>
-    );
-}
-
-function SourceReportErrorGlyph() {
-    return <CircleAlert aria-hidden="true" focusable="false" />;
-}
-
-function SourceReportEmptyGlyph() {
-    return <FileText aria-hidden="true" focusable="false" />;
-}
-
-// Web kit SourceRow pills draw their glyphs as single paths; lucide splits
-// them, which antialiases differently at 11px.
-function SourceActionConnectGlyph() {
-    return (
-        <svg
-            aria-hidden="true"
-            data-icon="inline-start"
-            fill="none"
-            focusable="false"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            viewBox="0 0 24 24"
-        >
-            <path d="M12 5v14M5 12h14" />
-        </svg>
-    );
-}
-
-function SourceActionRetryGlyph() {
-    return (
-        <svg
-            aria-hidden="true"
-            data-icon="inline-start"
-            fill="none"
-            focusable="false"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            viewBox="0 0 24 24"
-        >
-            <path d="M21 12a9 9 0 1 1-9-9" />
-            <path d="M21 3v6h-6" />
-        </svg>
-    );
-}
-
 async function readResponseError(response: Response, fallback: string) {
     try {
         const data = (await response.json()) as { error?: unknown };
@@ -1403,6 +1075,7 @@ export function Workstation({
     const [detailOpen, setDetailOpen] = useState(false);
     const [detailMobileViewport, setDetailMobileViewport] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
+    const [narrowViewport, setNarrowViewport] = useState(false);
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1432,7 +1105,6 @@ export function Workstation({
     const [query, setQuery] = useState("");
     const [librarySearchFilter, setLibrarySearchFilter] =
         useState<LibrarySearchFilter | null>(null);
-    const [volumeOpen, setVolumeOpen] = useState(false);
     const [editingTitle, setEditingTitle] = useState(false);
     const [draftTitle, setDraftTitle] = useState(recordings[0]?.filename ?? "");
     const [renaming, setRenaming] = useState(false);
@@ -2313,7 +1985,7 @@ export function Workstation({
     const listHasTimelineFilter =
         listMode === "timeline" && timelineFilter !== "all";
     const listHasTagFavorite = favorite === "tags";
-    const listState: RecordingListState =
+    const listState: RecordingListViewState =
         !displaySettingsLoaded || recordingListLoading
             ? "loading"
             : recordingListError
@@ -2368,9 +2040,6 @@ export function Workstation({
                 id: group.id,
                 label: group.label,
                 entries: group.entries.map((entry) => {
-                    const sourceMeta = sourceDefinition(
-                        entry.recording.sourceProvider,
-                    );
                     return {
                         durationLabel: formatRecordingDuration(
                             entry.recording.duration,
@@ -2378,17 +2047,11 @@ export function Workstation({
                         filename: entry.recording.filename,
                         id: entry.recording.id,
                         source: {
-                            cover: sourceMeta?.cover ?? false,
-                            icon: sourceMeta?.icon ?? null,
                             label: providerLabel(
                                 entry.recording.sourceProvider,
                                 language,
                             ),
-                            letter:
-                                providerLabel(
-                                    entry.recording.sourceProvider,
-                                    language,
-                                )[0] ?? "·",
+                            provider: entry.recording.sourceProvider,
                         },
                         startTime: entry.recording.startTime,
                         status: getRecordingListStatus(
@@ -2461,7 +2124,7 @@ export function Workstation({
         (listMode === "timeline" && timelineFilter !== "all");
     const sourceRows = useMemo(
         () =>
-            SOURCE_ORDER.map((item) => {
+            SOURCE_PROVIDER_MARKS.map((item) => {
                 const dataSource = dataSourceByProvider.get(item.key);
                 const count = sourceCounts.get(item.key) ?? 0;
                 const active = source === item.key;
@@ -2623,6 +2286,43 @@ export function Workstation({
                       : t("activityOverlay.status.waitingForAutoUpdate")
                   : t("activityOverlay.status.manualCheckAvailable");
 
+    const syncPillTitle = syncButtonBusy
+        ? syncStateLabel(syncButtonState, t)
+        : syncButtonState === "error"
+          ? syncStatusLabel
+          : [
+                t(
+                    autoSyncEnabled
+                        ? "activityOverlay.status.autoUpdate"
+                        : "activityOverlay.status.autoUpdatePaused",
+                ),
+                lastSyncTime
+                    ? formatTimeAgo(
+                          lastSyncTime,
+                          language,
+                          t("activityOverlay.justNow"),
+                      )
+                    : null,
+            ]
+                .filter(Boolean)
+                .join(" · ");
+    const nextSyncLabel =
+        autoSyncEnabled && nextSyncTime
+            ? formatTimeUntil(nextSyncTime, language)
+            : "";
+    const syncPillDetail =
+        syncButtonState === "error"
+            ? syncSummary
+            : nextSyncLabel
+              ? t("activityOverlay.status.nextUpdateAt", {
+                    time: nextSyncLabel,
+                })
+              : t(
+                    autoSyncEnabled
+                        ? "activityOverlay.status.waitingForAutoUpdate"
+                        : "activityOverlay.status.manualCheckAvailable",
+                );
+
     firstListedIdRef.current = listEligibleRecordings[0]?.id ?? "";
     const requestedRecordingMissing = Boolean(
         detailOpen &&
@@ -2699,32 +2399,6 @@ export function Workstation({
         recordingId: selectedRecordingHasSource ? selectedRecordingId : null,
         onReport: handleRepulledSourceReport,
     });
-    const {
-        audioRef,
-        audioSrc,
-        currentTime,
-        cyclePlaybackSpeed,
-        duration: playbackDuration,
-        isPlaying,
-        playbackSpeedLabel,
-        progress,
-        seekToSliderValue,
-        setVolume,
-        toggleMute,
-        togglePlayPause,
-        volume,
-    } = useRecordingPlayback({
-        audioUrl: selectedRecording?.audioUrl,
-        onEnded: handleAudioEnded,
-    });
-    const playbackDisabled =
-        !selectedRecording || !selectedRecording.hasAudio || !audioSrc;
-    const volumePopoverOpen = volumeOpen && !playbackDisabled;
-    const playerDurationValue =
-        playbackDuration > 0
-            ? playbackDuration
-            : (selectedRecording?.duration ?? 0) / 1000;
-    const selectedPlayerTag = selectedRecording?.tags[0] ?? null;
     const selectedPlayerStatus = selectedRecording
         ? getRecordingListStatus(
               selectedRecording,
@@ -2733,12 +2407,6 @@ export function Workstation({
               t,
           )
         : null;
-
-    useEffect(() => {
-        if (playbackDisabled) {
-            setVolumeOpen(false);
-        }
-    }, [playbackDisabled]);
 
     // Dismissals are only known in the browser, so outcomes wait for them.
     const retxDismissed =
@@ -2893,7 +2561,7 @@ export function Workstation({
         sourceOpenAction?.available && sourceOpenAction.url
             ? sourceOpenAction.url
             : null;
-    const sourceOpenControlState = sourceReportData
+    const _sourceOpenControlState = sourceReportData
         ? sourceOpenUrl
             ? "ready"
             : "unavailable"
@@ -2902,7 +2570,7 @@ export function Workstation({
           : "unavailable";
     const sourceRepullAction = sourceReportData?.sourceActions?.repullSource;
     const sourceRepullAvailable = Boolean(sourceRepullAction?.available);
-    const sourceRepullControlState =
+    const _sourceRepullControlState =
         sourceRepullState === "loading"
             ? "loading"
             : sourceRepullState === "error"
@@ -2920,8 +2588,6 @@ export function Workstation({
         !sourceRepullAvailable;
     const sourceReportProvider =
         sourceReportData?.sourceProvider ?? selectedRecording?.sourceProvider;
-    const sourceReportProviderDefinition =
-        sourceDefinition(sourceReportProvider);
     const sourceReportMetadata = sourceReportData?.detail ?? null;
     const sourceReportProviderName =
         sourceReportDetailText(sourceReportMetadata, [
@@ -3079,11 +2745,11 @@ export function Workstation({
             : "upstream";
     const moreActionsShowRetranscribe =
         moreActionsState === "local-only" || moreActionsState === "upstream";
-    const moreActionsShowSeparator =
+    const _moreActionsShowSeparator =
         moreActionsState === "local-only" ||
         moreActionsState === "upstream-deleted";
-    const moreActionsShowPrimaryIcons = moreActionsState === "local-only";
-    const moreActionsShowDeleteIcon =
+    const _moreActionsShowPrimaryIcons = moreActionsState === "local-only";
+    const _moreActionsShowDeleteIcon =
         moreActionsState === "local-only" ||
         moreActionsState === "upstream-deleted";
     const hasSelectedTranscript = Boolean(selectedTranscription?.hasTranscript);
@@ -3956,6 +3622,14 @@ export function Workstation({
     }, [tagFilterOpen]);
 
     useEffect(() => {
+        const media = window.matchMedia(NARROW_WORKSPACE_MEDIA_QUERY);
+        const update = () => setNarrowViewport(media.matches);
+        update();
+        media.addEventListener("change", update);
+        return () => media.removeEventListener("change", update);
+    }, []);
+
+    useEffect(() => {
         const media = window.matchMedia(MOBILE_DETAIL_MEDIA_QUERY);
         const updateDetailViewport = () =>
             setDetailMobileViewport(media.matches);
@@ -4678,51 +4352,133 @@ export function Workstation({
         selectRecording(nextRecording.id);
     }
 
-    const seekDashboardPlayerBySeconds = (seconds: number) => {
-        const audio = audioRef.current;
-        if (
-            !audio ||
-            playbackDisabled ||
-            !playbackDuration ||
-            Number.isNaN(playbackDuration)
-        ) {
-            return;
-        }
-
-        const nextTime = Math.min(
-            playbackDuration,
-            Math.max(0, audio.currentTime + seconds),
+    const aiRenamePanel = selectedRecording ? (
+        <AiRenamePreview
+            className="right-px"
+            applyLabel={t("transcription.aiRenameApply")}
+            bodyLabel={t("transcription.aiRenameSuggestedTitle")}
+            cancelLabel={t("common.cancel")}
+            closeLabel={t("transcription.aiRenameClosePreview")}
+            filename={aiPreviewTitle}
+            hint={
+                aiState === "unavailable" &&
+                aiError === t("recordingDetail.ai.serviceUnavailable")
+                    ? t("recordingDetail.ai.serviceHint")
+                    : null
+            }
+            isApplying={aiApplying}
+            isRegenerating={aiState === "loading"}
+            message={
+                aiState === "loading"
+                    ? t("recordingDetail.ai.generating")
+                    : aiState === "review"
+                      ? t("recordingDetail.ai.reviewHint")
+                      : aiState === "preview"
+                        ? t("recordingDetail.ai.previewHint")
+                        : aiError
+            }
+            onApply={applyAiRename}
+            onCancel={() => {
+                aiRequestIdRef.current += 1;
+                setAiOpen(false);
+                setAiApplying(false);
+            }}
+            onRegenerate={previewAutoRename}
+            originalFilename={selectedRecording.filename}
+            regenerateLabel={
+                aiState === "error"
+                    ? t("common.retry")
+                    : aiState === "loading"
+                      ? t("recordingDetail.ai.generatingShort")
+                      : t("transcription.aiRenameRegenerate")
+            }
+            state={aiState}
+            subtitle={t("recordingDetail.ai.previewOnly")}
+            title={t("transcription.aiRenamePreview")}
+        />
+    ) : null;
+    const sidebarCollapsed = (collapsed || narrowViewport) && !drawerOpen;
+    const listMessageAction: Record<RecordingListEmptyKind, () => void> = {
+        empty: () => openSettings("data-sources"),
+        error: () => setRecordingListRequestVersion((version) => version + 1),
+        "no-match": clearRecordingListFilters,
+        "tag-empty": () => {
+            selectFavorite("all");
+            selectTagFilter("all");
+        },
+        "timeline-empty": () => setTimelineFilter("all"),
+    };
+    const openSourceSettings = (provider: string) => {
+        window.localStorage.setItem(
+            SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY,
+            provider,
         );
-        audio.currentTime = nextTime;
-        seekToSliderValue([(nextTime / playbackDuration) * 100]);
+        openSettings("data-sources");
     };
-
-    const seekDashboardPlayerToPercent = (percent: number) => {
-        if (
-            playbackDisabled ||
-            !playbackDuration ||
-            Number.isNaN(playbackDuration)
-        ) {
-            return;
-        }
-        seekToSliderValue([Math.min(100, Math.max(0, percent))]);
+    const sourceNotice: FilterStackNotice | null = !sourceFilterStackMessage
+        ? null
+        : sourceFilterStackState === "sync-error"
+          ? {
+                actionLabel: t("sourceFilterStack.retrySync"),
+                control: "source-filter-retry-sync",
+                kind: "sync-error",
+                message: sourceFilterStackMessage,
+                onAction: () => void runManualSync(),
+            }
+          : sourceFilterStackState === "no-results"
+            ? {
+                  actionLabel: t("sourceFilterStack.widenFilter"),
+                  control: "source-filter-widen",
+                  kind: "no-results",
+                  message: sourceFilterStackMessage,
+                  onAction: () => {
+                      selectFavorite("all");
+                      applyListMode("timeline");
+                      setQuery("");
+                  },
+              }
+            : {
+                  ...(selectedSourceRow &&
+                  sourceNeedsSettings(selectedSourceRow.status)
+                      ? {
+                            actionLabel: t("sourceFilterStack.openSettings"),
+                            control: "source-filter-open-settings",
+                            onAction: () =>
+                                openSourceSettings(selectedSourceRow.key),
+                        }
+                      : {}),
+                  kind:
+                      sourceFilterStackState === "expired"
+                          ? "expired"
+                          : "needs-setup",
+                  message: sourceFilterStackMessage,
+              };
+    const closeOverlays = () => {
+        setSearchOpen(false);
+        setActivityOpen(false);
+        setMoreOpen(false);
+        setTagOpen(false);
+        setAiOpen(false);
     };
-
-    const dashboardDetailHeaderState = renaming
-        ? "saving"
-        : editingTitle
-          ? "editing"
-          : "normal";
-    const dashboardDetailHeaderMode = editingTitle ? "editing" : "normal";
-    const dashboardSidebarCollapsed = collapsed && !drawerOpen;
+    const detailBackButton = (
+        <IconButton
+            aria-label={t("recordingDetail.shell.backToList")}
+            className="hidden max-[861px]:inline-flex"
+            data-control="dashboard-detail-back"
+            onClick={() => closeRecordingDetail()}
+            ref={detailBackRef}
+        >
+            <X aria-hidden="true" />
+        </IconButton>
+    );
+    const copyFeedbackFor = (action: Exclude<DashboardCopyAction, null>) =>
+        copyFeedback?.action === action ? copyFeedback.state : null;
 
     return (
         <div
-            className={cn(
-                "group/dashboard-workstation",
-                DASHBOARD_WORKSTATION_SHELL_CLASS_NAME,
-            )}
-            data-shell="dashboard-workstation"
+            className="group/dashboard-workstation isolate flex h-screen min-h-[600px] flex-col max-[861px]:h-auto max-[861px]:min-h-svh max-[861px]:overflow-x-clip"
+            data-detail-state={detailOpen ? "open" : "closed"}
+            data-drawer-state={drawerOpen ? "open" : "closed"}
             data-hydrated={hydrated ? "true" : "false"}
             data-playback-auto-next={
                 playbackSettings.autoPlayNext ? "true" : "false"
@@ -4730,988 +4486,372 @@ export function Workstation({
             data-playback-settings-loaded={
                 playbackSettingsLoaded ? "true" : "false"
             }
-            data-drawer-state={drawerOpen ? "open" : "closed"}
-            data-detail-state={detailOpen ? "open" : "closed"}
-            data-sidebar-collapsed={
-                dashboardSidebarCollapsed ? "true" : "false"
-            }
-            data-surface="dashboard-workstation"
-            data-state={hydrated ? "ready" : "loading"}
+            data-shell="dashboard-workstation"
+            data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"}
             data-source-filter-active={source === "all" ? "false" : "true"}
             data-source-filter-provider={source === "all" ? undefined : source}
             data-source-filter-state={sourceFilterStackState}
             data-source-status={selectedSourceRow?.status ?? undefined}
-            data-time-style={
-                displaySettings.dateTimeFormat === "absolute" ? "abs" : "rel"
-            }
+            data-state={hydrated ? "ready" : "loading"}
+            data-surface="dashboard-workstation"
         >
-            <aside
-                className={dashboardSidebarCollapseClassNames.sidebar}
-                data-panel="dashboard-sidebar"
-                ref={sourceDrawerRef}
-            >
-                <div
-                    className={cn(
-                        dashboardBrandClassNames.wrapper,
-                        dashboardSidebarCollapseClassNames.brand,
+            <WindowTitlebar data-panel="dashboard-titlebar">
+                <LibrarySearch
+                    onApplyFilter={applyLibrarySearchFilter}
+                    onOpenChange={handleLibrarySearchOpenChange}
+                    onOpenRecording={openSearchResultRecording}
+                    onQueryChange={setQuery}
+                    open={searchOpen}
+                    query={query}
+                />
+                <IconButton
+                    aria-busy={syncButtonBusy}
+                    aria-label={t("recordingDetail.shell.sync")}
+                    data-control="dashboard-titlebar-sync"
+                    disabled={syncButtonBusy}
+                    onClick={() => void runManualSync()}
+                    size="titlebar"
+                    title={t("recordingDetail.shell.sync")}
+                >
+                    <RefreshGlyph />
+                </IconButton>
+                <ActivityCenter
+                    anchorRef={activityOverlayRef}
+                    hasProblem={hasActivityProblem(activityItems)}
+                    itemActionStates={activityItemActionStates}
+                    items={visibleActivityItems}
+                    language={language}
+                    onClose={() => closeActivityOverlay({ restoreFocus: true })}
+                    onDismissItem={dismissActivityItem}
+                    onItemAction={(item) => void runActivityAction(item)}
+                    onOpenItem={openActivityItem}
+                    onSync={() => void runManualSync()}
+                    onToggle={() => {
+                        clearActivityFocusRestoreTimers();
+                        restoreActivityFocusRef.current = false;
+                        setSearchOpen(false);
+                        setMoreOpen(false);
+                        setTagOpen(false);
+                        setAiOpen(false);
+                        setActivityOpen((open) => !open);
+                    }}
+                    open={activityOpen}
+                    panelState={getActivityPanelState(
+                        visibleActivityItems,
+                        syncButtonState,
+                        isActivityWorkerDown(activityItems),
                     )}
-                    data-part="dashboard-brand"
-                >
-                    <Image
-                        className={dashboardBrandClassNames.image}
-                        src="/assets/logo-mark-steel.svg"
-                        alt=""
-                        width={36}
-                        height={36}
-                        unoptimized
-                    />
-                    <div
-                        className={dashboardSidebarCollapseClassNames.hidden}
-                        data-part="dashboard-brand-text"
-                    >
-                        <div
-                            className={dashboardBrandClassNames.name}
-                            data-part="dashboard-brand-name"
-                        >
-                            BetterAINote
-                        </div>
-                        <div
-                            className={dashboardBrandClassNames.subtitle}
-                            data-part="dashboard-brand-subtitle"
-                        >
-                            {t("recordingDetail.shell.privateWorkspace")}
-                        </div>
-                    </div>
-                </div>
+                    pendingCount={activityBadgeCount}
+                    status={{
+                        line: syncStatusLabel,
+                        state: syncButtonState,
+                        sub: syncSummary,
+                    }}
+                    syncActionState={activitySyncActionState}
+                    syncBusy={syncButtonBusy}
+                    t={t}
+                    triggerRef={activityTriggerRef}
+                />
+                <SettingsDialog
+                    onOpenChange={setSettingsOpen}
+                    open={settingsOpen}
+                    trigger={
+                        <TitlebarAvatarButton
+                            aria-label={t("recordingDetail.shell.openSettings")}
+                            data-control="dashboard-settings"
+                            name={getUserDisplayName(user)}
+                            onClick={() => openSettings("data-sources")}
+                            ref={settingsTriggerRef}
+                        />
+                    }
+                    user={user}
+                />
+            </WindowTitlebar>
 
-                <nav
-                    className={dashboardNavClassNames.root}
-                    data-list="dashboard-nav"
-                    aria-label={t("recordingDetail.shell.recordingFilters")}
+            <div
+                className={cn(
+                    "grid min-h-0 flex-1 transition-[grid-template-columns] duration-320 ease-(--ease-out) max-[861px]:grid-cols-[minmax(0,1fr)]",
+                    sidebarCollapsed
+                        ? "grid-cols-[56px_minmax(0,1fr)]"
+                        : "grid-cols-[var(--sidebar-w)_minmax(0,1fr)]",
+                )}
+            >
+                <Sidebar
+                    className="max-[861px]:hidden max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:fixed max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:inset-y-0 max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:left-0 max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:z-(--z-drawer) max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:flex max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:w-[min(320px,calc(100vw-32px))]"
+                    collapsed={sidebarCollapsed}
+                    data-panel="dashboard-sidebar"
+                    footer={
+                        <SyncPill
+                            actionLabel={t("recordingDetail.shell.sync")}
+                            busy={syncButtonBusy}
+                            collapsed={sidebarCollapsed}
+                            detail={syncPillDetail}
+                            onSync={() => void runManualSync()}
+                            state={
+                                syncButtonBusy
+                                    ? "syncing"
+                                    : syncButtonState === "error"
+                                      ? "error"
+                                      : "ok"
+                            }
+                            title={syncPillTitle}
+                        />
+                    }
+                    navLabel={t("recordingDetail.shell.recordingFilters")}
+                    ref={sourceDrawerRef}
+                    subtitle={t("recordingDetail.shell.privateWorkspace")}
                 >
-                    <div
-                        className={cn(
-                            dashboardNavClassNames.sectionLabel,
-                            dashboardSidebarCollapseClassNames.hidden,
-                        )}
-                        data-part="dashboard-nav-section-label"
+                    <SidebarSection
+                        collapsed={sidebarCollapsed}
+                        label={t("recordingDetail.shell.favorites")}
                     >
-                        {t("recordingDetail.shell.favorites")}
-                    </div>
-                    {FAVORITES.map((item) => {
-                        const Icon = item.icon;
-                        const count = recordingFacets?.favorites?.[item.value];
-                        return (
-                            <Button
-                                variant="ghost"
-                                size="default"
-                                className={cn(
-                                    dashboardButtonClassNames.nav,
-                                    dashboardSidebarCollapseClassNames.favorite,
-                                )}
-                                type="button"
-                                aria-pressed={favorite === item.value}
-                                data-active={
-                                    favorite === item.value ? "true" : "false"
-                                }
-                                data-favorite={item.value}
+                        {FAVORITES.map(({ icon: Icon, value }) => (
+                            <FavoriteNavItem
+                                collapsed={sidebarCollapsed}
+                                count={recordingFacets?.favorites?.[value]}
                                 data-control="dashboard-favorite"
-                                data-filter={item.value}
-                                data-state={
-                                    favorite === item.value
-                                        ? "selected"
-                                        : "idle"
-                                }
-                                data-count-badge={count}
-                                key={item.value}
+                                data-favorite={value}
+                                icon={<Icon aria-hidden="true" />}
+                                key={value}
+                                label={getFavoriteLabel(value, t)}
                                 onClick={() => {
-                                    selectFavorite(item.value);
+                                    selectFavorite(value);
                                     if (
-                                        item.value === "all" &&
+                                        value === "all" &&
                                         listMode === "timeline"
                                     ) {
                                         selectSource("all");
                                     }
                                 }}
-                            >
-                                <Icon data-icon="inline-start" />
-                                <span
-                                    className={cn(
-                                        "min-w-0 flex-1 truncate",
-                                        dashboardSidebarCollapseClassNames.hidden,
-                                    )}
-                                    data-part="dashboard-favorite-label"
-                                >
-                                    {getFavoriteLabel(item.value, t)}
-                                </span>
-                                {count === undefined ? null : (
-                                    <Badge
-                                        variant={
-                                            favorite === item.value
-                                                ? "secondary"
-                                                : "outline"
-                                        }
-                                        className={cn(
-                                            dashboardNavClassNames.favoriteCount,
-                                            dashboardSidebarCollapseClassNames.hidden,
-                                        )}
-                                        data-part="dashboard-favorite-count"
-                                        data-state={
-                                            favorite === item.value
-                                                ? "selected"
-                                                : "idle"
-                                        }
-                                    >
-                                        {count}
-                                    </Badge>
-                                )}
-                            </Button>
-                        );
-                    })}
-
-                    <div
-                        className={cn(
-                            dashboardNavClassNames.sectionLabel,
-                            dashboardSidebarCollapseClassNames.hidden,
-                        )}
-                        data-part="dashboard-nav-section-label"
-                    >
-                        {t("sourceProviderRows.heading")}
-                    </div>
-                    <div
-                        className="flex flex-col gap-0.5"
-                        data-compact={collapsed ? "true" : "false"}
+                                selected={favorite === value}
+                                title={
+                                    sidebarCollapsed
+                                        ? getFavoriteLabel(value, t)
+                                        : undefined
+                                }
+                            />
+                        ))}
+                    </SidebarSection>
+                    <SidebarSection
+                        collapsed={sidebarCollapsed}
                         data-list="dashboard-sources"
-                        data-state={
-                            dataSourcesError
-                                ? "error"
-                                : dataSourcesLoading
-                                  ? "loading"
-                                  : "ready"
-                        }
+                        error={dataSourcesError}
+                        label={t("sourceProviderRows.heading")}
                     >
-                        {dataSourcesError ? (
-                            <div
-                                className={dashboardSourceErrorClassName}
-                                data-part="source-provider-error"
-                                data-state="error"
-                            >
-                                {dataSourcesError}
-                            </div>
-                        ) : null}
                         {sourceRows.map((item) => {
-                            const disabledSourceRow = sourceRowDisabled(
-                                item.status,
+                            const disabled = sourceRowDisabled(item.status);
+                            const kind = sourceActionKind(item.status);
+                            const actionLabel = t(
+                                kind === "retry"
+                                    ? "activityOverlay.actions.retry"
+                                    : kind === "reauth"
+                                      ? "sourceProviderRows.badge.expired"
+                                      : "sourceProviderRows.badge.connect",
                             );
-                            const actionKind = sourceActionKind(item.status);
-                            const sourceRowState = getSourceRowState(
-                                item.status,
-                                item.active,
-                            );
-                            const sourceRowCollapsed = collapsed && !drawerOpen;
-                            const sourceStatusTone =
-                                sourceProviderStatusTone(sourceRowState);
-                            const sourceCountTone =
-                                sourceProviderCountTone(sourceRowState);
-                            const actionLabel =
-                                actionKind === "retry"
-                                    ? t("activityOverlay.actions.retry")
-                                    : actionKind === "reauth"
-                                      ? t("sourceProviderRows.badge.expired")
-                                      : actionKind === "connect"
-                                        ? t("sourceProviderRows.badge.connect")
-                                        : "";
-                            const actionAriaLabel =
-                                actionKind === "retry"
-                                    ? t("sourceFilterStack.retrySync")
-                                    : actionKind === "reauth"
-                                      ? t("sourceProviderRows.badge.expired")
-                                      : actionKind === "connect"
-                                        ? t("sourceProviderRows.badge.connect")
-                                        : undefined;
-                            const visibleCount =
-                                item.status === "no-results" ||
-                                disabledSourceRow
-                                    ? 0
-                                    : item.count;
+                            const description = `${item.label} · ${item.statusLabel}`;
                             return (
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    type="button"
-                                    className={dashboardSourceButtonClassName(
-                                        sourceRowCollapsed,
-                                    )}
-                                    aria-disabled={
-                                        disabledSourceRow ? "true" : undefined
+                                <SourceRow
+                                    action={
+                                        kind
+                                            ? {
+                                                  ariaLabel:
+                                                      kind === "retry"
+                                                          ? t(
+                                                                "sourceFilterStack.retrySync",
+                                                            )
+                                                          : actionLabel,
+                                                  kind,
+                                                  label: actionLabel,
+                                                  onRun: () =>
+                                                      kind === "retry"
+                                                          ? void runManualSync()
+                                                          : openSourceSettings(
+                                                                item.key,
+                                                            ),
+                                              }
+                                            : null
                                     }
-                                    aria-current={
-                                        item.active ? "true" : undefined
-                                    }
-                                    aria-pressed={item.active}
-                                    aria-label={`${item.label} · ${item.statusLabel}`}
-                                    disabled={disabledSourceRow}
-                                    data-active={item.active ? "true" : "false"}
-                                    data-count-badge={String(visibleCount)}
-                                    data-action-state={
-                                        disabledSourceRow
-                                            ? "disabled"
-                                            : (actionKind ?? "count")
+                                    aria-label={description}
+                                    collapsed={sidebarCollapsed}
+                                    count={
+                                        item.status === "no-results" || disabled
+                                            ? 0
+                                            : item.count
                                     }
                                     data-control="dashboard-source-provider"
-                                    data-provider={item.key}
-                                    data-workspace-provider={item.key}
-                                    data-state={sourceRowState}
                                     data-status={item.status}
+                                    disabled={disabled}
                                     key={item.key}
+                                    label={item.label}
                                     onClick={() => {
-                                        if (disabledSourceRow) return;
-                                        // SOT: every row (setup/re-auth included) selects; the inline pill opens
-                                        // Settings and clearing goes through the stack chip.
+                                        // Every row selects, setup and re-auth
+                                        // included; its pill opens Settings and
+                                        // the filter strip clears the source.
                                         selectSource(item.key);
                                         setDrawerOpen(false);
                                     }}
-                                >
-                                    {item.icon ? (
-                                        <span
-                                            className={
-                                                dashboardSourceClassNames.mark
-                                            }
-                                            data-part="source-provider-mark"
-                                            data-provider-cover={
-                                                item.cover ? "true" : "false"
-                                            }
-                                            data-variant="image"
-                                            data-state={sourceRowState}
-                                        >
-                                            {/* biome-ignore lint/performance/noImgElement: provider marks are fixed local assets. */}
-                                            <img
-                                                src={item.icon}
-                                                alt=""
-                                                width={18}
-                                                height={18}
-                                                className={cn(
-                                                    dashboardSourceClassNames.markImage,
-                                                    item.cover &&
-                                                        dashboardSourceClassNames.markImageCover,
-                                                )}
-                                            />
-                                        </span>
-                                    ) : (
-                                        <span
-                                            className={cn(
-                                                dashboardSourceClassNames.mark,
-                                                dashboardSourceClassNames.markLetter,
-                                            )}
-                                            data-part="source-provider-mark"
-                                            data-provider-cover="false"
-                                            data-variant="letter"
-                                            data-state={sourceRowState}
-                                        >
-                                            讯
-                                        </span>
+                                    provider={item.key}
+                                    selected={item.active}
+                                    state={getSourceRowState(
+                                        item.status,
+                                        item.active,
                                     )}
-                                    <span
-                                        className={cn(
-                                            "min-w-0 flex-1 truncate",
-                                            sourceRowCollapsed && "hidden",
-                                        )}
-                                        data-part="source-provider-label"
-                                    >
-                                        {item.label}
-                                    </span>
-                                    {sourceRowState === "needs-setup" ? null : (
-                                        <Badge
-                                            aria-hidden="true"
-                                            variant="ghost"
-                                            className={cn(
-                                                dashboardSourceClassNames.status,
-                                                sourceRowCollapsed &&
-                                                    "absolute bottom-1 right-1",
-                                            )}
-                                            data-effect={
-                                                sourceRowState === "expired"
-                                                    ? "ring"
-                                                    : undefined
-                                            }
-                                            data-part="source-provider-status"
-                                            data-state={sourceRowState}
-                                            data-tone={sourceStatusTone}
-                                        />
-                                    )}
-                                    {actionKind === null ||
-                                    actionKind === "retry" ? (
-                                        <Badge
-                                            variant="ghost"
-                                            className={cn(
-                                                dashboardSourceClassNames.count,
-                                                sourceRowCollapsed && "hidden",
-                                            )}
-                                            data-count={`src:${item.key}`}
-                                            data-part="source-provider-count"
-                                            data-state={sourceRowState}
-                                            data-tone={sourceCountTone}
-                                        >
-                                            {visibleCount}
-                                        </Badge>
-                                    ) : null}
-                                    {actionKind ? (
-                                        <Button
-                                            asChild
-                                            variant="outline"
-                                            size="sm"
-                                            className={
-                                                dashboardSourceClassNames.action
-                                            }
-                                        >
-                                            {/* biome-ignore lint/a11y/useSemanticElements: Button uses asChild here to avoid nesting a native button inside the provider row button. */}
-                                            <span
-                                                role="button"
-                                                tabIndex={0}
-                                                aria-label={actionAriaLabel}
-                                                data-action={
-                                                    actionKind === "retry"
-                                                        ? "retry-sync"
-                                                        : actionKind
-                                                }
-                                                data-part="source-provider-action"
-                                                onClick={(event) => {
-                                                    event.stopPropagation();
-                                                    if (
-                                                        actionKind === "retry"
-                                                    ) {
-                                                        void runManualSync();
-                                                        return;
-                                                    }
-                                                    window.localStorage.setItem(
-                                                        SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY,
-                                                        item.key,
-                                                    );
-                                                    openSettings(
-                                                        "data-sources",
-                                                    );
-                                                }}
-                                                onKeyDown={(event) => {
-                                                    if (
-                                                        event.key !== "Enter" &&
-                                                        event.key !== " "
-                                                    ) {
-                                                        return;
-                                                    }
-                                                    event.preventDefault();
-                                                    event.stopPropagation();
-                                                    if (
-                                                        actionKind === "retry"
-                                                    ) {
-                                                        void runManualSync();
-                                                        return;
-                                                    }
-                                                    window.localStorage.setItem(
-                                                        SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY,
-                                                        item.key,
-                                                    );
-                                                    openSettings(
-                                                        "data-sources",
-                                                    );
-                                                }}
-                                            >
-                                                {actionKind === "retry" ||
-                                                actionKind === "reauth" ? (
-                                                    <SourceActionRetryGlyph />
-                                                ) : (
-                                                    <SourceActionConnectGlyph />
-                                                )}
-                                                {actionLabel}
-                                            </span>
-                                        </Button>
-                                    ) : null}
-                                </Button>
+                                    title={
+                                        sidebarCollapsed
+                                            ? description
+                                            : undefined
+                                    }
+                                />
                             );
                         })}
-                    </div>
-                </nav>
+                    </SidebarSection>
+                </Sidebar>
 
                 <div
-                    className={DASHBOARD_SIDEBAR_FOOTER_CLASS_NAME}
-                    data-part="dashboard-sidebar-footer"
-                >
-                    <div
-                        className="group/dashboard-sync flex items-center gap-2.5 rounded-xl border border-(--glass-border) bg-(--glass-tint-subtle) px-2.5 py-2 text-(--fg-primary) group-data-[sidebar-collapsed=true]/dashboard-workstation:justify-center group-data-[sidebar-collapsed=true]/dashboard-workstation:p-2"
-                        data-panel="dashboard-sync"
-                        data-state={syncButtonState}
-                        data-sync-state={syncButtonState}
-                    >
-                        <span
-                            className="size-2 flex-none rounded-full bg-(--signal-success) ring-3 ring-[color-mix(in_srgb,var(--signal-success)_22%,transparent)] group-data-[state=error]/dashboard-sync:bg-(--signal-danger) group-data-[state=error]/dashboard-sync:ring-[color-mix(in_srgb,var(--signal-danger)_22%,transparent)] group-data-[state=queued]/dashboard-sync:animate-[bpulse_1.4s_ease-in-out_infinite] group-data-[state=queued]/dashboard-sync:bg-(--signal-info) group-data-[state=queued]/dashboard-sync:ring-[color-mix(in_srgb,var(--signal-info)_22%,transparent)] group-data-[state=running]/dashboard-sync:animate-[bpulse_1.4s_ease-in-out_infinite] group-data-[state=running]/dashboard-sync:bg-(--signal-info) group-data-[state=running]/dashboard-sync:ring-[color-mix(in_srgb,var(--signal-info)_22%,transparent)]"
-                            data-part="dashboard-sync-indicator"
-                        />
-                        <div
-                            className={cn(
-                                "min-w-0 flex-1",
-                                dashboardSidebarCollapseClassNames.hidden,
-                            )}
-                            data-part="dashboard-sync-text"
-                        >
-                            <div
-                                className="text-xs leading-[normal] font-semibold text-(--fg-primary)"
-                                data-part="dashboard-sync-title"
-                                id="dashboard-sync-title"
-                            >
-                                {syncStateLabel(syncButtonState, t)} ·
-                                BetterAINote
-                            </div>
-                            <div
-                                className="mt-px font-mono text-[11px] leading-[normal] font-medium text-(--fg-tertiary)"
-                                data-part="dashboard-sync-subtitle"
-                                id="dashboard-sync-subtitle"
-                            >
-                                {syncSummary}
-                            </div>
-                        </div>
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className={cn(
-                                dashboardButtonClassNames.sync,
-                                dashboardSidebarCollapseClassNames.hidden,
-                            )}
-                            type="button"
-                            aria-label={t("recordingDetail.shell.sync")}
-                            aria-busy={syncButtonBusy}
-                            aria-describedby="dashboard-sync-title dashboard-sync-subtitle"
-                            disabled={syncButtonBusy}
-                            data-control="dashboard-sync"
-                            data-state={syncButtonState}
-                            onClick={() => void runManualSync()}
-                        >
-                            <RefreshCw data-icon="inline-start" />
-                        </Button>
-                    </div>
-                </div>
-            </aside>
+                    aria-hidden="true"
+                    className="pointer-events-none fixed inset-0 z-(--z-drawer-scrim) hidden max-[861px]:block max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:pointer-events-auto"
+                    data-panel="dashboard-drawer-scrim"
+                />
 
-            <div
-                className={dashboardDrawerClassNames.scrim}
-                data-panel="dashboard-drawer-scrim"
-                id="drawer-scrim"
-                aria-hidden="true"
-            />
-
-            <main
-                className={DASHBOARD_MAIN_CLASS_NAME}
-                data-panel="dashboard-main"
-            >
-                <header
-                    className={dashboardTopbarClassNames.topbar}
-                    data-panel="dashboard-topbar"
+                <main
+                    className="flex min-h-0 min-w-0 flex-col"
+                    data-panel="dashboard-main"
                 >
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className={dashboardButtonClassNames.drawerTrigger}
-                        data-control="dashboard-drawer-trigger"
-                        id="drawer-trigger"
-                        type="button"
-                        aria-label={t("recordingDetail.shell.openFilters")}
-                        ref={drawerTriggerRef}
-                        onClick={() => {
-                            setSearchOpen(false);
-                            setActivityOpen(false);
-                            setDrawerOpen(true);
-                        }}
-                    >
-                        <Menu data-icon="inline-start" />
-                        <span
-                            className={dashboardDrawerClassNames.activeDot}
-                            data-part="dashboard-drawer-active-dot"
-                            aria-hidden="true"
-                        />
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="icon"
-                        className={dashboardButtonClassNames.sidebarCollapse}
-                        type="button"
-                        aria-label={t("recordingDetail.shell.toggleSidebar")}
-                        data-control="sidebar-collapse"
-                        data-state={collapsed ? "collapsed" : "expanded"}
-                        onClick={() => {
-                            const nextCollapsed = !collapsed;
-                            setCollapsed(nextCollapsed);
-                            writeBrowserStorage(
-                                DASHBOARD_SIDEBAR_COLLAPSED_STORAGE_KEY,
-                                String(nextCollapsed),
-                            );
-                        }}
-                    >
-                        <PanelLeft
-                            className={cn(
-                                "size-[11px] transition-transform duration-300",
-                                collapsed && "rotate-180",
-                            )}
-                            data-icon="inline-start"
-                        />
-                    </Button>
-                    <div
-                        className={dashboardTopbarClassNames.crumbs}
-                        data-part="dashboard-crumbs"
-                    >
-                        <span
-                            className={dashboardTopbarClassNames.crumb}
-                            data-part="dashboard-crumb"
-                        >
-                            {favorite === "all"
-                                ? t("recordingDetail.shell.allRecordings")
-                                : favorite === "transcribed"
-                                  ? t("recordingDetail.shell.transcribed")
-                                  : t("recordingDetail.shell.tags")}
-                        </span>
-                        <span
-                            className={dashboardTopbarClassNames.separator}
-                            data-part="dashboard-crumb-separator"
-                        >
-                            /
-                        </span>
-                        <span
-                            className={dashboardTopbarClassNames.current}
-                            data-part="dashboard-crumb-current"
-                        >
-                            {selectedRecording?.filename ??
-                                t("recordingDetail.shell.noSelection")}
-                        </span>
-                    </div>
-                    <div
-                        className="ml-auto flex items-center gap-2"
-                        data-part="dashboard-topbar-actions"
-                    >
-                        <LibrarySearch
-                            open={searchOpen}
-                            query={query}
-                            onApplyFilter={applyLibrarySearchFilter}
-                            onOpenChange={handleLibrarySearchOpenChange}
-                            onOpenRecording={openSearchResultRecording}
-                            onQueryChange={setQuery}
-                        />
-                        <ActivityCenter
-                            t={t}
-                            language={language}
-                            open={activityOpen}
-                            anchorRef={activityOverlayRef}
-                            triggerRef={activityTriggerRef}
-                            items={visibleActivityItems}
-                            pendingCount={activityBadgeCount}
-                            hasProblem={hasActivityProblem(activityItems)}
-                            panelState={getActivityPanelState(
-                                visibleActivityItems,
-                                syncButtonState,
-                                isActivityWorkerDown(activityItems),
-                            )}
-                            status={{
-                                state: syncButtonState,
-                                line: syncStatusLabel,
-                                sub: syncSummary,
-                            }}
-                            syncActionState={activitySyncActionState}
-                            syncBusy={syncButtonBusy}
-                            itemActionStates={activityItemActionStates}
-                            onToggle={() => {
-                                clearActivityFocusRestoreTimers();
-                                restoreActivityFocusRef.current = false;
+                    <Topbar data-panel="dashboard-topbar">
+                        <IconButton
+                            aria-label={t("recordingDetail.shell.openFilters")}
+                            className="hidden max-[861px]:inline-flex"
+                            data-control="dashboard-drawer-trigger"
+                            onClick={() => {
                                 setSearchOpen(false);
-                                setMoreOpen(false);
-                                setTagOpen(false);
-                                setAiOpen(false);
-                                setActivityOpen((open) => !open);
+                                setActivityOpen(false);
+                                setDrawerOpen(true);
                             }}
-                            onClose={() =>
-                                closeActivityOverlay({ restoreFocus: true })
-                            }
-                            onSync={() => void runManualSync()}
-                            onItemAction={(item) =>
-                                void runActivityAction(item)
-                            }
-                            onOpenItem={openActivityItem}
-                            onDismissItem={dismissActivityItem}
-                        />
-                        <SettingsDialog
-                            open={settingsOpen}
-                            user={user}
-                            onOpenChange={setSettingsOpen}
-                            trigger={
-                                <Button
-                                    ref={settingsTriggerRef}
-                                    type="button"
-                                    variant="default"
-                                    size="icon"
-                                    className={
-                                        dashboardButtonClassNames.settingsAvatar
-                                    }
-                                    aria-label={t(
-                                        "recordingDetail.shell.openSettings",
-                                    )}
-                                    data-control="dashboard-settings"
-                                    data-part="dashboard-user-avatar"
-                                    data-state={settingsOpen ? "open" : "idle"}
-                                    onClick={() => openSettings("data-sources")}
-                                >
-                                    {Array.from(getUserDisplayName(user))[0]}
-                                </Button>
-                            }
-                        />
-                    </div>
-                </header>
-
-                <SystemBanner />
-
-                <div
-                    className={DASHBOARD_WORKSPACE_CLASS_NAME}
-                    data-panel="dashboard-workspace"
-                >
-                    <Card
-                        hasNoPadding
-                        className={DASHBOARD_RECORDING_LIST_CARD_CLASS_NAME}
-                        data-current-page={String(currentListPage)}
-                        data-list-state={listState}
-                        data-list-mode={listMode}
-                        data-state={listState}
-                        data-surface="dashboard-recording-list"
-                        data-total-pages={String(listTotalPages)}
-                        data-visible-count={String(filteredRecordings.length)}
-                    >
-                        <CardContent
-                            className={
-                                DASHBOARD_RECORDING_LIST_CONTENT_CLASS_NAME
-                            }
-                            data-part="dashboard-recording-list-content"
+                            ref={drawerTriggerRef}
                         >
-                            <div
-                                className={
-                                    DASHBOARD_RECORDING_LIST_HEADER_CLASS_NAME
-                                }
-                                data-part="dashboard-recording-list-header"
-                            >
-                                <div
-                                    className={
-                                        dashboardRecordingListTitlebarStyles.root
+                            <Menu aria-hidden="true" />
+                        </IconButton>
+                        <IconButton
+                            aria-expanded={!sidebarCollapsed}
+                            aria-label={t(
+                                "recordingDetail.shell.toggleSidebar",
+                            )}
+                            className="max-[1024px]:hidden"
+                            data-control="sidebar-collapse"
+                            data-state={collapsed ? "collapsed" : "expanded"}
+                            onClick={() => {
+                                const nextCollapsed = !collapsed;
+                                setCollapsed(nextCollapsed);
+                                writeBrowserStorage(
+                                    DASHBOARD_SIDEBAR_COLLAPSED_STORAGE_KEY,
+                                    String(nextCollapsed),
+                                );
+                            }}
+                            raised
+                            title={t("recordingDetail.shell.toggleSidebar")}
+                        >
+                            <PanelLeft aria-hidden="true" />
+                        </IconButton>
+                        <Breadcrumbs
+                            current={
+                                selectedRecording?.filename ??
+                                t("recordingDetail.shell.noSelection")
+                            }
+                            data-part="dashboard-crumbs"
+                            label={t("recordingDetail.shell.recordingFilters")}
+                            trail={[
+                                getFavoriteLabel(favorite, t),
+                                ...(source === "all"
+                                    ? []
+                                    : [providerLabel(source, language)]),
+                            ]}
+                        />
+                    </Topbar>
+
+                    <SystemBanner />
+
+                    <div
+                        className="grid min-h-0 flex-1 grid-cols-[min(var(--list-w),42%)_minmax(0,1fr)] gap-(--workspace-gap) p-(--workspace-pad) max-[861px]:grid-cols-[minmax(0,1fr)]"
+                        data-panel="dashboard-workspace"
+                    >
+                        <Panel
+                            data-current-page={String(currentListPage)}
+                            data-list-mode={listMode}
+                            data-list-state={listState}
+                            data-surface="dashboard-recording-list"
+                            data-total-pages={String(listTotalPages)}
+                            data-visible-count={String(
+                                filteredRecordings.length,
+                            )}
+                            variant="list"
+                        >
+                            <PanelHeader className="px-3 pt-3 pb-2.5">
+                                <ListTitle
+                                    count={
+                                        <>
+                                            {t("recordingList.totalCount", {
+                                                count: listEntries.length,
+                                            })}
+                                            {source === "all"
+                                                ? null
+                                                : ` · ${providerLabel(source, language)}`}
+                                        </>
                                     }
-                                    data-part="dashboard-recording-list-titlebar"
                                 >
-                                    <h2
-                                        className={
-                                            dashboardRecordingListTitlebarStyles.title
-                                        }
-                                        data-part="dashboard-recording-list-title"
-                                    >
-                                        {getFavoriteLabel(favorite, t)}
-                                    </h2>
-                                    <span
-                                        className={
-                                            dashboardRecordingListTitlebarStyles.count
-                                        }
-                                        data-part="dashboard-recording-list-count"
-                                    >
-                                        {t("recordingList.totalCount", {
-                                            count: listEntries.length,
-                                        })}
-                                        {source !== "all"
-                                            ? ` · ${providerLabel(source, language)}`
-                                            : ""}
-                                    </span>
-                                </div>
-                                {source !== "all" ? (
-                                    <output
-                                        aria-live="polite"
-                                        className={
-                                            sourceFilterStackClassNames.root
-                                        }
+                                    {getFavoriteLabel(favorite, t)}
+                                </ListTitle>
+                                {source === "all" ? null : (
+                                    <FilterStack
+                                        className="-mx-3 mt-2"
+                                        clearLabel={t(
+                                            "sourceFilterStack.clearSourceFilter",
+                                        )}
                                         data-panel="dashboard-source-filter-stack"
                                         data-provider={source}
                                         data-state={sourceFilterStackState}
-                                        data-status={
-                                            selectedSourceRow?.status ?? ""
-                                        }
-                                    >
-                                        <span
-                                            className={
-                                                sourceFilterStackClassNames.from
-                                            }
-                                            data-part="source-filter-from"
-                                        >
-                                            {t("sourceFilterStack.filter")} ·{" "}
-                                            <b
-                                                className={
-                                                    sourceFilterStackClassNames.strong
-                                                }
-                                            >
-                                                {getFavoriteLabel(favorite, t)}
-                                            </b>
-                                        </span>
-                                        <span
-                                            className={
-                                                sourceFilterStackClassNames.separator
-                                            }
-                                            data-part="source-filter-separator"
-                                        >
-                                            ›
-                                        </span>
-                                        <Badge
-                                            variant="secondary"
-                                            className={
-                                                sourceFilterStackClassNames.chip
-                                            }
-                                            data-part="source-filter-chip"
-                                        >
-                                            <span
-                                                aria-hidden="true"
-                                                className={
-                                                    sourceFilterStackClassNames.chipMark
-                                                }
-                                                data-part="source-filter-chip-mark"
-                                            >
-                                                {selectedSourceRow?.icon ? (
-                                                    // biome-ignore lint/performance/noImgElement: provider marks are fixed local assets.
-                                                    <img
-                                                        src={
-                                                            selectedSourceRow.icon
-                                                        }
-                                                        alt=""
-                                                        width={14}
-                                                        height={14}
-                                                        className={cn(
-                                                            sourceFilterStackClassNames.chipMarkImage,
-                                                            selectedSourceRow.cover &&
-                                                                dashboardSourceClassNames.markImageCover,
-                                                        )}
-                                                    />
-                                                ) : (
-                                                    (selectedSourceRow
-                                                        ?.label[0] ?? "·")
-                                                )}
-                                            </span>
-                                            <span
-                                                className={
-                                                    sourceFilterStackClassNames.label
-                                                }
-                                                data-stack-label
-                                            >
-                                                {providerLabel(
-                                                    source,
-                                                    language,
-                                                )}
-                                            </span>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-xs"
-                                                type="button"
-                                                className={
-                                                    sourceFilterClassNames.clear
-                                                }
-                                                aria-label={t(
-                                                    "sourceFilterStack.clearSourceFilter",
-                                                )}
-                                                data-control="source-filter-clear"
-                                                onClick={() =>
-                                                    selectSource("all")
-                                                }
-                                            >
-                                                <X data-icon="inline-start" />
-                                            </Button>
-                                        </Badge>
-                                        <span
-                                            className={
-                                                sourceFilterStackClassNames.info
-                                            }
-                                            data-part="source-filter-info"
-                                        >
-                                            {`${t("sourceFilterStack.showing")} `}
-                                            <b
-                                                className={
-                                                    sourceFilterStackClassNames.infoStrong
-                                                }
-                                            >
-                                                {recordingPage.total}
-                                            </b>{" "}
-                                            / {libraryRecordingTotal}
-                                        </span>
-                                        <Button
-                                            variant="link"
-                                            size="sm"
-                                            type="button"
-                                            className={
-                                                sourceFilterClassNames.clearAll
-                                            }
-                                            data-control="source-filter-clear-all"
-                                            onClick={() => selectSource("all")}
-                                        >
-                                            {t("sourceFilterStack.clearAll")}
-                                        </Button>
-                                        {sourceFilterStackMessage ? (
-                                            <div
-                                                className={
-                                                    sourceFilterStackClassNames.banner
-                                                }
-                                                data-part="source-filter-banner"
-                                                data-state={
-                                                    sourceFilterStackState
-                                                }
-                                            >
-                                                {sourceFilterStackState ===
-                                                "sync-error" ? (
-                                                    <CircleAlert aria-hidden="true" />
-                                                ) : sourceFilterStackState ===
-                                                  "no-results" ? (
-                                                    <Search aria-hidden="true" />
-                                                ) : (
-                                                    <SettingsGlyph aria-hidden="true" />
-                                                )}
-                                                <span
-                                                    className={
-                                                        sourceFilterStackClassNames.bannerText
-                                                    }
-                                                    data-part="source-filter-message"
-                                                >
-                                                    {sourceFilterStackMessage}
-                                                </span>
-                                                {sourceFilterStackState ===
-                                                "sync-error" ? (
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        type="button"
-                                                        className={
-                                                            sourceFilterClassNames.action
-                                                        }
-                                                        data-control="source-filter-retry-sync"
-                                                        data-action="retry"
-                                                        data-part="source-filter-action"
-                                                        onClick={() =>
-                                                            void runManualSync()
-                                                        }
-                                                    >
-                                                        <RefreshCw data-icon="inline-start" />
-                                                        {t(
-                                                            "sourceFilterStack.retrySync",
-                                                        )}
-                                                    </Button>
-                                                ) : null}
-                                                {sourceFilterStackState ===
-                                                "no-results" ? (
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        type="button"
-                                                        className={
-                                                            sourceFilterClassNames.action
-                                                        }
-                                                        data-control="source-filter-widen"
-                                                        data-action="widen"
-                                                        data-part="source-filter-action"
-                                                        onClick={() => {
-                                                            selectFavorite(
-                                                                "all",
-                                                            );
-                                                            applyListMode(
-                                                                "timeline",
-                                                            );
-                                                            setQuery("");
-                                                        }}
-                                                    >
-                                                        {t(
-                                                            "sourceFilterStack.widenFilter",
-                                                        )}
-                                                    </Button>
-                                                ) : null}
-                                                {selectedSourceRow &&
-                                                sourceNeedsSettings(
-                                                    selectedSourceRow.status,
-                                                ) ? (
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        type="button"
-                                                        className={
-                                                            sourceFilterClassNames.action
-                                                        }
-                                                        data-control="source-filter-open-settings"
-                                                        data-action="open-settings"
-                                                        data-part="source-filter-action"
-                                                        onClick={() => {
-                                                            window.localStorage.setItem(
-                                                                SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY,
-                                                                selectedSourceRow.key,
-                                                            );
-                                                            openSettings(
-                                                                "data-sources",
-                                                            );
-                                                        }}
-                                                    >
-                                                        {t(
-                                                            "sourceFilterStack.openSettings",
-                                                        )}
-                                                    </Button>
-                                                ) : null}
-                                            </div>
-                                        ) : null}
-                                    </output>
-                                ) : null}
+                                        filterLabel={t(
+                                            "sourceFilterStack.filter",
+                                        )}
+                                        from={getFavoriteLabel(favorite, t)}
+                                        notice={sourceNotice}
+                                        onClear={() => selectSource("all")}
+                                        shown={{
+                                            label: t(
+                                                "sourceFilterStack.showing",
+                                            ),
+                                            total: libraryRecordingTotal,
+                                            visible: recordingPage.total,
+                                        }}
+                                        value={{
+                                            label: providerLabel(
+                                                source,
+                                                language,
+                                            ),
+                                            provider: source,
+                                        }}
+                                    />
+                                )}
                                 {librarySearchFilter ? (
-                                    <output
-                                        aria-live="polite"
-                                        className={
-                                            sourceFilterStackClassNames.libraryRoot
-                                        }
-                                        data-panel="dashboard-library-search-filter"
+                                    <FilterStack
+                                        className="-mx-3 mt-2"
+                                        clearLabel={t("dashboardChrome.clear")}
                                         data-filter={librarySearchFilter.type}
-                                        data-state="active"
-                                    >
-                                        <span
-                                            className={
-                                                sourceFilterStackClassNames.libraryLabel
-                                            }
-                                            data-part="library-search-filter-label"
-                                        >
-                                            {librarySearchFilter.type === "tag"
-                                                ? t(
-                                                      "dashboardFavorites.tagFilter",
-                                                  )
-                                                : t(
-                                                      "dashboardFavorites.speakerFilter",
-                                                  )}
-                                        </span>
-                                        <Badge
-                                            variant="secondary"
-                                            className={
-                                                sourceFilterStackClassNames.chip
-                                            }
-                                            data-part="library-search-filter-chip"
-                                        >
-                                            <span
-                                                className={
-                                                    sourceFilterStackClassNames.label
-                                                }
-                                                data-stack-label
-                                            >
-                                                {librarySearchFilter.label}
-                                            </span>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-xs"
-                                                type="button"
-                                                className={
-                                                    sourceFilterClassNames.librarySearchFilterClear
-                                                }
-                                                aria-label={t(
-                                                    "dashboardChrome.clear",
-                                                )}
-                                                data-control="library-search-filter-clear"
-                                                onClick={() =>
-                                                    setLibrarySearchFilter(null)
-                                                }
-                                            >
-                                                <X data-icon="inline-start" />
-                                            </Button>
-                                        </Badge>
-                                    </output>
+                                        data-panel="dashboard-library-search-filter"
+                                        filterLabel={t(
+                                            "sourceFilterStack.filter",
+                                        )}
+                                        from={t(
+                                            librarySearchFilter.type === "tag"
+                                                ? "dashboardFavorites.tagFilter"
+                                                : "dashboardFavorites.speakerFilter",
+                                        )}
+                                        onClear={() =>
+                                            setLibrarySearchFilter(null)
+                                        }
+                                        value={{
+                                            label: librarySearchFilter.label,
+                                        }}
+                                    />
                                 ) : null}
                                 <RecordingListControls
                                     language={language}
@@ -5728,11 +4868,9 @@ export function Workstation({
                                     timelineFilter={timelineFilter}
                                     visibleCount={filteredRecordings.length}
                                 />
-                            </div>
-                            <div
-                                className={
-                                    dashboardRecordingListScrollClassName
-                                }
+                            </PanelHeader>
+                            <PanelScroll
+                                className="p-1"
                                 data-list="dashboard-recording-list-scroll"
                             >
                                 {listState === "loading" ? (
@@ -5760,161 +4898,10 @@ export function Workstation({
                                         selectedId={selectedRecordingId}
                                     />
                                 ) : (
-                                    <Empty
-                                        variant="compact"
-                                        className={
-                                            dashboardRecordingListStateStyles.root
-                                        }
-                                        data-list-state-block={listState}
-                                        data-part="recording-list-state"
-                                        data-state={listState}
-                                    >
-                                        <EmptyHeader>
-                                            <EmptyMedia
-                                                variant="subtleIcon"
-                                                data-part="recording-list-state-icon"
-                                            >
-                                                <FileText />
-                                            </EmptyMedia>
-                                            <EmptyTitle
-                                                variant="compact"
-                                                data-part="recording-list-state-title"
-                                            >
-                                                {listState === "empty"
-                                                    ? t(
-                                                          "recordingList.emptyTitle",
-                                                      )
-                                                    : listState === "error"
-                                                      ? t(
-                                                            "recordingList.errorTitle",
-                                                        )
-                                                      : listState ===
-                                                          "timeline-empty"
-                                                        ? t(
-                                                              "recordingList.timelineEmptyTitle",
-                                                          )
-                                                        : listState ===
-                                                            "tag-empty"
-                                                          ? t(
-                                                                "recordingList.tagEmptyTitle",
-                                                            )
-                                                          : t(
-                                                                "recordingList.noMatchTitle",
-                                                            )}
-                                            </EmptyTitle>
-                                            <EmptyDescription
-                                                variant="compact"
-                                                data-part="recording-list-state-description"
-                                            >
-                                                {listState === "empty"
-                                                    ? t(
-                                                          "recordingList.emptyDescription",
-                                                      )
-                                                    : listState === "error"
-                                                      ? t(
-                                                            "recordingList.errorDescription",
-                                                        )
-                                                      : listState ===
-                                                          "timeline-empty"
-                                                        ? t(
-                                                              "recordingList.timelineEmptyDescription",
-                                                          )
-                                                        : listState ===
-                                                            "tag-empty"
-                                                          ? t(
-                                                                "recordingList.tagEmptyDescription",
-                                                            )
-                                                          : t(
-                                                                "recordingList.noMatchDescription",
-                                                            )}
-                                            </EmptyDescription>
-                                        </EmptyHeader>
-                                        <EmptyContent
-                                            className={
-                                                dashboardRecordingListStateStyles.content
-                                            }
-                                        >
-                                            {listState === "empty" ? (
-                                                <Button
-                                                    variant="default"
-                                                    size="sm"
-                                                    type="button"
-                                                    data-control="recording-list-open-data-sources"
-                                                    onClick={() =>
-                                                        openSettings(
-                                                            "data-sources",
-                                                        )
-                                                    }
-                                                >
-                                                    {t(
-                                                        "recordingList.openDataSources",
-                                                    )}
-                                                </Button>
-                                            ) : null}
-                                            {listState === "no-match" ? (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    type="button"
-                                                    data-control="recording-list-clear-filters"
-                                                    onClick={
-                                                        clearRecordingListFilters
-                                                    }
-                                                >
-                                                    {t(
-                                                        "recordingList.clearFilters",
-                                                    )}
-                                                </Button>
-                                            ) : null}
-                                            {listState === "error" ? (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    type="button"
-                                                    data-control="recording-list-retry"
-                                                    onClick={() =>
-                                                        setRecordingListRequestVersion(
-                                                            (version) =>
-                                                                version + 1,
-                                                        )
-                                                    }
-                                                >
-                                                    {t("recordingList.retry")}
-                                                </Button>
-                                            ) : null}
-                                            {listState === "timeline-empty" ? (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    type="button"
-                                                    data-control="recording-list-clear-timeline"
-                                                    onClick={() =>
-                                                        setTimelineFilter("all")
-                                                    }
-                                                >
-                                                    {t(
-                                                        "recordingList.clearTimeline",
-                                                    )}
-                                                </Button>
-                                            ) : null}
-                                            {listState === "tag-empty" ? (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    type="button"
-                                                    data-control="recording-list-clear-tag"
-                                                    onClick={() => {
-                                                        selectFavorite("all");
-                                                        selectTagFilter("all");
-                                                    }}
-                                                >
-                                                    {t(
-                                                        "recordingList.clearTag",
-                                                    )}
-                                                </Button>
-                                            ) : null}
-                                        </EmptyContent>
-                                    </Empty>
+                                    <RecordingListState
+                                        kind={listState}
+                                        onAction={listMessageAction[listState]}
+                                    />
                                 )}
                                 {listState === "ready" && listTotalPages > 1 ? (
                                     <RecordingListPagination
@@ -5931,1477 +4918,470 @@ export function Workstation({
                                         totalPages={listTotalPages}
                                     />
                                 ) : null}
-                            </div>
-                        </CardContent>
-                    </Card>
+                            </PanelScroll>
+                        </Panel>
 
-                    <button
-                        aria-label={t("recordingDetail.shell.closeDetail")}
-                        className={DASHBOARD_DETAIL_SCRIM_CLASS_NAME}
-                        data-control="dashboard-detail-scrim"
-                        onClick={() => closeRecordingDetail()}
-                        tabIndex={-1}
-                        type="button"
-                    />
-                    <section
-                        className={DASHBOARD_DETAIL_PANEL_CLASS_NAME}
-                        data-panel="dashboard-detail"
-                        data-empty={selectedRecording ? "false" : "true"}
-                        ref={detailPanelRef}
-                        tabIndex={-1}
-                    >
-                        {selectedRecording ? (
-                            <>
-                                <CardHeader
-                                    className="relative flex flex-row items-center gap-2.5 px-1 pt-1 pb-0 data-[rename-mode=saving]:py-0"
-                                    data-panel="dashboard-detail-header"
-                                    data-mode={dashboardDetailHeaderMode}
-                                    data-state={dashboardDetailHeaderState}
-                                    data-rename-mode={
-                                        dashboardDetailHeaderState
-                                    }
-                                    data-local-only={
-                                        localDeleteAvailable ? "true" : "false"
-                                    }
-                                >
-                                    <Button
-                                        aria-label={t(
-                                            "recordingDetail.shell.backToList",
-                                        )}
-                                        className="hidden max-[861px]:inline-flex"
-                                        data-control="dashboard-detail-back"
-                                        onClick={() => closeRecordingDetail()}
-                                        ref={detailBackRef}
-                                        size="icon-sm"
-                                        type="button"
-                                        variant="ghost"
-                                    >
-                                        <X aria-hidden="true" />
-                                    </Button>
-                                    {dashboardDetailHeaderState === "normal" ? (
-                                        <CardTitle
-                                            className="m-0 min-w-0 flex-1 truncate font-display text-[22px] font-semibold leading-normal tracking-[-0.014em] text-foreground"
-                                            data-part="detail-header-title"
-                                            data-rh-title
-                                            role="heading"
-                                            aria-level={2}
-                                        >
-                                            {selectedRecording?.filename ??
-                                                t(
-                                                    "recordingDetail.shell.noSelection",
-                                                )}
-                                        </CardTitle>
-                                    ) : null}
-                                    {dashboardDetailHeaderState === "normal" &&
-                                    localDeleteAvailable ? (
-                                        <Badge
-                                            variant="outline"
-                                            className="ml-1 shrink-0"
-                                            data-part="detail-header-local-badge"
-                                            data-rh-local
-                                            aria-label={t(
-                                                "recordingDetail.shell.localCopyOnly",
-                                            )}
-                                        >
-                                            {t(
-                                                "recordingDetail.shell.localCopy",
-                                            )}
-                                        </Badge>
-                                    ) : null}
-                                    {dashboardDetailHeaderState ===
-                                    "editing" ? (
-                                        <Input
-                                            type="text"
-                                            className="h-8 min-w-0 flex-1 px-3 py-1 text-base md:text-sm"
-                                            data-rh-input
-                                            data-part="detail-header-title-input"
-                                            data-state="editing"
-                                            value={draftTitle}
-                                            aria-label={t(
-                                                "recordingDetail.rename.titleLabel",
-                                            )}
-                                            maxLength={120}
-                                            autoFocus={editingTitle}
-                                            onChange={(event) => {
+                        <button
+                            aria-label={t("recordingDetail.shell.closeDetail")}
+                            className="pointer-events-none fixed inset-0 z-[320] hidden max-[861px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[861px]:group-data-[detail-state=open]/dashboard-workstation:block"
+                            data-control="dashboard-detail-scrim"
+                            onClick={() => closeRecordingDetail()}
+                            tabIndex={-1}
+                            type="button"
+                        />
+                        <section
+                            className="flex min-h-0 min-w-0 flex-col gap-(--workspace-gap) outline-none max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-[330] max-[861px]:hidden max-[861px]:overflow-y-auto max-[861px]:bg-(--bg-canvas) max-[861px]:p-4 max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex"
+                            data-empty={selectedRecording ? "false" : "true"}
+                            data-panel="dashboard-detail"
+                            ref={detailPanelRef}
+                            tabIndex={-1}
+                        >
+                            {selectedRecording ? (
+                                <>
+                                    {editingTitle ? (
+                                        <RenameEditor
+                                            error={renameError}
+                                            labels={{
+                                                cancel: t("common.cancel"),
+                                                input: t(
+                                                    "recordingDetail.rename.titleLabel",
+                                                ),
+                                                retry: t("common.retry"),
+                                                save: t("common.save"),
+                                                saving: t(
+                                                    "recordingDetail.rename.saving",
+                                                ),
+                                            }}
+                                            leading={detailBackButton}
+                                            onCancel={cancelRenamingRecording}
+                                            onChange={(value) => {
                                                 setRenameError(null);
-                                                setDraftTitle(
-                                                    event.target.value,
-                                                );
+                                                setDraftTitle(value);
                                             }}
-                                            onFocus={(event) =>
-                                                event.currentTarget.select()
-                                            }
-                                            onKeyDown={(event) => {
-                                                if (event.key === "Enter") {
-                                                    void renameRecording();
-                                                }
-                                                if (event.key === "Escape") {
-                                                    cancelRenamingRecording();
-                                                }
-                                            }}
-                                        />
-                                    ) : null}
-                                    {dashboardDetailHeaderState === "saving" ? (
-                                        <Badge
-                                            variant="ghost"
-                                            className="ml-1 shrink-0"
-                                            data-part="detail-header-title-status"
-                                            data-state="saving"
-                                            data-rh-status
-                                            aria-busy={renaming}
-                                            aria-live="polite"
-                                        >
-                                            {t("recordingDetail.rename.saving")}
-                                        </Badge>
-                                    ) : null}
-                                    {dashboardDetailHeaderState === "normal" ? (
-                                        <Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            className={
-                                                dashboardButtonClassNames.headerIconButton
-                                            }
-                                            type="button"
-                                            aria-label={t(
-                                                "recordingDetail.rename.action",
-                                            )}
-                                            title={t(
-                                                "recordingDetail.rename.action",
-                                            )}
-                                            data-rh-edit-start
-                                            data-control="rename-recording-title"
-                                            data-part="detail-header-action"
-                                            data-mode="normal"
-                                            disabled={!selectedRecording}
-                                            onClick={startRenamingRecording}
-                                            ref={renameTriggerRef}
-                                        >
-                                            <Pencil data-icon="inline-start" />
-                                        </Button>
-                                    ) : null}
-                                    {dashboardDetailHeaderState === "normal" ? (
-                                        <div
-                                            className="relative inline-flex items-center gap-1.5"
-                                            data-rh-ai-anchor
-                                            data-part="detail-header-action-anchor"
-                                            data-mode="normal"
-                                        >
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                className={
-                                                    dashboardButtonClassNames.headerActionButton
-                                                }
-                                                type="button"
-                                                aria-haspopup="dialog"
-                                                aria-expanded={aiOpen}
-                                                data-rh-ai-trigger
-                                                data-control="ai-rename"
-                                                data-part="detail-header-action"
-                                                data-mode="normal"
-                                                data-state={
-                                                    aiUnavailableReason
-                                                        ? "unavailable"
-                                                        : aiOpen
-                                                          ? aiState
-                                                          : "idle"
-                                                }
-                                                title={
-                                                    aiUnavailableReason ||
-                                                    undefined
-                                                }
-                                                onClick={() =>
-                                                    void previewAutoRename()
-                                                }
-                                            >
-                                                <Sparkle data-icon="inline-start" />
-                                                {t(
-                                                    "recordingDetail.shell.aiRename",
-                                                )}
-                                            </Button>
-                                            {aiOpen && selectedRecording ? (
-                                                <AiRenamePreview
-                                                    className="right-px"
-                                                    applyLabel={t(
-                                                        "transcription.aiRenameApply",
-                                                    )}
-                                                    bodyLabel={t(
-                                                        "transcription.aiRenameSuggestedTitle",
-                                                    )}
-                                                    cancelLabel={t(
-                                                        "common.cancel",
-                                                    )}
-                                                    closeLabel={t(
-                                                        "transcription.aiRenameClosePreview",
-                                                    )}
-                                                    filename={aiPreviewTitle}
-                                                    hint={
-                                                        aiState ===
-                                                            "unavailable" &&
-                                                        aiError ===
-                                                            t(
-                                                                "recordingDetail.ai.serviceUnavailable",
-                                                            )
-                                                            ? t(
-                                                                  "recordingDetail.ai.serviceHint",
-                                                              )
-                                                            : null
-                                                    }
-                                                    isApplying={aiApplying}
-                                                    isRegenerating={
-                                                        aiState === "loading"
-                                                    }
-                                                    message={
-                                                        aiState === "loading"
-                                                            ? t(
-                                                                  "recordingDetail.ai.generating",
-                                                              )
-                                                            : aiState ===
-                                                                "review"
-                                                              ? t(
-                                                                    "recordingDetail.ai.reviewHint",
-                                                                )
-                                                              : aiState ===
-                                                                  "preview"
-                                                                ? t(
-                                                                      "recordingDetail.ai.previewHint",
-                                                                  )
-                                                                : aiError
-                                                    }
-                                                    onApply={applyAiRename}
-                                                    onCancel={() => {
-                                                        aiRequestIdRef.current += 1;
-                                                        setAiOpen(false);
-                                                        setAiApplying(false);
-                                                    }}
-                                                    onRegenerate={
-                                                        previewAutoRename
-                                                    }
-                                                    originalFilename={
-                                                        selectedRecording.filename
-                                                    }
-                                                    regenerateLabel={
-                                                        aiState === "error"
-                                                            ? t("common.retry")
-                                                            : aiState ===
-                                                                "loading"
-                                                              ? t(
-                                                                    "recordingDetail.ai.generatingShort",
-                                                                )
-                                                              : t(
-                                                                    "transcription.aiRenameRegenerate",
-                                                                )
-                                                    }
-                                                    state={aiState}
-                                                    subtitle={t(
-                                                        "recordingDetail.ai.previewOnly",
-                                                    )}
-                                                    title={t(
-                                                        "transcription.aiRenamePreview",
-                                                    )}
-                                                />
-                                            ) : null}
-                                        </div>
-                                    ) : null}
-                                    {dashboardDetailHeaderState ===
-                                    "editing" ? (
-                                        <>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-sm"
-                                                className={
-                                                    dashboardButtonClassNames.headerIconButton
-                                                }
-                                                type="button"
-                                                aria-label={t(
-                                                    "recordingDetail.rename.saveNewTitle",
-                                                )}
-                                                title={t("common.save")}
-                                                data-rh-edit-save
-                                                data-control="save-recording-title"
-                                                data-part="detail-header-action"
-                                                data-mode="editing"
-                                                disabled={renaming}
-                                                onClick={() =>
-                                                    void renameRecording()
-                                                }
-                                            >
-                                                <Check data-icon="inline-start" />
-                                            </Button>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-sm"
-                                                className={
-                                                    dashboardButtonClassNames.headerIconButton
-                                                }
-                                                type="button"
-                                                aria-label={t(
-                                                    "recordingDetail.rename.cancel",
-                                                )}
-                                                title={t("common.cancel")}
-                                                data-rh-edit-cancel
-                                                data-control="cancel-recording-title"
-                                                data-part="detail-header-action"
-                                                data-mode="editing"
-                                                onClick={
-                                                    cancelRenamingRecording
-                                                }
-                                            >
-                                                <X data-icon="inline-start" />
-                                            </Button>
-                                        </>
-                                    ) : null}
-                                    {dashboardDetailHeaderState === "normal" ? (
-                                        <div
-                                            className="relative inline-flex items-center gap-1.5"
-                                            data-part="detail-header-action-anchor"
-                                            data-mode="normal"
-                                        >
-                                            <DropdownMenu
-                                                modal={false}
-                                                open={moreOpen}
-                                                onOpenChange={(open) => {
-                                                    setMoreOpen(open);
-                                                    if (!open) return;
-                                                    setSearchOpen(false);
-                                                    setActivityOpen(false);
-                                                    setTagOpen(false);
-                                                    setAiOpen(false);
-                                                }}
-                                            >
-                                                <DropdownMenuTrigger asChild>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon-sm"
-                                                        className={
-                                                            dashboardButtonClassNames.headerIconButton
-                                                        }
-                                                        type="button"
-                                                        aria-label={t(
-                                                            "recordingDetail.shell.moreActions",
-                                                        )}
-                                                        aria-haspopup="menu"
-                                                        aria-expanded={moreOpen}
-                                                        data-control="recording-more-actions"
-                                                        data-part="detail-header-action"
-                                                        data-mode="normal"
-                                                        ref={moreTriggerRef}
-                                                    >
-                                                        <EllipsisVertical data-icon="inline-start" />
-                                                    </Button>
-                                                </DropdownMenuTrigger>
-                                                <DropdownMenuContent
-                                                    align="end"
-                                                    sideOffset={6}
-                                                    variant="glass"
-                                                    data-menu="recording-more-actions"
-                                                    data-open="true"
-                                                    data-local-delete-available={
-                                                        localDeleteAvailable
-                                                            ? "true"
-                                                            : "false"
-                                                    }
-                                                    data-state={
-                                                        moreActionsState
-                                                    }
-                                                    aria-label={t(
-                                                        "recordingDetail.shell.moreActions",
-                                                    )}
-                                                >
-                                                    <DropdownMenuGroup>
-                                                        <DropdownMenuItem
-                                                            density="compact"
-                                                            data-menu-item="rename"
-                                                            disabled={
-                                                                !selectedRecording
-                                                            }
-                                                            onSelect={() => {
-                                                                setMoreOpen(
-                                                                    false,
-                                                                );
-                                                                setAiOpen(
-                                                                    false,
-                                                                );
-                                                                setTagOpen(
-                                                                    false,
-                                                                );
-                                                                startRenamingRecording();
-                                                            }}
-                                                        >
-                                                            {moreActionsShowPrimaryIcons ? (
-                                                                <Pencil
-                                                                    data-icon="inline-start"
-                                                                    aria-hidden="true"
-                                                                    focusable="false"
-                                                                />
-                                                            ) : null}
-                                                            {t(
-                                                                "recordingDetail.rename.action",
-                                                            )}
-                                                        </DropdownMenuItem>
-                                                        <DropdownMenuItem
-                                                            density="compact"
-                                                            data-menu-item="ai-rename"
-                                                            disabled={
-                                                                !selectedRecording
-                                                            }
-                                                            onSelect={() => {
-                                                                setMoreOpen(
-                                                                    false,
-                                                                );
-                                                                void previewAutoRename();
-                                                            }}
-                                                        >
-                                                            {moreActionsShowPrimaryIcons ? (
-                                                                <Sparkle
-                                                                    data-icon="inline-start"
-                                                                    aria-hidden="true"
-                                                                    focusable="false"
-                                                                />
-                                                            ) : null}
-                                                            {t(
-                                                                "recordingDetail.shell.aiRename",
-                                                            )}
-                                                        </DropdownMenuItem>
-                                                        {moreActionsShowRetranscribe ? (
-                                                            <DropdownMenuItem
-                                                                density="compact"
-                                                                data-menu-item="retranscribe"
-                                                                disabled={
-                                                                    !selectedRecording ||
-                                                                    dashboardRetxState ===
-                                                                        "queued" ||
-                                                                    dashboardRetxState ===
-                                                                        "running"
-                                                                }
-                                                                onSelect={() => {
-                                                                    setMoreOpen(
-                                                                        false,
-                                                                    );
-                                                                    void retranscribe();
-                                                                }}
-                                                            >
-                                                                {moreActionsShowPrimaryIcons ? (
-                                                                    <RefreshCw
-                                                                        data-icon="inline-start"
-                                                                        aria-hidden="true"
-                                                                        focusable="false"
-                                                                    />
-                                                                ) : null}
-                                                                {t(
-                                                                    "recordingDetail.shell.retranscribe",
-                                                                )}
-                                                            </DropdownMenuItem>
-                                                        ) : null}
-                                                        {moreActionsShowSeparator ? (
-                                                            <DropdownMenuSeparator
-                                                                density="compact"
-                                                                data-menu-separator="delete"
-                                                            />
-                                                        ) : null}
-                                                        <DropdownMenuItem
-                                                            density="compact"
-                                                            variant="destructive"
-                                                            data-menu-item="delete-local"
-                                                            data-tone="danger"
-                                                            disabled={
-                                                                !localDeleteAvailable
-                                                            }
-                                                            aria-disabled={
-                                                                !localDeleteAvailable
-                                                            }
-                                                            onSelect={() =>
-                                                                void deleteRecording()
-                                                            }
-                                                        >
-                                                            {moreActionsShowDeleteIcon ? (
-                                                                <Trash2
-                                                                    data-icon="inline-start"
-                                                                    aria-hidden="true"
-                                                                    focusable="false"
-                                                                />
-                                                            ) : null}
-                                                            {t(
-                                                                "recordingDetail.shell.deleteLocal",
-                                                            )}
-                                                            {selectedRecording?.sourceProvider ? (
-                                                                <DropdownMenuShortcut
-                                                                    variant="hint"
-                                                                    className={
-                                                                        localDeleteAvailable
-                                                                            ? undefined
-                                                                            : "mr-[0.5px]"
-                                                                    }
-                                                                    data-menu-hint=""
-                                                                >
-                                                                    {selectedRecording.upstreamDeleted
-                                                                        ? t(
-                                                                              "recordingDetail.shell.upstreamDeleted",
-                                                                          )
-                                                                        : t(
-                                                                              "recordingDetail.shell.sourceOwnsOriginal",
-                                                                          )}
-                                                                </DropdownMenuShortcut>
-                                                            ) : null}
-                                                        </DropdownMenuItem>
-                                                    </DropdownMenuGroup>
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
-                                        </div>
-                                    ) : null}
-                                </CardHeader>
-
-                                {renameError ? (
-                                    <Alert
-                                        className="mx-1"
-                                        data-part="detail-header-rename-error"
-                                        density="comfortable"
-                                        layout="inline"
-                                        variant="destructiveSoft"
-                                    >
-                                        <AlertTitle className="min-h-0 flex-1 line-clamp-none">
-                                            {renameError}
-                                        </AlertTitle>
-                                        <Button
-                                            disabled={renaming}
-                                            onClick={() =>
+                                            onSubmit={() =>
                                                 void renameRecording()
                                             }
-                                            size="sm"
-                                            type="button"
-                                            variant="outline"
-                                        >
-                                            {t("common.retry")}
-                                        </Button>
-                                    </Alert>
-                                ) : null}
+                                            saving={renaming}
+                                            value={draftTitle}
+                                        />
+                                    ) : (
+                                        <DetailHeader
+                                            actions={
+                                                <DetailActions
+                                                    aiRename={{
+                                                        onRun: () =>
+                                                            void previewAutoRename(),
+                                                        open: aiOpen,
+                                                        panel: aiRenamePanel,
+                                                        unavailableReason:
+                                                            aiUnavailableReason,
+                                                    }}
+                                                    deleteLocal={{
+                                                        available:
+                                                            localDeleteAvailable,
+                                                        hint: selectedRecording.sourceProvider
+                                                            ? t(
+                                                                  selectedRecording.upstreamDeleted
+                                                                      ? "recordingDetail.shell.upstreamDeleted"
+                                                                      : "recordingDetail.shell.sourceOwnsOriginal",
+                                                              )
+                                                            : undefined,
+                                                        onRun: () =>
+                                                            void deleteRecording(),
+                                                    }}
+                                                    menuOpen={moreOpen}
+                                                    menuTriggerRef={
+                                                        moreTriggerRef
+                                                    }
+                                                    onMenuOpenChange={(
+                                                        open,
+                                                    ) => {
+                                                        if (open)
+                                                            closeOverlays();
+                                                        setMoreOpen(open);
+                                                    }}
+                                                    onRename={() => {
+                                                        setAiOpen(false);
+                                                        setTagOpen(false);
+                                                        startRenamingRecording();
+                                                    }}
+                                                    renameTriggerRef={
+                                                        renameTriggerRef
+                                                    }
+                                                    retranscribe={
+                                                        moreActionsShowRetranscribe
+                                                            ? {
+                                                                  disabled:
+                                                                      dashboardRetxState ===
+                                                                          "queued" ||
+                                                                      dashboardRetxState ===
+                                                                          "running",
+                                                                  onRun: () =>
+                                                                      void retranscribe(),
+                                                              }
+                                                            : null
+                                                    }
+                                                />
+                                            }
+                                            data-panel="dashboard-detail-header"
+                                            leading={detailBackButton}
+                                            localBadge={
+                                                localDeleteAvailable
+                                                    ? {
+                                                          description: t(
+                                                              "recordingDetail.shell.localCopyOnly",
+                                                          ),
+                                                          label: t(
+                                                              "recordingDetail.shell.localCopy",
+                                                          ),
+                                                      }
+                                                    : null
+                                            }
+                                            title={selectedRecording.filename}
+                                        />
+                                    )}
 
-                                <Card
-                                    hasNoPadding
-                                    className="block min-h-[114px] gap-0 overflow-visible rounded-2xl px-[18px] py-4 shadow-none"
-                                    data-no-audio={
-                                        playbackDisabled ? "true" : undefined
-                                    }
-                                    data-playing={
-                                        isPlaying ? "true" : undefined
-                                    }
-                                    data-state={
-                                        playbackDisabled ? "disabled" : "ready"
-                                    }
-                                    data-surface="dashboard-recording-player"
-                                >
-                                    <PlayerNoAudioAlert
-                                        part="dashboard-recording-player-no-audio"
-                                        iconPart="dashboard-recording-player-no-audio-icon"
-                                        textPart="dashboard-recording-player-no-audio-text"
-                                        titlePart="dashboard-recording-player-no-audio-title"
-                                        descriptionPart="dashboard-recording-player-no-audio-description"
-                                        playbackDisabled={playbackDisabled}
-                                    />
-                                    <CardHeader
-                                        className="mb-3 flex flex-row flex-wrap items-center gap-2.5 p-0"
-                                        data-part="dashboard-recording-player-meta"
-                                    >
-                                        <span
-                                            className="translate-y-px font-mono text-[11.5px] font-medium tracking-[0.02em] text-muted-foreground"
-                                            data-part="dashboard-recording-player-date"
-                                            suppressHydrationWarning
-                                        >
-                                            {selectedRecording
-                                                ? formatPlayerDate(
-                                                      selectedRecording.startTime,
-                                                  )
-                                                : t(
-                                                      "recordingDetail.shell.noSelection",
-                                                  )}
-                                        </span>
-                                        {selectedRecording ? (
-                                            <PlayerSourceTag
-                                                label={providerLabel(
-                                                    selectedRecording.sourceProvider,
-                                                    language,
-                                                )}
-                                                provider={
-                                                    selectedRecording.sourceProvider
-                                                }
-                                            />
-                                        ) : null}
-                                        {selectedRecording ? (
-                                            <PlayerTagChip
-                                                count={
-                                                    selectedRecording.tags
-                                                        .length
-                                                }
-                                                onClick={() => {
-                                                    setSearchOpen(false);
-                                                    setActivityOpen(false);
-                                                    setMoreOpen(false);
-                                                    setAiOpen(false);
-                                                    setTagOpen((open) => !open);
-                                                }}
-                                                state={
-                                                    tagOpen ? "open" : "idle"
-                                                }
-                                                tag={selectedPlayerTag}
-                                                trigger
-                                            />
-                                        ) : null}
-                                        {tagOpen && selectedRecording ? (
+                                    <RecordingPlayer
+                                        isTagManagerOpen={tagOpen}
+                                        onEnded={handleAudioEnded}
+                                        onToggleTagManager={() => {
+                                            const nextOpen = !tagOpen;
+                                            closeOverlays();
+                                            setTagOpen(nextOpen);
+                                        }}
+                                        recording={selectedRecording}
+                                        status={selectedPlayerStatus}
+                                        tagManagerPanel={
                                             <RecordingTagManager
-                                                recording={selectedRecording}
                                                 availableTags={availableTags}
                                                 loadError={tagLoadError || null}
                                                 onAvailableTagsChange={
                                                     applyDashboardTagCatalog
                                                 }
-                                                onRecordingTagsChange={
-                                                    applyDashboardRecordingTags
-                                                }
                                                 onClose={() =>
                                                     setTagOpen(false)
                                                 }
-                                            />
-                                        ) : null}
-                                        {selectedPlayerStatus ? (
-                                            <PlayerStatusBadge
-                                                label={
-                                                    selectedPlayerStatus.label
+                                                onRecordingTagsChange={
+                                                    applyDashboardRecordingTags
                                                 }
-                                                tone={selectedPlayerStatus.tone}
-                                                className="ml-auto"
+                                                recording={selectedRecording}
                                             />
-                                        ) : null}
-                                    </CardHeader>
-                                    <DashboardRecordingPlayerControls
-                                        currentTime={currentTime}
-                                        duration={playerDurationValue}
-                                        isPlaying={isPlaying}
-                                        onCyclePlaybackSpeed={
-                                            cyclePlaybackSpeed
                                         }
-                                        onSeekBySeconds={
-                                            seekDashboardPlayerBySeconds
-                                        }
-                                        onSeekToPercent={
-                                            seekDashboardPlayerToPercent
-                                        }
-                                        onToggleMute={toggleMute}
-                                        onTogglePlayPause={togglePlayPause}
-                                        onVolumeChange={setVolume}
-                                        onVolumeOpenChange={setVolumeOpen}
-                                        playbackDisabled={playbackDisabled}
-                                        playbackSpeedLabel={playbackSpeedLabel}
-                                        progress={progress}
-                                        volume={volume}
-                                        volumePopoverOpen={volumePopoverOpen}
                                     />
-                                    {audioSrc ? (
-                                        <audio ref={audioRef} src={audioSrc}>
-                                            <track kind="captions" />
-                                        </audio>
-                                    ) : null}
-                                </Card>
 
-                                <TranscriptionPanel
-                                    key={selectedRecording?.id ?? "none"}
-                                    recording={selectedRecording}
-                                    activeTab={detailTab}
-                                    onActiveTabChange={(value) => {
-                                        setDetailTab(value);
-                                        setAiOpen(false);
-                                        setTagOpen(false);
-                                        setMoreOpen(false);
-                                        setSearchOpen(false);
-                                        setActivityOpen(false);
-                                    }}
-                                    turns={turns}
-                                    isTranscriptLoading={isTranscriptLoading}
-                                    transcriptError={transcriptLoadError}
-                                    onRetryTranscript={async () => {
-                                        if (selectedRecordingId) {
-                                            await loadRecordingTranscription(
-                                                selectedRecordingId,
-                                            );
+                                    <TranscriptionPanel
+                                        activeTab={detailTab}
+                                        isCopyingLocal={
+                                            copyingAction === "local-transcript"
                                         }
-                                    }}
-                                    transcriptLanguage={
-                                        selectedTranscription?.language
-                                    }
-                                    localCopyState={localTranscriptCopyState}
-                                    isCopyingLocal={
-                                        copyingAction === "local-transcript"
-                                    }
-                                    localCopyFeedback={
-                                        copyFeedback?.action ===
-                                        "local-transcript"
-                                            ? copyFeedback.state
-                                            : null
-                                    }
-                                    onCopyLocal={handleCopyLocalTranscript}
-                                    retranscription={{
-                                        state: dashboardRetxState,
-                                        title: dashboardRetxTitle,
-                                        description: dashboardRetxSub,
-                                        disabled:
-                                            !selectedRecording ||
-                                            !selectedRecording.audioUrl ||
-                                            dashboardRetxState === "queued" ||
-                                            dashboardRetxState === "running",
-                                        disabledReason: t(
-                                            "recordingDetail.retx.unavailable",
-                                        ),
-                                        refreshedLabel: selectedJob?.completedAt
-                                            ? t(
-                                                  "transcriptionPanel.refreshedAt",
-                                                  {
-                                                      time: formatTimeAgo(
-                                                          selectedJob.completedAt,
-                                                          language,
-                                                          t(
-                                                              "transcriptionPanel.refreshedJustNow",
-                                                          ),
-                                                      ),
-                                                  },
-                                              )
-                                            : null,
-                                        onRequest: retranscribe,
-                                        onRetry: retranscribe,
-                                        onDismiss: () => {
-                                            if (selectedRecording) {
+                                        isTranscriptLoading={
+                                            isTranscriptLoading
+                                        }
+                                        key={selectedRecording.id}
+                                        localCopyFeedback={copyFeedbackFor(
+                                            "local-transcript",
+                                        )}
+                                        localCopyState={
+                                            localTranscriptCopyState
+                                        }
+                                        onActiveTabChange={(value) => {
+                                            setDetailTab(value);
+                                            closeOverlays();
+                                        }}
+                                        onCopyLocal={handleCopyLocalTranscript}
+                                        onRetryTranscript={async () => {
+                                            await loadRecordingTranscription(
+                                                selectedRecording.id,
+                                            );
+                                        }}
+                                        onSpeakersChanged={
+                                            handleSpeakersChanged
+                                        }
+                                        recording={selectedRecording}
+                                        retranscription={{
+                                            description: dashboardRetxSub,
+                                            disabled:
+                                                !selectedRecording.audioUrl ||
+                                                dashboardRetxState ===
+                                                    "queued" ||
+                                                dashboardRetxState ===
+                                                    "running",
+                                            disabledReason: t(
+                                                "recordingDetail.retx.unavailable",
+                                            ),
+                                            onDismiss: () =>
                                                 dismissRetranscriptionOutcome(
                                                     selectedRecording.id,
-                                                );
-                                            }
-                                        },
-                                    }}
-                                    onSpeakersChanged={handleSpeakersChanged}
-                                    sourceActions={
-                                        <>
-                                            <SourceReportCopyButton
-                                                type="button"
-                                                copy="source-transcript"
-                                                copyState={
-                                                    sourceTranscriptCopyState
-                                                }
-                                                feedbackState={
-                                                    copyFeedback?.action ===
-                                                    "source-transcript"
-                                                        ? copyFeedback.state
-                                                        : undefined
-                                                }
-                                                aria-busy={
-                                                    copyingAction ===
-                                                    "source-transcript"
-                                                }
-                                                aria-disabled={
-                                                    sourceTranscriptCopyDisabled
-                                                        ? "true"
-                                                        : "false"
-                                                }
-                                                aria-label={t(
-                                                    "sourceReport.copySourceTranscript",
-                                                )}
-                                                aria-live={
-                                                    copyFeedback?.action ===
-                                                    "source-transcript"
-                                                        ? "polite"
-                                                        : undefined
-                                                }
-                                                disabled={
-                                                    sourceTranscriptCopyDisabled
-                                                }
-                                                hidden={detailTab !== "source"}
-                                                onClick={() =>
-                                                    void handleCopySourceMaterial(
-                                                        "source-transcript",
-                                                    )
-                                                }
-                                            >
-                                                <SourceReportCopyIcon
-                                                    state={
-                                                        copyFeedback?.action ===
-                                                        "source-transcript"
-                                                            ? copyFeedback.state
-                                                            : undefined
-                                                    }
-                                                />
-                                                <SourceReportCopyLabel>
-                                                    {copyFeedback?.action ===
-                                                    "source-transcript"
-                                                        ? copyFeedback.state ===
-                                                          "ok"
-                                                            ? t("common.copied")
-                                                            : t(
-                                                                  "common.copyFailedShort",
-                                                              )
-                                                        : t(
-                                                              "sourceReport.copySourceTranscript",
-                                                          )}
-                                                </SourceReportCopyLabel>
-                                            </SourceReportCopyButton>
-                                            <SourceReportCopyButton
-                                                type="button"
-                                                copy="source-report"
-                                                copyState={
-                                                    sourceReportCopyState
-                                                }
-                                                feedbackState={
-                                                    copyFeedback?.action ===
-                                                    "source-report"
-                                                        ? copyFeedback.state
-                                                        : undefined
-                                                }
-                                                aria-busy={
-                                                    copyingAction ===
-                                                    "source-report"
-                                                }
-                                                aria-disabled={
-                                                    sourceReportCopyDisabled
-                                                        ? "true"
-                                                        : "false"
-                                                }
-                                                aria-label={t(
-                                                    "sourceReport.copySourceReport",
-                                                )}
-                                                aria-live={
-                                                    copyFeedback?.action ===
-                                                    "source-report"
-                                                        ? "polite"
-                                                        : undefined
-                                                }
-                                                disabled={
-                                                    sourceReportCopyDisabled
-                                                }
-                                                hidden={detailTab !== "source"}
-                                                onClick={() =>
-                                                    void handleCopySourceMaterial(
-                                                        "source-report",
-                                                    )
-                                                }
-                                            >
-                                                <SourceReportCopyIcon
-                                                    state={
-                                                        copyFeedback?.action ===
-                                                        "source-report"
-                                                            ? copyFeedback.state
-                                                            : undefined
-                                                    }
-                                                />
-                                                <SourceReportCopyLabel>
-                                                    {copyFeedback?.action ===
-                                                    "source-report"
-                                                        ? copyFeedback.state ===
-                                                          "ok"
-                                                            ? t("common.copied")
-                                                            : t(
-                                                                  "common.copyFailedShort",
-                                                              )
-                                                        : t(
-                                                              "sourceReport.copySourceReport",
-                                                          )}
-                                                </SourceReportCopyLabel>
-                                            </SourceReportCopyButton>
-                                            {detailTab === "source" ? (
-                                                <SourceReportActionButton
-                                                    intent="outline"
-                                                    type="button"
-                                                    testId="source-report-refresh"
-                                                    state={sourceReportState}
-                                                    disabled={
-                                                        sourceReportState ===
-                                                        "loading"
-                                                    }
-                                                    onClick={() =>
-                                                        void loadSourceReport()
-                                                    }
-                                                >
-                                                    <CloudDownload data-icon="inline-start" />
-                                                    {sourceReportState ===
-                                                    "loading"
-                                                        ? t(
-                                                              "sourceReport.loadingDetail",
-                                                          )
-                                                        : t(
-                                                              "sourceReport.refresh",
-                                                          )}
-                                                </SourceReportActionButton>
-                                            ) : null}
-                                        </>
-                                    }
-                                    sourcePane={
-                                        <SourceReportPane
-                                            surface="dashboard"
-                                            className={
-                                                dashboardTabPaneHiddenClassName
-                                            }
-                                            state={sourceReportVisualState}
-                                            hidden={detailTab !== "source"}
-                                        >
-                                            {sourceReportState === "loading" ? (
-                                                <DashboardSourceReportState state="loading">
-                                                    <SourceReportMetricCards>
-                                                        <SourceReportMetricCard
-                                                            label={t(
-                                                                "recording.source",
-                                                            )}
-                                                            metric="source"
-                                                            value="skeleton"
-                                                        >
-                                                            <SourceReportCardSkeleton size="source" />
-                                                        </SourceReportMetricCard>
-                                                        <SourceReportMetricCard
-                                                            label={t(
-                                                                "sourceReport.transcriptStatus",
-                                                            )}
-                                                            metric="transcript-status"
-                                                            value="skeleton"
-                                                        >
-                                                            <SourceReportCardSkeleton size="status" />
-                                                        </SourceReportMetricCard>
-                                                        <SourceReportMetricCard
-                                                            label={t(
-                                                                "sourceReport.summaryStatus",
-                                                            )}
-                                                            metric="summary-status"
-                                                            value="skeleton"
-                                                        >
-                                                            <SourceReportCardSkeleton size="status" />
-                                                        </SourceReportMetricCard>
-                                                        <SourceReportMetricCard
-                                                            label={t(
-                                                                "sourceReport.segmentCount",
-                                                            )}
-                                                            metric="segment-count"
-                                                            value="skeleton"
-                                                        >
-                                                            <SourceReportCardSkeleton size="count" />
-                                                        </SourceReportMetricCard>
-                                                    </SourceReportMetricCards>
-                                                    <SourceReportSection
-                                                        section="transcript"
-                                                        title={t(
-                                                            "sourceReport.sourceTranscript",
+                                                ),
+                                            onRequest: retranscribe,
+                                            onRetry: retranscribe,
+                                            refreshedLabel:
+                                                selectedJob?.completedAt
+                                                    ? t(
+                                                          "transcriptionPanel.refreshedAt",
+                                                          {
+                                                              time: formatTimeAgo(
+                                                                  selectedJob.completedAt,
+                                                                  language,
+                                                                  t(
+                                                                      "transcriptionPanel.refreshedJustNow",
+                                                                  ),
+                                                              ),
+                                                          },
+                                                      )
+                                                    : null,
+                                            state: dashboardRetxState,
+                                            title: dashboardRetxTitle,
+                                        }}
+                                        sourceActions={
+                                            detailTab === "source" ? (
+                                                <>
+                                                    <CopyButton
+                                                        busy={
+                                                            copyingAction ===
+                                                            "source-transcript"
+                                                        }
+                                                        data-testid="source-report-copy-source-transcript"
+                                                        disabled={
+                                                            sourceTranscriptCopyDisabled
+                                                        }
+                                                        failedLabel={t(
+                                                            "common.copyFailedShort",
                                                         )}
-                                                        description={t(
-                                                            "sourceReport.loadingFromSource",
-                                                            {
-                                                                provider:
-                                                                    sourceReportProviderSentenceName,
-                                                            },
+                                                        feedback={copyFeedbackFor(
+                                                            "source-transcript",
                                                         )}
-                                                    >
-                                                        <SourceReportSegmentSkeletonBlock>
-                                                            <SourceReportSegmentSkeleton size="time" />
-                                                            <SourceReportSegmentSkeleton size="speaker" />
-                                                            <SourceReportSegmentSkeleton size="line-long" />
-                                                            <SourceReportSegmentSkeleton size="line-medium" />
-                                                        </SourceReportSegmentSkeletonBlock>
-                                                        <SourceReportSegmentSkeletonBlock>
-                                                            <SourceReportSegmentSkeleton size="time" />
-                                                            <SourceReportSegmentSkeleton size="speaker" />
-                                                            <SourceReportSegmentSkeleton size="line-wide" />
-                                                            <SourceReportSegmentSkeleton size="line-short" />
-                                                        </SourceReportSegmentSkeletonBlock>
-                                                    </SourceReportSection>
-                                                </DashboardSourceReportState>
-                                            ) : sourceReportState ===
-                                              "error" ? (
-                                                <DashboardSourceReportState state="error">
-                                                    <SourceReportEmptySurface
-                                                        kind="alert"
-                                                        tone="danger"
-                                                    >
-                                                        <SourceReportEmptyIcon tone="danger">
-                                                            <SourceReportErrorGlyph />
-                                                        </SourceReportEmptyIcon>
-                                                        <SourceReportEmptyTitle kind="alert">
-                                                            {t(
-                                                                "sourceReport.errorTitle",
-                                                            )}
-                                                        </SourceReportEmptyTitle>
-                                                        <SourceReportEmptyDescription kind="alert">
-                                                            {t(
-                                                                "sourceReport.errorDescription",
-                                                                {
-                                                                    provider:
-                                                                        sourceReportProviderSentenceName,
-                                                                },
-                                                            )}
-                                                        </SourceReportEmptyDescription>
-                                                        <SourceReportActionRow
-                                                            purpose="empty"
-                                                            align="center"
-                                                        >
-                                                            <SourceReportActionButton
-                                                                intent="primary"
-                                                                type="button"
-                                                                testId="source-report-refresh"
-                                                                state="error"
-                                                                onClick={() =>
-                                                                    void loadSourceReport()
-                                                                }
-                                                            >
-                                                                {t(
-                                                                    "common.retry",
-                                                                )}
-                                                            </SourceReportActionButton>
-                                                            <SourceReportActionButton
-                                                                intent="ghost"
-                                                                type="button"
-                                                                testId="source-report-activity-log"
-                                                                state="error"
-                                                                onClick={() => {
-                                                                    setSearchOpen(
-                                                                        false,
-                                                                    );
-                                                                    setMoreOpen(
-                                                                        false,
-                                                                    );
-                                                                    setTagOpen(
-                                                                        false,
-                                                                    );
-                                                                    setAiOpen(
-                                                                        false,
-                                                                    );
-                                                                    setActivityOpen(
-                                                                        true,
-                                                                    );
-                                                                }}
-                                                            >
-                                                                {t(
-                                                                    "sourceReport.viewSyncLog",
-                                                                )}
-                                                            </SourceReportActionButton>
-                                                        </SourceReportActionRow>
-                                                    </SourceReportEmptySurface>
-                                                </DashboardSourceReportState>
-                                            ) : sourceReportData ? (
-                                                <DashboardSourceReportState
-                                                    state="loaded"
-                                                    subState={
-                                                        sourceReportSubState
-                                                    }
-                                                >
-                                                    {!selectedRecording?.hasAudio ? (
-                                                        <SourceReportStatusBadge tone="warn">
-                                                            {t(
-                                                                "sourceReport.sourceOnlyNoAudio",
-                                                            )}
-                                                        </SourceReportStatusBadge>
-                                                    ) : null}
-                                                    <SourceReportMetricCards>
-                                                        <SourceReportMetricCard
-                                                            label={t(
-                                                                "recording.source",
-                                                            )}
-                                                            metric="source"
-                                                            value="source"
-                                                        >
-                                                            <SourceReportSourceIdentity
-                                                                fallback={sourceReportProviderName.charAt(
-                                                                    0,
-                                                                )}
-                                                                icon={
-                                                                    sourceReportProviderDefinition?.icon
-                                                                }
-                                                                label={
-                                                                    sourceReportProviderName
-                                                                }
-                                                            />
-                                                        </SourceReportMetricCard>
-                                                        <SourceReportMetricCard
-                                                            label={t(
-                                                                "sourceReport.transcriptStatus",
-                                                            )}
-                                                            metric="transcript-status"
-                                                        >
-                                                            <SourceReportStatusBadge
-                                                                tone={sourceReportReadinessTone(
-                                                                    sourceTranscriptStatus,
-                                                                )}
-                                                            >
-                                                                {
-                                                                    sourceTranscriptStatusLabel
-                                                                }
-                                                            </SourceReportStatusBadge>
-                                                        </SourceReportMetricCard>
-                                                        <SourceReportMetricCard
-                                                            label={t(
-                                                                "sourceReport.summaryStatus",
-                                                            )}
-                                                            metric="summary-status"
-                                                        >
-                                                            <SourceReportStatusBadge
-                                                                tone={sourceReportReadinessTone(
-                                                                    sourceSummaryStatus,
-                                                                )}
-                                                            >
-                                                                {
-                                                                    sourceSummaryStatusLabel
-                                                                }
-                                                            </SourceReportStatusBadge>
-                                                        </SourceReportMetricCard>
-                                                        <SourceReportMetricCard
-                                                            label={t(
-                                                                "sourceReport.segmentCount",
-                                                            )}
-                                                            metric="segment-count"
-                                                            value="number"
-                                                        >
-                                                            {
-                                                                sourceReportSegmentCount
-                                                            }
-                                                        </SourceReportMetricCard>
-                                                    </SourceReportMetricCards>
-
-                                                    <SourceReportSection
-                                                        section="transcript"
-                                                        title={t(
-                                                            "sourceReport.sourceTranscript",
-                                                        )}
-                                                        noticeAfter={
-                                                            sourceTranscriptAvailable ? null : (
-                                                                <SourceReportMissingNotice state="transcript-missing">
-                                                                    {t(
-                                                                        "sourceReport.transcriptMissing",
-                                                                    )}
-                                                                </SourceReportMissingNotice>
+                                                        onClick={() =>
+                                                            void handleCopySourceMaterial(
+                                                                "source-transcript",
                                                             )
                                                         }
-                                                        description={t(
-                                                            "sourceReport.segmentDuration",
-                                                            {
-                                                                count: sourceReportSegmentCount,
-                                                                duration:
-                                                                    selectedRecording
-                                                                        ? formatRecordingDuration(
-                                                                              selectedRecording.duration,
-                                                                          )
-                                                                        : "--",
-                                                            },
+                                                        successLabel={t(
+                                                            "common.copied",
                                                         )}
                                                     >
-                                                        <SourceReportSegments
-                                                            hidden={
-                                                                !sourceTranscriptAvailable
-                                                            }
-                                                        >
-                                                            {sourceReportDisplaySegments.map(
-                                                                (
-                                                                    segment,
-                                                                    index,
-                                                                ) => (
-                                                                    <SourceReportSegment
-                                                                        key={[
-                                                                            selectedRecordingId,
-                                                                            "source",
-                                                                            segment.startMs,
-                                                                            segment.endMs,
-                                                                            segment.speaker,
-                                                                            segment.text,
-                                                                            index,
-                                                                        ].join(
-                                                                            ":",
-                                                                        )}
-                                                                        time={
-                                                                            [
-                                                                                formatSourceReportTimestamp(
-                                                                                    segment.startMs,
-                                                                                ),
-                                                                                formatSourceReportTimestamp(
-                                                                                    segment.endMs,
-                                                                                ),
-                                                                            ]
-                                                                                .filter(
-                                                                                    Boolean,
-                                                                                )
-                                                                                .join(
-                                                                                    " – ",
-                                                                                ) ||
-                                                                            "--"
-                                                                        }
-                                                                        speaker={
-                                                                            segment.speaker ||
-                                                                            t(
-                                                                                "transcriptionPanel.fallbackSpeaker",
-                                                                                {
-                                                                                    index:
-                                                                                        index +
-                                                                                        1,
-                                                                                },
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        {
-                                                                            segment.text
-                                                                        }
-                                                                    </SourceReportSegment>
+                                                        {t(
+                                                            "sourceReport.copySourceTranscript",
+                                                        )}
+                                                    </CopyButton>
+                                                    <CopyButton
+                                                        busy={
+                                                            copyingAction ===
+                                                            "source-report"
+                                                        }
+                                                        data-testid="source-report-copy-source-report"
+                                                        disabled={
+                                                            sourceReportCopyDisabled
+                                                        }
+                                                        failedLabel={t(
+                                                            "common.copyFailedShort",
+                                                        )}
+                                                        feedback={copyFeedbackFor(
+                                                            "source-report",
+                                                        )}
+                                                        onClick={() =>
+                                                            void handleCopySourceMaterial(
+                                                                "source-report",
+                                                            )
+                                                        }
+                                                        successLabel={t(
+                                                            "common.copied",
+                                                        )}
+                                                    >
+                                                        {t(
+                                                            "sourceReport.copySourceReport",
+                                                        )}
+                                                    </CopyButton>
+                                                    <Button
+                                                        data-testid="source-report-refresh"
+                                                        disabled={
+                                                            sourceReportState ===
+                                                            "loading"
+                                                        }
+                                                        onClick={() =>
+                                                            void loadSourceReport()
+                                                        }
+                                                        size="sm"
+                                                        status={
+                                                            sourceReportState ===
+                                                            "loading"
+                                                                ? "loading"
+                                                                : "idle"
+                                                        }
+                                                        type="button"
+                                                        variant="ghost"
+                                                    >
+                                                        {t(
+                                                            sourceReportState ===
+                                                                "loading"
+                                                                ? "sourceReport.loadingDetail"
+                                                                : "sourceReport.refresh",
+                                                        )}
+                                                    </Button>
+                                                </>
+                                            ) : null
+                                        }
+                                        sourcePane={
+                                            <SourceReportView
+                                                durationLabel={formatRecordingDuration(
+                                                    selectedRecording.duration,
+                                                )}
+                                                hasAudio={
+                                                    selectedRecording.hasAudio
+                                                }
+                                                hidden={detailTab !== "source"}
+                                                language={sourceReportLanguage}
+                                                onOpenSource={
+                                                    handleOpenSourceRecord
+                                                }
+                                                onRefresh={() =>
+                                                    void loadSourceReport()
+                                                }
+                                                onRepull={() =>
+                                                    void handleRepullSource()
+                                                }
+                                                onViewLog={() => {
+                                                    closeOverlays();
+                                                    setActivityOpen(true);
+                                                }}
+                                                openAvailable={Boolean(
+                                                    sourceOpenUrl,
+                                                )}
+                                                openLabel={sourceOpenLabel(
+                                                    sourceReportProvider,
+                                                    language,
+                                                    t,
+                                                )}
+                                                provider={{
+                                                    key:
+                                                        sourceReportProvider ??
+                                                        "",
+                                                    name: sourceReportProviderName,
+                                                    sentenceName:
+                                                        sourceReportProviderSentenceName,
+                                                }}
+                                                readable={sourceReportReadable}
+                                                recordedAt={formatSourceReportDate(
+                                                    sourceReportRecordedAt,
+                                                )}
+                                                repull={{
+                                                    available:
+                                                        sourceRepullAvailable,
+                                                    disabled:
+                                                        sourceRepullDisabled,
+                                                    failure:
+                                                        sourceRepullFailureMessage
+                                                            ? {
+                                                                  message:
+                                                                      sourceRepullFailureMessage,
+                                                                  reason: sourceRepullFailureReason,
+                                                              }
+                                                            : null,
+                                                    loading:
+                                                        sourceRepullState ===
+                                                        "loading",
+                                                }}
+                                                segmentCount={
+                                                    sourceReportSegmentCount
+                                                }
+                                                segments={sourceReportDisplaySegments.map(
+                                                    (segment, index) => ({
+                                                        id: [
+                                                            selectedRecording.id,
+                                                            segment.startMs,
+                                                            segment.endMs,
+                                                            index,
+                                                        ].join(":"),
+                                                        speaker:
+                                                            segment.speaker ||
+                                                            t(
+                                                                "transcriptionPanel.fallbackSpeaker",
+                                                                {
+                                                                    index:
+                                                                        index +
+                                                                        1,
+                                                                },
+                                                            ),
+                                                        text:
+                                                            segment.text ?? "",
+                                                        time:
+                                                            [
+                                                                formatSourceReportTimestamp(
+                                                                    segment.startMs,
                                                                 ),
-                                                            )}
-                                                        </SourceReportSegments>
-                                                    </SourceReportSection>
-
-                                                    {sourceSummaryLines.length >
-                                                    0 ? (
-                                                        <SourceReportSection
-                                                            section="summary"
-                                                            title={t(
-                                                                "sourceReport.officialReport",
-                                                            )}
-                                                            description={t(
-                                                                "sourceReport.readOnlySummary",
-                                                                {
-                                                                    provider:
-                                                                        sourceReportProviderName,
-                                                                },
-                                                            )}
-                                                        >
-                                                            <SourceReportSummaryBody>
-                                                                {sourceSummaryLines.map(
-                                                                    (
-                                                                        line,
-                                                                        index,
-                                                                    ) => (
-                                                                        <SourceReportSummaryLine
-                                                                            key={`${index}:${line}`}
-                                                                        >
-                                                                            {
-                                                                                line
-                                                                            }
-                                                                        </SourceReportSummaryLine>
-                                                                    ),
-                                                                )}
-                                                            </SourceReportSummaryBody>
-                                                        </SourceReportSection>
-                                                    ) : null}
-
-                                                    <SourceReportSection
-                                                        section="metadata"
-                                                        title={t(
-                                                            "sourceReport.sourceInformation",
-                                                        )}
-                                                        noticeBefore={
-                                                            sourceSummaryAvailable ? null : (
-                                                                <SourceReportMissingNotice state="summary-missing">
-                                                                    {t(
-                                                                        "sourceReport.summaryMissing",
-                                                                    )}
-                                                                </SourceReportMissingNotice>
-                                                            )
-                                                        }
-                                                        description={t(
-                                                            "sourceReport.publicMetadata",
-                                                            {
-                                                                provider:
-                                                                    sourceReportProviderName,
-                                                            },
-                                                        )}
-                                                    >
-                                                        <SourceReportMetaList
-                                                            surface="dashboard"
-                                                            subState={
-                                                                sourceReportSubState
-                                                            }
-                                                        >
-                                                            <SourceReportMetaRow
-                                                                label={t(
-                                                                    "recording.source",
-                                                                )}
-                                                            >
-                                                                {
-                                                                    sourceReportProviderName
-                                                                }
-                                                            </SourceReportMetaRow>
-                                                            <SourceReportMetaRow
-                                                                label={t(
-                                                                    "sourceReport.status",
-                                                                )}
-                                                            >
-                                                                <SourceReportStatusBadge
-                                                                    tone={sourceReportSyncTone(
-                                                                        sourceReportSyncStatus,
-                                                                    )}
-                                                                >
-                                                                    {
-                                                                        sourceReportSyncStatusLabel
-                                                                    }
-                                                                </SourceReportStatusBadge>
-                                                            </SourceReportMetaRow>
-                                                            <SourceReportMetaRow
-                                                                label={t(
-                                                                    "sourceReport.recordedAt",
-                                                                )}
-                                                                valueFormat="mono"
-                                                            >
-                                                                {formatSourceReportDate(
-                                                                    sourceReportRecordedAt,
-                                                                )}
-                                                            </SourceReportMetaRow>
-                                                            <SourceReportMetaRow
-                                                                label={t(
-                                                                    "sourceReport.updatedAt",
-                                                                )}
-                                                                valueFormat="mono"
-                                                            >
-                                                                {formatSourceReportDate(
-                                                                    sourceReportUpdatedAt,
-                                                                )}
-                                                            </SourceReportMetaRow>
-                                                            <SourceReportMetaRow
-                                                                label={t(
-                                                                    "sourceReport.readableContent",
-                                                                )}
-                                                            >
-                                                                {
-                                                                    sourceReportReadable
-                                                                }
-                                                            </SourceReportMetaRow>
-                                                            <SourceReportMetaRow
-                                                                label={t(
-                                                                    "sourceReport.sourceTitle",
-                                                                )}
-                                                            >
-                                                                {
-                                                                    sourceReportTitle
-                                                                }
-                                                            </SourceReportMetaRow>
-                                                            <SourceReportMetaRow
-                                                                label={t(
-                                                                    "sourceReport.language",
-                                                                )}
-                                                            >
-                                                                {
-                                                                    sourceReportLanguage
-                                                                }
-                                                            </SourceReportMetaRow>
-                                                            <SourceReportMetaRow
-                                                                label={t(
-                                                                    "sourceReport.duration",
-                                                                )}
-                                                                valueFormat="mono"
-                                                            >
-                                                                {selectedRecording
-                                                                    ? formatRecordingDuration(
-                                                                          selectedRecording.duration,
-                                                                      )
-                                                                    : "--"}
-                                                            </SourceReportMetaRow>
-                                                        </SourceReportMetaList>
-                                                        <SourceReportActionRow>
-                                                            <SourceReportActionButton
-                                                                intent="ghost"
-                                                                type="button"
-                                                                disabled={
-                                                                    !sourceOpenUrl
-                                                                }
-                                                                title={
-                                                                    sourceOpenUrl
-                                                                        ? undefined
-                                                                        : t(
-                                                                              "sourceReport.openSourceUnavailable",
-                                                                          )
-                                                                }
-                                                                testId="source-report-open-source"
-                                                                state={
-                                                                    sourceOpenControlState
-                                                                }
-                                                                onClick={
-                                                                    handleOpenSourceRecord
-                                                                }
-                                                            >
-                                                                {sourceOpenLabel(
-                                                                    sourceReportData.sourceProvider ??
-                                                                        selectedRecording?.sourceProvider,
-                                                                    language,
-                                                                    t,
-                                                                )}
-                                                            </SourceReportActionButton>
-                                                            <SourceReportActionButton
-                                                                intent="ghost"
-                                                                type="button"
-                                                                disabled={
-                                                                    sourceRepullDisabled
-                                                                }
-                                                                aria-busy={
-                                                                    sourceRepullState ===
-                                                                    "loading"
-                                                                }
-                                                                title={
-                                                                    sourceRepullAvailable
-                                                                        ? undefined
-                                                                        : t(
-                                                                              "sourceReport.repullUnavailable",
-                                                                          )
-                                                                }
-                                                                testId="source-report-repull"
-                                                                state={
-                                                                    sourceRepullControlState
-                                                                }
-                                                                onClick={() =>
-                                                                    void handleRepullSource()
-                                                                }
-                                                            >
-                                                                {sourceRepullState ===
-                                                                "loading" ? (
-                                                                    <>
-                                                                        <Spinner
-                                                                            data-icon="inline-start"
-                                                                            aria-hidden="true"
-                                                                        />
-                                                                        {t(
-                                                                            "sourceReport.repullingSource",
-                                                                        )}
-                                                                    </>
-                                                                ) : (
-                                                                    t(
-                                                                        "sourceReport.repullSource",
-                                                                    )
-                                                                )}
-                                                            </SourceReportActionButton>
-                                                            {sourceRepullFailureMessage ? (
-                                                                <SourceReportRepullError
-                                                                    reason={
-                                                                        sourceRepullFailureReason
-                                                                    }
-                                                                >
-                                                                    {
-                                                                        sourceRepullFailureMessage
-                                                                    }
-                                                                </SourceReportRepullError>
-                                                            ) : null}
-                                                        </SourceReportActionRow>
-                                                    </SourceReportSection>
-                                                </DashboardSourceReportState>
-                                            ) : (
-                                                <DashboardSourceReportState state="empty">
-                                                    <SourceReportEmptySurface>
-                                                        <SourceReportEmptyIcon>
-                                                            <SourceReportEmptyGlyph />
-                                                        </SourceReportEmptyIcon>
-                                                        <SourceReportEmptyTitle>
-                                                            {t(
-                                                                "sourceReport.noLinkedSourceTitle",
-                                                            )}
-                                                        </SourceReportEmptyTitle>
-                                                        <SourceReportEmptyDescription>
-                                                            {t(
-                                                                "sourceReport.noLinkedSourceDescription",
-                                                            )}
-                                                        </SourceReportEmptyDescription>
-                                                    </SourceReportEmptySurface>
-                                                </DashboardSourceReportState>
-                                            )}
-                                        </SourceReportPane>
-                                    }
-                                    className="rounded-2xl"
+                                                                formatSourceReportTimestamp(
+                                                                    segment.endMs,
+                                                                ),
+                                                            ]
+                                                                .filter(Boolean)
+                                                                .join(" – ") ||
+                                                            "--",
+                                                    }),
+                                                )}
+                                                state={
+                                                    sourceReportState ===
+                                                        "loaded" &&
+                                                    !sourceReportData
+                                                        ? "empty"
+                                                        : sourceReportVisualState
+                                                }
+                                                subState={sourceReportSubState}
+                                                summaryAvailable={
+                                                    sourceSummaryAvailable
+                                                }
+                                                summaryLines={
+                                                    sourceSummaryLines
+                                                }
+                                                summaryStatus={{
+                                                    label: sourceSummaryStatusLabel,
+                                                    tone: sourceReportReadinessTone(
+                                                        sourceSummaryStatus,
+                                                    ),
+                                                }}
+                                                syncStatus={{
+                                                    label: sourceReportSyncStatusLabel,
+                                                    tone: sourceReportSyncTone(
+                                                        sourceReportSyncStatus,
+                                                    ),
+                                                }}
+                                                title={sourceReportTitle}
+                                                transcriptAvailable={
+                                                    sourceTranscriptAvailable
+                                                }
+                                                transcriptStatus={{
+                                                    label: sourceTranscriptStatusLabel,
+                                                    tone: sourceReportReadinessTone(
+                                                        sourceTranscriptStatus,
+                                                    ),
+                                                }}
+                                                updatedAt={formatSourceReportDate(
+                                                    sourceReportUpdatedAt,
+                                                )}
+                                            />
+                                        }
+                                        transcriptError={transcriptLoadError}
+                                        transcriptLanguage={
+                                            selectedTranscription?.language
+                                        }
+                                        turns={turns}
+                                    />
+                                </>
+                            ) : (
+                                <EmptyState
+                                    data-detail-empty=""
+                                    data-panel="dashboard-detail-empty"
+                                    description={t(
+                                        "recordingDetail.emptyDescription",
+                                    )}
+                                    icon={<Music />}
+                                    title={t("recordingDetail.emptyTitle")}
+                                    variant="panel"
                                 />
-                            </>
-                        ) : (
-                            <DashboardDetailEmptyState />
-                        )}
-                    </section>
-                </div>
-            </main>
+                            )}
+                        </section>
+                    </div>
+                </main>
+            </div>
         </div>
     );
 }
