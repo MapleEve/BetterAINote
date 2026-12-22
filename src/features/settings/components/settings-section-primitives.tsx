@@ -2,6 +2,7 @@
 
 import { AlertCircle, RotateCw } from "lucide-react";
 import {
+    type ComponentProps,
     type ReactNode,
     type Ref,
     useCallback,
@@ -17,11 +18,13 @@ import {
     FieldContent,
     FieldControl,
     FieldDescription,
+    FieldError,
     FieldGroup,
     FieldLabel,
     FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +36,7 @@ const NUMBER_COMMIT_DELAY_MS = 1000;
 /** Tracks one settings block; only the latest save decides what is shown. */
 export function useSettingsSave() {
     const [saveState, setSaveState] = useState<SettingsSaveState>("idle");
+    const [saveError, setSaveError] = useState<string | null>(null);
     const latestSaveRef = useRef(0);
 
     useEffect(() => {
@@ -47,30 +51,52 @@ export function useSettingsSave() {
     const trackSave = useCallback((save: Promise<unknown>) => {
         latestSaveRef.current += 1;
         const saveId = latestSaveRef.current;
-        const settle = (state: SettingsSaveState) => {
-            if (latestSaveRef.current === saveId) setSaveState(state);
+        const settle = (state: SettingsSaveState, error?: unknown) => {
+            if (latestSaveRef.current !== saveId) return;
+            setSaveError(error instanceof Error ? error.message : null);
+            setSaveState(state);
         };
 
         setSaveState("saving");
         void Promise.resolve(save).then(
             () => settle("saved"),
-            () => settle("error"),
+            (error) => settle("error", error),
         );
     }, []);
 
-    return { saveState, trackSave };
+    /** Reports a block that failed validation and was never sent. */
+    const rejectSave = useCallback((message: string) => {
+        latestSaveRef.current += 1;
+        setSaveError(message);
+        setSaveState("error");
+    }, []);
+
+    /** Drops a reported failure once the block is edited again. */
+    const clearSaveError = useCallback(() => {
+        setSaveState((current) => (current === "error" ? "idle" : current));
+    }, []);
+
+    return { clearSaveError, rejectSave, saveError, saveState, trackSave };
 }
 
-function SettingsSaveStatus({ state }: { state: SettingsSaveState }) {
+function SettingsSaveStatus({
+    errorLabel,
+    state,
+}: {
+    errorLabel?: string;
+    state: SettingsSaveState;
+}) {
     const { language } = useLanguage();
     const isZh = language === "zh-CN";
 
     if (state === "idle") return null;
 
     const label = {
-        error: isZh
-            ? "保存失败，已恢复原值"
-            : "Save failed. The previous value was restored.",
+        error:
+            errorLabel ??
+            (isZh
+                ? "保存失败，已恢复原值"
+                : "Save failed. The previous value was restored."),
         saved: isZh ? "已保存" : "Saved",
         saving: isZh ? "保存中" : "Saving",
     }[state];
@@ -79,7 +105,7 @@ function SettingsSaveStatus({ state }: { state: SettingsSaveState }) {
         <span
             aria-live={state === "error" ? "assertive" : "polite"}
             className={cn(
-                "inline-flex flex-none items-center gap-1 text-[11.5px] leading-normal font-medium text-muted-foreground",
+                "inline-flex min-w-0 items-center gap-1 text-[11.5px] leading-normal font-medium text-muted-foreground",
                 state === "saved" && "text-[var(--signal-success)]",
                 state === "error" && "text-destructive",
             )}
@@ -90,7 +116,7 @@ function SettingsSaveStatus({ state }: { state: SettingsSaveState }) {
             <span
                 aria-hidden="true"
                 className={cn(
-                    "size-2 rounded-full",
+                    "size-2 flex-none rounded-full",
                     state === "saving" &&
                         "bg-[var(--signal-info)] motion-safe:animate-pulse",
                     state === "saved" && "bg-[var(--signal-success)]",
@@ -180,20 +206,32 @@ export function SettingsLoadError({
 }
 
 export function SettingsGroup({
+    busy,
     children,
     description,
+    footer,
     headingId,
-    saveState,
+    saveState = "idle",
     title,
+    trailing,
 }: {
+    busy?: boolean;
     children: ReactNode;
     description: string;
+    /** Usually `SettingsActions`, for blocks saved with a button. */
+    footer?: ReactNode;
     headingId: string;
-    saveState: SettingsSaveState;
+    /** Omit when the block reports its save state in `SettingsActions`. */
+    saveState?: SettingsSaveState;
     title: string;
+    trailing?: ReactNode;
 }) {
     return (
-        <section aria-labelledby={headingId} className="mb-[22px]">
+        <section
+            aria-busy={busy}
+            aria-labelledby={headingId}
+            className="mb-[22px]"
+        >
             <header className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                     <h4
@@ -205,9 +243,74 @@ export function SettingsGroup({
                     <p>{description}</p>
                 </div>
                 <SettingsSaveStatus state={saveState} />
+                {trailing}
             </header>
             <FieldGroup className="gap-0">{children}</FieldGroup>
+            {footer}
         </section>
+    );
+}
+
+export function SettingsActionButton({
+    className,
+    ...props
+}: ComponentProps<typeof Button>) {
+    return (
+        <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn("h-[26px] rounded-[7px] px-2.5 text-xs", className)}
+            {...props}
+        />
+    );
+}
+
+/** Explicit save row for blocks edited as a form. */
+export function SettingsActions({
+    children,
+    disabled,
+    errorLabel,
+    label,
+    onSave,
+    saveLabel,
+    state,
+}: {
+    /** Extra actions shown after the save button. */
+    children?: ReactNode;
+    disabled: boolean;
+    errorLabel?: string;
+    label: string;
+    onSave: () => void;
+    /** Names the block being saved, since every block has a save button. */
+    saveLabel: string;
+    state: SettingsSaveState;
+}) {
+    const { language } = useLanguage();
+    const isZh = language === "zh-CN";
+
+    return (
+        // biome-ignore lint/a11y/useSemanticElements: A fieldset would restyle and re-scope the action row.
+        <div
+            role="group"
+            aria-label={label}
+            className="mt-[18px] flex flex-wrap items-center justify-end gap-2"
+        >
+            <SettingsActionButton
+                variant="default"
+                aria-busy={state === "saving"}
+                aria-label={saveLabel}
+                disabled={disabled}
+                onClick={onSave}
+            >
+                {isZh ? "保存" : "Save"}
+                {state === "saving" ? (
+                    <Spinner size="2xs" aria-hidden="true" />
+                ) : null}
+            </SettingsActionButton>
+            {children}
+            <SettingsSaveStatus errorLabel={errorLabel} state={state} />
+        </div>
     );
 }
 
@@ -215,6 +318,7 @@ export function SettingsRow({
     children,
     controlId,
     description,
+    error,
     label,
     wide = false,
 }: {
@@ -222,15 +326,18 @@ export function SettingsRow({
     /** Omit when the control names itself, for example a toggle group. */
     controlId?: string;
     description: string;
+    /** Validation message; the control must reference `${controlId}-error`. */
+    error?: string;
     label: string;
     /** Stacks the control below its label on narrow screens. */
     wide?: boolean;
 }) {
     return (
         <Field
+            data-invalid={error ? "true" : undefined}
             orientation="horizontal"
             className={cn(
-                "grid gap-4 border-b border-border py-3 last:border-b-0 has-[>[data-slot=field-content]]:items-center",
+                "grid gap-4 border-b border-border py-3 text-foreground! last:border-b-0 has-[>[data-slot=field-content]]:items-center",
                 wide
                     ? "grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4"
                     : "grid-cols-[minmax(0,1fr)_auto]",
@@ -249,11 +356,22 @@ export function SettingsRow({
                         {label}
                     </FieldTitle>
                 )}
-                <FieldDescription className="text-xs! leading-[18px]! text-muted-foreground!">
+                <FieldDescription
+                    id={controlId ? `${controlId}-description` : undefined}
+                    className="text-xs! leading-[18px]! text-muted-foreground!"
+                >
                     {description}
                 </FieldDescription>
             </FieldContent>
             <FieldControl className="min-w-0">{children}</FieldControl>
+            {error ? (
+                <FieldError
+                    id={controlId ? `${controlId}-error` : undefined}
+                    className="col-span-full -mt-2 text-right text-[11.5px] font-medium"
+                >
+                    {error}
+                </FieldError>
+            ) : null}
         </Field>
     );
 }

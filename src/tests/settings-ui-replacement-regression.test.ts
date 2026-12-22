@@ -1287,6 +1287,89 @@ describe("settings replacement runtime regressions", () => {
         ).toBe(true);
     });
 
+    it("blocks a negative VoScript job limit instead of saving it as unlimited", () => {
+        harness.voscript.settings = {
+            ...harness.voscript.settings,
+            privateTranscriptionMaxInflightJobs: -1,
+        };
+        const html = render(React.createElement(VoScriptSection));
+        const save = findCaptured(
+            harness.captures.buttons,
+            (props) => capturedLabel(props) === "保存转录运行参数",
+        );
+
+        expect(html).toContain('id="voscript-max-inflight-jobs-error"');
+        invoke(save, "onClick");
+        expect(harness.voscript.updateVoScriptSettings).not.toHaveBeenCalled();
+    });
+
+    it("explains missing VoScript configuration and validates the URL before any request", async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal("fetch", fetchMock);
+        expect(render(React.createElement(VoScriptSection))).not.toContain(
+            "VoScript 当前不可用",
+        );
+
+        resetCaptures();
+        harness.voscript.settings = {
+            ...harness.voscript.settings,
+            privateTranscriptionApiKeySet: false,
+            privateTranscriptionBaseUrl: null as unknown as string,
+        };
+        const html = render(React.createElement(VoScriptSection));
+        expect(html).toContain("VoScript 当前不可用");
+        expect(html).not.toContain("已存储");
+
+        for (const label of ["保存服务连接", "测试 VoScript 连接"]) {
+            invoke(
+                findCaptured(
+                    harness.captures.buttons,
+                    (props) => capturedLabel(props) === label,
+                ),
+                "onClick",
+            );
+        }
+        await flushAsyncWork();
+        expect(harness.voscript.updateVoScriptSettings).not.toHaveBeenCalled();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("saves the VoScript connection without runtime parameters or a stored key echo", async () => {
+        const html = render(React.createElement(VoScriptSection));
+        const keyInput = findById(harness.captures.inputs, "voscript-api-key");
+        expect(keyInput).toMatchObject({ type: "password", value: "" });
+        expect(html).toContain("已存储");
+
+        invoke(
+            findCaptured(
+                harness.captures.buttons,
+                (props) => capturedLabel(props) === "保存服务连接",
+            ),
+            "onClick",
+        );
+        await flushAsyncWork();
+        expect(harness.voscript.updateVoScriptSettings).toHaveBeenCalledWith({
+            privateTranscriptionBaseUrl: "https://service.example.test",
+        });
+    });
+
+    it("renders VoScript settings entirely in English", () => {
+        harness.voscript.settings = {
+            ...harness.voscript.settings,
+            privateTranscriptionApiKeySet: false,
+            privateTranscriptionMaxSpeakers: 2,
+            privateTranscriptionMinSpeakers: 4,
+            privateTranscriptionNoRepeatNgramSize: 1,
+        };
+        const html = render(React.createElement(VoScriptSection), "en");
+        expect(html).toContain("VoScript is unavailable");
+        expect(html).toContain("Only 0 or ≥ 3 is supported");
+        expect(html).not.toMatch(/\p{Script=Han}/u);
+        expect(JSON.stringify(harness.captures.selects)).not.toMatch(
+            /\p{Script=Han}/u,
+        );
+    });
+
     it("keeps VoScript max inflight zero as an unlimited save payload", async () => {
         harness.voscript.settings = {
             ...harness.voscript.settings,
@@ -1340,13 +1423,13 @@ describe("settings replacement runtime regressions", () => {
         resetCaptures();
         harness.voscript.hasLoaded = false;
         harness.voscript.isLoading = false;
-        harness.voscript.loadError = "VoScript 设置加载失败";
+        harness.voscript.loadError = "Failed to fetch VoScript settings";
         html = render(React.createElement(VoScriptSection));
         retry = findCaptured(
             harness.captures.buttons,
             (props) => capturedLabel(props) === "重试",
         );
-        expect(html).toContain('aria-live="assertive"');
+        expect(html).toContain('role="alert"');
         expect(html).toContain("VoScript 设置加载失败");
         invoke(retry, "onClick");
         expect(
@@ -1373,7 +1456,7 @@ describe("settings replacement runtime regressions", () => {
         );
 
         expect(html).toContain('aria-label="说话人设置"');
-        expect(html).toContain("已保存的说话人");
+        expect(html).toContain("说话人档案");
         expect(html).toContain("声纹库");
         expect(refreshButtons).toHaveLength(2);
         for (const button of refreshButtons) {

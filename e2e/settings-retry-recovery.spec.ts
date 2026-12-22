@@ -464,7 +464,7 @@ test("Data Source and VoScript validation stay local and do not call providers",
                 name: /^(转录运行参数操作|transcription runtime parameters actions)$/i,
             })
             .getByRole("alert")
-            .filter({ hasText: "只支持 0 或 ≥ 3" }),
+            .filter({ hasText: /只支持 0 或 ≥ 3|Only 0 or ≥ 3 is supported/ }),
     ).toBeVisible();
     expect(voscriptSettingsPutRequests).toBe(0);
     expect(voscriptProviderTestRequests).toBe(0);

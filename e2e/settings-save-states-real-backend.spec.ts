@@ -241,3 +241,98 @@ test("a default provider without a connected source is rejected and changes noth
     expect(response.status()).toBe(400);
     expect(await (await page.request.get(endpoint)).json()).toEqual(before);
 });
+
+test("VoScript keeps the form after a locked save, then stores it without exposing the key", async ({
+    page,
+}) => {
+    const apiKey = "fake-voscript-e2e-key";
+    const parameters = {
+        privateTranscriptionDenoiseModel: "none",
+        privateTranscriptionMaxInflightJobs: 1,
+        privateTranscriptionMaxSpeakers: 0,
+        privateTranscriptionMinSpeakers: 0,
+        privateTranscriptionNoRepeatNgramSize: 0,
+        privateTranscriptionSnrThreshold: null,
+    };
+    const resetVoScript = async () => {
+        const response = await putJsonWithRetry(
+            page,
+            "/api/settings/voscript",
+            {
+                ...parameters,
+                privateTranscriptionApiKey: null,
+                privateTranscriptionBaseUrl: null,
+            },
+        );
+        expect(response.ok()).toBe(true);
+    };
+
+    await resetVoScript();
+    try {
+        const panel = await openSection(page, "voscript", "VoScript 服务");
+        const connection = panel.getByRole("group", { name: "服务连接操作" });
+        const runtime = panel.getByRole("group", {
+            name: "转录运行参数操作",
+        });
+        const url = panel.locator("#voscript-base-url");
+        const key = panel.locator("#voscript-api-key");
+        const snr = panel.locator("#voscript-snr-threshold");
+        await expect(panel.locator("#voscript-connection-status")).toBeVisible();
+
+        await url.fill("http://127.0.0.1:9");
+        await key.fill(apiKey);
+        await snr.fill("12.5");
+        const release = await lockCoreDatabase();
+        try {
+            await connection
+                .getByRole("button", { name: "保存服务连接" })
+                .click();
+            await expect(status(page)).toHaveText("保存中");
+            await expect(url).toBeDisabled();
+            await expect(status(page)).toHaveAttribute("data-state", "error", {
+                timeout: 30_000,
+            });
+        } finally {
+            await release();
+        }
+        await expect(connection.getByRole("alert")).toHaveText(
+            "保存失败，已保留填写内容",
+        );
+        await expect(url).toHaveValue("http://127.0.0.1:9");
+        await expect(key).toHaveValue(apiKey);
+
+        await connection.getByRole("button", { name: "保存服务连接" }).click();
+        await expect(status(page)).toHaveText("已保存");
+        await expect(key).toHaveValue("");
+        await expect(snr).toHaveValue("12.5");
+        await runtime.getByRole("button", { name: "保存转录运行参数" }).click();
+        await expect(runtime.getByRole("status")).toHaveText("已保存");
+
+        const readback = await page.request.get("/api/settings/voscript");
+        const body = await readback.text();
+        expect(JSON.parse(body)).toEqual({
+            ...parameters,
+            privateTranscriptionApiKeySet: true,
+            privateTranscriptionBaseUrl: "http://127.0.0.1:9",
+            privateTranscriptionSnrThreshold: 12.5,
+        });
+        expect(body).not.toContain(apiKey);
+
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await expect(snr).toHaveValue("12.5");
+        await snr.fill("");
+        // Blank falls back to the default instead of lifting the job limit.
+        await panel.locator("#voscript-max-inflight-jobs").fill("");
+        await runtime.getByRole("button", { name: "保存转录运行参数" }).click();
+        await expect(runtime.getByRole("status")).toHaveText("已保存");
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await expect(panel).toHaveAttribute("aria-busy", "false");
+        await expect(snr).toHaveValue("");
+        await expect(
+            panel.locator("#voscript-max-inflight-jobs"),
+        ).toHaveValue("1");
+        expect(await page.content()).not.toContain(apiKey);
+    } finally {
+        await resetVoScript();
+    }
+});

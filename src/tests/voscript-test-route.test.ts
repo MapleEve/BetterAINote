@@ -166,4 +166,28 @@ describe("VoScript connection test route", () => {
             "cookie=session",
         );
     });
+
+    it("reports a rejected API key without echoing it", async () => {
+        const consoleError = vi
+            .spyOn(console, "error")
+            .mockImplementation(() => undefined);
+        voiceTranscribeMocks.testVoiceTranscribeConnectionForUser.mockRejectedValue(
+            new VoiceTranscribeHttpError("invalid key fake-test-key", 401),
+        );
+
+        const response = await POST(
+            makePostRequest({
+                privateTranscriptionApiKey: "fake-test-key",
+                privateTranscriptionBaseUrl: "https://voscript.example.test",
+            }),
+        );
+
+        expect(response.status).toBe(502);
+        await expect(response.json()).resolves.toEqual({
+            error: "VoScript 拒绝了 API key，请检查后重试",
+        });
+        expect(JSON.stringify(consoleError.mock.calls)).not.toContain(
+            "fake-test-key",
+        );
+    });
 });

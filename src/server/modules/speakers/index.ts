@@ -357,6 +357,15 @@ async function enqueueCommittedWriteFollowup(
     }
 }
 
+/** Leaves the stored link alone when the caller only sends a name. */
+function normalizeVoiceprintRefInput(value: unknown) {
+    if (value === undefined) {
+        return undefined;
+    }
+
+    return typeof value === "string" ? value.trim() || null : null;
+}
+
 export async function listSpeakerProfiles(userId: string) {
     const [profiles, assignments] = await Promise.all([
         db
@@ -370,27 +379,29 @@ export async function listSpeakerProfiles(userId: string) {
             .from(speakerProfiles)
             .where(eq(speakerProfiles.userId, userId)),
         db
-            .select({ matchedProfileId: recordingSpeakers.matchedProfileId })
+            .select({
+                matchedProfileId: recordingSpeakers.matchedProfileId,
+                recordingId: recordingSpeakers.recordingId,
+            })
             .from(recordingSpeakers)
             .where(eq(recordingSpeakers.userId, userId)),
     ]);
 
-    const assignmentCounts = assignments.reduce<Record<string, number>>(
-        (counts, assignment) => {
-            if (!assignment.matchedProfileId) {
-                return counts;
-            }
-
-            counts[assignment.matchedProfileId] =
-                (counts[assignment.matchedProfileId] ?? 0) + 1;
-            return counts;
-        },
-        {},
-    );
+    // One recording can map several raw labels to the same saved speaker.
+    const assignedRecordings = new Map<string, Set<string>>();
+    for (const { matchedProfileId, recordingId } of assignments) {
+        if (!matchedProfileId) continue;
+        const recordings = assignedRecordings.get(matchedProfileId);
+        if (recordings) recordings.add(recordingId);
+        else assignedRecordings.set(matchedProfileId, new Set([recordingId]));
+    }
 
     return profiles
         .map((profile) =>
-            serializeSpeakerProfile(profile, assignmentCounts[profile.id] ?? 0),
+            serializeSpeakerProfile(
+                profile,
+                assignedRecordings.get(profile.id)?.size ?? 0,
+            ),
         )
         .sort((left, right) =>
             left.displayName.localeCompare(right.displayName),
@@ -406,10 +417,7 @@ export async function createSpeakerProfileForUser(
 ) {
     const displayName =
         typeof input.displayName === "string" ? input.displayName.trim() : "";
-    const voiceprintRef =
-        typeof input.voiceprintRef === "string"
-            ? input.voiceprintRef.trim()
-            : null;
+    const voiceprintRef = normalizeVoiceprintRefInput(input.voiceprintRef);
 
     if (!displayName) {
         throw new SpeakerProfileError("displayName is required", 400);
@@ -430,7 +438,9 @@ export async function createSpeakerProfileForUser(
                         speakerProfiles.displayName,
                     ],
                     set: {
-                        voiceprintRef,
+                        ...(voiceprintRef === undefined
+                            ? {}
+                            : { voiceprintRef }),
                         updatedAt: new Date(),
                     },
                 })
@@ -464,17 +474,14 @@ export async function updateSpeakerProfileForUser(
 ) {
     const displayName =
         typeof input.displayName === "string" ? input.displayName.trim() : "";
-    const voiceprintRef =
-        typeof input.voiceprintRef === "string"
-            ? input.voiceprintRef.trim()
-            : null;
+    const voiceprintRef = normalizeVoiceprintRefInput(input.voiceprintRef);
 
     const mutation = await withVoiceprintsWriteTransaction(async (tx) => {
         const [profile] = await tx
             .update(speakerProfiles)
             .set({
                 ...(displayName ? { displayName } : {}),
-                voiceprintRef: voiceprintRef || null,
+                ...(voiceprintRef === undefined ? {} : { voiceprintRef }),
                 updatedAt: new Date(),
             })
             .where(
