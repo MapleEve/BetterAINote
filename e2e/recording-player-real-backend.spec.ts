@@ -237,6 +237,9 @@ test("recording player uses the isolated SQLite audio record through real browse
 
     expect(audioResponse.ok()).toBe(true);
     expect(audioResponse.headers()["content-type"]).toContain("audio/wav");
+    await expect(
+        page.locator('[data-shell="recording-workstation"][data-hydrated="true"]'),
+    ).toBeVisible();
     await expect(player(page)).toBeVisible();
 
     const playPause = page.getByRole("button", { name: "播放", exact: true });
@@ -257,8 +260,10 @@ test("recording player uses the isolated SQLite audio record through real browse
     if (!seekBox) {
         throw new Error("Playback seek control has no visible layout box");
     }
+    // Browsers floor click coordinates, so aim at the whole pixel at or after 70%.
+    const seekTargetX = Math.ceil(seekBox.x + seekBox.width * 0.7);
     await seekControl(page).click({
-        position: { x: seekBox.width * 0.7, y: seekBox.height / 2 },
+        position: { x: seekTargetX - seekBox.x, y: seekBox.height / 2 },
     });
     await expect(seekControl(page)).toHaveAttribute("data-pct", "70");
 
