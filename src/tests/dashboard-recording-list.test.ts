@@ -63,6 +63,7 @@ describe("dashboard recording list controller", () => {
                 },
             }),
         ).toEqual({
+            favorites: null,
             sources: null,
             timeline: {
                 all: 24,
@@ -102,6 +103,14 @@ describe("dashboard recording list controller", () => {
                 },
             })?.sources,
         ).toEqual({ "dingtalk-a1": 5, ticnote: 2 });
+    });
+
+    it("adapts favorites totals and treats malformed counts as zero", () => {
+        expect(
+            adaptRecordingListFacets({
+                favorites: { all: 24, tags: 6, transcribed: "x" },
+            })?.favorites,
+        ).toEqual({ all: 24, tags: 6, transcribed: 0 });
     });
 
     it("serializes only the active list dimension and every real query input", () => {
