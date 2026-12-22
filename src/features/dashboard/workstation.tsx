@@ -498,39 +498,41 @@ const SOURCE_DRAWER_FOCUSABLE_SELECTOR =
     'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 const DETAIL_FOCUSABLE_SELECTOR =
     'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
+// Tailwind's `max-[861px]` means "below 861px", which is this query's 860px.
+const MOBILE_DETAIL_MEDIA_QUERY = "(max-width: 860px)";
 const DASHBOARD_WORKSTATION_SHELL_CLASS_NAME =
-    "isolate grid h-screen min-h-[720px] grid-cols-[264px_1fr] [background:var(--dashboard-canvas)] transition-[grid-template-columns] duration-[320ms] ease-[var(--ease-out)] data-[sidebar-collapsed=true]:grid-cols-[56px_1fr] max-[860px]:h-auto max-[860px]:min-h-[100svh] max-[860px]:grid-cols-[minmax(0,1fr)] max-[860px]:overflow-x-clip";
+    "isolate grid h-screen min-h-[720px] grid-cols-[264px_1fr] [background:var(--dashboard-canvas)] transition-[grid-template-columns] duration-[320ms] ease-[var(--ease-out)] data-[sidebar-collapsed=true]:grid-cols-[56px_1fr] max-[861px]:h-auto max-[861px]:min-h-[100svh] max-[861px]:grid-cols-[minmax(0,1fr)] max-[861px]:overflow-x-clip";
 
 const DASHBOARD_MAIN_CLASS_NAME =
-    "flex h-screen min-w-0 flex-col max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border";
+    "flex h-screen min-w-0 flex-col max-[861px]:min-w-0 max-[861px]:max-w-full max-[861px]:box-border";
 const DASHBOARD_WORKSPACE_CLASS_NAME =
-    "grid flex-1 min-h-0 grid-cols-[380px_1fr] gap-4 px-5 pt-4 pb-5 max-[860px]:grid-cols-[minmax(0,1fr)] max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border";
+    "grid flex-1 min-h-0 grid-cols-[380px_1fr] gap-4 px-5 pt-4 pb-5 max-[861px]:grid-cols-[minmax(0,1fr)] max-[861px]:min-w-0 max-[861px]:max-w-full max-[861px]:box-border";
 const DASHBOARD_RECORDING_LIST_CARD_CLASS_NAME =
-    "min-h-0 gap-0 rounded-2xl max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border";
+    "min-h-0 gap-0 rounded-2xl max-[861px]:min-w-0 max-[861px]:max-w-full max-[861px]:box-border";
 const DASHBOARD_DETAIL_PANEL_CLASS_NAME =
-    "flex min-h-0 min-w-0 flex-col gap-4 max-[860px]:hidden max-[860px]:fixed max-[860px]:inset-2 max-[860px]:z-[330] max-[860px]:overflow-y-auto max-[860px]:rounded-lg max-[860px]:bg-background max-[860px]:p-4 max-[860px]:shadow-lg max-[860px]:group-data-[detail-state=open]/dashboard-workstation:flex";
+    "flex min-h-0 min-w-0 flex-col gap-4 max-[861px]:hidden max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-[330] max-[861px]:overflow-y-auto max-[861px]:rounded-lg max-[861px]:bg-background max-[861px]:p-4 max-[861px]:shadow-lg max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex";
 const DASHBOARD_DETAIL_SCRIM_CLASS_NAME =
-    "pointer-events-none fixed inset-0 z-[320] hidden bg-background/60 backdrop-blur-sm max-[860px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[860px]:group-data-[detail-state=open]/dashboard-workstation:block";
+    "pointer-events-none fixed inset-0 z-[320] hidden bg-background/60 backdrop-blur-sm max-[861px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[861px]:group-data-[detail-state=open]/dashboard-workstation:block";
 const DASHBOARD_RECORDING_LIST_CONTENT_CLASS_NAME = "flex min-h-0 flex-col p-0";
 const DASHBOARD_DETAIL_EMPTY_STATE_CLASS_NAME = "min-h-[280px] p-9 md:p-9";
 
 const dashboardDrawerClassNames = {
-    scrim: "pointer-events-none fixed inset-0 z-[300] hidden max-[860px]:block max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:pointer-events-auto",
+    scrim: "pointer-events-none fixed inset-0 z-[300] hidden max-[861px]:block max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:pointer-events-auto",
     activeDot:
         "absolute top-1.5 right-1.5 hidden size-1.5 rounded-full bg-primary group-data-[source-filter-active=true]/dashboard-workstation:inline-block",
 } as const;
 
 const dashboardTopbarClassNames = {
-    topbar: "relative z-[60] flex h-14 flex-none flex-row items-center gap-3.5 border-b border-border bg-background/80 px-5 py-3 supports-[backdrop-filter]:bg-background/60 supports-[backdrop-filter]:backdrop-blur-[28px] supports-[backdrop-filter]:backdrop-saturate-[160%] max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border",
+    topbar: "relative z-[60] flex h-14 flex-none flex-row items-center gap-3.5 border-b border-border bg-background/80 px-5 py-3 supports-[backdrop-filter]:bg-background/60 supports-[backdrop-filter]:backdrop-blur-[28px] supports-[backdrop-filter]:backdrop-saturate-[160%] max-[861px]:min-w-0 max-[861px]:max-w-full max-[861px]:box-border",
     crumbs: "flex items-center gap-2 text-sm font-medium text-muted-foreground",
     crumb: "text-muted-foreground",
-    separator: "text-muted-foreground/60 max-[860px]:hidden",
-    current: "font-semibold text-foreground max-[860px]:hidden",
+    separator: "text-muted-foreground/60 max-[861px]:hidden",
+    current: "font-semibold text-foreground max-[861px]:hidden",
 } as const;
 
 const dashboardSidebarCollapseClassNames = {
     sidebar:
-        "relative flex flex-col rounded-none border border-(--sidebar-glass-border) border-r-(--sidebar-glass-border-end) [background:var(--sidebar-glass)] px-3 pt-4 pb-3 text-sidebar-foreground [box-shadow:var(--sidebar-glass-shadow)] backdrop-blur-(--sidebar-glass-blur) backdrop-saturate-(--sidebar-glass-saturate) group-data-[sidebar-collapsed=true]/dashboard-workstation:px-1.5 group-data-[sidebar-collapsed=true]/dashboard-workstation:pt-4 group-data-[sidebar-collapsed=true]/dashboard-workstation:pb-3 max-[860px]:hidden max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:fixed max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:top-0 max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:bottom-0 max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:left-0 max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:z-[310] max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:flex max-[860px]:group-data-[drawer-state=open]/dashboard-workstation:max-w-[min(320px,calc(100vw-32px))]",
+        "relative flex flex-col rounded-none border border-(--sidebar-glass-border) border-r-(--sidebar-glass-border-end) [background:var(--sidebar-glass)] px-3 pt-4 pb-3 text-sidebar-foreground [box-shadow:var(--sidebar-glass-shadow)] backdrop-blur-(--sidebar-glass-blur) backdrop-saturate-(--sidebar-glass-saturate) group-data-[sidebar-collapsed=true]/dashboard-workstation:px-1.5 group-data-[sidebar-collapsed=true]/dashboard-workstation:pt-4 group-data-[sidebar-collapsed=true]/dashboard-workstation:pb-3 max-[861px]:hidden max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:fixed max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:top-0 max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:bottom-0 max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:left-0 max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:z-[310] max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:flex max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:max-w-[min(320px,calc(100vw-32px))]",
     hidden: "group-data-[sidebar-collapsed=true]/dashboard-workstation:hidden",
     brand: "group-data-[sidebar-collapsed=true]/dashboard-workstation:justify-center group-data-[sidebar-collapsed=true]/dashboard-workstation:px-0 group-data-[sidebar-collapsed=true]/dashboard-workstation:pt-1 group-data-[sidebar-collapsed=true]/dashboard-workstation:pb-4",
     favorite:
@@ -617,9 +619,9 @@ const dashboardButtonClassNames = {
     nav: "h-auto w-full justify-start gap-2.5 rounded-[9px] border border-transparent px-2.5 py-[7px] has-[>svg]:px-2.5 text-left text-[13px] leading-[normal] font-medium text-(--fg-secondary) hover:bg-(--sidebar-item-hover-bg) hover:text-(--fg-primary) focus-visible:border-(--sidebar-item-focus-border) focus-visible:bg-(--sidebar-item-focus-bg) focus-visible:text-(--fg-primary) focus-visible:ring-(--sidebar-item-focus-ring) [&_svg]:size-4 [&_svg]:opacity-85 [&_svg]:[stroke-width:1.7] data-[state=selected]:border-(--sidebar-item-active-border) data-[state=selected]:bg-(--sidebar-item-active-bg) data-[state=selected]:text-(--fg-primary) data-[state=selected]:[box-shadow:var(--sidebar-item-active-shadow)] data-[state=selected]:[&_svg]:opacity-100",
     sync: "rounded-lg text-(--fg-secondary) hover:bg-(--bg-recessed) hover:text-(--fg-primary) [&_svg]:size-4 [&_svg]:[stroke-width:1.8]",
     drawerTrigger:
-        "relative hidden h-[2px] w-[22.5px] px-[11.25px] py-px after:absolute after:-inset-[21px] after:content-[''] max-[860px]:inline-flex",
+        "relative hidden h-[2px] w-[22.5px] px-[11.25px] py-px after:absolute after:-inset-[21px] after:content-[''] max-[861px]:inline-flex",
     sidebarCollapse:
-        "absolute top-[18px] -left-[11px] z-[5] size-[22px] rounded-full border-border bg-sidebar p-0 text-muted-foreground hover:bg-accent hover:text-accent-foreground max-[860px]:hidden",
+        "absolute top-[18px] -left-[11px] z-[5] size-[22px] rounded-full border-border bg-sidebar p-0 text-muted-foreground hover:bg-accent hover:text-accent-foreground max-[861px]:hidden",
     settingsAvatar: "rounded-full text-xs font-semibold",
     listPagination: "text-muted-foreground",
     headerIconButton: "text-muted-foreground",
@@ -1529,9 +1531,9 @@ export function Workstation({
         });
     const lastSpeakerMergeRequestRef =
         useRef<TranscriptionPanelSpeakerMergeRequest | null>(null);
-    const [dismissedCompletedRetxIds, setDismissedCompletedRetxIds] = useState<
-        Set<string>
-    >(() => new Set());
+    const [dismissedRetxIds, setDismissedRetxIds] = useState<Set<string>>(
+        () => new Set(),
+    );
     const [copyingAction, setCopyingAction] =
         useState<DashboardCopyAction>(null);
     const [copyFeedback, setCopyFeedback] =
@@ -1797,7 +1799,15 @@ export function Workstation({
             updateRequestedRecordingId(urlState.recordingId);
             setListPage(urlState.page);
             setDetailOpen(urlState.detailOpen);
-            setSelectedId((currentId) => urlState.recordingId ?? currentId);
+            // Without a recording in the URL the list shows its default
+            // selection; a phone returns to the row it came from.
+            setSelectedId(
+                (currentId) =>
+                    urlState.recordingId ??
+                    (window.matchMedia(MOBILE_DETAIL_MEDIA_QUERY).matches
+                        ? currentId
+                        : ""),
+            );
         };
 
         window.addEventListener("popstate", handlePopState);
@@ -2795,8 +2805,8 @@ export function Workstation({
         }
     }, [playbackDisabled]);
 
-    const completedRetxDismissed = selectedRecording
-        ? dismissedCompletedRetxIds.has(selectedRecording.id)
+    const retxDismissed = selectedRecording
+        ? dismissedRetxIds.has(selectedRecording.id)
         : false;
     const selectedExplicitRetxState = selectedRecording
         ? (retxStates.get(selectedRecording.id) ?? "idle")
@@ -2809,13 +2819,13 @@ export function Workstation({
               : selectedJob
                 ? isActiveTranscriptionJob(selectedJob)
                     ? (getRetxStateFromActiveJob(selectedJob) ?? "running")
-                    : selectedJob.status === "failed"
-                      ? "failed"
-                      : selectedJob.status === "succeeded"
-                        ? completedRetxDismissed
-                            ? "idle"
-                            : "completed"
-                        : "idle"
+                    : retxDismissed
+                      ? "idle"
+                      : selectedJob.status === "failed"
+                        ? "failed"
+                        : selectedJob.status === "succeeded"
+                          ? "completed"
+                          : "idle"
                 : "idle";
     const dashboardRetxTitle =
         dashboardRetxState === "completed"
@@ -3289,6 +3299,13 @@ export function Workstation({
         restoreDismissedActivity(["source-sync-error", "source-sync-success"]);
     }, [lastSyncResult, restoreDismissedActivity]);
     const lastSyncFinishedAt = workerStatus?.lastFinishedAt?.getTime();
+    // A later result can fail again; its item must offer the retry anew.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a new result is the trigger
+    useEffect(() => {
+        setActivitySyncActionState((state) =>
+            state === "done" ? "idle" : state,
+        );
+    }, [lastSyncFinishedAt]);
     // biome-ignore lint/correctness/useExhaustiveDependencies: a finished sync is the trigger
     useEffect(() => {
         restoreDismissedActivity(["source-sync-summary"]);
@@ -4156,7 +4173,7 @@ export function Workstation({
     }, [tagFilterOpen]);
 
     useEffect(() => {
-        const media = window.matchMedia("(max-width: 860px)");
+        const media = window.matchMedia(MOBILE_DETAIL_MEDIA_QUERY);
         const updateDetailViewport = () =>
             setDetailMobileViewport(media.matches);
 
@@ -4485,7 +4502,7 @@ export function Workstation({
             toast.error(t("recordingDetail.retx.noAudio"));
             return;
         }
-        setDismissedCompletedRetxIds((items) => {
+        setDismissedRetxIds((items) => {
             if (!items.has(recordingId)) return items;
             const next = new Set(items);
             next.delete(recordingId);
@@ -4847,7 +4864,7 @@ export function Workstation({
             cancelLabel: t("common.cancel"),
         });
         if (!ok) return;
-        setDismissedCompletedRetxIds((items) => {
+        setDismissedRetxIds((items) => {
             if (!items.has(recordingId)) return items;
             const next = new Set(items);
             next.delete(recordingId);
@@ -6158,7 +6175,7 @@ export function Workstation({
                                         aria-label={t(
                                             "recordingDetail.shell.backToList",
                                         )}
-                                        className="hidden max-[860px]:inline-flex"
+                                        className="hidden max-[861px]:inline-flex"
                                         data-control="dashboard-detail-back"
                                         onClick={() => closeRecordingDetail()}
                                         ref={detailBackRef}
@@ -6843,19 +6860,12 @@ export function Workstation({
                                         onRequest: retranscribe,
                                         onRetry: retranscribe,
                                         onDismiss: () => {
-                                            if (
-                                                dashboardRetxState ===
-                                                    "completed" &&
-                                                selectedRecording
-                                            ) {
-                                                setDismissedCompletedRetxIds(
-                                                    (items) =>
-                                                        new Set(items).add(
-                                                            selectedRecording.id,
-                                                        ),
-                                                );
-                                            }
                                             if (selectedRecording) {
+                                                setDismissedRetxIds((items) =>
+                                                    new Set(items).add(
+                                                        selectedRecording.id,
+                                                    ),
+                                                );
                                                 setRecordingRetxState(
                                                     selectedRecording.id,
                                                     "idle",

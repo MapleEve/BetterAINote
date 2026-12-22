@@ -218,11 +218,11 @@ const RECORDING_DETAIL_SOT_GUARD_SOURCE_FILES = recordingDetailSourceFiles(
 );
 
 const EXPECTED_DASHBOARD_WORKSPACE_CLASS_NAME =
-    "grid flex-1 min-h-0 grid-cols-[380px_1fr] gap-4 px-5 pt-4 pb-5 max-[860px]:grid-cols-[minmax(0,1fr)] max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border";
+    "grid flex-1 min-h-0 grid-cols-[380px_1fr] gap-4 px-5 pt-4 pb-5 max-[861px]:grid-cols-[minmax(0,1fr)] max-[861px]:min-w-0 max-[861px]:max-w-full max-[861px]:box-border";
 const EXPECTED_DASHBOARD_DETAIL_PANEL_CLASS_NAME =
-    "flex min-h-0 min-w-0 flex-col gap-4 max-[860px]:hidden max-[860px]:fixed max-[860px]:inset-2 max-[860px]:z-[330] max-[860px]:overflow-y-auto max-[860px]:rounded-lg max-[860px]:bg-background max-[860px]:p-4 max-[860px]:shadow-lg max-[860px]:group-data-[detail-state=open]/dashboard-workstation:flex";
+    "flex min-h-0 min-w-0 flex-col gap-4 max-[861px]:hidden max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-[330] max-[861px]:overflow-y-auto max-[861px]:rounded-lg max-[861px]:bg-background max-[861px]:p-4 max-[861px]:shadow-lg max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex";
 const EXPECTED_DASHBOARD_DETAIL_SCRIM_CLASS_NAME =
-    "pointer-events-none fixed inset-0 z-[320] hidden bg-background/60 backdrop-blur-sm max-[860px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[860px]:group-data-[detail-state=open]/dashboard-workstation:block";
+    "pointer-events-none fixed inset-0 z-[320] hidden bg-background/60 backdrop-blur-sm max-[861px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[861px]:group-data-[detail-state=open]/dashboard-workstation:block";
 const EXPECTED_RECORDING_WORKSTATION_WORKSPACE_CLASS_NAME =
     "grid flex-1 min-h-0 grid-cols-[380px_1fr] gap-4 px-5 pt-4 pb-5 max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border max-[860px]:grid-cols-[minmax(0,1fr)]";
 const EXPECTED_DETAIL_PANEL_CLASS_NAME = "flex min-h-0 min-w-0 flex-col gap-4";
@@ -278,9 +278,9 @@ const DASHBOARD_MAIN_REQUIRED_CLASS_TOKENS = [
     "h-screen",
     "min-w-0",
     "flex-col",
-    "max-[860px]:min-w-0",
-    "max-[860px]:max-w-full",
-    "max-[860px]:box-border",
+    "max-[861px]:min-w-0",
+    "max-[861px]:max-w-full",
+    "max-[861px]:box-border",
 ] as const;
 const DASHBOARD_TOPBAR_REQUIRED_CLASS_TOKENS = [
     "relative",
@@ -297,9 +297,9 @@ const DASHBOARD_TOPBAR_REQUIRED_CLASS_TOKENS = [
     "px-5",
     "py-3",
     "supports-[backdrop-filter]:bg-background/60",
-    "max-[860px]:min-w-0",
-    "max-[860px]:max-w-full",
-    "max-[860px]:box-border",
+    "max-[861px]:min-w-0",
+    "max-[861px]:max-w-full",
+    "max-[861px]:box-border",
 ] as const;
 const RECORDING_WORKSTATION_TOPBAR_REQUIRED_CLASS_TOKENS = [
     "relative",
@@ -799,11 +799,11 @@ const DASHBOARD_TOPBAR_OWNER_CLASS_INITIALIZERS = [
     },
     {
         property: "separator",
-        expected: "text-muted-foreground/60 max-[860px]:hidden",
+        expected: "text-muted-foreground/60 max-[861px]:hidden",
     },
     {
         property: "current",
-        expected: "font-semibold text-foreground max-[860px]:hidden",
+        expected: "font-semibold text-foreground max-[861px]:hidden",
     },
 ] as const;
 
@@ -1695,7 +1695,7 @@ describe("recording detail copy and title action UI regressions", () => {
         );
         expect(dashboardWorkspaceClassName).toContain("grid-cols-[380px_1fr]");
         expect(dashboardWorkspaceClassName).toContain(
-            "max-[860px]:grid-cols-[minmax(0,1fr)]",
+            "max-[861px]:grid-cols-[minmax(0,1fr)]",
         );
         expect(dashboardWorkspaceClassName).not.toMatch(/1439px|1024px/);
         const dashboardDetailPanelClassName = expectExactStringConstInitializer(
@@ -1709,23 +1709,23 @@ describe("recording detail copy and title action UI regressions", () => {
             EXPECTED_DASHBOARD_DETAIL_SCRIM_CLASS_NAME,
         );
         expect(dashboardDetailPanelClassName).toContain(
-            "max-[860px]:hidden max-[860px]:fixed max-[860px]:inset-2",
+            "max-[861px]:hidden max-[861px]:fixed max-[861px]:inset-2",
         );
         expect(dashboardDetailPanelClassName).toContain(
-            "max-[860px]:group-data-[detail-state=open]/dashboard-workstation:flex",
+            "max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex",
         );
         expect(dashboardDetailPanelClassName).not.toMatch(/1439px|1024px/);
         expect(dashboardDetailScrimClassName).toContain(
-            "max-[860px]:group-data-[detail-state=open]/dashboard-workstation:block",
+            "max-[861px]:group-data-[detail-state=open]/dashboard-workstation:block",
         );
         expect(dashboardWorkstation).not.toContain(
             'data-control="dashboard-detail-close"',
         );
         expect(dashboardWorkstation).toContain(
-            'className="hidden max-[860px]:inline-flex"',
+            'className="hidden max-[861px]:inline-flex"',
         );
         expect(dashboardWorkstation).toContain(
-            'window.matchMedia("(max-width: 860px)")',
+            "window.matchMedia(MOBILE_DETAIL_MEDIA_QUERY)",
         );
         expect(dashboardWorkstation).not.toContain("max-[1023px]");
         expect(dashboardWorkstation).not.toContain("max-width: 1022px");
