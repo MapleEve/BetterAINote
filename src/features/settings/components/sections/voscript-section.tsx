@@ -230,9 +230,12 @@ function VoScriptSettingsForm({
         setConnectionDraft((current) => ({ ...current, ...changes }));
         setConnectionTest({ status: "idle" });
         setBaseUrlError(undefined);
+        connectionSave.clearSaveError();
     };
-    const editParams = (changes: ParamsDraft) =>
+    const editParams = (changes: ParamsDraft) => {
         setParamsDraft((current) => ({ ...current, ...changes }));
+        paramsSave.clearSaveError();
+    };
 
     const getBaseUrlError = (required: boolean) => {
         const value = baseUrl.trim();

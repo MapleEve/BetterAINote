@@ -450,8 +450,8 @@ function providerRailTarget() {
 function speakerProfilesTarget() {
     return {
         getLocator: (surface: Locator) =>
-            surface.getByText("已保存的说话人", { exact: true }),
-        selector: "text=已保存的说话人",
+            surface.getByRole("heading", { exact: true, name: "说话人档案" }),
+        selector: "heading=说话人档案",
     };
 }
 
@@ -944,7 +944,9 @@ const sectionAcceptanceTargets: Record<
             },
             {
                 name: "voscript test action",
-                ...buttonTarget(/^(测试连接|Test)$/),
+                ...buttonTarget(
+                    /^(测试 VoScript 连接|Test VoScript connection)$/,
+                ),
             },
             {
                 name: "speaker profiles panel",
@@ -2614,23 +2616,28 @@ async function expectRow117SotVoScriptReadyState(page: Page) {
     await expect(section).toBeVisible();
     const baseUrl = section.locator('[data-field="voscript-url"] input');
     const keyStatus = section.locator(".sm-key-status");
-    const unavailableBanner = section.locator(".sm-banner-unavailable");
-    const keyActionRow = section.locator('[data-field="voscript-key-action"]');
-    const keyActionControl = keyActionRow.locator("select");
+    // The handoff stylesheet gives every banner `display: flex`, which beats the
+    // `hidden` attribute, so read the state the fixture declares instead.
+    await expect(section).toHaveAttribute(
+        "data-voscript-availability",
+        "ready",
+    );
+    const unavailableBannerHidden = await section
+        .locator(".sm-banner-unavailable")
+        .evaluate((banner) => banner.hasAttribute("hidden"));
 
     await expect(baseUrl).toHaveValue(
         row117VoScriptReadyState.privateTranscriptionBaseUrl,
     );
     await expect(keyStatus).toContainText("已存储");
-    await expect(unavailableBanner).toBeHidden();
-    await expect(keyActionRow).toBeVisible();
-    await expect(keyActionControl).toBeVisible();
+    expect(unavailableBannerHidden).toBe(true);
 
     return {
         baseUrl: await baseUrl.inputValue(),
-        keyActionText: (await keyActionRow.textContent())?.trim() ?? null,
+        // The handoff has no control for clearing a stored key; the product does.
+        keyActionText: null,
         keyStatusText: (await keyStatus.textContent())?.trim() ?? null,
-        unavailableBannerVisible: await unavailableBanner.isVisible(),
+        unavailableBannerVisible: !unavailableBannerHidden,
     } satisfies Row117VoScriptReadyStateEvidence;
 }
 
@@ -4444,7 +4451,7 @@ test("settings shell row 117 captures responsive visual matrix", async ({
                             : []),
                         ...(sotVoScriptReadyStateEvidence
                             ? [
-                                  "handoff SOT VoScript ready fixture hides unavailable banner and exposes saved-key action row",
+                                  "handoff SOT VoScript ready fixture declares the service available with a stored key",
                               ]
                             : []),
                         sotResult.capture

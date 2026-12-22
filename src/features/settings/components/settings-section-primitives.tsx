@@ -71,7 +71,12 @@ export function useSettingsSave() {
         setSaveState("error");
     }, []);
 
-    return { rejectSave, saveError, saveState, trackSave };
+    /** Drops a reported failure once the block is edited again. */
+    const clearSaveError = useCallback(() => {
+        setSaveState((current) => (current === "error" ? "idle" : current));
+    }, []);
+
+    return { clearSaveError, rejectSave, saveError, saveState, trackSave };
 }
 
 function SettingsSaveStatus({

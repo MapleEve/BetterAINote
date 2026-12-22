@@ -50,7 +50,8 @@ const RETRY_LABEL = /^(Retry|重试)$/;
 const RETRY_SPEAKER_UPDATE_LABEL =
     /^(Retry speaker profile update|重试说话人档案更新)$/;
 const SAVE_LABEL = /^(Save|保存)$/;
-const DELETE_LABEL = /^(Delete|删除)$/;
+const RENAME_LABEL = /^(Rename speaker|重命名说话人) /;
+const DELETE_LABEL = /^(Delete speaker|删除说话人) /;
 const CONFIRM_ACTION_LABEL = /^(Confirm action|确认操作)$/;
 const CONFIRM_LABEL = /^(Confirm|确认)$/;
 const COMMITTED_FOLLOWUP_ALERT =
@@ -248,11 +249,9 @@ function savedSpeakersList(page: Page) {
 }
 
 function speakerProfileRow(page: Page, name: string) {
-    return savedSpeakersList(page).getByRole("listitem").filter({
-        has: page.getByLabel(
-            new RegExp(`^(Speaker profile name: |说话人名称：)${name}$`),
-        ),
-    });
+    return savedSpeakersList(page)
+        .getByRole("listitem")
+        .filter({ has: page.getByText(name, { exact: true }) });
 }
 
 function speakerSettings(page: Page) {
@@ -260,7 +259,7 @@ function speakerSettings(page: Page) {
 }
 
 function speakerProfileNameInput(page: Page, name: string) {
-    return speakerProfileRow(page, name).getByLabel(
+    return savedSpeakersList(page).getByLabel(
         new RegExp(`^(Speaker profile name: |说话人名称：)${name}$`),
     );
 }
@@ -444,7 +443,7 @@ test("speaker profile follow-up retry is idempotent across create, update, and d
 
         const panel = speakerSettings(page);
         const getFailureAlert = panel.getByRole("alert").filter({
-            hasText: "Failed to fetch speaker profiles",
+            hasText: /未能读取说话人档案|Speaker profiles could not be read/,
         });
         const getRetry = getFailureAlert.getByRole("button", {
             name: RETRY_LABEL,
@@ -562,9 +561,11 @@ test("speaker profile follow-up retry is idempotent across create, update, and d
             { action: "upsert" },
         ]);
 
-        const originalRow = speakerProfileRow(page, originalName);
+        await speakerProfileRow(page, originalName)
+            .getByRole("button", { name: RENAME_LABEL })
+            .click();
         const profileName = speakerProfileNameInput(page, originalName);
-        await expect(profileName).toBeVisible();
+        await expect(profileName).toBeFocused();
 
         removeSearchIndexFailure = await installSearchIndexFailure();
         await profileName.fill(updatedName);
@@ -574,7 +575,7 @@ test("speaker profile follow-up retry is idempotent across create, update, and d
             `${SPEAKER_PROFILES_ENDPOINT}/${profileId}`,
             503,
         );
-        await speakerProfileRow(page, updatedName)
+        await savedSpeakersList(page)
             .getByRole("button", { name: SAVE_LABEL, exact: true })
             .click();
         const updateResponse = await updateFailure;
@@ -613,7 +614,7 @@ test("speaker profile follow-up retry is idempotent across create, update, and d
         const updatedRow = speakerProfileRow(page, updatedName);
         removeSearchIndexFailure = await installSearchIndexFailure();
         await updatedRow
-            .getByRole("button", { name: DELETE_LABEL, exact: true })
+            .getByRole("button", { name: DELETE_LABEL })
             .click();
         const confirmDialog = page.getByRole("dialog", {
             name: CONFIRM_ACTION_LABEL,
