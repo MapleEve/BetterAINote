@@ -16,6 +16,7 @@ import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogFooter,
@@ -50,23 +51,7 @@ type SlotProps<T> = T & DataAttributes;
 
 export interface ConfirmDialogSlotProps {
     content?: SlotProps<
-        Omit<
-            ComponentPropsWithoutRef<typeof DialogContent>,
-            | "children"
-            | "overlayProps"
-            | "portalWrapperProps"
-            | "showCloseButton"
-        >
-    >;
-    overlay?: SlotProps<
-        NonNullable<
-            ComponentPropsWithoutRef<typeof DialogContent>["overlayProps"]
-        >
-    >;
-    portalWrapper?: SlotProps<
-        NonNullable<
-            ComponentPropsWithoutRef<typeof DialogContent>["portalWrapperProps"]
-        >
+        Omit<ComponentPropsWithoutRef<typeof DialogContent>, "children">
     >;
     header?: SlotProps<ComponentPropsWithoutRef<typeof DialogHeader>>;
     title?: SlotProps<ComponentPropsWithoutRef<typeof DialogTitle>>;
@@ -84,8 +69,6 @@ export interface ConfirmDialogSlotProps {
 const ConfirmDialogContext = createContext<{
     confirm: (options: ConfirmDialogOptions) => Promise<boolean>;
 } | null>(null);
-
-const CONFIRM_DIALOG_CONTENT_CLASS = "sm:max-w-[460px]";
 
 const CONFIRM_DIALOG_RETRANSCRIBE_CONTENT_CLASS =
     "my-3 block overflow-hidden border-(--line-hairline) bg-(--bg-elevated) p-0 [box-shadow:var(--shadow-md)]! dark:border-(--glass-border) dark:bg-[color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] dark:[box-shadow:0_22px_56px_rgb(0_0_0_/_0.5)]!";
@@ -116,8 +99,6 @@ const CONFIRM_DIALOG_RETRANSCRIBE_CANCEL_BUTTON_CLASS =
 
 const CONFIRM_DIALOG_RETRANSCRIBE_CONFIRM_BUTTON_CLASS =
     "border [border-color:var(--button-destructive-border)]! [background:var(--button-destructive-bg)]! [color:var(--button-destructive-fg)]! [box-shadow:var(--button-destructive-shadow)]!";
-
-const CONFIRM_DIALOG_HEADER_CLASS = "text-left";
 
 const CONFIRM_DIALOG_BODY_CLASS = "flex flex-col gap-3";
 
@@ -208,8 +189,6 @@ export function ConfirmDialogProvider({
     const value = useMemo(() => ({ confirm }), [confirm]);
     const confirmButtonVariant = state?.confirmVariant ?? "danger";
     const contentSlotProps = slotProps?.content;
-    const overlaySlotProps = slotProps?.overlay;
-    const portalWrapperSlotProps = slotProps?.portalWrapper;
     const headerSlotProps = slotProps?.header;
     const titleSlotProps = {
         ...slotProps?.title,
@@ -268,21 +247,15 @@ export function ConfirmDialogProvider({
             >
                 <DialogContent
                     {...contentSlotProps}
-                    overlayProps={overlaySlotProps}
-                    portalWrapperProps={portalWrapperSlotProps}
                     className={cn(
-                        CONFIRM_DIALOG_CONTENT_CLASS,
                         state?.surface === "recording-retranscribe" &&
                             CONFIRM_DIALOG_RETRANSCRIBE_CONTENT_CLASS,
                         contentSlotProps?.className,
                     )}
-                    showCloseButton={false}
                 >
                     <DialogHeader
                         {...headerSlotProps}
                         className={cn(
-                            "gap-2 text-left",
-                            CONFIRM_DIALOG_HEADER_CLASS,
                             state?.surface === "recording-retranscribe" &&
                                 CONFIRM_DIALOG_RETRANSCRIBE_HEADER_CLASS,
                             headerSlotProps?.className,
@@ -295,10 +268,12 @@ export function ConfirmDialogProvider({
                             {state?.title}
                         </DialogTitle>
                     </DialogHeader>
-                    <div
+                    <DialogBody
                         {...bodySlotProps}
                         className={cn(
                             CONFIRM_DIALOG_BODY_CLASS,
+                            state?.surface === "recording-retranscribe" &&
+                                "p-0",
                             bodySlotProps?.className,
                         )}
                     >
@@ -368,20 +343,18 @@ export function ConfirmDialogProvider({
                                         "recording-retranscribe" &&
                                         "mx-5 w-auto",
                                 )}
-                                density="comfortable"
                                 layout="inline"
-                                variant="destructiveSoft"
+                                variant="destructive"
                             >
                                 <AlertTitle className="min-h-0 flex-1 line-clamp-none">
                                     {failure}
                                 </AlertTitle>
                             </Alert>
                         ) : null}
-                    </div>
+                    </DialogBody>
                     <DialogFooter
                         {...footerSlotProps}
                         className={cn(
-                            "gap-2 sm:justify-end",
                             state?.surface === "recording-retranscribe" &&
                                 CONFIRM_DIALOG_RETRANSCRIBE_FOOTER_CLASS,
                             footerSlotProps?.className,

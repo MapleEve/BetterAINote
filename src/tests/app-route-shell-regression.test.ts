@@ -59,11 +59,8 @@ describe("app route shell", () => {
     it("keeps the real-browser shell coverage isolated and free of request interception", () => {
         const e2e = readSource("../e2e/app-route-shell-navigation.spec.ts");
 
-        expect(e2e).toContain('page.on("request", onRequest)');
-        expect(e2e).toContain('events.push("theme click")');
-        expect(e2e).toContain("await writePersistedTheme(page, originalTheme)");
-        expect(e2e).toContain('sheet.locator(":focus")');
-        expect(e2e).toContain('page.keyboard.press("Tab")');
+        expect(e2e).toContain('page.goto("/onboarding"');
+        expect(e2e).toContain('[data-control="app-route-shell"]');
         expect(e2e).not.toMatch(
             /\.route\(|\.fulfill\(|addInitScript|page\.evaluate|\.skip\(|\.only\(|force:\s*true/,
         );

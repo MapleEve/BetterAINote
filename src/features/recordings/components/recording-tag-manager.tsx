@@ -504,10 +504,10 @@ export function RecordingTagManagerPanel({
             density="compact"
             layout="inline"
             role="alert"
-            variant="statusError"
+            variant="destructive"
         >
             <CircleAlert aria-hidden="true" className="size-3.5!" />
-            <AlertDescription className="min-w-0 flex-1" density="compact">
+            <AlertDescription className="min-w-0 flex-1">
                 <span className="min-w-0 flex-1">{visibleError}</span>
                 {retryAction ? (
                     <Button
@@ -849,19 +849,12 @@ export function RecordingTagManagerPanel({
             0;
         return (
             <>
-                <Alert
-                    density="comfortable"
-                    layout="inline"
-                    variant="destructiveSoftNeutral"
-                >
+                <Alert layout="inline" variant="destructive">
                     <CircleAlert
                         aria-hidden="true"
                         className="size-3.5! shrink-0 text-destructive"
                     />
-                    <AlertDescription
-                        className="flex-1 text-[12.5px] text-foreground!"
-                        density="comfortable"
-                    >
+                    <AlertDescription className="flex-1 text-[12.5px] text-foreground!">
                         <strong>{tag.name}</strong>{" "}
                         {t("recordingTagManager.deleteDescription", { count })}
                     </AlertDescription>

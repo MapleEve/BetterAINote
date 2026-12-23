@@ -81,7 +81,7 @@ describe("DataSourceFieldControl semantic regression", () => {
             'aria-describedby="source-field-control-description"',
         );
         expect(html).toContain('value="••••••"');
-        expect(html).toContain("tracking-[0.15em]");
+        expect(html).toMatch(/<input[^>]*class="[^"]*masked/);
         expect(html).toMatch(
             /<input[^>]*id="source-field-control"[^>]*readonly[^>]*>/i,
         );
@@ -102,7 +102,7 @@ describe("DataSourceFieldControl semantic regression", () => {
         );
 
         expect(html).toMatch(
-            /<input(?=[^>]*type="password")(?=[^>]*id="source-field-control")[^>]*>/,
+            /<input(?=[^>]*id="source-field-control")(?=[^>]*type="password")/,
         );
         expect(html).not.toContain("<textarea");
         expect(html).toContain('value="secret value"');
@@ -160,11 +160,10 @@ describe("DataSourceFieldControl semantic regression", () => {
         );
     });
 
-    it("keeps disabled state and description linkage across onboarding controls", () => {
+    it("keeps disabled state and description linkage on a switch", () => {
         const html = renderToStaticMarkup(
             renderControl(field({ kind: "switch", value: true }), {
                 disabled: true,
-                variant: "onboarding",
             }),
         );
 

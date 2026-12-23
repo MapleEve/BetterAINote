@@ -47,6 +47,14 @@
         width: 14px;
         height: 14px;
     }
+    .dialog {
+        width: 30px;
+        height: 30px;
+        color: var(--fg-tertiary);
+    }
+    .dialog svg {
+        stroke-width: 2;
+    }
     .titlebar {
         width: 24px;
         height: 24px;

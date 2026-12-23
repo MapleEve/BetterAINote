@@ -24,15 +24,10 @@ import { SourceReportPanel } from "@/features/recordings/components/source-repor
 import { TranscriptionSection } from "@/features/recordings/components/transcription-section";
 import { TranscriptOutputSkeleton } from "@/features/recordings/components/transcription-skeletons";
 import { RecordingWorkstation } from "@/features/recordings/workstation";
-import { SettingFieldControl } from "@/features/settings/components/setting-field-control";
 import { SettingsContent } from "@/features/settings/components/settings-content";
 import { SettingsDialog } from "@/features/settings/components/settings-dialog";
 import { SettingsPageContent } from "@/features/settings/components/settings-page-content";
-import {
-    SettingsCardSkeleton,
-    SettingsListSkeleton,
-    SettingsSectionSkeleton,
-} from "@/features/settings/components/settings-skeletons";
+import { SettingsSectionSkeleton } from "@/features/settings/components/settings-section-skeleton";
 import type { RecordingTag } from "@/lib/recording-tags";
 import type { Recording } from "@/types/recording";
 
@@ -196,11 +191,10 @@ describe("React surface SSR coverage", () => {
                     value: "one",
                     onValueChange: vi.fn(),
                 }),
-                React.createElement(SettingsCardSkeleton, { fields: 2 }),
-                React.createElement(SettingsListSkeleton, { rows: 2 }),
+
                 React.createElement(SettingsSectionSkeleton, {
-                    cards: 2,
-                    fieldsPerCard: 2,
+                    rows: 2,
+                    sections: 2,
                 }),
             ),
         );
@@ -224,22 +218,18 @@ describe("React surface SSR coverage", () => {
         );
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain("<output");
-        expect(html).toContain('aria-label="正在加载设置"');
         expect(html).toContain('aria-live="polite"');
         expect(html).not.toContain('role="status"');
         expect(html).toContain("正在加载设置");
-        expect(html).toContain('data-slot="spinner"');
         const englishHtml = render(
             React.createElement(SettingsSectionSkeleton),
             "en",
         );
         expect(englishHtml).toContain('aria-busy="true"');
         expect(englishHtml).toContain("<output");
-        expect(englishHtml).toContain('aria-label="Loading settings"');
         expect(englishHtml).toContain('aria-live="polite"');
         expect(englishHtml).not.toContain('role="status"');
         expect(englishHtml).toContain("Loading settings");
-        expect(englishHtml).toContain('data-slot="spinner"');
         expect(html).not.toContain("card-content");
         expect(html).not.toContain("uikit-");
     });
@@ -308,9 +298,7 @@ describe("React surface SSR coverage", () => {
         expect(html).toContain("数据源");
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain("<output");
-        expect(html).toContain('aria-label="正在加载设置"');
         expect(html).toContain('aria-live="polite"');
-        expect(html).not.toContain('role="status"');
         expect(html).toContain("正在加载设置");
 
         expect(dataSourcesHtml).toContain('aria-busy="true"');
@@ -318,7 +306,9 @@ describe("React surface SSR coverage", () => {
         expect(dataSourcesHtml).toMatch(
             /<section(?=[^>]*id="data-source-provider-detail")(?=[^>]*aria-busy="false")/,
         );
-        expect(dataSourcesHtml.match(/data-slot="empty"/g)).toHaveLength(1);
+        expect(dataSourcesHtml.match(/data-slot="empty-state"/g)).toHaveLength(
+            1,
+        );
         expect(dataSourcesHtml).toContain("正在读取来源");
         expect(dataSourcesHtml).toContain('aria-live="polite"');
         expect(dataSourcesHtml).not.toContain(`${["data", "sot"].join("-")}-`);
@@ -583,34 +573,34 @@ describe("React surface SSR coverage", () => {
             React.createElement(
                 "section",
                 null,
-                React.createElement(SettingFieldControl, {
+                React.createElement(DataSourceFieldControl, {
                     field: {
                         id: "settings-login-material",
+                        key: "loginMaterial",
+                        target: "secret",
                         kind: "textarea",
                         label: "登录信息",
                         value: "",
-                        sensitive: true,
                         rows: 3,
                     },
                     fieldId: "settings-login-material",
                     onValueChange: vi.fn(),
-                    variant: "settings",
                 }),
-                React.createElement(SettingFieldControl, {
+                React.createElement(DataSourceFieldControl, {
                     disabled: true,
                     field: {
                         id: "settings-visible-note",
+                        key: "note",
+                        target: "config",
                         kind: "textarea",
                         label: "设置备注",
                         description: "用于记录此设备的设置说明。",
                         value: "只读备注",
-                        masked: true,
                         readOnly: true,
                         rows: 3,
                     },
                     fieldId: "settings-visible-note",
                     onValueChange: vi.fn(),
-                    variant: "settings",
                 }),
                 React.createElement(DataSourceFieldControl, {
                     field: {
@@ -625,7 +615,6 @@ describe("React surface SSR coverage", () => {
                     },
                     fieldId: "field-notes",
                     onValueChange: vi.fn(),
-                    variant: "settings",
                 }),
                 React.createElement(DataSourceFieldControl, {
                     field: {
@@ -641,7 +630,6 @@ describe("React surface SSR coverage", () => {
                     },
                     fieldId: "field-web-cookie",
                     onValueChange: vi.fn(),
-                    variant: "settings",
                 }),
                 React.createElement(DataSourceFieldControl, {
                     field: {
@@ -655,7 +643,6 @@ describe("React surface SSR coverage", () => {
                     },
                     fieldId: "field-api-token",
                     onValueChange: vi.fn(),
-                    variant: "settings",
                 }),
                 React.createElement(DataSourceFieldControl, {
                     field: {
@@ -669,7 +656,6 @@ describe("React surface SSR coverage", () => {
                     },
                     fieldId: "field-device-secret",
                     onValueChange: vi.fn(),
-                    variant: "settings",
                 }),
             ),
         );
@@ -686,7 +672,6 @@ describe("React surface SSR coverage", () => {
             html.match(
                 /<textarea(?=[^>]*id="settings-visible-note")[^>]*>/,
             )?.[0] ?? "";
-        expect(settingsTextarea).toContain("tracking-widest");
         expect(settingsTextarea).not.toContain("data-mask");
         expect(settingsTextarea).not.toContain("data-privacy-boundary");
         expect(settingsTextarea).toMatch(/\sdisabled(?:=|(?=\s|>))/i);

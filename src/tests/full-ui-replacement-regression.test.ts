@@ -887,18 +887,15 @@ describe("full UI replacement regression coverage", () => {
         expectNoTestOnlyContract(html);
     });
 
-    it("keeps onboarding on shadcn semantics", () => {
+    it("keeps onboarding on one card with named steps", () => {
         const html = renderToStaticMarkup(React.createElement(OnboardingForm));
 
         expect(html).toContain("<main");
-        expect(html).toContain('aria-labelledby="onboarding-title"');
+        expect(html).toContain('aria-labelledby="onboarding-step-title"');
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain('aria-label="上手步骤"');
         expect(html).toContain('aria-current="step"');
-        expect(html).toContain("<fieldset");
-        expect(html).toContain('aria-label="来源选项"');
-        expect(html).toContain("Plaud");
-        expect(html).toContain("TicNote");
+        expect(html).toContain("正在读取现有配置");
         expectNoTestOnlyContract(html);
         expectProductFilesToExclude(
             ["features/onboarding/components/onboarding-form.tsx"],

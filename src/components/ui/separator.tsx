@@ -1,15 +1,16 @@
 import type * as React from "react";
 
 import { cn } from "@/lib/utils";
+import styles from "./separator.module.css";
 
-function Separator({
+export function Separator({
     className,
-    orientation = "horizontal",
     decorative = true,
+    orientation = "horizontal",
     ...props
 }: React.ComponentProps<"div"> & {
-    orientation?: "horizontal" | "vertical";
     decorative?: boolean;
+    orientation?: "horizontal" | "vertical";
 }) {
     return (
         <div
@@ -17,13 +18,8 @@ function Separator({
             role={decorative ? "none" : "separator"}
             aria-hidden={decorative ? true : undefined}
             data-orientation={orientation}
-            className={cn(
-                "shrink-0 bg-border data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-px",
-                className,
-            )}
+            className={cn(styles.separator, className)}
             {...props}
         />
     );
 }
-
-export { Separator };

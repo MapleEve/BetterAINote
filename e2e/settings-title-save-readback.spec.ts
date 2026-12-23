@@ -82,7 +82,7 @@ test("title generation save persists a visible setting through API readback and 
             name: /^(基于逐字稿自动重命名|Automatically rename from transcripts)$/,
         });
         const saveButton = section.getByRole("button", {
-            name: /^(保存|保存中|已保存|Save|Saving|Saved)$/,
+            name: /^(保存|Save)$/,
         });
 
         await expect(section).toHaveAttribute("aria-busy", "false");
@@ -116,10 +116,9 @@ test("title generation save persists a visible setting through API readback and 
         expect(response.request().postDataJSON()).toMatchObject({
             autoGenerateTitle: savedAutoGenerateTitle,
         });
-        await expect(saveButton).toHaveAccessibleName(/^(已保存|Saved)$/);
-        await expect(saveButton).toHaveAccessibleName(/^(保存|Save)$/, {
-            timeout: 4_000,
-        });
+        const status = section.locator('[data-slot="save-status"]');
+        await expect(status).toHaveText(/^(已保存|Saved)$/);
+        await expect(status).toHaveCount(0, { timeout: 4_000 });
 
         const readback = await readTitleGenerationSettings(page);
         expect(readback.autoGenerateTitle).toBe(savedAutoGenerateTitle);

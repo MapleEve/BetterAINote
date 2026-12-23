@@ -248,7 +248,7 @@ export function LoginForm({
                                         }
                                         variant={
                                             formState.kind === "error"
-                                                ? "statusError"
+                                                ? "destructive"
                                                 : "default"
                                         }
                                     >

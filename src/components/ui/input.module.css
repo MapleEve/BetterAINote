@@ -23,6 +23,9 @@
         border-radius: 8px;
         font: 600 16px / 1.35 var(--font-display);
     }
+    .masked {
+        letter-spacing: 0.15em;
+    }
     .input:is(:focus, [data-pin="focus"]) {
         border-color: color-mix(in srgb, var(--accent) 60%, transparent);
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);

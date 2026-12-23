@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { SourceProvider } from "@/lib/data-sources/catalog";
+import {
+    DATA_SOURCE_CATALOG,
+    type SourceProvider,
+} from "@/lib/data-sources/catalog";
 
 const locale = vi.hoisted(() => ({ language: "zh-CN" as "zh-CN" | "en" }));
 
@@ -50,16 +52,29 @@ vi.mock("@/lib/platform/browser-router", () => ({
     useBrowserRouteController: () => ({}),
 }));
 
-type OnboardingModule =
-    typeof import("@/features/onboarding/components/onboarding-form");
-let OnboardingForm: OnboardingModule["OnboardingForm"];
-let TranscriptionStep: OnboardingModule["TranscriptionStep"];
-let SpeakersStep: OnboardingModule["SpeakersStep"];
-let FinishStep: OnboardingModule["FinishStep"];
+type FinishStepProps = React.ComponentProps<
+    typeof import("@/features/onboarding/components/finish-step")["FinishStep"]
+>;
+let OnboardingForm: typeof import("@/features/onboarding/components/onboarding-form")["OnboardingForm"];
+let SourceStep: typeof import("@/features/onboarding/components/source-step")["SourceStep"];
+let TranscriptionStep: typeof import("@/features/onboarding/components/transcription-step")["TranscriptionStep"];
+let SpeakersStep: typeof import("@/features/onboarding/components/speakers-step")["SpeakersStep"];
+let FinishStep: typeof import("@/features/onboarding/components/finish-step")["FinishStep"];
 
 beforeAll(async () => {
-    ({ OnboardingForm, TranscriptionStep, SpeakersStep, FinishStep } =
-        await import("@/features/onboarding/components/onboarding-form"));
+    [
+        { OnboardingForm },
+        { SourceStep },
+        { TranscriptionStep },
+        { SpeakersStep },
+        { FinishStep },
+    ] = await Promise.all([
+        import("@/features/onboarding/components/onboarding-form"),
+        import("@/features/onboarding/components/source-step"),
+        import("@/features/onboarding/components/transcription-step"),
+        import("@/features/onboarding/components/speakers-step"),
+        import("@/features/onboarding/components/finish-step"),
+    ]);
 });
 
 afterEach(() => {
@@ -67,6 +82,36 @@ afterEach(() => {
 });
 
 const noop = () => {};
+const text = (html: string) => html.replaceAll("<!-- -->", "");
+
+function renderSourceStep(isSaving = false) {
+    return renderToStaticMarkup(
+        React.createElement(SourceStep, {
+            connectedProviders: ["ticnote"],
+            currentDraft: {
+                authMode: "bearer",
+                baseUrl: "https://example.invalid",
+                config: {},
+                secrets: {},
+            },
+            currentProviderCatalog: DATA_SOURCE_CATALOG.plaud,
+            isConnecting: false,
+            isSaving,
+            onNext: noop,
+            provider: "plaud",
+            providerFields: [],
+            providerOptions: [
+                { label: "Plaud", provider: "plaud" },
+                { label: "TicNote", provider: "ticnote" },
+            ],
+            selectProvider: noop,
+            setAuthMode: noop,
+            setBaseUrl: noop,
+            updateField: noop,
+            usesCustomServerSelector: true,
+        }),
+    );
+}
 
 function renderTranscriptionStep(connectedProviders: SourceProvider[]) {
     return renderToStaticMarkup(
@@ -101,9 +146,7 @@ function renderSpeakersStep(
     );
 }
 
-function renderFinishStep(
-    props: Partial<React.ComponentProps<OnboardingModule["FinishStep"]>> = {},
-) {
+function renderFinishStep(props: Partial<FinishStepProps> = {}) {
     return renderToStaticMarkup(
         React.createElement(FinishStep, {
             connectedSource: null,
@@ -127,25 +170,37 @@ describe("onboarding runtime render", () => {
         const html = renderToStaticMarkup(React.createElement(OnboardingForm));
 
         expect(html).toContain("<main");
-        expect(html).toContain('aria-labelledby="onboarding-title"');
+        expect(html).toContain('aria-labelledby="onboarding-step-title"');
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain('aria-label="上手步骤"');
         expect(html).toContain('aria-current="step"');
-        expect(html).toContain("第 1 步 · 连接来源");
+        expect(html).toContain('aria-label="第 1 步 · 连接来源"');
         expect(html).toContain("正在读取现有配置");
-        expect(html).toContain("<fieldset");
-        expect(html).toContain('aria-label="来源选项"');
-        expect(html).toContain('aria-pressed="true"');
         // Loading the saved setup is not the same as connecting a source.
         expect(html).not.toContain("连接中...");
+    });
+
+    it("lists every source beside the fields of the chosen one", () => {
+        const html = renderSourceStep();
+
+        expect(html).toContain('aria-label="来源选项"');
+        expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
+        expect(html.match(/aria-checked="false"/g)).toHaveLength(1);
+        expect(text(html)).toContain("Plaud · 未连接");
+        expect(text(html)).toContain("TicNote · 已连接");
         expect(html).toContain("下一步");
+        // Choosing a source to connect is the point, so none is locked.
+        expect(html).not.toContain('disabled=""');
+        expect(renderSourceStep(true)).toMatch(
+            /<button(?=[^>]*data-slot="option-row")(?=[^>]*disabled="")/,
+        );
     });
 
     it("only offers connected sources as the default transcript source", () => {
         const button = (html: string, label: string) =>
             html
-                .match(/<button[^>]*>/g)
-                ?.find((tag) => tag.includes(`aria-label="${label}"`));
+                .match(/<button[^>]*data-slot="option-row".*?<\/button>/g)
+                ?.find((row) => row.replaceAll("<!-- -->", "").includes(label));
         const partial = renderTranscriptionStep(["plaud", "ticnote"]);
 
         expect(button(partial, "TicNote · 已连接")).not.toContain(
@@ -161,6 +216,26 @@ describe("onboarding runtime render", () => {
                 "feishu-minutes",
             ]),
         ).not.toContain("未连接的来源不能选");
+    });
+
+    it("lets the step pass when no connected source can be the default", () => {
+        const html = renderTranscriptionStep(["plaud", "iflyrec"]);
+
+        expect(html).toContain("不选也可以继续，录音照常同步");
+        expect(html).not.toContain("跳过");
+        expect(html).toContain("下一步");
+        expect(renderTranscriptionStep(["ticnote"])).toContain(">跳过<");
+    });
+
+    it("does not promise a sync while no source is connected", () => {
+        const html = renderTranscriptionStep([]);
+
+        expect(html).toContain(
+            "还没有连接任何来源。可以先继续，之后在设置里连接。",
+        );
+        expect(html).not.toContain("照常同步");
+        expect(html).not.toContain("跳过");
+        expect(html).toContain("下一步");
     });
 
     it("reports what is really connected and saved", () => {
@@ -213,36 +288,6 @@ describe("onboarding runtime render", () => {
         const html = renderToStaticMarkup(React.createElement(OnboardingForm));
 
         expect(html).toContain('type="button"');
-        expect(html).toContain('tabindex="-1"');
         expect(html).not.toContain(["data", "sot"].join("-"));
-    });
-});
-
-describe("onboarding forbidden implementation delta", () => {
-    it("does not reintroduce private visual maps, wrappers, or test attributes", () => {
-        const source = readFileSync(
-            new URL(
-                "../features/onboarding/components/onboarding-form.tsx",
-                import.meta.url,
-            ),
-            "utf8",
-        );
-
-        for (const forbidden of [
-            ["onboardingCard", "Class", "Names"].join(""),
-            "DEFAULT_SOURCE_SWATCH_CLASS_NAMES",
-            ["Class", "Names"].join(""),
-            "CLASS_NAME",
-            "Styles",
-            ["data", "sot"].join("-"),
-            "style=",
-            "PROVIDER_ICONS",
-            "PROVIDER_ASSETS",
-            "OnboardingFieldRow",
-            "MatrixRow",
-            "WizardActions",
-        ]) {
-            expect(source).not.toContain(forbidden);
-        }
     });
 });

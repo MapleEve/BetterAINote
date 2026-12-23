@@ -74,8 +74,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             localFailed: "本地工作空间启动失败",
         },
         onboarding: {
-            title: "上手 / Onboarding · 4 步",
-            summary: "连接来源 → 选默认转写 → 设置说话人档案 → 完成",
             stepTitle: "第 {step} 步 · {title}",
             stepNav: "上手步骤",
             back: "返回",
@@ -90,7 +88,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 },
                 transcription: {
                     title: "选一个默认转写来源",
-                    hint: "未指定来源时，新录音从这里读取",
+                    hint: "只记录你的偏好。所有已连接的来源都会照常同步。",
                 },
                 speakers: {
                     title: "说话人档案",
@@ -102,23 +100,16 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 },
             },
             source: {
-                label: "来源",
-                hint: "未指定来源时，新录音从这里读取",
                 options: "来源选项",
-                optionActive: "将作为首次连接来源",
-                optionInactive: "可在后续设置里继续补充",
                 authMode: "登录方式",
-                authModeHint: "按来源支持的方式填写授权",
                 serviceAddress: "服务地址",
                 serviceAddressHint: "来源 API 或网页登录入口",
                 serviceBySignIn: "由来源登录方式决定",
                 actions: "来源步骤操作",
                 connecting: "连接中...",
-                current: "当前来源",
                 connectFailed: "来源连接失败，请检查必填信息后重试。",
             },
             transcription: {
-                section: "默认转写配置",
                 sources: "默认转写来源",
                 actions: "默认转写操作",
                 "dingtalk-a1": "钉钉 闪记",
@@ -128,12 +119,13 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 notConnected: "未连接",
                 connectFirst:
                     "未连接的来源不能选。请先返回上一步连接，或选择跳过。",
+                noSource: "还没有连接任何来源。可以先继续，之后在设置里连接。",
+                noneConnected:
+                    "这里只能选钉钉 闪记、TicNote 或飞书妙记，目前都没有连接。不选也可以继续，录音照常同步。",
                 required: "请选择一个已连接的默认转写来源，或选择跳过。",
                 saveFailed: "默认转写保存失败",
             },
             speakers: {
-                first: "第一个说话人",
-                firstHint: "可先留空，工作台内继续校对",
                 name: "显示名称",
                 nameHint: "例如主持人、自己或常见会议成员",
                 namePlaceholder: "林梅",
@@ -1083,9 +1075,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             localFailed: "Could not start the local workspace",
         },
         onboarding: {
-            title: "Onboarding · 4 steps",
-            summary:
-                "Connect a source → Choose default transcripts → Add a speaker → Finish",
             stepTitle: "Step {step} · {title}",
             stepNav: "Setup steps",
             back: "Back",
@@ -1100,7 +1089,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 },
                 transcription: {
                     title: "Choose a default transcript source",
-                    hint: "Used for new recordings that do not specify a source",
+                    hint: "Only records your preference. Every connected source keeps syncing.",
                 },
                 speakers: {
                     title: "Speaker profile",
@@ -1112,24 +1101,17 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 },
             },
             source: {
-                label: "Source",
-                hint: "Used for new recordings that do not specify a source",
                 options: "Source options",
-                optionActive: "Will be connected first",
-                optionInactive: "Can be added later in settings",
                 authMode: "Sign-in method",
-                authModeHint: "Enter the credentials this source supports",
                 serviceAddress: "Service address",
                 serviceAddressHint: "Source API or web sign-in address",
                 serviceBySignIn: "Handled by the source sign-in method",
                 actions: "Source step actions",
                 connecting: "Connecting...",
-                current: "Current source",
                 connectFailed:
                     "Could not connect the source. Check the required fields and try again.",
             },
             transcription: {
-                section: "Default transcript settings",
                 sources: "Default transcript source",
                 actions: "Default transcript actions",
                 "dingtalk-a1": "DingTalk A1",
@@ -1139,14 +1121,15 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 notConnected: "Not connected",
                 connectFirst:
                     "Sources that are not connected cannot be chosen. Go back to connect one, or skip this step.",
+                noSource:
+                    "No source is connected yet. You can continue and connect one later in settings.",
+                noneConnected:
+                    "Only DingTalk A1, TicNote and Feishu Minutes can be chosen here, and none is connected. You can continue without one; recordings still sync.",
                 required:
                     "Choose a connected default transcript source, or skip this step.",
                 saveFailed: "Could not save the default transcript source",
             },
             speakers: {
-                first: "First speaker",
-                firstHint:
-                    "You can leave this empty and review speakers in the workspace",
                 name: "Display name",
                 nameHint:
                     "For example the host, yourself or a regular attendee",

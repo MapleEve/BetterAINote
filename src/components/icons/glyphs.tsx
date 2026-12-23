@@ -34,6 +34,29 @@ export function SparkleGlyph(props: GlyphProps) {
     );
 }
 
+export function SparklePlusGlyph(props: GlyphProps) {
+    return (
+        <Glyph {...props}>
+            <path d="m12 3-1.6 4.6L6 9l4.4 1.4L12 15l1.6-4.6L18 9l-4.4-1.4z" />
+            <path d="M19 14v4" />
+            <path d="M17 16h4" />
+        </Glyph>
+    );
+}
+
+export function SlidersGlyph(props: GlyphProps) {
+    return (
+        <Glyph {...props}>
+            <path d="M4 6h7M15 6h5" />
+            <circle cx="13" cy="6" r="2" />
+            <path d="M4 12h5M13 12h7" />
+            <circle cx="11" cy="12" r="2" />
+            <path d="M4 18h9M17 18h3" />
+            <circle cx="15" cy="18" r="2" />
+        </Glyph>
+    );
+}
+
 export function RefreshGlyph(props: GlyphProps) {
     return (
         <Glyph {...props}>

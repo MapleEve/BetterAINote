@@ -5,10 +5,19 @@
 
 ## 真实文件
 - `display-settings-store.ts`
+- `localized-message.ts`
 - `playback-settings-store.ts`
+- `speaker-profile-retry.ts`
 - `sync-settings-store.ts`
 - `title-generation-settings-store.ts`
 - `transcription-settings-store.ts`
+- `use-focus-after-save.ts`
+- `use-settings-save.ts`
+- `use-speaker-profiles.ts`
+- `use-voiceprints.ts`
+- `use-voscript-connection.ts`
+- `use-voscript-params.ts`
+- `voscript-form.ts`
 - `voscript-messages.ts`
 - `voscript-settings-store.ts`
 

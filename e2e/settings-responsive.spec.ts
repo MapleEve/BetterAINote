@@ -4,7 +4,6 @@ import { pathToFileURL } from "node:url";
 import { createClient } from "@libsql/client";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { ensureSignedIn } from "./helpers/auth";
-import { chooseShadcnSelectOption } from "./helpers/shadcn-select";
 
 const E2E_EMAIL = "playwright-admin@example.com";
 const E2E_ENCRYPTION_KEY =
@@ -22,8 +21,7 @@ const SECTION_LABELS = [
 ] as const;
 
 const FRAMES = [
-    { height: 844, mode: "mobile", width: 390 },
-    { height: 1024, mode: "tablet", width: 768 },
+    { height: 760, mode: "smallest", width: 1024 },
     { height: 900, mode: "desktop", width: 1440 },
 ] as const;
 
@@ -258,28 +256,6 @@ async function openSettings(
     return dialog;
 }
 
-async function expectCompactSectionsWork(page: Page) {
-    const selector = settingsSelector(page);
-    await expect(selector).toBeVisible();
-    await expect(selector).toBeFocused();
-
-    await selector.click();
-    const options = page.getByRole("option");
-    await expect(options).toHaveCount(SECTION_LABELS.length);
-    for (const label of SECTION_LABELS) {
-        await expect(
-            page.getByRole("option", { name: label, exact: true }),
-        ).toBeVisible();
-    }
-    await page.keyboard.press("Escape");
-
-    for (const label of SECTION_LABELS) {
-        await chooseShadcnSelectOption(page, selector, label);
-        await expect(selector).toContainText(label);
-        await expectNoHorizontalOverflow(page);
-    }
-}
-
 async function expectDesktopSectionsWork(page: Page) {
     const dialog = settingsDialog(page);
     await expect(settingsSelector(page)).toBeHidden();
@@ -319,42 +295,25 @@ test("settings responsive shell keeps six sections, focus, themes, and SOT pane 
                     theme,
                 );
 
-                if (frame.width < 900) {
-                    await expectCompactSectionsWork(page);
-                } else {
-                    await expectDesktopSectionsWork(page);
-                }
+                await expectDesktopSectionsWork(page);
 
                 await page.goto("/settings#data-sources", {
                     waitUntil: "domcontentloaded",
                 });
                 await expect(dialog).toBeVisible();
 
-                if (frame.width < 640) {
-                    await expect(providerSelector(page)).toBeVisible();
-                    await expect(dataSourceList(page)).toBeHidden();
-                    const box = await dialog.boundingBox();
-                    expect(box?.x).toBeCloseTo(0, 0);
-                    expect(box?.y).toBeCloseTo(0, 0);
-                    expect(box?.width).toBeCloseTo(frame.width, 0);
-                    expect(box?.height).toBeCloseTo(frame.height, 0);
-                } else {
-                    const list = dataSourceList(page);
-                    await expect(list).toBeVisible();
-                    await expect(providerSelector(page)).toBeHidden();
-                    const listBox = await list.boundingBox();
-                    expect(listBox?.width).toBeCloseTo(
-                        frame.width < 900 ? 220 : 280,
-                        0,
+                const list = dataSourceList(page);
+                await expect(list).toBeVisible();
+                await expect(providerSelector(page)).toBeHidden();
+                const listBox = await list.boundingBox();
+                expect(listBox?.width).toBeCloseTo(280, 0);
+                const detailBox = await dingTalkDetail(page).boundingBox();
+                expect(listBox).not.toBeNull();
+                expect(detailBox).not.toBeNull();
+                if (listBox && detailBox) {
+                    expect(listBox.x + listBox.width).toBeLessThanOrEqual(
+                        detailBox.x + 1,
                     );
-                    const detailBox = await dingTalkDetail(page).boundingBox();
-                    expect(listBox).not.toBeNull();
-                    expect(detailBox).not.toBeNull();
-                    if (listBox && detailBox) {
-                        expect(listBox.x + listBox.width).toBeLessThanOrEqual(
-                            detailBox.x + 1,
-                        );
-                    }
                 }
 
                 await expectInsideViewport(dialog, frame);
@@ -372,7 +331,7 @@ test("settings responsive shell keeps six sections, focus, themes, and SOT pane 
     }
 });
 
-test("mobile Data Sources save holds busy state and persists through API, SQLite, and reload", async ({
+test("Data Sources save holds busy state and persists through API, SQLite, and reload", async ({
     page,
 }) => {
     await ensureSignedIn(page);
@@ -382,9 +341,7 @@ test("mobile Data Sources save holds busy state and persists through API, SQLite
     expect(await readDingTalkEnabledFromSqlite(userId)).toBe(false);
 
     await openSettings(page, FRAMES[0], "data-sources");
-    const provider = providerSelector(page);
-    await expect(provider).toBeVisible();
-    await chooseShadcnSelectOption(page, provider, "钉钉 闪记");
+    await dataSourceList(page).getByRole("button", { name: /钉钉 闪记/ }).click();
 
     const detail = dingTalkDetail(page);
     await expect(detail).toHaveAttribute("aria-busy", "false");
@@ -446,8 +403,7 @@ test("mobile Data Sources save holds busy state and persists through API, SQLite
     expect(await readDingTalkEnabledFromSqlite(userId)).toBe(true);
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(providerSelector(page)).toBeVisible();
-    await chooseShadcnSelectOption(page, providerSelector(page), "钉钉 闪记");
+    await dataSourceList(page).getByRole("button", { name: /钉钉 闪记/ }).click();
     await expect(
         dingTalkDetail(page).getByRole("switch", {
             name: "启用同步",

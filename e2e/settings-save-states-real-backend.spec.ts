@@ -59,7 +59,7 @@ async function openSection(page: Page, section: string, name: string) {
 }
 
 const status = (page: Page) =>
-    page.locator('[data-part="settings-save-status"]');
+    page.locator('[data-slot="save-status"]');
 
 test.beforeEach(async ({ page }) => {
     await ensureSignedIn(page);

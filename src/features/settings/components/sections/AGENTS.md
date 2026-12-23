@@ -8,10 +8,14 @@
 - `display-section.tsx`
 - `misc-section.tsx`
 - `playback-section.tsx`
+- `registry-states.tsx`
+- `source-provider-detail.tsx`
 - `speaker-profiles-panel.tsx`
 - `sync-section.tsx`
 - `title-generation-section.tsx`
 - `transcription-section.tsx`
+- `voscript-connection.tsx`
+- `voscript-params.tsx`
 - `voscript-section.tsx`
 
 ## 下级入口

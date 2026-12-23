@@ -77,6 +77,15 @@
         background: var(--bg-recessed);
         color: var(--fg-primary);
     }
+    .ghost-danger {
+        border-color: transparent;
+        background: transparent;
+        box-shadow: none;
+        color: var(--signal-danger);
+    }
+    .ghost-danger:is(:hover, [data-pin="hover"]) {
+        background: var(--bg-recessed);
+    }
     .primary {
         border-color: color-mix(in srgb, var(--accent) 60%, black 8%);
         background: var(--accent-gradient);

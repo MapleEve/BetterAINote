@@ -15,9 +15,17 @@ export type BannerProps = Omit<React.ComponentProps<"div">, "title"> & {
     tone?: BannerTone;
     /**
      * `card` floats in a pane, `strip` spans a panel, `compact` is a single
-     * line, `note` only explains, `system` speaks for the whole app.
+     * line, `note` only explains, `system` speaks for the whole app. `notice`
+     * and `detail` open a settings pane and a provider detail.
      */
-    variant?: "card" | "strip" | "compact" | "note" | "system";
+    variant?:
+        | "card"
+        | "strip"
+        | "compact"
+        | "note"
+        | "system"
+        | "notice"
+        | "detail";
 };
 
 export function Banner({

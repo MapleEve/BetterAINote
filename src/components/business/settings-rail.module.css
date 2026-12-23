@@ -1,0 +1,102 @@
+@layer components {
+    .rail {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-height: 0;
+        padding: 14px 8px;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border-right: 1px solid var(--line-hairline);
+        background: var(--bg-recessed);
+    }
+    .group {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        width: 100%;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+    .group + .group {
+        margin-top: 10px;
+    }
+    .label {
+        display: block;
+        float: left;
+        width: 100%;
+        padding: 10px 10px 4px;
+        overflow: hidden;
+        color: var(--fg-tertiary);
+        font: 600 10px var(--font-sans);
+        letter-spacing: 0.08em;
+        text-overflow: ellipsis;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+    .item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-width: 0;
+        padding: 8px 10px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--fg-secondary);
+        font: 500 13px var(--font-sans);
+        text-align: left;
+        cursor: pointer;
+        outline: none;
+    }
+    .item > svg {
+        width: 14px;
+        height: 14px;
+        flex: none;
+        stroke-width: 1.8;
+    }
+    .text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .item:is(:hover, [data-pin="hover"]) {
+        background: color-mix(in srgb, var(--fg-primary) 5%, transparent);
+        color: var(--fg-primary);
+    }
+    .item[aria-current] {
+        border: 1px solid var(--line-hairline);
+        background: var(--bg-elevated);
+        box-shadow: var(--shadow-xs);
+        color: var(--fg-primary);
+    }
+    .item:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow: var(--shadow-focus);
+    }
+    .item:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+    @media (max-width: 899px) {
+        .rail {
+            display: none;
+        }
+    }
+    :global([data-theme="dark"]) .rail {
+        border-right-color: var(--glass-border-soft);
+        background: rgb(0 0 0 / 0.15);
+    }
+    :global([data-theme="dark"]) .item[aria-current] {
+        border-color: var(--glass-border);
+        background: rgb(255 255 255 / 0.07);
+    }
+    :global([data-theme="dark"])
+        .item[aria-current]:not(:focus-visible, [data-pin="focus"]) {
+        box-shadow: none;
+    }
+}

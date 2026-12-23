@@ -10,6 +10,7 @@
 - `encryption.ts`
 - `env.ts`
 - `errors.ts`
+- `focus.ts`
 - `format-date.ts`
 - `i18n.ts`
 - `recording-tags.ts`

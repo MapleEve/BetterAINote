@@ -169,7 +169,11 @@ function MobileNavigation({
 }
 
 function isFeatureOwnedRoute(pathname: string) {
-    return pathname === "/dashboard" || pathname.startsWith("/recordings/");
+    return (
+        pathname === "/dashboard" ||
+        pathname === "/onboarding" ||
+        pathname.startsWith("/recordings/")
+    );
 }
 
 export function AppRouteShell({

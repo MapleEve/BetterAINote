@@ -4,7 +4,11 @@
 首次配置表单组件，连接数据源和默认设置。
 
 ## 真实文件
+- `finish-step.tsx`
 - `onboarding-form.tsx`
+- `source-step.tsx`
+- `speakers-step.tsx`
+- `transcription-step.tsx`
 
 ## 下级入口
 - 本层没有更深的已跟踪源码目录。
