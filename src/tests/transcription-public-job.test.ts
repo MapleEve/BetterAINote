@@ -4,9 +4,16 @@ import {
     isTranscriptionRunDismissed,
     parseDismissedTranscriptionRuns,
 } from "@/features/dashboard/retranscription-dismissals";
+import {
+    noteEarlierTranscripts,
+    replacedTranscript,
+} from "@/features/dashboard/retranscription-runs";
 import { formatTimeAgo } from "@/lib/format-date";
 import { translate, type UiLanguage } from "@/lib/i18n";
-import { getTranscriptionFailureText } from "@/lib/transcription/job-display";
+import {
+    getRetranscriptionBannerCopy,
+    getTranscriptionFailureText,
+} from "@/lib/transcription/job-display";
 import {
     arePublicTranscriptionJobsEqual,
     normalizePublicTranscriptionJob,
@@ -199,9 +206,9 @@ describe("formatTimeAgo", () => {
 
         expect([zh(0.5), zh(5), zh(180), zh(2880)]).toEqual([
             "刚刚",
-            "5分钟前",
-            "3小时前",
-            "2天前",
+            "5 分钟前",
+            "3 小时前",
+            "2 天前",
         ]);
         expect([en(-3), en(1), en(180), en(1440)]).toEqual([
             "just now",
@@ -211,5 +218,114 @@ describe("formatTimeAgo", () => {
         ]);
         expect(zh(60 * 24 * 8)).toMatch(/^2026\/05\/02 /);
         expect(formatTimeAgo("not a date", "en", "just now")).toBe("");
+    });
+});
+
+describe("transcription banner", () => {
+    const copy = (
+        language: UiLanguage,
+        state: "completed" | "failed" | "queued" | "running",
+        hasTranscript: boolean,
+    ) =>
+        getRetranscriptionBannerCopy(
+            (key, values) => translate(language, key, values),
+            {
+                failureReason: "service-failed",
+                hasTranscript,
+                job: { remoteStatus: "transcribing", status: "processing" },
+                state,
+            },
+        );
+
+    it("speaks of a new run only when there is an earlier transcript", () => {
+        expect(copy("zh-CN", "running", true).title).toBe("正在重新转写");
+        expect(copy("zh-CN", "running", true).description).toContain(
+            "当前结果仍可阅读",
+        );
+        expect(copy("zh-CN", "failed", true).title).toBe("本次重新转写失败");
+        expect(copy("zh-CN", "failed", true).description).toContain("原稿");
+
+        expect(copy("zh-CN", "completed", true)).toEqual({
+            description: "逐字稿已更新；说话人命名沿用，请核对。",
+            title: "重新转写完成",
+        });
+
+        expect(copy("zh-CN", "running", false).title).toBe("正在转写");
+        expect(copy("zh-CN", "failed", false).title).toBe("转写失败");
+        expect(copy("zh-CN", "completed", false)).toEqual({
+            description: "逐字稿已生成。",
+            title: "转写完成",
+        });
+    });
+
+    it.each([
+        "zh-CN",
+        "en",
+    ] as const)("only names what a finished run changed (%s)", (language) => {
+        for (const again of [true, false]) {
+            expect(copy(language, "completed", again).description).not.toMatch(
+                /摘要|summary/i,
+            );
+        }
+    });
+
+    it("remembers whether a run started with a transcript", () => {
+        const isActive = (job: { status: string }) =>
+            job.status !== "succeeded";
+        const run = (status: string, requestedAt = "t1") =>
+            new Map([["A", { requestedAt, status }]]);
+        const started = noteEarlierTranscripts(
+            {},
+            run("processing"),
+            isActive,
+            () => false,
+        );
+        // The transcript can be there before the run is reported as finished.
+        const later = noteEarlierTranscripts(
+            started,
+            run("processing"),
+            isActive,
+            () => true,
+        );
+        expect(later).toBe(started);
+        expect(replacedTranscript(later, "A", { requestedAt: "t1" })).toBe(
+            false,
+        );
+
+        const again = noteEarlierTranscripts(
+            later,
+            run("pending", "t2"),
+            isActive,
+            () => true,
+        );
+        expect(replacedTranscript(again, "A", { requestedAt: "t2" })).toBe(
+            true,
+        );
+        // Finished before this page saw it: not known, so nothing is claimed.
+        const unseen = noteEarlierTranscripts(
+            {},
+            run("succeeded"),
+            isActive,
+            () => true,
+        );
+        expect(replacedTranscript(unseen, "A", { requestedAt: "t1" })).toBe(
+            false,
+        );
+    });
+
+    it.each([
+        "completed",
+        "failed",
+        "queued",
+        "running",
+    ] as const)("assumes no earlier transcript in a first run that is %s", (state) => {
+        const zh = copy("zh-CN", state, false);
+        expect(`${zh.title}${zh.description}`).not.toMatch(
+            /重新转写|当前结果|当前转写|原稿/,
+        );
+        const en = copy("en", state, false);
+        expect(`${en.title}${en.description}`).not.toMatch(
+            /re-?transcri|current result|current transcript|kept|existing/i,
+        );
     });
 });

@@ -4,6 +4,7 @@
 产品图标与 Logo 组件，保持可访问性和尺寸稳定。
 
 ## 真实文件
+- `glyphs.tsx`
 - `icons.tsx`
 - `logo.tsx`
 

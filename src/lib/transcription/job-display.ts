@@ -92,3 +92,93 @@ export function getTranscriptionFailureText(
 function withKeptTranscript(t: Translator, reason: string, kept: boolean) {
     return kept ? t("recordingDetail.retx.transcriptKept", { reason }) : reason;
 }
+
+export type RetranscriptionBannerState =
+    | "completed"
+    | "failed"
+    | "idle"
+    | "queued"
+    | "running"
+    | "unavailable";
+
+/**
+ * Banner of a transcription run. "Again" and "the current result" are only
+ * said when there is an earlier transcript. After a finished run the caller
+ * has to say whether one was replaced, because by then there always is one.
+ */
+export function getRetranscriptionBannerCopy(
+    t: Translator,
+    {
+        failureReason,
+        hasTranscript,
+        job,
+        state,
+    }: {
+        failureReason?: string;
+        hasTranscript: boolean;
+        job?: TranscriptionJobLike | null;
+        state: RetranscriptionBannerState;
+    },
+) {
+    const key = (name: string) => `recordingDetail.retx.${name}`;
+    switch (state) {
+        case "completed":
+            return {
+                title: t(
+                    key(
+                        hasTranscript
+                            ? "completedTitle"
+                            : "firstCompletedTitle",
+                    ),
+                ),
+                description: t(
+                    key(
+                        hasTranscript
+                            ? "completedDescription"
+                            : "firstCompletedDescription",
+                    ),
+                ),
+            };
+        case "failed":
+            return {
+                title: t(
+                    key(hasTranscript ? "failedTitle" : "firstFailedTitle"),
+                ),
+                description: getTranscriptionFailureText(
+                    t,
+                    failureReason,
+                    hasTranscript,
+                ),
+            };
+        case "running":
+            return {
+                title: t(
+                    key(hasTranscript ? "runningTitle" : "firstRunningTitle"),
+                ),
+                description: t(
+                    key(
+                        hasTranscript
+                            ? "runningDescription"
+                            : "firstRunningDescription",
+                    ),
+                    {
+                        stage: t(
+                            getTranscriptionJobStateLabelKey(job) ??
+                                "transcriptionJobState.processing",
+                        ),
+                    },
+                ),
+            };
+        case "queued":
+            return {
+                title: t(key("queuedTitle")),
+                description: t(key("queuedDescription")),
+            };
+        case "idle":
+        case "unavailable":
+            return {
+                title: t(key("idleTitle")),
+                description: t(key("idleDescription")),
+            };
+    }
+}

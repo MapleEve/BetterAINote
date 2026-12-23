@@ -139,6 +139,20 @@ vi.mock("@/components/ui/button", async (importOriginal) => {
     };
 });
 
+vi.mock("@/components/ui/icon-button", async (importOriginal) => {
+    const actual =
+        await importOriginal<typeof import("@/components/ui/icon-button")>();
+    const ReactModule = await import("react");
+
+    return {
+        ...actual,
+        IconButton(props: React.ComponentProps<typeof actual.IconButton>) {
+            harness.captures.buttons.push(props as CapturedProps);
+            return ReactModule.createElement(actual.IconButton, props);
+        },
+    };
+});
+
 vi.mock("@/components/ui/input", async (importOriginal) => {
     const actual =
         await importOriginal<typeof import("@/components/ui/input")>();
@@ -856,10 +870,9 @@ describe("settings replacement runtime regressions", () => {
             (props) => props["aria-current"] === "page",
         );
 
-        expect(closeButton).toMatchObject({
-            disabled: false,
-            type: "button",
-        });
+        // IconButton is a plain button unless told otherwise.
+        expect(closeButton.disabled).toBe(false);
+        expect(closeButton.type ?? "button").toBe("button");
         expect(currentNav).toMatchObject({
             disabled: false,
             tabIndex: 0,

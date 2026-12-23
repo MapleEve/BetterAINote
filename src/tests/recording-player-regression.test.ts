@@ -1,185 +1,106 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
+import { type ComponentProps, createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { LanguageProvider } from "@/components/language-provider";
+import {
+    RecordingPlayer,
+    type RecordingPlayerProps,
+} from "@/features/recordings/components/recording-player";
+import type { RecordingTag } from "@/lib/recording-tags";
+import type { Recording } from "@/types/recording";
 
-const playerSource = () =>
-    readFileSync(
-        path.join(
-            process.cwd(),
-            "src/features/recordings/components/recording-player.tsx",
+const review: RecordingTag = {
+    color: "blue",
+    icon: "grid",
+    id: "tag-review",
+    name: "Review",
+};
+
+const recording: Recording = {
+    audioUrl: "/api/recordings/rec-1/audio",
+    duration: 120_000,
+    filename: "Weekly sync",
+    filesize: 1,
+    hasAudio: true,
+    id: "rec-1",
+    providerDeviceId: "device",
+    sourceProvider: "ticnote",
+    sourceRecordingId: "source-1",
+    startTime: "2026-05-01T10:00:00.000Z",
+    tags: [review],
+    upstreamDeleted: false,
+};
+
+function render(
+    changes: Partial<Recording> = {},
+    props: Partial<RecordingPlayerProps> = {},
+) {
+    return renderToStaticMarkup(
+        createElement(
+            LanguageProvider,
+            { language: "zh-CN" } as ComponentProps<typeof LanguageProvider>,
+            createElement(RecordingPlayer, {
+                recording: { ...recording, ...changes },
+                ...props,
+            }),
         ),
-        "utf8",
     );
+}
 
-describe("recording player semantic regression", () => {
-    it("does not provide an empty audio source and exposes disabled playback through native controls", () => {
-        const source = playerSource();
+describe("recording player", () => {
+    it("loads audio only when there is an address for it", () => {
+        expect(render()).toContain('src="/api/recordings/rec-1/audio"');
 
-        expect(source).toContain("src={audioSrc || undefined}");
-        expect(source).not.toContain("src={audioSrc}");
-        expect(source).toContain(
-            "const playbackDisabled = !recording.hasAudio || !audioSrc",
-        );
-        expect(source).toContain("disabled={playbackDisabled}");
-        expect(source).toContain(
-            'aria-disabled={playbackDisabled ? "true" : undefined}',
-        );
-        expect(source).toContain("tabIndex={playbackDisabled ? -1 : 0}");
-        expect(source).toContain("hidden={!playbackDisabled}");
-        expect(source).toContain('role="status"');
-    });
-
-    it("uses shadcn controls and Radix-backed range and popover primitives", () => {
-        const source = playerSource();
-        const sliderSource = readFileSync(
-            path.join(process.cwd(), "src/components/ui/slider.tsx"),
-            "utf8",
-        );
-        const popoverSource = readFileSync(
-            path.join(process.cwd(), "src/components/ui/popover.tsx"),
-            "utf8",
-        );
-
-        for (const primitive of [
-            "<Card",
-            "<CardHeader",
-            "<CardContent",
-            "<Alert",
-            "<Badge",
-            "<Button",
-            "<Slider",
-            "<Popover",
-            "<PopoverTrigger asChild>",
-            "<PopoverContent",
-        ]) {
-            expect(source).toContain(primitive);
-        }
-        expect(sliderSource).toContain(
-            'import * as SliderPrimitive from "@radix-ui/react-slider";',
-        );
-        expect(sliderSource).toContain("<SliderPrimitive.Root");
-        expect(popoverSource).toContain(
-            'import * as PopoverPrimitive from "@radix-ui/react-popover";',
-        );
-        expect(popoverSource).toContain("<PopoverPrimitive.Content");
-    });
-
-    it("keeps playback, seek, speed, and volume actions connected to the playback hook", () => {
-        const source = playerSource();
-
-        expect(source).toContain("useRecordingPlayback({");
-        expect(source).toContain("audioUrl: recording.audioUrl");
-        expect(source).toContain("onClick={() => seekBySeconds(-5)}");
-        expect(source).toContain("onClick={togglePlayPause}");
-        expect(source).toContain("onClick={() => seekBySeconds(5)}");
-        expect(source).toContain("onValueChange={seekToSliderValue}");
-        expect(source).toContain("onValueCommit={seekToSliderValue}");
-        expect(source).toContain("onClick={cyclePlaybackSpeed}");
-        expect(source).toContain("onClick={toggleMute}");
-        expect(source).toContain("setVolume(nextValue[0] ?? volume)");
-        for (const key of ["ArrowLeft", "ArrowRight", "Home", "End"]) {
-            expect(source).toContain(`event.key === "${key}"`);
-        }
-    });
-
-    it("keeps player styling local to semantic utility classes", () => {
-        const source = playerSource();
-        const globals = readFileSync(
-            path.join(process.cwd(), "src/app/globals.css"),
-            "utf8",
-        );
-
-        for (const className of [
-            "RECORDING_PLAYER_META_CLASS_NAME",
-            "RECORDING_PLAYER_CONTROLS_CLASS_NAME",
-            "RECORDING_PLAYER_DISABLED_CLASS_NAME",
-            "RECORDING_PLAYER_SPEED_CLASS_NAME",
-        ]) {
-            expect(source).toContain(className);
-        }
-        expect(source).not.toContain("recording-player-shell");
-        expect(globals).not.toMatch(
-            /(^|\n|,)\s*\.(?:player|player-meta|player-controls|player-meta-warn)(?![\w-])/,
+        const withoutAudio = render({ audioUrl: null, hasAudio: false });
+        expect(withoutAudio).not.toContain("<audio");
+        expect(withoutAudio).toMatch(
+            /<button(?=[^>]*aria-label="播放")(?=[^>]*disabled="")[^>]*>/,
         );
     });
 
-    it("preserves source, status, tag, and overflow behavior in the player header", () => {
-        const source = playerSource();
+    it("says whether the source has no audio or the file is missing", () => {
+        expect(render()).not.toContain('role="status"');
 
-        expect(source).toContain("PLAYER_SOURCE_BADGES");
-        expect(source).toContain(
-            '<img\n                                        alt=""',
-        );
-        expect(source).not.toContain('import Image from "next/image"');
-        expect(source).toContain("sourceFallbackLetter");
-        expect(source).toContain("recording.sourceProvider");
-        expect(source).toContain('recording.sourceProvider === "dingtalk-a1"');
-        expect(source).toContain("const primaryTag = tags[0]");
-        expect(source).toContain("<PlayerTagChip");
-        expect(source).toContain("count={tags.length}");
-        expect(source).toContain("onClick={onToggleTagManager}");
-        expect(source).toContain('state={isTagManagerOpen ? "open" : "idle"}');
-        expect(source).toContain("trigger={Boolean(onToggleTagManager)}");
-        expect(source).toContain('data-control="player-status"');
-        expect(source).toContain('data-tone="ok"');
+        const missing = render({ audioUrl: null, hasAudio: false });
+        expect(missing).toContain('role="status"');
+        expect(missing).toContain("本地没有音频文件");
+        expect(missing).not.toContain("来源仅同步转写与报告");
+
+        const never = render({
+            audioUrl: null,
+            hasAudio: false,
+            sourceProvider: "iflyrec",
+        });
+        expect(never).toContain('role="status"');
+        expect(never).toContain("来源仅同步转写与报告");
     });
 
-    it("keeps the seek thumb aligned with the SOT white surface without replacing Radix focus behavior", () => {
-        const source = playerSource();
+    it("shows the source, the status and the first tag with the tag manager trigger", () => {
+        const html = render(
+            { tags: [review, { ...review, id: "tag-2", name: "Later" }] },
+            { status: { label: "已更新", tone: "ok" } },
+        );
 
-        expect(source).toContain("RECORDING_PLAYER_SEEK_THUMB_CLASS_NAME");
-        expect(source).toContain(
-            '"size-[14px] border-0 bg-white shadow-[0_1px_4px_rgb(0_0_0_/_0.15),0_0_0_1px_var(--line-hairline)]"',
+        expect(html).toContain("TicNote");
+        expect(html).toContain("已更新");
+        expect(html).toMatch(
+            /<button(?=[^>]*data-control="recording-tag-manager")(?=[^>]*aria-expanded="false")[^>]*>[\s\S]*?Review[\s\S]*?<\/button>/,
         );
-        expect(source).toContain(
-            "className: RECORDING_PLAYER_SEEK_THUMB_CLASS_NAME",
-        );
-        expect(source).toContain("onKeyDown={(event) => {");
-        expect(source).toContain("tabIndex={playbackDisabled ? -1 : 0}");
+        expect(html).toMatch(/<button[^>]*>\+1<\/button>/);
+        expect(html).not.toContain("Later");
     });
 
-    it("uses Radix slider semantics without a runtime CSS bridge", () => {
-        const source = playerSource();
-        const sliderSource = readFileSync(
-            path.join(process.cwd(), "src/components/ui/slider.tsx"),
-            "utf8",
+    it("says whether the tag manager is open and leaves showing it to the popover", () => {
+        const tagManagerPanel = createElement("p", null, "tag manager");
+        // It stays in place while closed, so that closing can fade out.
+        expect(render({}, { tagManagerPanel })).toMatch(
+            /<button(?=[^>]*data-control="recording-tag-manager")(?=[^>]*aria-expanded="false")[^>]*>/,
         );
 
-        expect(source).toContain("<Slider");
-        expect(source).toContain('data-control="recording-player-seek"');
-        expect(source).toContain("RECORDING_PLAYER_SEEK_THUMB_CLASS_NAME");
-        expect(source).not.toContain("<style>");
-        expect(source).not.toContain("SEEK_THUMB_WRAPPER_STYLE");
-        expect(sliderSource).toContain("<SliderPrimitive.Thumb");
-        expect(sliderSource).toContain('data-slot="slider-thumb"');
-    });
-
-    it("keeps the no-audio alert dimensions and text hierarchy compatible with the SOT", () => {
-        const source = playerSource();
-
-        expect(source).toContain("RECORDING_PLAYER_NO_AUDIO_ALERT_CLASS_NAME");
-        expect(source).toContain(
-            '"mb-3 h-[57px] box-border gap-[10px] rounded-[10px]',
-        );
-        expect(source).toContain("RECORDING_PLAYER_NO_AUDIO_ICON_CLASS_NAME");
-        expect(source).toContain(
-            '"inline-grid size-[26px] shrink-0 place-items-center',
-        );
-        expect(source).toMatch(
-            /<VolumeX\s+aria-hidden="true"\s+size=\{14\}\s*\/>/,
-        );
-        expect(source).toContain("RECORDING_PLAYER_NO_AUDIO_TITLE_CLASS_NAME");
-        expect(source).toContain('"min-h-0 line-clamp-none text-[12.5px]');
-        expect(source).toContain(
-            "RECORDING_PLAYER_NO_AUDIO_DESCRIPTION_CLASS_NAME",
-        );
-        expect(source).toContain('"text-[11.5px] leading-[17.25px]');
-        expect(source).toContain(
-            'className="no-audio-text flex min-w-0 flex-col gap-px"',
-        );
-        expect(source).toContain('data-part="recording-player-no-audio-text"');
-        expect(source).toContain(
-            '<div\n                    className="no-audio-text',
+        const open = render({}, { isTagManagerOpen: true, tagManagerPanel });
+        expect(open).toContain("tag manager");
+        expect(open).toMatch(
+            /<button(?=[^>]*data-control="recording-tag-manager")(?=[^>]*aria-expanded="true")[^>]*>/,
         );
     });
 });

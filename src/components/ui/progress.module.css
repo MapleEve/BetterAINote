@@ -28,6 +28,11 @@
         );
         animation: global(sbn-sweep) 1.4s linear infinite;
     }
+    @media (prefers-reduced-motion: reduce) {
+        .indeterminate .bar {
+            animation: none;
+        }
+    }
     .sm {
         min-width: 80px;
         height: 4px;

@@ -1,5 +1,6 @@
 import type * as React from "react";
 
+import { Banner } from "@/components/ui/banner";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import styles from "./system-banner.module.css";
@@ -17,6 +18,13 @@ export type SystemBannerProps = Omit<
     tone: "danger" | "info" | "progress" | "warning";
 };
 
+const BANNER_TONE = {
+    danger: "err",
+    info: "info",
+    progress: "info",
+    warning: "warn",
+} as const;
+
 /** Message about the whole app, for example being offline. */
 export function SystemBanner({
     actions,
@@ -29,27 +37,26 @@ export function SystemBanner({
     ...props
 }: SystemBannerProps) {
     return (
-        <div
+        <Banner
+            actions={actions}
+            className={cn(tone === "progress" && styles.progress, className)}
             data-slot="system-banner"
-            data-tone={tone}
-            className={cn(styles.banner, styles[tone], className)}
+            description={
+                progress ? (
+                    <span className={styles.mono}>{description}</span>
+                ) : (
+                    description
+                )
+            }
+            icon={icon}
+            title={title}
+            tone={BANNER_TONE[tone]}
+            variant="system"
             {...props}
         >
-            <span aria-hidden="true" className={styles.icon}>
-                {icon}
-            </span>
-            <div className={styles.body}>
-                <div className={styles.title}>{title}</div>
-                <div
-                    className={cn(styles.description, progress && styles.mono)}
-                >
-                    {description}
-                </div>
-                {progress ? (
-                    <Progress label={progress.label} value={progress.value} />
-                ) : null}
-            </div>
-            {actions ? <div className={styles.actions}>{actions}</div> : null}
-        </div>
+            {progress ? (
+                <Progress label={progress.label} value={progress.value} />
+            ) : null}
+        </Banner>
     );
 }

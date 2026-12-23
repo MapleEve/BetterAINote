@@ -1,0 +1,16 @@
+@layer components {
+    .row {
+        display: grid;
+        grid-template-columns: 96px minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+    }
+    .label {
+        color: var(--fg-secondary);
+        font: 600 11.5px var(--font-sans);
+    }
+    .note {
+        color: var(--fg-tertiary);
+        font: 500 11.5px / 1.5 var(--font-mono);
+    }
+}

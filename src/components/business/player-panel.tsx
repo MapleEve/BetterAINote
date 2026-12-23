@@ -67,7 +67,7 @@ export function PlayerPanel({
                 {tags}
                 {status ? (
                     <StatusPill
-                        className="ml-auto"
+                        className={styles.status}
                         data-control="player-status"
                         tone={status.tone}
                     >

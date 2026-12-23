@@ -5,26 +5,23 @@ import DashboardLoading from "@/app/(app)/dashboard/loading";
 import RecordingError from "@/app/(app)/recordings/[id]/error";
 import RecordingLoading from "@/app/(app)/recordings/[id]/loading";
 import RecordingNotFound from "@/app/(app)/recordings/[id]/not-found";
+import { SpeakerListSkeleton } from "@/components/business/speaker-row";
+import { UserTagIcon } from "@/components/business/user-tag-icon";
 import { LanguageProvider } from "@/components/language-provider";
-import { Panel } from "@/components/panel";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Panel } from "@/components/ui/panel";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Workstation } from "@/features/dashboard/workstation";
 import { DataSourceFieldControl } from "@/features/data-sources/data-source-field-control";
-import { AiRenamePreviewCard } from "@/features/recordings/components/ai-rename-preview-card";
-import { RecordingTagIconGlyph } from "@/features/recordings/components/recording-tag-visuals";
 import { SourceReportPanel } from "@/features/recordings/components/source-report-panel";
 import { TranscriptionSection } from "@/features/recordings/components/transcription-section";
-import {
-    SpeakerReviewSkeleton,
-    TranscriptOutputSkeleton,
-} from "@/features/recordings/components/transcription-skeletons";
+import { TranscriptOutputSkeleton } from "@/features/recordings/components/transcription-skeletons";
 import { RecordingWorkstation } from "@/features/recordings/workstation";
 import { SettingFieldControl } from "@/features/settings/components/setting-field-control";
 import { SettingsContent } from "@/features/settings/components/settings-content";
@@ -138,7 +135,7 @@ function extractClassTokens(html: string) {
 }
 
 describe("React surface SSR coverage", () => {
-    it("renders App Router fallback chrome through shadcn surfaces", () => {
+    it("renders the App Router fallbacks inside the app frame", () => {
         const html = render(
             React.createElement(
                 "section",
@@ -160,31 +157,23 @@ describe("React surface SSR coverage", () => {
         expect(html).toContain("加载失败");
         expect(html).toMatch(/<button[^>]*type="button"[^>]*>重试<\/button>/);
         expect(html).toMatch(/<a[^>]*href="\/dashboard"[^>]*>返回工作台<\/a>/);
-        expect(html).toContain('data-slot="card"');
+        expect(html).toContain('data-slot="panel"');
         expect(html).toContain('data-slot="skeleton"');
-        expect(html).toContain('data-slot="empty"');
+        expect(html).toContain('data-panel="recording-route-empty"');
         expect(html).toContain('data-slot="button"');
-        for (const semanticToken of [
-            "bg-background",
-            "bg-card",
-            "border-border",
-            "text-muted-foreground",
-        ]) {
-            expect(html).toContain(semanticToken);
-        }
         expect(html).not.toContain("routeChromeStyles");
         expect(html).not.toContain("bg-[var(--bg-elevated)]");
         expect(html).not.toContain("border-[var(--line-hairline)]");
     });
 
-    it("renders current SOT primitives without card compatibility", () => {
+    it("renders the shared primitives with their roles and states", () => {
         const html = render(
             React.createElement(
                 "main",
                 null,
                 React.createElement(Panel, null, "Panel"),
-                React.createElement(Button, { variant: "default" }, "Sync"),
-                React.createElement(Button, { variant: "outline" }, "Preview"),
+                React.createElement(Button, { variant: "primary" }, "Sync"),
+                React.createElement(Button, { variant: "glass" }, "Preview"),
                 React.createElement(Input, { defaultValue: "input" }),
                 React.createElement(Label, null, "Label"),
                 React.createElement(Textarea, { defaultValue: "note" }),
@@ -207,38 +196,23 @@ describe("React surface SSR coverage", () => {
             ),
         );
 
-        expect(html).toContain('data-slot="card"');
-        expect(html).toContain('data-variant="default"');
-        expect(html).not.toContain('class="panel');
-        expect(html).toContain('data-slot="button"');
-        expect(html).toContain('data-variant="default"');
-        expect(html).toMatch(/data-slot="button"[^>]*data-variant="outline"/);
+        expect(html).toContain('data-slot="panel"');
+        expect(html).toMatch(/<button[^>]*data-variant="primary"[^>]*>Sync</);
+        expect(html).toMatch(/<button[^>]*data-variant="glass"[^>]*>Preview</);
         expect(html).toContain('data-slot="input"');
         expect(html).toContain('data-slot="label"');
         expect(html).toContain('data-slot="textarea"');
         expect(html).toContain('data-slot="switch"');
-        expect(html).toContain('data-slot="toggle-group"');
         expect(html).toMatch(
-            /data-slot="toggle-group"[^>]*data-variant="segmented"[^>]*data-size="segmentedSm"/,
+            /<button[^>]*role="switch"[^>]*aria-checked="true"/,
         );
-        expect(html).not.toMatch(
-            /data-slot="toggle-group"[^>]*data-variant="outline"/,
+        expect(html).toContain('role="tablist"');
+        expect(html).toMatch(
+            /<button(?=[^>]*role="tab")(?=[^>]*aria-selected="true")[^>]*>One</,
         );
-        expect(html).toContain('data-tabs="2"');
-        expect(html).toContain('data-active="0"');
-        expect(html).toContain('data-slot="toggle-group-item"');
-        expect(html).toContain('data-state="on"');
-        expect(html).not.toContain('data-control="segmented-tabs"');
-        expect(html).not.toContain('data-size="sm"');
-        expect(html).not.toContain('data-control="segmented-tab"');
-        expect(html).not.toContain('data-state="active"');
-        expect(html).not.toContain('data-slot="segmented-tabs"');
-        expect(html).not.toContain('data-slot="toggle-group-indicator"');
-        expect(html).not.toContain('data-control="liquid-tabs"');
-        expect(html).not.toContain('data-control="liquid-tab"');
-        expect(html).not.toContain('data-part="liquid-tabs-indicator"');
-        expect(html).not.toContain('class="liquid-tabs');
-        expect(html).not.toContain('class="lt-tab');
+        expect(html).toMatch(
+            /<button(?=[^>]*role="tab")(?=[^>]*aria-selected="false")[^>]*>Two</,
+        );
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain("<output");
         expect(html).toContain('aria-label="正在加载设置"');
@@ -405,126 +379,6 @@ describe("React surface SSR coverage", () => {
         );
     });
 
-    it("renders the AI rename loading state with busy controls", () => {
-        const html = render(
-            React.createElement(AiRenamePreviewCard, {
-                title: "AI title preview",
-                subtitle: "Generating a title",
-                message: "Generating a title from the recording",
-                state: "loading",
-                isApplying: false,
-                isRegenerating: true,
-                applyLabel: "Apply title",
-                cancelLabel: "Cancel",
-                closeLabel: "Close",
-                regenerateLabel: "Retry",
-                onApply: vi.fn(),
-                onCancel: vi.fn(),
-                onRegenerate: vi.fn(),
-            }),
-            "en",
-        );
-
-        expect(html).toMatch(
-            /<div(?=[^>]*data-control="ai-rename-preview")(?=[^>]*data-state="loading")[^>]*>/,
-        );
-        expect(html).toContain("Generating a title from the recording");
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Retry")(?=[^>]*disabled="")(?=[^>]*aria-busy="true")[^>]*>[\s\S]*?Retry<\/button>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Apply title")(?=[^>]*disabled="")(?=[^>]*aria-disabled="true")[^>]*>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Cancel")[^>]*>[\s\S]*?Cancel[\s\S]*?<\/button>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Close")(?=[^>]*title="Close")[^>]*>/,
-        );
-    });
-
-    it("renders the AI rename error state and actionable retry controls", () => {
-        const html = render(
-            React.createElement(AiRenamePreviewCard, {
-                title: "AI title preview",
-                subtitle: "Title generation",
-                message: "Unable to generate a title",
-                hint: "Try again or close this preview.",
-                state: "error",
-                isApplying: false,
-                isRegenerating: false,
-                applyLabel: "Apply title",
-                cancelLabel: "Cancel",
-                closeLabel: "Close",
-                regenerateLabel: "Retry",
-                onApply: vi.fn(),
-                onCancel: vi.fn(),
-                onRegenerate: vi.fn(),
-            }),
-            "en",
-        );
-
-        expect(html).toMatch(
-            /<div(?=[^>]*data-control="ai-rename-preview")(?=[^>]*data-state="error")[^>]*>/,
-        );
-        expect(html).toContain("Unable to generate a title");
-        expect(html).toContain("Try again or close this preview.");
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Retry")(?=[^>]*aria-disabled="false")[^>]*>[\s\S]*?Retry<\/button>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Apply title")(?=[^>]*disabled="")(?=[^>]*aria-disabled="true")[^>]*>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Cancel")[^>]*>[\s\S]*?Cancel[\s\S]*?<\/button>/,
-        );
-    });
-
-    it("renders AI rename review suggestions with enabled apply and cancel controls", () => {
-        const html = render(
-            React.createElement(AiRenamePreviewCard, {
-                title: "AI title preview",
-                subtitle: "Review the suggested title",
-                state: "review",
-                originalFilename: "weekly-sync.m4a",
-                filename: "2026-07-30 Weekly Sync.m4a",
-                message: "Review the suggested title before applying it.",
-                isApplying: false,
-                isRegenerating: false,
-                applyLabel: "Apply title",
-                cancelLabel: "Cancel",
-                closeLabel: "Close",
-                regenerateLabel: "Retry",
-                onApply: vi.fn(),
-                onCancel: vi.fn(),
-                onRegenerate: vi.fn(),
-            }),
-            "en",
-        );
-
-        expect(html).toMatch(
-            /<div(?=[^>]*data-control="ai-rename-preview")(?=[^>]*data-state="review")[^>]*>/,
-        );
-        expect(html).toContain("Review and confirm");
-        expect(html).toContain("Original title");
-        expect(html).toContain("weekly-sync.m4a");
-        expect(html).toContain("New title");
-        expect(html).toContain("2026-07-30 Weekly Sync.m4a");
-        expect(html).not.toMatch(/[\p{Script=Han}]/u);
-        expect(html).toContain(
-            "Review the suggested title before applying it.",
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Retry")(?=[^>]*aria-disabled="false")[^>]*>[\s\S]*?Retry<\/button>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Apply title")(?=[^>]*aria-disabled="false")[^>]*>[\s\S]*?Apply title<\/button>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Cancel")[^>]*>[\s\S]*?Cancel[\s\S]*?<\/button>/,
-        );
-    });
-
     it("renders data source and source-detail supporting surfaces", () => {
         const html = render(
             React.createElement(
@@ -544,7 +398,7 @@ describe("React surface SSR coverage", () => {
                     fieldId: "field-login-material",
                     onValueChange: vi.fn(),
                 }),
-                React.createElement(RecordingTagIconGlyph, {
+                React.createElement(UserTagIcon, {
                     icon: "grid",
                 }),
                 React.createElement(SourceReportPanel, {
@@ -553,7 +407,9 @@ describe("React surface SSR coverage", () => {
                     autoLoad: false,
                 }),
                 React.createElement(TranscriptOutputSkeleton),
-                React.createElement(SpeakerReviewSkeleton),
+                React.createElement(SpeakerListSkeleton, {
+                    label: "正在加载说话人复核",
+                }),
             ),
         );
         const classTokens = extractClassTokens(html);

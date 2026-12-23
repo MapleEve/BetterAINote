@@ -319,7 +319,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             queuedRemote: "远端排队中",
             converting: "格式转换中",
             denoising: "降噪处理中",
-            transcribingAudio: "音频转写中",
+            transcribingAudio: "正在转写",
             identifying: "说话人识别中",
             processing: "后处理中",
         },
@@ -538,15 +538,20 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 idleTitle: "重新转写",
                 queuedTitle: "转写任务已加入队列",
                 runningTitle: "正在重新转写",
+                firstRunningTitle: "正在转写",
                 failedTitle: "本次重新转写失败",
+                firstFailedTitle: "转写失败",
                 completedTitle: "重新转写完成",
+                firstCompletedTitle: "转写完成",
                 idleDescription: "新任务会保持当前转写可见，完成后替换结果。",
                 queuedDescription: "正在等待工作器领取，期间可继续浏览。",
                 runningDescription:
                     "{stage} · 当前结果仍可阅读，完成后自动刷新。",
+                firstRunningDescription: "{stage} · 完成后会自动显示在这里。",
                 transcriptKept: "{reason}原稿未被覆盖。",
                 submitNotSent: "请求没有提交成功，请重试。",
-                completedDescription: "逐字稿、说话人映射与摘要已刷新。",
+                completedDescription: "逐字稿已更新；说话人命名沿用，请核对。",
+                firstCompletedDescription: "逐字稿已生成。",
                 unavailable: "当前来源不支持私有重转写",
                 noAudio: "当前录音没有可用的本地音频，无法重新转写。",
                 submitFailed: "转写任务提交失败",
@@ -641,6 +646,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             shell: {
                 privateWorkspace: "私人工作空间",
                 recordingFilters: "录音筛选",
+                breadcrumbs: "当前位置",
                 favorites: "收藏",
                 sync: "同步",
                 openFilters: "打开筛选抽屉",
@@ -1394,7 +1400,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                     "You can still check for new recordings manually.",
                 lastUpdatedAt: "Last updated {time}",
                 waitingForAutoUpdate: "Waiting for automatic updates",
-                nextUpdateAt: "Next around {time}",
+                nextUpdateAt: "Next update {time}",
                 partialUpdateFailedTitle: "Some sources failed to update",
                 partialUpdateRetry: "{count} to retry",
                 partialUpdateFailed:
@@ -1595,19 +1601,25 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 idleTitle: "Re-transcribe",
                 queuedTitle: "Transcription queued",
                 runningTitle: "Re-transcribing",
+                firstRunningTitle: "Transcribing",
                 failedTitle: "Re-transcription failed",
+                firstFailedTitle: "Transcription failed",
                 completedTitle: "Re-transcription complete",
+                firstCompletedTitle: "Transcription complete",
                 idleDescription:
                     "The current transcript stays visible until the new result replaces it.",
                 queuedDescription:
                     "Waiting for a worker. You can keep browsing in the meantime.",
                 runningDescription:
                     "{stage} · The current result remains readable and will refresh automatically.",
+                firstRunningDescription:
+                    "{stage} · The transcript will appear here when it is done.",
                 transcriptKept:
                     "{reason} The current transcript was not replaced.",
                 submitNotSent: "The request was not submitted. Try again.",
                 completedDescription:
-                    "The transcript, speaker mappings, and summary have been refreshed.",
+                    "The transcript was updated. Speaker names were carried over; please check them.",
+                firstCompletedDescription: "The transcript is ready.",
                 unavailable:
                     "Private re-transcription is unavailable for this source",
                 noAudio:
@@ -1711,6 +1723,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             shell: {
                 privateWorkspace: "Private workspace",
                 recordingFilters: "Recording filters",
+                breadcrumbs: "Current location",
                 favorites: "Favorites",
                 sync: "Sync",
                 openFilters: "Open filter drawer",

@@ -8,8 +8,17 @@ import { TranscriptSkeleton } from "@/components/business/transcript-turn";
 import { WindowTitlebar } from "@/components/business/window-titlebar";
 import { useLanguage } from "@/components/language-provider";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Panel } from "@/components/ui/panel";
+import { Panel, PanelHeader, PanelScroll } from "@/components/ui/panel";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+
+const NAV_ROWS = [
+    { key: "all", width: "w-24" },
+    { key: "timeline", width: "w-28" },
+    { key: "tags", width: "w-16" },
+    { key: "favorites", width: "w-20" },
+    { key: "sources", width: "w-24" },
+] as const;
 
 type RouteChromeProps = {
     "aria-label"?: string;
@@ -48,10 +57,21 @@ export function RouteChrome({
             <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] max-[861px]:grid-cols-[minmax(0,1fr)]">
                 <Sidebar
                     className="w-(--sidebar-w) max-[861px]:hidden"
-                    footer={null}
+                    footer={busy ? <Skeleton className="h-10 w-full" /> : null}
                     navLabel={t("appShell.appNavigation")}
                     subtitle={t("appShell.privateWorkspace")}
-                />
+                >
+                    {busy ? (
+                        <div className="flex flex-col gap-4 px-2.5 pt-4">
+                            {NAV_ROWS.map((row) => (
+                                <Skeleton
+                                    className={cn("h-3.5", row.width)}
+                                    key={row.key}
+                                />
+                            ))}
+                        </div>
+                    ) : null}
+                </Sidebar>
                 <main className="flex min-h-0 min-w-0 flex-col">
                     <Topbar>
                         <Breadcrumbs
@@ -85,8 +105,15 @@ export function RouteListLoading() {
 
 export function RouteDetailLoading({ label }: { label: string }) {
     return (
-        <Panel className="p-4">
-            <TranscriptSkeleton label={label} />
+        <Panel>
+            <PanelHeader>
+                <Skeleton className="h-8 w-60" />
+            </PanelHeader>
+            <PanelScroll>
+                <div className="px-5 pt-4">
+                    <TranscriptSkeleton label={label} />
+                </div>
+            </PanelScroll>
         </Panel>
     );
 }

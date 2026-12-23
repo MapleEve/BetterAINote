@@ -17,6 +17,7 @@ import {
     writeBrowserDocumentLanguage,
     writeBrowserStorage,
 } from "@/lib/platform/browser-shell";
+import { syncDesktopTheme } from "@/lib/platform/desktop-theme";
 import type { DisplaySettings } from "@/services/display-settings";
 import { useDisplaySettingsStore } from "../display-settings-store";
 
@@ -37,7 +38,7 @@ export function synchronizeDisplayTheme(
 }
 
 function DisplayThemeSync() {
-    const { setTheme } = useTheme();
+    const { setTheme, theme: appliedTheme } = useTheme();
     const {
         settings: { theme },
         hasLoaded,
@@ -51,6 +52,8 @@ function DisplayThemeSync() {
     useEffect(() => {
         synchronizeDisplayTheme(hasLoaded, theme, setThemeRef.current);
     }, [hasLoaded, theme]);
+
+    useEffect(() => syncDesktopTheme(appliedTheme), [appliedTheme]);
 
     return null;
 }

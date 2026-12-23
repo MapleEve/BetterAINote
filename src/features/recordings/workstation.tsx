@@ -1482,6 +1482,7 @@ export function RecordingWorkstation({
                                             isApplyingAutoRename
                                         }
                                         aria-haspopup="dialog"
+                                        variant="glass"
                                         aria-expanded={autoRenameOpen}
                                         aria-busy={isAutoRenaming}
                                         title={

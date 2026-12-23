@@ -7,6 +7,7 @@ import {
     RouteListLoading,
 } from "../route-chrome";
 
+/** The workbench before its data is there, in the same places. */
 export default function DashboardLoading() {
     const { t } = useLanguage();
     return (

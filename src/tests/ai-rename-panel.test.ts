@@ -63,6 +63,18 @@ describe("AI rename panel", () => {
         }
     });
 
+    it("says it is working while a title is being made", () => {
+        const html = render({
+            message: "生成中",
+            regenerate: run("重新生成", true),
+            state: "loading",
+        });
+        expect(html).toContain("生成中");
+        expect(button(html, "重新生成")).toMatch(
+            /(?=.*aria-busy="true")(?=.*disabled="")/,
+        );
+    });
+
     it("shows both titles before the change is confirmed", () => {
         const html = render({ state: "review" });
         for (const text of [

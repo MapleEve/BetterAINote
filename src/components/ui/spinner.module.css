@@ -7,7 +7,7 @@
         border: 2px solid currentColor;
         border-right-color: transparent;
         border-radius: 50%;
-        animation: spin 700ms linear infinite;
+        animation: global(spin) 700ms linear infinite;
     }
     .sm {
         width: 12px;

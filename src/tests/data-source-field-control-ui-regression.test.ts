@@ -102,7 +102,7 @@ describe("DataSourceFieldControl semantic regression", () => {
         );
 
         expect(html).toMatch(
-            /<input[^>]*type="password"[^>]*id="source-field-control"/,
+            /<input(?=[^>]*type="password")(?=[^>]*id="source-field-control")[^>]*>/,
         );
         expect(html).not.toContain("<textarea");
         expect(html).toContain('value="secret value"');

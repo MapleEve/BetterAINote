@@ -4,7 +4,14 @@
 仪表盘工作台、搜索、列表和转写轮询。
 
 ## 真实文件
+- `filter-state.ts`
+- `next-sync-text.ts`
+- `recording-list-controller.ts`
+- `recording-list-url-state.ts`
 - `retranscription-dismissals.ts`
+- `retranscription-runs.ts`
+- `source-filter-state.ts`
+- `use-dashboard-data-sources.ts`
 - `workstation.tsx`
 
 ## 下级入口

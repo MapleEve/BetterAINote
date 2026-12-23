@@ -338,8 +338,14 @@ describe("dashboard recording list URL and semantic surfaces", () => {
             }),
         );
         expect(controls).toContain("Last 7 days");
-        expect(controls).toContain('data-filter="last7"');
-        expect(controls).toContain('aria-pressed="true"');
+        // One choice of several: exactly the active range is checked.
+        const checkedFilters = [
+            ...controls.matchAll(/<button(?=[^>]*role="radio")[^>]*>/g),
+        ]
+            .map(([tag]) => tag)
+            .filter((tag) => tag.includes('aria-checked="true"'));
+        expect(checkedFilters).toHaveLength(1);
+        expect(checkedFilters[0]).toContain('data-filter="last7"');
         expect(controls).not.toContain("data-sot-control");
 
         const list = renderToStaticMarkup(
@@ -353,10 +359,8 @@ describe("dashboard recording list URL and semantic surfaces", () => {
                                 filename: "Fixture review",
                                 id: "rec-a",
                                 source: {
-                                    cover: false,
-                                    icon: null,
                                     label: "TicNote",
-                                    letter: "T",
+                                    provider: "ticnote",
                                 },
                                 startTime: "2026-08-14T08:00:00.000Z",
                                 status: { label: "Updated", tone: "ok" },

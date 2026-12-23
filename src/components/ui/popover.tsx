@@ -30,12 +30,6 @@ function PopoverPortal({
     return <PopoverPrimitive.Portal data-slot="popover-portal" {...props} />;
 }
 
-function PopoverClose({
-    ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Close>) {
-    return <PopoverPrimitive.Close data-slot="popover-close" {...props} />;
-}
-
 type PopoverSurfaceOptions = {
     padding?: "md" | "sm" | "none";
     /** `card` is the softer, rounder sheet used for the title preview. */
@@ -95,24 +89,9 @@ function PopoverSurface({
     );
 }
 
-function PopoverArrow({
-    className,
-    ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Arrow>) {
-    return (
-        <PopoverPrimitive.Arrow
-            data-slot="popover-arrow"
-            className={cn("fill-popover stroke-border", className)}
-            {...props}
-        />
-    );
-}
-
 export {
     Popover,
     PopoverAnchor,
-    PopoverArrow,
-    PopoverClose,
     PopoverContent,
     PopoverPortal,
     PopoverSurface,

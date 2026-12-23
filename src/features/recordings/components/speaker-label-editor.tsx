@@ -1,13 +1,6 @@
 "use client";
 
-import {
-    ArrowLeft,
-    Check,
-    CircleAlert,
-    UserRoundPlus,
-    VolumeX,
-    X,
-} from "lucide-react";
+import { ArrowLeft, CircleAlert, UserRoundPlus, VolumeX } from "lucide-react";
 import {
     type ReactNode,
     useCallback,
@@ -17,36 +10,25 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { speakerToneAt } from "@/components/business/speaker-avatar";
+import { SpeakerCreateForm } from "@/components/business/speaker-create-form";
+import { SpeakerMergePopover } from "@/components/business/speaker-merge-popover";
+import { SpeakerPanelHeader } from "@/components/business/speaker-panel-header";
 import {
+    SpeakerListSkeleton,
     SpeakerRawRow,
     SpeakerRow,
-    VoiceprintBadge,
 } from "@/components/business/speaker-row";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
-import {
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-} from "@/components/ui/popover";
-import { SpeakerReviewSkeleton } from "@/features/recordings/components/transcription-skeletons";
 import {
     type SpeakerSaveRequest,
     useSpeakerReview,
 } from "@/hooks/use-speaker-review";
 import {
     findMergeCandidates,
-    findProfileByName,
-    formatSpeakerDuration,
     getSpeakerShare,
     groupSpeakers,
-    type SpeakerGroup,
-    type SpeakerMergeCandidate,
-    type SpeakerReviewProfile,
     type SpeakerReviewSpeaker,
 } from "@/services/speaker-review";
 
@@ -176,7 +158,9 @@ function SpeakerPanel({
                 title={t("speakerReview.loading")}
                 hint={t("speakerReview.loadingHint")}
             >
-                <SpeakerReviewSkeleton />
+                <SpeakerListSkeleton
+                    label={t("recordingDetail.page.loadingSpeakers")}
+                />
             </PanelShell>
         );
     }
@@ -368,7 +352,7 @@ function SpeakerPanel({
                 hint={t("speakerReview.createProfileHint")}
                 actions={backToRows}
             >
-                <CreateProfileForm
+                <SpeakerCreateForm
                     group={createGroup}
                     profiles={profiles}
                     canEnrollVoiceprint={canEnrollVoiceprint}
@@ -409,7 +393,7 @@ function SpeakerPanel({
                     >
                         {t("speakerReview.rawReview")}
                     </Button>
-                    <MergeSimilar
+                    <SpeakerMergePopover
                         candidates={findMergeCandidates(groups, profiles)}
                         busy={Boolean(saving)}
                         onMerge={(candidate) =>
@@ -479,24 +463,11 @@ function PanelShell({
             data-state={state}
         >
             {title ? (
-                <header className="flex min-h-8 flex-wrap items-center gap-2.5">
-                    <h3 className="min-w-40 flex-1">
-                        <span className="text-[12.5px] font-semibold text-foreground">
-                            {title}
-                        </span>
-                        {hint ? (
-                            <span className="text-[12.5px] font-medium text-muted-foreground">
-                                {" · "}
-                                {hint}
-                            </span>
-                        ) : null}
-                    </h3>
-                    {actions ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            {actions}
-                        </div>
-                    ) : null}
-                </header>
+                <SpeakerPanelHeader
+                    actions={actions}
+                    hint={hint}
+                    title={title}
+                />
             ) : null}
             {children}
         </section>
@@ -538,206 +509,5 @@ function StateBlock({
             tone={tone === "danger" ? "danger" : "neutral"}
             variant="inset"
         />
-    );
-}
-
-function MergeSimilar({
-    candidates,
-    busy,
-    onMerge,
-}: {
-    candidates: SpeakerMergeCandidate[];
-    busy: boolean;
-    onMerge: (candidate: SpeakerMergeCandidate) => void;
-}) {
-    const { t } = useLanguage();
-    const [open, setOpen] = useState(false);
-
-    return (
-        <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-                <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    data-control="speaker-merge"
-                >
-                    {t("speakerReview.merge")}
-                </Button>
-            </PopoverTrigger>
-            <PopoverContent
-                align="end"
-                className="w-80"
-                padding="none"
-                aria-label={t("speakerReview.mergeTitle")}
-                data-panel="speaker-merge"
-            >
-                <header className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-                    <h4>
-                        <span className="text-xs font-semibold">
-                            {t("speakerReview.mergeTitle")}
-                        </span>
-                    </h4>
-                    <IconButton
-                        type="button"
-                        size="close"
-                        className="hover:bg-muted hover:text-foreground"
-                        aria-label={t("speakerReview.close")}
-                        data-control="speaker-merge-close"
-                        onClick={() => setOpen(false)}
-                    >
-                        <X aria-hidden="true" />
-                    </IconButton>
-                </header>
-                {candidates.length > 0 ? (
-                    <ul className="m-0 max-h-70 list-none overflow-y-auto p-1.5">
-                        {candidates.map((candidate) => (
-                            <li
-                                key={candidate.id}
-                                className="flex items-center gap-2 rounded-md p-2 hover:bg-muted"
-                                data-item="speaker-merge-candidate"
-                            >
-                                <div className="min-w-0 flex-1">
-                                    <div className="text-xs font-semibold break-words">
-                                        {t("speakerReview.mergePair", {
-                                            source: candidate.source.name,
-                                            target:
-                                                candidate.target.name ===
-                                                candidate.name
-                                                    ? candidate.name
-                                                    : `${candidate.target.name} · ${candidate.name}`,
-                                        })}
-                                    </div>
-                                    <div className="font-mono text-xs text-muted-foreground">
-                                        {t("speakerReview.mergeReason", {
-                                            source: candidate.source
-                                                .segmentCount,
-                                            target: candidate.target
-                                                .segmentCount,
-                                        })}
-                                    </div>
-                                </div>
-                                <Button
-                                    type="button"
-                                    data-control="speaker-merge-confirm"
-                                    disabled={busy}
-                                    onClick={() => {
-                                        setOpen(false);
-                                        onMerge(candidate);
-                                    }}
-                                >
-                                    {t("speakerReview.mergeConfirm")}
-                                </Button>
-                            </li>
-                        ))}
-                    </ul>
-                ) : (
-                    <EmptyState
-                        description={t("speakerReview.mergeEmptyDescription")}
-                        icon={<Check />}
-                        title={t("speakerReview.mergeEmptyTitle")}
-                    />
-                )}
-            </PopoverContent>
-        </Popover>
-    );
-}
-
-function CreateProfileForm({
-    group,
-    profiles,
-    canEnrollVoiceprint,
-    onCancel,
-    onSave,
-}: {
-    group: SpeakerGroup;
-    profiles: SpeakerReviewProfile[];
-    canEnrollVoiceprint: boolean;
-    onCancel: () => void;
-    onSave: (request: SpeakerSaveRequest) => void;
-}) {
-    const { t } = useLanguage();
-    const [draft, setDraft] = useState("");
-    const name = draft.trim();
-    const existing = name ? findProfileByName(profiles, name) : undefined;
-
-    return (
-        <form
-            className="mx-auto flex w-full max-w-sm flex-col gap-3 py-4"
-            data-panel="speaker-create-profile"
-            onSubmit={(event) => {
-                event.preventDefault();
-                if (!name) return;
-                onSave({
-                    groupId: group.id,
-                    name: existing?.displayName ?? name,
-                    update: {
-                        rawLabels: group.rawLabels,
-                        ...(existing
-                            ? { profileId: existing.id }
-                            : { profileName: name }),
-                    },
-                });
-            }}
-        >
-            <Field>
-                <FieldLabel htmlFor="speaker-profile-name">
-                    {t("speakerReview.createProfileName")}
-                </FieldLabel>
-                <Input
-                    id="speaker-profile-name"
-                    maxLength={100}
-                    value={draft}
-                    placeholder={t(
-                        "speakerReview.createProfileNamePlaceholder",
-                    )}
-                    autoComplete="off"
-                    autoFocus
-                    data-control="speaker-profile-name"
-                    onChange={(event) => setDraft(event.target.value)}
-                />
-            </Field>
-            <div className="flex items-center justify-between gap-2 text-sm font-medium">
-                {t("speakerReview.createProfileVoiceprint")}
-                <VoiceprintBadge
-                    ready={canEnrollVoiceprint}
-                    label={
-                        !canEnrollVoiceprint
-                            ? t("speakerReview.voiceprintMissing")
-                            : t("speakerReview.voiceprintCollected", {
-                                  duration: formatSpeakerDuration(
-                                      group.totalDurationMs ?? 0,
-                                  ),
-                              })
-                    }
-                />
-            </div>
-            <div className="font-mono text-xs text-muted-foreground">
-                {t(
-                    existing
-                        ? "speakerReview.createProfileReuses"
-                        : "speakerReview.createProfileLinks",
-                    { count: group.segmentCount },
-                )}
-            </div>
-            <div className="flex justify-end gap-2">
-                <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={onCancel}
-                >
-                    {t("common.cancel")}
-                </Button>
-                <Button
-                    type="submit"
-                    disabled={!name}
-                    data-control="speaker-profile-save"
-                >
-                    <UserRoundPlus aria-hidden="true" />
-                    {t("speakerReview.saveProfile")}
-                </Button>
-            </div>
-        </form>
     );
 }
