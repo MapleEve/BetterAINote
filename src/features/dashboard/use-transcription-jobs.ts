@@ -484,6 +484,12 @@ export function useTranscriptionJobs({
         state: dashboardRetxState,
     });
 
+    const markUnavailable = useCallback(
+        (recordingId: string) =>
+            setRecordingRetxState(recordingId, "unavailable"),
+        [setRecordingRetxState],
+    );
+
     return {
         state: dashboardRetxState,
         copy: dashboardRetxCopy,
@@ -494,10 +500,6 @@ export function useTranscriptionJobs({
         run: runRecordingTranscription,
         retranscribe,
         dismiss: dismissRetranscriptionOutcome,
-        markUnavailable: useCallback(
-            (recordingId: string) =>
-                setRecordingRetxState(recordingId, "unavailable"),
-            [setRecordingRetxState],
-        ),
+        markUnavailable,
     };
 }
