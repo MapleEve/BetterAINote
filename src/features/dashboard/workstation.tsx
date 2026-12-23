@@ -127,14 +127,12 @@ import {
 } from "@/features/dashboard/sync-status";
 import {
     areTranscriptionsEqual,
-    hasTranscriptContent,
     localTranscriptCopyStateOf,
     localTranscriptTextOf,
     mergeTranscriptionData,
     reconcileTranscriptionMaps,
     type TranscriptionData,
     type TranscriptionJobData,
-    type TranscriptionPollTranscriptData,
     transcriptTurns,
 } from "@/features/dashboard/transcript-data";
 import { useActivityDismissals } from "@/features/dashboard/use-activity-dismissals";
@@ -147,6 +145,7 @@ import {
 } from "@/features/dashboard/use-detail-sheet";
 import { useListFilters } from "@/features/dashboard/use-list-filters";
 import { useSidebarLayout } from "@/features/dashboard/use-sidebar-layout";
+import { useTranscriptContent } from "@/features/dashboard/use-transcript-content";
 import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
 import {
     type AiRenameState,
@@ -264,13 +263,6 @@ export function Workstation({
     const [liveTranscriptions, setLiveTranscriptions] = useState(
         () => new Map(transcriptions),
     );
-    const loadingTranscriptIdsRef = useRef<Set<string>>(new Set());
-    const [loadingTranscriptIds, setLoadingTranscriptIds] = useState<
-        Set<string>
-    >(() => new Set());
-    const [transcriptLoadErrors, setTranscriptLoadErrors] = useState<
-        Map<string, string>
-    >(() => new Map());
     const [liveJobs, setLiveJobs] = useState(transcriptionJobs);
     const [selectedId, setSelectedId] = useState(recordings[0]?.id ?? "");
     const selectedIdRef = useRef(selectedId);
@@ -1101,12 +1093,17 @@ export function Workstation({
         selectedTranscription,
         turns,
     );
-    const isTranscriptLoading = selectedRecordingId
-        ? loadingTranscriptIds.has(selectedRecordingId)
-        : false;
-    const transcriptLoadError = selectedRecordingId
-        ? (transcriptLoadErrors.get(selectedRecordingId) ?? null)
-        : null;
+    const {
+        isTranscriptLoading,
+        transcriptLoadError,
+        loadRecordingTranscription,
+        handleSpeakersChanged,
+    } = useTranscriptContent({
+        recordingId: selectedRecordingId,
+        transcription: selectedTranscription,
+        setTranscriptions: setLiveTranscriptions,
+        t,
+    });
     const activeTranscriptionRecordingIdsKey = Array.from(liveJobs)
         .filter(([, job]) => isActiveTranscriptionJob(job))
         .map(([recordingId]) => recordingId)
@@ -1440,138 +1437,6 @@ export function Workstation({
         t,
     ]);
 
-    const markTranscriptLoading = useCallback((recordingId: string) => {
-        setLoadingTranscriptIds((previous) => {
-            if (previous.has(recordingId)) {
-                return previous;
-            }
-            const next = new Set(previous);
-            next.add(recordingId);
-            return next;
-        });
-    }, []);
-
-    const clearTranscriptLoading = useCallback((recordingId: string) => {
-        setLoadingTranscriptIds((previous) => {
-            if (!previous.has(recordingId)) {
-                return previous;
-            }
-            const next = new Set(previous);
-            next.delete(recordingId);
-            return next;
-        });
-    }, []);
-
-    const loadRecordingTranscription = useCallback(
-        async (recordingId: string) => {
-            if (loadingTranscriptIdsRef.current.has(recordingId)) {
-                return null;
-            }
-
-            loadingTranscriptIdsRef.current.add(recordingId);
-            markTranscriptLoading(recordingId);
-            setTranscriptLoadErrors((previous) => {
-                if (!previous.has(recordingId)) {
-                    return previous;
-                }
-                const next = new Map(previous);
-                next.delete(recordingId);
-                return next;
-            });
-
-            try {
-                const response = await fetch(`/api/recordings/${recordingId}`, {
-                    cache: "no-store",
-                    headers: { Accept: "application/json" },
-                });
-                if (!response.ok) {
-                    throw new Error(
-                        await readResponseError(
-                            response,
-                            t("recordingDetail.transcriptReadFailed"),
-                        ),
-                    );
-                }
-
-                const data = (await response.json()) as {
-                    transcription?: TranscriptionPollTranscriptData | null;
-                };
-                const transcription = data.transcription;
-                if (!transcription) {
-                    setLiveTranscriptions((previous) => {
-                        const current = previous.get(recordingId);
-                        if (hasTranscriptContent(current)) {
-                            return previous;
-                        }
-                        const next = new Map(previous);
-                        next.set(recordingId, {
-                            ...current,
-                            hasTranscript: false,
-                            text: null,
-                            segments: null,
-                        });
-                        return next;
-                    });
-                    return null;
-                }
-
-                setLiveTranscriptions((previous) => {
-                    const current = previous.get(recordingId);
-                    const merged = mergeTranscriptionData(current, {
-                        hasTranscript:
-                            hasTranscriptContent({
-                                text: transcription.text,
-                                segments: transcription.segments,
-                            }) || Boolean(current?.hasTranscript),
-                        text: transcription.text ?? null,
-                        language: transcription.detectedLanguage ?? null,
-                        speakerMap: transcription.speakerMap ?? null,
-                        segments: transcription.segments ?? null,
-                    });
-                    if (areTranscriptionsEqual(current, merged)) {
-                        return previous;
-                    }
-                    const next = new Map(previous);
-                    next.set(recordingId, merged);
-                    return next;
-                });
-                return transcription;
-            } catch (error) {
-                const message =
-                    error instanceof Error && error.message.trim()
-                        ? error.message
-                        : t("recordingDetail.transcriptReadFailed");
-                setTranscriptLoadErrors((previous) => {
-                    const next = new Map(previous);
-                    next.set(recordingId, message);
-                    return next;
-                });
-                return null;
-            } finally {
-                loadingTranscriptIdsRef.current.delete(recordingId);
-                clearTranscriptLoading(recordingId);
-            }
-        },
-        [clearTranscriptLoading, markTranscriptLoading, t],
-    );
-
-    useEffect(() => {
-        const recordingId = selectedRecordingId;
-        if (
-            !recordingId ||
-            !selectedTranscription?.hasTranscript ||
-            selectedTranscription.segments !== undefined
-        ) {
-            return;
-        }
-
-        void loadRecordingTranscription(recordingId);
-    }, [
-        loadRecordingTranscription,
-        selectedRecordingId,
-        selectedTranscription,
-    ]);
-
     useEffect(() => {
         const activeRecordingIds = activeTranscriptionRecordingIdsKey
             ? activeTranscriptionRecordingIdsKey.split("\n")
@@ -1725,31 +1590,6 @@ export function Workstation({
             polls.clear();
         };
     }, []);
-
-    const handleSpeakersChanged = useCallback(
-        (recordingId: string, speakerMap: Record<string, string>) => {
-            // Keyed by the saved recording, which may no longer be selected.
-            setLiveTranscriptions((previous) => {
-                const current = previous.get(recordingId);
-                if (!current) {
-                    return previous;
-                }
-                const next = new Map(previous);
-                next.set(recordingId, {
-                    ...current,
-                    speakerMap,
-                    segments: current.segments?.map((segment) => ({
-                        ...segment,
-                        displaySpeaker:
-                            speakerMap[segment.speakerLabel ?? ""]?.trim() ||
-                            segment.speakerLabel,
-                    })),
-                });
-                return next;
-            });
-        },
-        [],
-    );
 
     useEffect(() => {
         if (!selectedRecording) {
