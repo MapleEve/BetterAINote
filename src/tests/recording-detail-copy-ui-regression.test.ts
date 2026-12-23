@@ -732,57 +732,6 @@ describe("recording detail copy and title action UI regressions", () => {
         }
     });
 
-    it("keeps a requested recording open until the list has answered", () => {
-        const dashboardWorkstation = readSource(
-            "features/dashboard/workstation.tsx",
-        );
-        expect(
-            dashboardWorkstation.match(
-                /if \(!hydrated \|\| !displaySettingsLoaded\) return;/g,
-            ),
-        ).toHaveLength(2);
-        const recordingPropsEffectStart = dashboardWorkstation.indexOf(
-            "setLiveRecordings(recordings);",
-        );
-        const recordingPropsEffectEnd = dashboardWorkstation.indexOf(
-            "setLiveTranscriptions((current)",
-            recordingPropsEffectStart,
-        );
-        expect(recordingPropsEffectStart).toBeGreaterThanOrEqual(0);
-        expect(recordingPropsEffectEnd).toBeGreaterThan(
-            recordingPropsEffectStart,
-        );
-        expect(
-            dashboardWorkstation.slice(
-                recordingPropsEffectStart,
-                recordingPropsEffectEnd,
-            ),
-        ).not.toContain("requestedRecordingIdRef.current = null");
-        expect(
-            dashboardWorkstation.match(
-                /requestedRecordingIdRef\.current = null/g,
-            ),
-        ).toHaveLength(1);
-        expect(dashboardWorkstation).toMatch(
-            /const payload =[\s\S]{0,2500}const requestedIdFound = Boolean\([\s\S]{0,300}if \(requestedId && requestedIdFound\) \{\s*updateRequestedRecordingId\(null\);\s*\} else if \(requestedId && payload\.anchorPage === null\) \{[\s\S]{0,700}settleMissingRequestedRecordingId\(requestedId\);/,
-        );
-        expect(dashboardWorkstation).toContain(
-            "anchorRecordingId: requestedRecordingId",
-        );
-        expect(dashboardWorkstation).toContain(
-            "missingRequestedRecordingId ||",
-        );
-        expect(dashboardWorkstation).toMatch(
-            /function selectRecording\(recordingId: string\) \{\s*updateRequestedRecordingId\(null\);/,
-        );
-        expect(dashboardWorkstation).not.toContain(
-            "requestedRecordingIsLoaded",
-        );
-        expect(dashboardWorkstation).toMatch(
-            /!displaySettingsLoaded \|\|\s*recordingListLoading \|\|\s*recordingListError \|\|/,
-        );
-    });
-
     it("keeps dashboard transcription panel on SOT retx and detail tabs", async () => {
         const {
             LanguageProvider,
@@ -1112,22 +1061,25 @@ describe("recording detail copy and title action UI regressions", () => {
     });
 
     it("keeps dashboard detail and source presentation on translated semantic states", () => {
-        const dashboardWorkstation = readSource(
-            "features/dashboard/workstation.tsx",
-        );
         const transcriptionPanel = readSource(
             "features/dashboard/components/transcription-panel.tsx",
         );
         const detailSources = [
-            dashboardWorkstation,
             readSource("features/dashboard/components/detail-actions.tsx"),
             readSource("features/dashboard/components/source-report-view.tsx"),
             readSource("features/recordings/components/ai-rename-preview.tsx"),
         ].join("\n");
 
+        // The page's own strings are asserted where they show, in
+        // dashboard-workstation-behaviour.test.ts.
         for (const key of [
             "recordingDetail.emptyTitle",
             "recordingDetail.shell.closeDetail",
+        ]) {
+            expect(translate("zh-CN", key)).not.toBe(key);
+            expect(translate("en", key)).not.toBe(key);
+        }
+        for (const key of [
             "recordingDetail.shell.moreActions",
             "recordingDetail.ai.reviewHint",
             "sourceReport.errorTitle",
@@ -1156,18 +1108,6 @@ describe("recording detail copy and title action UI regressions", () => {
             expect(translate("zh-CN", key)).not.toBe(key);
             expect(translate("en", key)).not.toBe(key);
         }
-        expect(dashboardWorkstation).toMatch(
-            /sourceReportReadinessTone\(\s*sourceTranscriptStatus,?\s*\)/,
-        );
-        expect(dashboardWorkstation).toMatch(
-            /sourceReportSyncTone\(\s*sourceReportSyncStatus,?\s*\)/,
-        );
-        expect(dashboardWorkstation).not.toMatch(
-            /sourceReportReadinessTone\(\s*sourceTranscriptStatusLabel/,
-        );
-        expect(dashboardWorkstation).not.toMatch(
-            /sourceReportSyncTone\(\s*sourceReportSyncStatusLabel/,
-        );
     });
 
     it("keeps standalone recording route fallback states in the new shell", async () => {
@@ -1221,28 +1161,17 @@ describe("recording detail copy and title action UI regressions", () => {
         expect(reset).toHaveBeenCalledOnce();
     });
 
-    it("keeps manual title rename recovery and focus behavior aligned across both detail surfaces", () => {
+    it("keeps manual title rename recovery and focus behavior on the standalone detail surface", () => {
         const detailWorkstation = readSource(
             "features/recordings/workstation.tsx",
-        );
-        const dashboardWorkstation = readSource(
-            "features/dashboard/workstation.tsx",
         );
         const detailSave = extractBoundedSlice(
             detailWorkstation,
             "const handleRenameSave = useCallback",
             "const handleAutoRename = useCallback",
         );
-        const dashboardSave = extractBoundedSlice(
-            dashboardWorkstation,
-            "async function renameRecording()",
-            "async function previewAutoRename()",
-        );
         expect(detailSave).toMatch(
             /if \(isSavingRename\)[\s\S]*if \(!newName \|\| newName === filename\) \{\s*handleRenameCancel\(\);\s*return;\s*\}[\s\S]*const operation = beginRenameOperation\(recording\.id\);[\s\S]*setRenameError\(null\);\s*setIsSavingRename\(true\);/,
-        );
-        expect(dashboardSave).toMatch(
-            /if \(!selectedRecording \|\| renaming\) return;[\s\S]*if \(!filename \|\| filename === selectedRecording\.filename\) \{\s*cancelRenamingRecording\(\);\s*return;\s*\}[\s\S]*setRenameError\(null\);\s*setRenaming\(true\);/,
         );
         const detailStart = extractBoundedSlice(
             detailWorkstation,
@@ -1260,14 +1189,6 @@ describe("recording detail copy and title action UI regressions", () => {
         expect(detailCancel).toMatch(
             /const operation = beginRenameOperation\(recording\.id\);[\s\S]*setIsRenaming\(false\);[\s\S]*restoreRenameTriggerFocus\(operation\);/,
         );
-        const dashboardCancel = extractBoundedSlice(
-            dashboardWorkstation,
-            "function cancelRenamingRecording()",
-            "async function renameRecording()",
-        );
-        expect(dashboardCancel).toMatch(
-            /setRenameError\(null\);[\s\S]*setEditingTitle\(false\);[\s\S]*restoreRenameTriggerFocus\(\);/,
-        );
 
         const saveContracts = [
             {
@@ -1278,15 +1199,6 @@ describe("recording detail copy and title action UI regressions", () => {
                 draftReset: "setRenameValue(filename)",
                 busyEnd: "setIsSavingRename(false);",
                 restoreCall: "restoreRenameTriggerFocus(operation)",
-            },
-            {
-                save: dashboardSave,
-                success: "setLiveRecordings((items) =>",
-                error: 't("recordingDetail.rename.failed")',
-                editorExit: "setEditingTitle(false);",
-                draftReset: "setDraftTitle(selectedRecording.filename)",
-                busyEnd: "setRenaming(false);",
-                restoreCall: "restoreRenameTriggerFocus()",
             },
         ];
 
@@ -1470,21 +1382,8 @@ describe("recording detail copy and title action UI regressions", () => {
         expect(detailTriggerRef).not.toContain("requestAnimationFrame");
         expect(detailTriggerRef).not.toContain("setTimeout");
 
-        const dashboardRestoreFocus = extractBoundedSlice(
-            dashboardWorkstation,
-            "function restoreRenameTriggerFocus()",
-            "function startRenamingRecording()",
-        );
-        expect(dashboardRestoreFocus).toContain("window.requestAnimationFrame");
-        expect(dashboardRestoreFocus).toContain(
-            "renameTriggerRef.current?.focus({ preventScroll: true })",
-        );
-
         expect(detailWorkstation).toMatch(
             /previousRecordingIdRef\.current = recording\.id;[\s\S]*setRenameValue\(recording\.filename\);\s*setRenameError\(null\);/,
-        );
-        expect(dashboardWorkstation).toMatch(
-            /selectedRecordingIdRef\.current = selectedRecording\.id;\s*setSelectedId\(selectedRecording\.id\);\s*setDraftTitle\(selectedRecording\.filename\);\s*setRenameError\(null\);/,
         );
     });
 

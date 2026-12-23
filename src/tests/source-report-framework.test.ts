@@ -138,13 +138,10 @@ describe("source report framework integration", () => {
             new RegExp(`<button(?=[^>]*data-testid="${testId}")[^>]*>`),
         )?.[0];
 
-    it("keeps both surfaces on the neutral source-report endpoint", () => {
+    it("keeps the standalone surface on the neutral source-report endpoint", () => {
         expect(
             read("features/recordings/components/source-report-panel.tsx"),
         ).toMatch(/`\/api\/recordings\/\$\{recordingId\}\/source-report`/);
-        expect(read("features/dashboard/workstation.tsx")).toMatch(
-            /`\/api\/recordings\/\$\{selectedRecordingId\}\/source-report`/,
-        );
     });
 
     it("shows what the source delivered, with its summary and facts", () => {

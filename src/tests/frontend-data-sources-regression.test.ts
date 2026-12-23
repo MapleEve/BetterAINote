@@ -282,10 +282,6 @@ describe("frontend data-source routing regression", () => {
             ),
             "utf8",
         );
-        const workstation = readFileSync(
-            path.join(ROOT, "features/dashboard/workstation.tsx"),
-            "utf8",
-        );
         expect(settingsTypes).toContain('"appearance"');
         expect(settingsTypes).toContain('"misc"');
         expect(settingsDialog).toContain("normalizeSettingsSection");
@@ -320,13 +316,6 @@ describe("frontend data-source routing regression", () => {
             "getSupportedSourceCapabilityDisplayItems",
         );
         expect(settingsContent).not.toContain("renderCapabilityMatrix");
-        expect(workstation).toContain("window.history.replaceState");
-        expect(workstation).toContain("openSettings");
-        expect(workstation).toContain("setSettingsOpen(true)");
-        expect(workstation).toContain("useBrowserRouteController");
-        expect(workstation).toContain("refreshBrowserRoute(router)");
-        expect(workstation).toContain("await manualSync()");
-        expect(workstation).toContain("await Promise.all([");
     });
 
     it("keeps the data-source section on shared primitives", () => {
@@ -473,10 +462,6 @@ describe("frontend data-source routing regression", () => {
             ),
             "utf8",
         );
-        const dashboardWorkstation = readFileSync(
-            path.join(ROOT, "features/dashboard/workstation.tsx"),
-            "utf8",
-        );
         const sourceReportView = readFileSync(
             path.join(
                 ROOT,
@@ -500,9 +485,6 @@ describe("frontend data-source routing regression", () => {
         );
         expect(transcriptionSection).not.toContain(
             "disabled={isTranscribing || !canTranscribe}",
-        );
-        expect(dashboardWorkstation).not.toContain(
-            'sourceProvider === "plaud"',
         );
         expect(sourceReportView).not.toContain("plaud");
 
