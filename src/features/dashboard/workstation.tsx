@@ -151,7 +151,7 @@ import {
     type RecordingTag,
 } from "@/lib/recording-tags";
 import {
-    getTranscriptionFailureText,
+    getRetranscriptionBannerCopy,
     getTranscriptionJobDisplayState,
     getTranscriptionJobStateLabelKey,
     isActiveTranscriptionJob,
@@ -2448,41 +2448,15 @@ export function Workstation({
                           ? "completed"
                           : "idle"
                 : "idle";
-    const dashboardRetxTitle =
-        dashboardRetxState === "completed"
-            ? t("recordingDetail.retx.completedTitle")
-            : dashboardRetxState === "failed"
-              ? t(
-                    selectedTranscription?.hasTranscript
-                        ? "recordingDetail.retx.failedTitle"
-                        : "recordingDetail.retx.firstFailedTitle",
-                )
-              : dashboardRetxState === "running"
-                ? t("recordingDetail.retx.runningTitle")
-                : dashboardRetxState === "queued"
-                  ? t("recordingDetail.retx.queuedTitle")
-                  : t("recordingDetail.retx.idleTitle");
-    const dashboardRetxSub =
-        dashboardRetxState === "completed"
-            ? t("recordingDetail.retx.completedDescription")
-            : dashboardRetxState === "failed"
-              ? getTranscriptionFailureText(
-                    t,
-                    selectedExplicitRetxState === "submit-failed"
-                        ? "not-submitted"
-                        : selectedJob?.failureReason,
-                    Boolean(selectedTranscription?.hasTranscript),
-                )
-              : dashboardRetxState === "running"
-                ? t("recordingDetail.retx.runningDescription", {
-                      stage: t(
-                          getTranscriptionJobStateLabelKey(selectedJob) ??
-                              "transcriptionJobState.processing",
-                      ),
-                  })
-                : dashboardRetxState === "queued"
-                  ? t("recordingDetail.retx.queuedDescription")
-                  : t("recordingDetail.retx.idleDescription");
+    const dashboardRetxCopy = getRetranscriptionBannerCopy(t, {
+        failureReason:
+            selectedExplicitRetxState === "submit-failed"
+                ? "not-submitted"
+                : selectedJob?.failureReason,
+        hasTranscript: Boolean(selectedTranscription?.hasTranscript),
+        job: selectedJob,
+        state: dashboardRetxState,
+    });
     const turns = useMemo(
         () => transcriptTurns(selectedTranscription),
         [selectedTranscription],
@@ -5105,7 +5079,8 @@ export function Workstation({
                                         }
                                         recording={selectedRecording}
                                         retranscription={{
-                                            description: dashboardRetxSub,
+                                            description:
+                                                dashboardRetxCopy.description,
                                             disabled:
                                                 !selectedRecording.audioUrl ||
                                                 dashboardRetxState ===
@@ -5137,7 +5112,7 @@ export function Workstation({
                                                       )
                                                     : null,
                                             state: dashboardRetxState,
-                                            title: dashboardRetxTitle,
+                                            title: dashboardRetxCopy.title,
                                         }}
                                         sourceActions={
                                             detailTab === "source" ? (
