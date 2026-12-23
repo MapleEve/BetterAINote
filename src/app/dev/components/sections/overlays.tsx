@@ -29,6 +29,7 @@ import { TitlebarSearchButton } from "@/components/business/window-titlebar";
 import { BellGlyph } from "@/components/icons/glyphs";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialogPanel } from "@/components/ui/confirm-dialog-panel";
+import { DialogSurface } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { PopoverSurface } from "@/components/ui/popover";
 import { Demo, noop, Section } from "../demo";
@@ -472,7 +473,7 @@ const RETRANSCRIBE = {
     ],
     onCancel: noop,
     onConfirm: noop,
-    title: <h3>重新转写这条录音？</h3>,
+    title: <h2>重新转写这条录音？</h2>,
 };
 
 const DELETE_LOCAL = {
@@ -481,7 +482,7 @@ const DELETE_LOCAL = {
     description: <p>这条录音在来源系统中已被删除，本地仅留存缓存副本。</p>,
     onCancel: noop,
     onConfirm: noop,
-    title: <h3>删除本地副本？</h3>,
+    title: <h2>删除本地副本？</h2>,
     warning: "删除后转写、标签与 AI 标题都会一并清除，且无法恢复。",
 };
 
@@ -687,7 +688,9 @@ export function OverlaySections() {
                         title={demo}
                     >
                         <div className={styles.dialog}>
-                            <ConfirmDialogPanel {...panel} />
+                            <DialogSurface>
+                                <ConfirmDialogPanel {...panel} />
+                            </DialogSurface>
                         </div>
                     </Demo>
                 ))}
