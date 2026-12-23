@@ -74,9 +74,8 @@ export interface ActivityCenterProps {
     syncBusy: boolean;
     itemActionStates: ReadonlyMap<string, ActivityActionState>;
     onToggle: () => void;
-    onClose: () => void;
-    /** Left with Escape or by a press outside; only the first restores focus. */
-    onLeave: (restoreFocus: boolean) => void;
+    /** `restoreFocus` is false after a press outside. */
+    onClose: (restoreFocus: boolean) => void;
     onSync: () => void;
     /** The item's button: sync, settings, view or retry. */
     onItemAction: (item: ActivityItem) => void;
@@ -94,7 +93,6 @@ export function ActivityCenter({
     onClose,
     onDismissItem,
     onItemAction,
-    onLeave,
     onOpenItem,
     onSync,
     onToggle,
@@ -197,7 +195,6 @@ export function ActivityCenter({
                 list: t("activityOverlay.title"),
             }}
             onClose={onClose}
-            onLeave={onLeave}
             onSync={onSync}
             open={open}
             state={panelState}

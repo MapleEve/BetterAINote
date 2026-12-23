@@ -21,6 +21,7 @@ import {
 import { TagManagerPopover } from "@/components/business/tag-manager-popover";
 import { useLanguage } from "@/components/language-provider";
 import { useHeldValue } from "@/components/ui/use-held-value";
+import { queueTagChange } from "@/features/recordings/tag-change-queue";
 import {
     adjustRecordingTagCounts,
     isDuplicateRecordingTagName,
@@ -30,7 +31,6 @@ import {
     RECORDING_TAG_COLORS,
     RECORDING_TAG_ICONS,
     type RecordingTag,
-    toggleRecordingTagId,
 } from "@/lib/recording-tags";
 import {
     createRecordingTag,
@@ -57,13 +57,13 @@ type ManagerView =
     | { tag: RecordingTag; type: "delete" };
 
 type PendingAction =
-    | { tagId: string | null; type: "assignment" }
+    | { tagId: string; type: "assignment" }
     | { type: "create" }
     | { tagId: string; type: "update" }
     | { tagId: string; type: "delete" };
 
 type RetryAction =
-    | { tagIds: string[]; touchedTagId: string | null; type: "assignment" }
+    | { on: boolean; tagId: string; type: "assignment" }
     | { draft: RecordingTagDraft; type: "create" }
     | { draft: RecordingTagDraft; tag: RecordingTag; type: "update" }
     | { tag: RecordingTag; type: "delete" };
@@ -181,7 +181,6 @@ type RecordingTagManagerPanelProps = RecordingTagManagerProps & {
 type TagSession = { recordingId: string; tags: RecordingTag[] };
 
 /** Manages the tags of one recording; mount it again for another one. */
-
 export function RecordingTagManagerPanel({
     recording,
     availableTags,
@@ -260,7 +259,9 @@ export function RecordingTagManagerPanel({
 
     const begin = (action: PendingAction) => {
         inFlightRef.current = true;
-        if (busyRef) busyRef.current = true;
+        // A save that goes on after another recording was opened must not lock
+        // the popover of that one.
+        if (busyRef && mountedRef.current) busyRef.current = true;
         setPending(action);
     };
 
@@ -285,47 +286,64 @@ export function RecordingTagManagerPanel({
         onAvailableTagsChange(next);
     };
 
-    const saveAssignments = async (
-        session: TagSession,
-        tagIds: string[],
-        touchedTagId: string | null,
+    /** Puts a tag on the recording or takes it off, starting from `tags`. */
+    const saveAssignment = async (
+        { recordingId, tags }: TagSession,
+        tagId: string,
+        on: boolean,
     ) => {
-        begin({ tagId: touchedTagId, type: "assignment" });
+        begin({ tagId, type: "assignment" });
         clearError();
+        const others = tags.map((tag) => tag.id).filter((id) => id !== tagId);
         try {
-            const tags = await saveRecordingTagAssignments(
-                session.recordingId,
-                tagIds,
+            const saved = await saveRecordingTagAssignments(
+                recordingId,
+                on ? [...others, tagId] : others,
             );
-            onRecordingTagsChange(session.recordingId, tags);
+            onRecordingTagsChange(recordingId, saved);
             emitCatalog(
                 adjustRecordingTagCounts(
                     catalogRef.current,
-                    session.tags.map((tag) => tag.id),
                     tags.map((tag) => tag.id),
+                    saved.map((tag) => tag.id),
                 ),
             );
+            return saved;
         } catch (error) {
             fail(recordingTagErrorKey(error, "assignmentFailed"), {
-                tagIds,
-                touchedTagId,
+                on,
+                tagId,
                 type: "assignment",
             });
+            return null;
         } finally {
             finish();
         }
     };
 
+    /** Runs a change after those still on their way for this recording. */
+    const change = (
+        action: PendingAction,
+        run: (session: TagSession) => Promise<RecordingTag[] | null>,
+    ) => {
+        const session = startSession();
+        begin(action);
+        clearError();
+        return queueTagChange(session.recordingId, (current) =>
+            run({ ...session, tags: current ?? session.tags }),
+        );
+    };
+
+    const changeAssignment = (tagId: string, on: boolean) =>
+        change({ tagId, type: "assignment" }, (session) =>
+            saveAssignment(session, tagId, on),
+        );
+
     const toggleTag = (tag: RecordingTag) => {
         if (inFlightRef.current) return;
-        const session = startSession();
-        void saveAssignments(
-            session,
-            toggleRecordingTagId(
-                session.tags.map((item) => item.id),
-                tag.id,
-            ),
+        void changeAssignment(
             tag.id,
+            !recordingTagsRef.current.some((item) => item.id === tag.id),
         );
     };
 
@@ -338,32 +356,28 @@ export function RecordingTagManagerPanel({
         }
 
         const payload = { ...input, name };
-        const session = startSession();
-        begin({ type: "create" });
-        clearError();
-        let created: RecordingTag;
-        try {
-            created = await createRecordingTag(payload);
-        } catch (error) {
-            finish();
-            fail(recordingTagErrorKey(error, "createFailed"), {
-                draft: payload,
-                type: "create",
-            });
-            return;
-        }
+        await change({ type: "create" }, async (session) => {
+            let created: RecordingTag;
+            try {
+                created = await createRecordingTag(payload);
+            } catch (error) {
+                finish();
+                fail(recordingTagErrorKey(error, "createFailed"), {
+                    draft: payload,
+                    type: "create",
+                });
+                return null;
+            }
 
-        emitCatalog([
-            { ...created, recordingCount: created.recordingCount ?? 0 },
-            ...catalogRef.current.filter((tag) => tag.id !== created.id),
-        ]);
-        setDraft((current) => ({ ...current, name: "" }));
-        await saveAssignments(
-            session,
-            [...session.tags.map((tag) => tag.id), created.id],
-            created.id,
-        );
-        focusNameField();
+            emitCatalog([
+                { ...created, recordingCount: created.recordingCount ?? 0 },
+                ...catalogRef.current.filter((tag) => tag.id !== created.id),
+            ]);
+            setDraft((current) => ({ ...current, name: "" }));
+            const saved = await saveAssignment(session, created.id, true);
+            focusNameField();
+            return saved;
+        });
     };
 
     const submitUpdate = async (
@@ -378,74 +392,69 @@ export function RecordingTagManagerPanel({
         }
 
         const payload = { ...input, name };
-        const session = startSession();
-        begin({ tagId: tag.id, type: "update" });
-        clearError();
-        try {
-            const updated = await updateRecordingTag(tag.id, payload);
-            emitCatalog(
-                catalogRef.current.map((item) =>
-                    item.id === updated.id
-                        ? {
-                              ...updated,
-                              recordingCount:
-                                  updated.recordingCount ?? item.recordingCount,
-                          }
-                        : item,
-                ),
-            );
-            const { recordingCount: _count, ...visual } = updated;
-            onRecordingTagsChange(
-                session.recordingId,
-                session.tags.map((item) =>
+        await change({ tagId: tag.id, type: "update" }, async (session) => {
+            try {
+                const updated = await updateRecordingTag(tag.id, payload);
+                emitCatalog(
+                    catalogRef.current.map((item) =>
+                        item.id === updated.id
+                            ? {
+                                  ...updated,
+                                  recordingCount:
+                                      updated.recordingCount ??
+                                      item.recordingCount,
+                              }
+                            : item,
+                    ),
+                );
+                const { recordingCount: _count, ...visual } = updated;
+                const tags = session.tags.map((item) =>
                     item.id === updated.id ? visual : item,
-                ),
-            );
-            showManage();
-        } catch (error) {
-            fail(recordingTagErrorKey(error, "updateFailed"), {
-                draft: payload,
-                tag,
-                type: "update",
-            });
-        } finally {
-            finish();
-        }
+                );
+                onRecordingTagsChange(session.recordingId, tags);
+                showManage();
+                return tags;
+            } catch (error) {
+                fail(recordingTagErrorKey(error, "updateFailed"), {
+                    draft: payload,
+                    tag,
+                    type: "update",
+                });
+                return null;
+            } finally {
+                finish();
+            }
+        });
     };
 
     const confirmDelete = async (tag: RecordingTag) => {
         if (inFlightRef.current) return;
-        const session = startSession();
-        begin({ tagId: tag.id, type: "delete" });
-        clearError();
-        try {
-            await deleteRecordingTag(tag.id);
-            emitCatalog(
-                catalogRef.current.filter((item) => item.id !== tag.id),
-            );
-            onRecordingTagsChange(
-                session.recordingId,
-                session.tags.filter((item) => item.id !== tag.id),
-            );
-            showManage();
-        } catch (error) {
-            fail(recordingTagErrorKey(error, "deleteFailed"), {
-                tag,
-                type: "delete",
-            });
-        } finally {
-            finish();
-        }
+        await change({ tagId: tag.id, type: "delete" }, async (session) => {
+            try {
+                await deleteRecordingTag(tag.id);
+                emitCatalog(
+                    catalogRef.current.filter((item) => item.id !== tag.id),
+                );
+                const tags = session.tags.filter((item) => item.id !== tag.id);
+                onRecordingTagsChange(session.recordingId, tags);
+                showManage();
+                return tags;
+            } catch (error) {
+                fail(recordingTagErrorKey(error, "deleteFailed"), {
+                    tag,
+                    type: "delete",
+                });
+                return null;
+            } finally {
+                finish();
+            }
+        });
     };
 
     const retry = () => {
         if (!retryAction || inFlightRef.current) return;
         if (retryAction.type === "assignment") {
-            void saveAssignments(
-                startSession(),
-                retryAction.tagIds,
-                retryAction.touchedTagId,
-            );
+            void changeAssignment(retryAction.tagId, retryAction.on);
         } else if (retryAction.type === "create") {
             void submitCreate(retryAction.draft);
         } else if (retryAction.type === "update") {

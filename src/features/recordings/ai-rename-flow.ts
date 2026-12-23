@@ -33,6 +33,14 @@ export function aiRenameFailureFromResponse(
  * opens the review (old vs new) step, the second press saves it through the
  * same rename endpoint as manual renames.
  */
+export function aiRenameApplyStep(
+    state: AiRenameState,
+): "review" | "commit" | null {
+    if (state === "preview") return "review";
+    if (state === "review") return "commit";
+    return null;
+}
+
 /** What the AI rename button does; a title that is being saved cannot be left. */
 export function aiRenameButtonStep(panel: {
     applying: boolean;
@@ -40,14 +48,6 @@ export function aiRenameButtonStep(panel: {
 }): "ignore" | "close" | "generate" {
     if (panel.applying) return "ignore";
     return panel.open ? "close" : "generate";
-}
-
-export function aiRenameApplyStep(
-    state: AiRenameState,
-): "review" | "commit" | null {
-    if (state === "preview") return "review";
-    if (state === "review") return "commit";
-    return null;
 }
 
 /** One opening of the panel for one recording; regenerating starts another. */

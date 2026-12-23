@@ -30,6 +30,8 @@ export function AiRenamePopover({
     const anchorRef = useRef<HTMLSpanElement | null>(null);
     const contentRef = useRef<HTMLDivElement | null>(null);
     const leftByPressRef = useRef(false);
+    const wasSavingRef = useRef(false);
+    if (open) wasSavingRef.current = panel.apply.busy;
     const shown = useHeldValue(open, panel);
     const close = (restoreFocus: boolean) => {
         leftByPressRef.current = !restoreFocus;
@@ -42,9 +44,12 @@ export function AiRenamePopover({
             return;
         }
         // The panel is still there, fading out, and would take the focus along.
+        // Saving disables the pressed button, which leaves the focus nowhere.
+        const focused = document.activeElement;
+        const isLost = wasSavingRef.current && focused === document.body;
         if (
             !leftByPressRef.current &&
-            contentRef.current?.contains(document.activeElement)
+            (isLost || contentRef.current?.contains(focused))
         ) {
             anchorRef.current?.parentElement
                 ?.querySelector("button")

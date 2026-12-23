@@ -79,6 +79,7 @@ import {
     restoreDashboardFilterState,
     serializeDashboardFilterState,
 } from "@/features/dashboard/filter-state";
+import { nextSyncText } from "@/features/dashboard/next-sync-text";
 import {
     adaptRecordingListFacets,
     applyRecordingTagAssignmentToFacets,
@@ -131,11 +132,7 @@ import {
 } from "@/features/source-report/use-source-repull";
 import { type SyncWorkerErrorReason, useAutoSync } from "@/hooks/use-auto-sync";
 import { getSourceProviderLabel } from "@/lib/data-sources/presentation";
-import {
-    formatRecordingDuration,
-    formatTimeAgo,
-    formatTimeUntil,
-} from "@/lib/format-date";
+import { formatRecordingDuration, formatTimeAgo } from "@/lib/format-date";
 import type { UiLanguage } from "@/lib/i18n";
 import {
     refreshBrowserRoute,
@@ -530,39 +527,6 @@ function formatSourceReportDate(value: string | null | undefined) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-}
-
-function formatAbsoluteDate(value: string, language: UiLanguage) {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-    return new Intl.DateTimeFormat(language, {
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-    }).format(date);
-}
-
-function formatRelativeDate(
-    value: string,
-    language: UiLanguage,
-    t: Translator,
-) {
-    const date = new Date(value);
-    const diff = Date.now() - date.getTime();
-    if (Number.isNaN(date.getTime()) || diff < 0) {
-        return t("recordingDetail.relativeJustNow");
-    }
-    const hours = Math.floor(diff / 3_600_000);
-    if (hours < 1) return t("recordingDetail.relativeWithinHour");
-    if (hours < 24) {
-        return t("recordingDetail.relativeHoursAgo", { count: hours });
-    }
-    const days = Math.floor(hours / 24);
-    if (days < 7) {
-        return t("recordingDetail.relativeDaysAgo", { count: days });
-    }
-    return formatAbsoluteDate(value, language);
 }
 
 function getDayBucket(value: string, t: Translator) {
@@ -2231,36 +2195,14 @@ export function Workstation({
                           : "activityOverlay.status.autoUpdatePaused",
                   )
                 : syncStateLabel(syncButtonState, t);
-    const syncSummary =
-        syncButtonState === "error"
-            ? partialSyncErrorCount > 0
-                ? t("activityOverlay.status.partialUpdateFailed", {
-                      count: partialSyncErrorCount,
-                  })
-                : workerStatus?.lastError ||
-                  lastSyncResult?.error ||
-                  t("activityOverlay.status.updateRequestFailed")
-            : syncButtonState === "success"
-              ? t("activityOverlay.items.sourceUpdateCompleteTitle")
-              : lastSyncTime
-                ? t("activityOverlay.status.lastUpdatedAt", {
-                      time: formatRelativeDate(
-                          lastSyncTime.toISOString(),
-                          language,
-                          t,
-                      ),
-                  })
-                : autoSyncEnabled
-                  ? nextSyncTime
-                      ? t("activityOverlay.status.nextUpdateAt", {
-                            time: formatRelativeDate(
-                                nextSyncTime.toISOString(),
-                                language,
-                                t,
-                            ),
-                        })
-                      : t("activityOverlay.status.waitingForAutoUpdate")
-                  : t("activityOverlay.status.manualCheckAvailable");
+    const syncErrorText =
+        partialSyncErrorCount > 0
+            ? t("activityOverlay.status.partialUpdateFailed", {
+                  count: partialSyncErrorCount,
+              })
+            : workerStatus?.lastError ||
+              lastSyncResult?.error ||
+              t("activityOverlay.status.updateRequestFailed");
 
     const syncPillTitle = syncButtonBusy
         ? syncStateLabel(syncButtonState, t)
@@ -2282,26 +2224,14 @@ export function Workstation({
             ]
                 .filter(Boolean)
                 .join(" · ");
-    const nextSyncLabel =
-        autoSyncEnabled && nextSyncTime
-            ? formatTimeUntil(nextSyncTime, language)
-            : "";
     const syncPillDetail =
-        syncButtonState === "error"
-            ? partialSyncErrorCount > 0
-                ? t("activityOverlay.status.partialUpdateRetry", {
-                      count: partialSyncErrorCount,
-                  })
-                : syncSummary
-            : nextSyncLabel
-              ? t("activityOverlay.status.nextUpdateAt", {
-                    time: nextSyncLabel,
+        syncButtonState !== "error"
+            ? nextSyncText(t, language, { autoSyncEnabled, nextSyncTime })
+            : partialSyncErrorCount > 0
+              ? t("activityOverlay.status.partialUpdateRetry", {
+                    count: partialSyncErrorCount,
                 })
-              : t(
-                    autoSyncEnabled
-                        ? "activityOverlay.status.waitingForAutoUpdate"
-                        : "activityOverlay.status.manualCheckAvailable",
-                );
+              : syncErrorText;
 
     firstListedIdRef.current = listEligibleRecordings[0]?.id ?? "";
     const requestedRecordingMissing = Boolean(
@@ -4471,10 +4401,9 @@ export function Workstation({
                     itemActionStates={activityItemActionStates}
                     items={visibleActivityItems}
                     language={language}
-                    onClose={() => closeActivityOverlay({ restoreFocus: true })}
                     onDismissItem={dismissActivityItem}
                     onItemAction={(item) => void runActivityAction(item)}
-                    onLeave={(restoreFocus) =>
+                    onClose={(restoreFocus) =>
                         closeActivityOverlay({ restoreFocus })
                     }
                     onOpenItem={openActivityItem}
@@ -4501,7 +4430,7 @@ export function Workstation({
                         state: syncButtonState,
                         sub:
                             syncButtonState === "error"
-                                ? syncSummary
+                                ? syncErrorText
                                 : syncPillDetail,
                     }}
                     syncActionState={activitySyncActionState}

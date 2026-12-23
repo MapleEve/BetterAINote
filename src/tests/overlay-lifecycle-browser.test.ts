@@ -13,6 +13,7 @@ const ORIGIN = "http://overlay.test";
 
 let browser: Browser;
 let script = "";
+let styles = "";
 let page: Page | undefined;
 
 type Reply = { body?: unknown; delay?: number; status?: number };
@@ -31,6 +32,7 @@ async function open(
         if (pathname === "/") {
             return route.fulfill({
                 body: `<!doctype html><style>
+                    :root { --accent: rgb(0 100 200) }
                     @keyframes test-fade { to { opacity: 0 } }
                     [data-slot="popover-content"] { background: white; width: 320px }
                     [data-slot="popover-content"][data-state="closed"] { animation: test-fade 300ms forwards !important }
@@ -53,6 +55,7 @@ async function open(
         await route.fulfill({ json: body, status }).catch(() => {});
     });
     await next.goto(`${ORIGIN}/`);
+    await next.addStyleTag({ content: styles });
     await next.addScriptTag({ content: script });
     return { page: next, seen };
 }
@@ -88,6 +91,9 @@ beforeAll(async () => {
     browser = chromiumBrowser;
     script =
         bundle.outputFiles.find((file) => file.path.endsWith(".js"))?.text ??
+        "";
+    styles =
+        bundle.outputFiles.find((file) => file.path.endsWith(".css"))?.text ??
         "";
 }, 60_000);
 afterEach(async () => {
@@ -157,21 +163,79 @@ describe("tag manager while another recording is opened", () => {
     });
 
     it("does not lock or steal the focus of the next recording", async () => {
-        const { page } = await open("tags", tagServer(500));
+        const { page, seen } = await open("tags", tagServer(500));
         await page.click('[data-control="recording-tag-manager"]');
         await page.fill('[data-control="recording-tag-create-name"]', "new");
         await page.click('[data-control="recording-tag-create"]');
         await bridge(page, "select", "B");
         await expect.poll(() => popover(page).count()).toBe(0);
-        await page.click('[data-control="recording-tag-manager"]');
-        await page.click('[data-testid="elsewhere"]', { force: true });
-        await expect.poll(() => popover(page).count()).toBe(0);
+        // A's tag exists now, and putting it on A is under way.
+        await expect
+            .poll(() => seen.some(({ method }) => method === "PUT"))
+            .toBe(true);
+        for (const leave of [
+            () => page.keyboard.press("Escape"),
+            () => page.click('[data-testid="elsewhere"]', { force: true }),
+        ]) {
+            await page.click('[data-control="recording-tag-manager"]');
+            await popover(page).waitFor();
+            await leave();
+            await expect.poll(() => popover(page).count()).toBe(0);
+        }
         await expect
             .poll(() => bridge(page, "tagsOf", "A"))
             .toEqual(["a1", "a2", "new"]);
         expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(
             "INPUT",
         );
+    });
+
+    it("keeps both changes when the user comes back before the first is saved", async () => {
+        const { page, seen } = await open("tags", tagServer(400));
+        await page.click('[data-control="recording-tag-manager"]');
+        await page.fill('[data-control="recording-tag-create-name"]', "new");
+        await page.click('[data-control="recording-tag-create"]');
+        await bridge(page, "select", "B");
+        await bridge(page, "select", "A");
+        await expect.poll(() => popover(page).count()).toBe(0);
+        await page.click('[data-control="recording-tag-manager"]');
+        await page.click('[data-tag-id="b1"]');
+
+        await expect
+            .poll(
+                () =>
+                    seen
+                        .filter(({ method }) => method === "PUT")
+                        .map(({ body }) => body),
+                { timeout: 5_000 },
+            )
+            .toEqual([
+                { tagIds: ["a1", "a2", "new"] },
+                { tagIds: ["a1", "a2", "new", "b1"] },
+            ]);
+        await expect
+            .poll(() => bridge(page, "tagsOf", "A"))
+            .toEqual(["a1", "a2", "new", "b1"]);
+    });
+
+    it("goes on with the next change when the first one fails", async () => {
+        let failed = false;
+        const { page } = await open("tags", (request) => {
+            if (request.method === "POST" && !failed) {
+                failed = true;
+                return { delay: 300, status: 500 };
+            }
+            return tagServer(0)(request);
+        });
+        await page.click('[data-control="recording-tag-manager"]');
+        await page.fill('[data-control="recording-tag-create-name"]', "new");
+        await page.click('[data-control="recording-tag-create"]');
+        await bridge(page, "select", "B");
+        await bridge(page, "select", "A");
+        await expect.poll(() => popover(page).count()).toBe(0);
+        await page.click('[data-control="recording-tag-manager"]');
+        await page.click('[data-tag-id="a2"]');
+        await expect.poll(() => bridge(page, "tagsOf", "A")).toEqual(["a1"]);
     });
 
     it.each([
@@ -194,6 +258,29 @@ describe("tag manager while another recording is opened", () => {
         await bridge(page, "select", "B");
         await expect.poll(() => bridge(page, "tagsOf", "A")).toEqual(expected);
         expect(await bridge(page, "tagsOf", "B")).toEqual(["b1"]);
+    });
+});
+
+describe("keyboard focus", () => {
+    it.each([
+        ["tags", "recording-tag-manager"],
+        ["title", "ai-rename"],
+    ] as const)("stays inside the open %s popover when tabbing through it", async (scene, control) => {
+        const { page } = await open(scene);
+        await page.click(`[data-control="${control}"]`);
+        await popover(page).waitFor();
+        for (const key of ["Tab", "Shift+Tab"]) {
+            for (let press = 0; press < 25; press += 1) {
+                await page.keyboard.press(key);
+                expect(
+                    await popover(page).evaluate((element) =>
+                        element.contains(document.activeElement),
+                    ),
+                    `${key} ${press}`,
+                ).toBe(true);
+            }
+        }
+        expect(await popover(page).getAttribute("data-state")).toBe("open");
     });
 });
 
@@ -221,6 +308,47 @@ describe("title preview", () => {
         await page.keyboard.press("Escape");
         await expect.poll(() => popover(page).count()).toBe(0);
         expect(await focused(page)).toBe("ai-rename");
+    });
+
+    it("returns the focus once the title is saved from the keyboard", async () => {
+        const { page } = await open("title");
+        await page.click('[data-control="ai-rename"]');
+        await page.getByRole("button", { name: "Apply" }).focus();
+        await bridge(page, "applying", true);
+        await page.waitForTimeout(50);
+        await bridge(page, "saved");
+        await expect.poll(() => popover(page).count()).toBe(0);
+        expect(await focused(page)).toBe("ai-rename");
+    });
+
+    it("shows that a title is being made", async () => {
+        const { page } = await open("title");
+        await bridge(page, "loading");
+        await page.click('[data-control="ai-rename"]');
+        const spinner = popover(page).locator('[data-slot="spinner"]');
+        const { centered, ring } = await spinner.evaluate((element) => {
+            const own = element.getBoundingClientRect();
+            const parent = element.parentElement?.getBoundingClientRect();
+            return {
+                centered:
+                    Math.abs(
+                        own.x +
+                            own.width / 2 -
+                            ((parent?.x ?? 0) + (parent?.width ?? 0) / 2),
+                    ) < 1,
+                ring: new Set(
+                    ["Top", "Right", "Bottom", "Left"].map(
+                        (side) =>
+                            getComputedStyle(element)[
+                                `border${side}Color` as "borderTopColor"
+                            ],
+                    ),
+                ).size,
+            };
+        });
+        expect(centered).toBe(true);
+        // The moving part stands out from a faint full ring.
+        expect(ring).toBe(2);
     });
 
     it("stays while the title is being saved", async () => {

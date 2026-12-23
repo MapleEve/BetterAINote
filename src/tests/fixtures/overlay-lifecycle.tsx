@@ -11,6 +11,10 @@ import type { Recording } from "@/types/recording";
 /** What the test drives and reads from outside the page. */
 type Bridge = {
     applying?: (value: boolean) => void;
+    /** Turns the preview into one that is still being made. */
+    loading?: () => void;
+    /** Ends a save the way the workbench does. */
+    saved?: () => void;
     finishSync?: (value: number | null | undefined) => void;
     /** Opens another recording the way the workbench does. */
     select?: (id: string) => void;
@@ -72,7 +76,14 @@ function Tags() {
 function Title() {
     const [open, setOpen] = useState(false);
     const [applying, setApplying] = useState(false);
+    const [loading, setLoading] = useState(false);
     const buttonRef = useRef<HTMLButtonElement>(null);
+    bridge.loading = () => flushSync(() => setLoading(true));
+    bridge.saved = () =>
+        flushSync(() => {
+            setOpen(false);
+            setApplying(false);
+        });
     bridge.applying = (value) => flushSync(() => setApplying(value));
     return (
         <>
@@ -97,7 +108,7 @@ function Title() {
                     onRegenerate={() => {}}
                     open={open}
                     originalTitle="old"
-                    state="preview"
+                    state={loading ? "loading" : "preview"}
                     suggestion="new"
                 />
             </div>

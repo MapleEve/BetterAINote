@@ -2349,7 +2349,7 @@ test("activity overlay shows backend-seeded partial-failed worker state across m
             }
 
             await panel
-                .locator('[data-control="dashboard-activity-close"]')
+                .locator('[data-control="popover-close"]')
                 .click();
             await expect(panel, viewport.name).toHaveCount(0);
             await expect(trigger, viewport.name).toHaveAttribute(

@@ -76,6 +76,7 @@ export function AiRenamePanel({
                         <Spinner
                             aria-hidden="true"
                             className={styles.spinner}
+                            tone="accent"
                         />
                         <p className={styles.message}>{message}</p>
                     </>

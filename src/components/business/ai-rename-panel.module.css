@@ -18,6 +18,9 @@
     .body > * {
         flex: none;
     }
+    .spinner {
+        margin: 0 auto 6px;
+    }
     .message,
     .hint {
         margin: 0;

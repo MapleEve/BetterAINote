@@ -19,16 +19,16 @@ import styles from "./overlay-size.module.css";
 export function ActivityPopover({
     anchorRef,
     contentRef,
-    onLeave,
+    onClose,
     open,
     state,
     trigger,
     ...panel
-}: ActivityPanelProps & {
+}: Omit<ActivityPanelProps, "onClose"> & {
     anchorRef: RefObject<HTMLDivElement | null>;
     contentRef: Ref<HTMLDivElement>;
-    /** Escape or a press outside; the latter does not restore the focus. */
-    onLeave: (restoreFocus: boolean) => void;
+    /** A press outside does not restore the focus. */
+    onClose: (restoreFocus: boolean) => void;
     open: boolean;
     state: string;
     trigger: ReactNode;
@@ -56,7 +56,7 @@ export function ActivityPopover({
                 {...popoverDismissal({
                     isInsideOpener: (target) =>
                         anchorRef.current?.contains(target) ?? false,
-                    onClose: onLeave,
+                    onClose,
                     open,
                 })}
                 onOpenAutoFocus={(event) => {
@@ -70,7 +70,7 @@ export function ActivityPopover({
                 ref={contentRef}
                 sideOffset={8}
             >
-                <ActivityPanel {...shown} />
+                <ActivityPanel {...shown} onClose={() => onClose(true)} />
             </PopoverContent>
         </Popover>
     );
