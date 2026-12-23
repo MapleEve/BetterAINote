@@ -4,21 +4,55 @@
 仪表盘工作台、搜索、列表和转写轮询。
 
 ## 真实文件
+- `activity-actions.ts`
 - `filter-state.ts`
-- `next-sync-text.ts`
 - `recording-list-controller.ts`
 - `recording-list-url-state.ts`
+- `recording-list-view.ts`
+- `response-error.ts`
 - `retranscription-dismissals.ts`
 - `retranscription-runs.ts`
+- `retranscription-state.ts`
 - `source-filter-state.ts`
+- `source-report-data.ts`
+- `sync-status.ts`
+- `transcript-data.ts`
 - `transcription-activity.ts`
+- `translator.ts`
 - `use-activity-dismissals.ts`
+- `use-activity-focus.ts`
+- `use-activity-notices.ts`
+- `use-ai-rename.ts`
+- `use-copy-actions.ts`
 - `use-dashboard-data-sources.ts`
+- `use-dashboard-overlays.ts`
+- `use-dashboard-sync.ts`
+- `use-detail-sheet.ts`
+- `use-list-filters.ts`
+- `use-list-reload.ts`
+- `use-recording-address.ts`
+- `use-recording-change.ts`
+- `use-recording-list.ts`
+- `use-recording-rows.ts`
+- `use-recording-tags.ts`
+- `use-rename-title.ts`
+- `use-sidebar-layout.ts`
+- `use-source-report.ts`
+- `use-source-rows.ts`
+- `use-tag-filter-options.ts`
+- `use-transcript-content.ts`
 - `use-transcription-activity.ts`
+- `use-transcription-jobs.ts`
 - `workstation.tsx`
 
 ## 下级入口
 - `src/features/dashboard/components/`
+
+## 组织方式
+- `workstation.tsx` 只做组合：取数据、接回调、排布。
+- `use-*.ts` 各自管自己的状态和 effect，只返回别人要用的数据和回调；不做装下全部状态的 hook 或 context。
+- 其余 `.ts` 是纯函数和类型，按主题放置，配单元测试。
+- effect 的先后由 hook 的调用顺序决定：同步状态要在录音列表之前，换录音的复位要在依赖它的加载之前。
 
 ## 可改范围
 - 可以调整本目录真实文件和同级测试所覆盖的行为。

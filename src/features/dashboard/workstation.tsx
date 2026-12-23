@@ -241,7 +241,6 @@ export function Workstation({
         language,
         t,
     });
-    const sourceView = sourceReport.view;
     const localTranscriptCopyState = localTranscriptCopyStateOf({
         loading: content.isTranscriptLoading,
         error: content.transcriptLoadError,
@@ -251,8 +250,8 @@ export function Workstation({
         recording: selectedRecording,
         initialRecordingId: recordings[0]?.id ?? null,
         localTranscriptText,
-        sourceTranscriptText: sourceView.transcriptCopyText,
-        sourceReportText: sourceView.copyText,
+        sourceTranscriptText: sourceReport.view.transcriptCopyText,
+        sourceReportText: sourceReport.view.copyText,
         t,
     });
     const localDeleteAvailable = Boolean(
@@ -283,7 +282,6 @@ export function Workstation({
         setDrawerOpen,
         setTagFilterOpen,
     });
-    const openSettings = chrome.openSettings;
 
     function closeRecordingDetail({ restoreFocus = true } = {}) {
         const closingId = list.hideDetail();
@@ -326,7 +324,7 @@ export function Workstation({
         dismiss: notices.dismiss,
         closePanel: () => setActivityOpen(false),
         sync: runManualSync,
-        openSourceSettings: () => openSettings("data-sources"),
+        openSourceSettings: () => chrome.openSettings("data-sources"),
         retranscribe: retryActivityTranscription,
     });
 
@@ -353,7 +351,7 @@ export function Workstation({
     }
 
     const listMessageAction: Record<RecordingListEmptyKind, () => void> = {
-        empty: () => openSettings("data-sources"),
+        empty: () => chrome.openSettings("data-sources"),
         error: () => list.reload(),
         "no-match": clearRecordingListFilters,
         "tag-empty": () => {
@@ -406,7 +404,7 @@ export function Workstation({
                     open: searchOpen,
                 }}
                 settings={{
-                    onOpen: () => openSettings("data-sources"),
+                    onOpen: () => chrome.openSettings("data-sources"),
                     onOpenChange: setSettingsOpen,
                     open: settingsOpen,
                     triggerRef: activityFocus.settingsTriggerRef,
