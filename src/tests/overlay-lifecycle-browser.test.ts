@@ -157,14 +157,26 @@ describe("tag manager while another recording is opened", () => {
         await page.fill('[data-control="recording-tag-create-name"]', "new");
         await page.click('[data-control="recording-tag-create"]');
         await page.waitForTimeout(wait);
-        await bridge(page, "select", "B");
-        expect(await popover(page).getAttribute("data-state")).toBe("closed");
+        // Read in the same step: the popover is only there while it fades.
+        const fading = await page.evaluate(() => {
+            const { bridge } = window as unknown as {
+                bridge: { select: (id: string) => void };
+            };
+            bridge.select("B");
+            const content = document.querySelector(
+                '[data-slot="popover-content"]',
+            );
+            return {
+                state: content?.getAttribute("data-state"),
+                tags: [
+                    ...(content?.querySelectorAll(
+                        '[data-part="recording-tag-selected-chip"]',
+                    ) ?? []),
+                ].map((chip) => chip.textContent),
+            };
+        });
         // The fading popover still belongs to A.
-        expect(
-            await popover(page)
-                .locator('[data-part="recording-tag-selected-chip"]')
-                .allTextContents(),
-        ).toEqual(["a1", "a2"]);
+        expect(fading).toEqual({ state: "closed", tags: ["a1", "a2"] });
 
         await expect
             .poll(() => seen.filter(({ method }) => method === "PUT"))
