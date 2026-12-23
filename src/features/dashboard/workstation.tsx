@@ -122,10 +122,6 @@ import {
     type SourceReportSnapshot,
 } from "@/features/dashboard/source-report-data";
 import {
-    describeSync,
-    syncSystemBannerState,
-} from "@/features/dashboard/sync-status";
-import {
     areTranscriptionsEqual,
     localTranscriptCopyStateOf,
     localTranscriptTextOf,
@@ -138,12 +134,13 @@ import {
 import { useActivityDismissals } from "@/features/dashboard/use-activity-dismissals";
 import { useActivityFocus } from "@/features/dashboard/use-activity-focus";
 import { useCopyActions } from "@/features/dashboard/use-copy-actions";
-import { useDashboardDataSources } from "@/features/dashboard/use-dashboard-data-sources";
+import { useDashboardSync } from "@/features/dashboard/use-dashboard-sync";
 import {
     MOBILE_DETAIL_MEDIA_QUERY,
     useDetailSheet,
 } from "@/features/dashboard/use-detail-sheet";
 import { useListFilters } from "@/features/dashboard/use-list-filters";
+import { useListReload } from "@/features/dashboard/use-list-reload";
 import { useSidebarLayout } from "@/features/dashboard/use-sidebar-layout";
 import { useTranscriptContent } from "@/features/dashboard/use-transcript-content";
 import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
@@ -163,7 +160,6 @@ import { SettingsDialog } from "@/features/settings/components/settings-dialog";
 import { useDisplaySettingsStore } from "@/features/settings/display-settings-store";
 import { usePlaybackSettingsStore } from "@/features/settings/playback-settings-store";
 import { useSourceRepull } from "@/features/source-report/use-source-repull";
-import { useAutoSync } from "@/hooks/use-auto-sync";
 import { usePlaybackLevels } from "@/hooks/use-recording-playback";
 import { formatRecordingDuration, formatTimeAgo } from "@/lib/format-date";
 import {
@@ -300,15 +296,13 @@ export function Workstation({
     const [recordingListLoading, setRecordingListLoading] = useState(false);
     const [recordingListError, setRecordingListError] = useState(false);
     const recordingListPendingRef = useRef(false);
-    const quietRecordingListReloadRef = useRef(false);
     const loadedRecordingListQueryRef = useRef<string | null>(null);
-    const [recordingListRequestVersion, setRecordingListRequestVersion] =
-        useState(0);
-    // Re-reads the page and its totals in place, without the loading skeleton.
-    const reloadRecordingListQuietly = useCallback(() => {
-        quietRecordingListReloadRef.current = true;
-        setRecordingListRequestVersion((version) => version + 1);
-    }, []);
+    const {
+        requestVersion: recordingListRequestVersion,
+        quietReloadRef: quietRecordingListReloadRef,
+        reload: reloadRecordingList,
+        reloadQuietly: reloadRecordingListQuietly,
+    } = useListReload();
     const [recordingFacets, setRecordingFacets] =
         useState<RecordingListFacets | null>(null);
     const [detailTab, setDetailTab] = useState<DetailTab>("transcript");
@@ -363,9 +357,6 @@ export function Workstation({
     const [resolvedTranscriptionIds, setResolvedTranscriptionIds] = useState<
         ReadonlySet<string>
     >(() => new Set());
-    const [activitySyncActionState, setActivitySyncActionState] = useState<
-        "idle" | "busy" | "done" | "error"
-    >("idle");
     const renameTriggerRef = useRef<HTMLButtonElement | null>(null);
     const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
     const sourceReportRequestRef = useRef<{
@@ -480,79 +471,24 @@ export function Workstation({
         return () => window.removeEventListener("popstate", handlePopState);
     }, [hydrated, updateRequestedRecordingId]);
 
-    const {
-        autoSyncEnabled,
-        isAutoSyncing,
-        lastSyncTime,
-        nextSyncTime,
-        lastSyncResult,
-        manualSync,
-        workerStatus,
-        refreshStatus,
-    } = useAutoSync({
-        onSuccess: ({ queued, newRecordings }) => {
-            if (queued) {
-                toast.success(t("recordingDetail.syncQueued"));
-                return;
-            }
-            if (newRecordings) reloadRecordingListQuietly();
-            toast.success(
-                newRecordings && newRecordings > 0
-                    ? t("recordingDetail.syncNewRecordings", {
-                          count: newRecordings,
-                      })
-                    : t("recordingDetail.syncCompleteNoNew"),
-            );
-        },
-        onError: (error) => {
-            toast.error(error || t("recordingDetail.syncFailed"));
-        },
+    const sync = useDashboardSync({
+        onListChanged: reloadRecordingListQuietly,
+        router,
+        language,
+        t,
     });
-    const playbackLevels = usePlaybackLevels();
-    const syncFinishedAt = workerStatus?.lastFinishedAt?.getTime() ?? null;
     const {
         dataSources,
-        isLoading: dataSourcesLoading,
-        load: loadDataSources,
-        loadFailed: dataSourcesFailed,
-    } = useDashboardDataSources(workerStatus ? syncFinishedAt : undefined);
-    const dataSourcesError = dataSourcesFailed
+        dataSourcesLoading,
+        isAutoSyncing,
+        lastSyncResult,
+        workerStatus,
+        runManualSync,
+    } = sync;
+    const playbackLevels = usePlaybackLevels();
+    const dataSourcesError = sync.dataSourcesFailed
         ? t("recordingDetail.dataSourcesLoadFailed")
         : "";
-    const observedSyncFinishedAtRef = useRef<number | null | undefined>(
-        undefined,
-    );
-    useEffect(() => {
-        if (!workerStatus) return;
-        const previous = observedSyncFinishedAtRef.current;
-        observedSyncFinishedAtRef.current = syncFinishedAt;
-        if (
-            previous !== undefined &&
-            previous !== syncFinishedAt &&
-            syncFinishedAt !== null
-        ) {
-            reloadRecordingListQuietly();
-        }
-    }, [reloadRecordingListQuietly, syncFinishedAt, workerStatus]);
-    const syncSystemBannerKind = syncSystemBannerState(
-        workerStatus?.lastErrorReason ?? lastSyncResult?.reason,
-        workerStatus?.lastError ?? lastSyncResult?.error,
-    );
-
-    useEffect(() => {
-        if (!hasBrowserWindow()) {
-            return;
-        }
-
-        window.dispatchEvent(
-            new CustomEvent("betterainote:system-banner", {
-                detail: {
-                    id: "source-sync-system",
-                    state: syncSystemBannerKind,
-                },
-            }),
-        );
-    }, [syncSystemBannerKind]);
 
     useEffect(() => {
         setLiveRecordings(recordings);
@@ -759,6 +695,7 @@ export function Workstation({
         displaySettings.recordingListSortOrder,
         settleMissingRequestedRecordingId,
         updateRequestedRecordingId,
+        quietRecordingListReloadRef,
     ]);
 
     const sourceCounts = useMemo(
@@ -906,16 +843,6 @@ export function Workstation({
         librarySearchFilter !== null ||
         (listMode === "tags" && selectedTagFilter !== "all") ||
         (listMode === "timeline" && timelineFilter !== "all");
-    const sync = describeSync({
-        t,
-        language,
-        isAutoSyncing,
-        autoSyncEnabled,
-        lastSyncTime,
-        nextSyncTime,
-        lastSyncResult,
-        workerStatus,
-    });
     const sourceRows = useMemo(
         () =>
             buildSourceRows({
@@ -1201,7 +1128,7 @@ export function Workstation({
                 favorite === "tags" ||
                 (listMode === "tags" && selectedTagFilter !== "all")
             ) {
-                setRecordingListRequestVersion((version) => version + 1);
+                reloadRecordingList();
                 return;
             }
             setRecordingFacets((facets) =>
@@ -1209,32 +1136,44 @@ export function Workstation({
             );
             reloadRecordingListQuietly();
         },
-        [favorite, listMode, reloadRecordingListQuietly, selectedTagFilter],
+        [
+            favorite,
+            listMode,
+            reloadRecordingList,
+            reloadRecordingListQuietly,
+            selectedTagFilter,
+        ],
     );
-    const applyDashboardTagCatalog = useCallback((catalog: RecordingTag[]) => {
-        const removedTag = availableTagsRef.current.some(
-            (tag) => !catalog.some((next) => next.id === tag.id),
-        );
-        availableTagsRef.current = catalog;
-        setAvailableTags(catalog);
-        setLiveRecordings((items) =>
-            items.map((item) =>
-                item.tags.length === 0
-                    ? item
-                    : {
-                          ...item,
-                          tags: applyRecordingTagCatalog(item.tags, catalog),
-                      },
-            ),
-        );
-        if (removedTag) {
-            setRecordingListRequestVersion((version) => version + 1);
-            return;
-        }
-        setRecordingFacets((facets) =>
-            applyRecordingTagCatalogToFacets(facets, catalog),
-        );
-    }, []);
+    const applyDashboardTagCatalog = useCallback(
+        (catalog: RecordingTag[]) => {
+            const removedTag = availableTagsRef.current.some(
+                (tag) => !catalog.some((next) => next.id === tag.id),
+            );
+            availableTagsRef.current = catalog;
+            setAvailableTags(catalog);
+            setLiveRecordings((items) =>
+                items.map((item) =>
+                    item.tags.length === 0
+                        ? item
+                        : {
+                              ...item,
+                              tags: applyRecordingTagCatalog(
+                                  item.tags,
+                                  catalog,
+                              ),
+                          },
+                ),
+            );
+            if (removedTag) {
+                reloadRecordingList();
+                return;
+            }
+            setRecordingFacets((facets) =>
+                applyRecordingTagCatalogToFacets(facets, catalog),
+            );
+        },
+        [reloadRecordingList],
+    );
     // The notices cover every recording; the list shows its own page.
     const activity = useTranscriptionActivity({
         lastSyncResult,
@@ -1242,7 +1181,7 @@ export function Workstation({
         liveRecordings,
         onListBehind: reloadRecordingListQuietly,
         resolvedRecordingIds: resolvedTranscriptionIds,
-        syncFinishedAt: workerStatus ? syncFinishedAt : undefined,
+        syncFinishedAt: sync.syncFinishedAt,
     });
     const activityItems = useMemo(
         () =>
@@ -1316,7 +1255,7 @@ export function Workstation({
                 sourceSyncFailedActivityId(key),
             ),
         ]);
-    }, [syncFinishedAt, restoreDismissedActivity]);
+    }, [sync.lastFinishedAt, restoreDismissedActivity]);
     const loadSourceReport = useCallback(async () => {
         if (!selectedRecordingId || !selectedRecordingHasSource) {
             setSourceReport({
@@ -1805,46 +1744,6 @@ export function Workstation({
         setAiApplying(false);
     }
 
-    const runManualSync = useCallback(async () => {
-        if (sync.busy) return;
-        setActivitySyncActionState("busy");
-        const syncSucceeded = await manualSync();
-
-        if (syncSucceeded) {
-            await Promise.all([refreshStatus(), loadDataSources()]);
-            refreshBrowserRoute(router);
-            setActivitySyncActionState("done");
-            return;
-        }
-
-        void loadDataSources();
-        setActivitySyncActionState("error");
-    }, [loadDataSources, manualSync, refreshStatus, router, sync.busy]);
-
-    useEffect(() => {
-        if (!hasBrowserWindow()) {
-            return;
-        }
-
-        const handleSystemBannerAction = (event: Event) => {
-            const detail = (
-                event as CustomEvent<{ action?: string; id?: string }>
-            ).detail;
-            if (detail?.id !== "source-sync-system") return;
-            if (detail.action === "retry-sync") void runManualSync();
-        };
-
-        window.addEventListener(
-            "betterainote:system-banner-action",
-            handleSystemBannerAction,
-        );
-        return () =>
-            window.removeEventListener(
-                "betterainote:system-banner-action",
-                handleSystemBannerAction,
-            );
-    }, [runManualSync]);
-
     function handleLibrarySearchOpenChange(open: boolean) {
         if (open) {
             setActivityOpen(false);
@@ -2300,7 +2199,7 @@ export function Workstation({
     ) : null;
     const listMessageAction: Record<RecordingListEmptyKind, () => void> = {
         empty: () => openSettings("data-sources"),
-        error: () => setRecordingListRequestVersion((version) => version + 1),
+        error: () => reloadRecordingList(),
         "no-match": clearRecordingListFilters,
         "tag-empty": () => {
             selectFavorite("all");
@@ -2439,7 +2338,7 @@ export function Workstation({
                                 ? sync.errorText
                                 : sync.pillDetail,
                     }}
-                    syncActionState={activitySyncActionState}
+                    syncActionState={sync.actionState}
                     syncBusy={sync.busy}
                     t={t}
                     triggerRef={activityTriggerRef}
@@ -2483,7 +2382,7 @@ export function Workstation({
                                     ? "syncing"
                                     : sync.buttonState === "error"
                                       ? "error"
-                                      : autoSyncEnabled
+                                      : sync.autoSyncEnabled
                                         ? "ok"
                                         : "paused"
                             }
