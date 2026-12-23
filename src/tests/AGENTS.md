@@ -85,6 +85,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `speaker-blank-lines.test.ts`
 - `speaker-label-editor-regression.test.ts`
 - `speaker-profiles-route.test.ts`
+- `speaker-settings-hooks.test.ts`
 - `speakers.test.ts`
 - `sync-settings-store.test.ts`
 - `sync-worker.test.ts`
@@ -109,7 +110,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `worker-state.test.ts`
 
 ## 下级入口
-- 本层没有更深的已跟踪源码目录。
+- `src/tests/helpers/`：测试共用的辅助代码。
 
 ## 可改范围
 - 可以调整本目录真实文件和同级测试所覆盖的行为。

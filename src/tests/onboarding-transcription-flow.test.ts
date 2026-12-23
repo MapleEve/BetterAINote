@@ -7,79 +7,9 @@ import {
 } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/**
- * Runs the setup form without a DOM: its hooks work on this small store, and
- * the tests press the controls the form really renders.
- */
-const hooks = vi.hoisted(() => {
-    type Slot = { deps?: unknown[]; value: unknown };
-    let slots: Slot[] = [];
-    let cursor = 0;
-    let effects: Array<() => unknown> = [];
-    const same = (a?: unknown[], b?: unknown[]) =>
-        a !== undefined &&
-        b !== undefined &&
-        a.length === b.length &&
-        a.every((value, index) => Object.is(value, b[index]));
-    const slot = (create: () => unknown) => {
-        const index = cursor++;
-        slots[index] ??= { value: create() };
-        return slots[index];
-    };
-    const useMemo = (create: () => unknown, deps?: unknown[]) => {
-        const current = slot(() => undefined);
-        if (!same(current.deps, deps)) {
-            current.value = create();
-            current.deps = deps;
-        }
-        return current.value;
-    };
-    return {
-        react: {
-            useCallback: (callback: unknown, deps?: unknown[]) =>
-                useMemo(() => callback, deps),
-            useEffect: (effect: () => unknown, deps?: unknown[]) => {
-                const current = slot(() => undefined);
-                if (same(current.deps, deps)) return;
-                current.deps = deps;
-                effects.push(effect);
-            },
-            useMemo,
-            useRef: (initial: unknown) =>
-                slot(() => ({ current: initial })).value,
-            useState: (initial: unknown) => {
-                const current = slot(() =>
-                    typeof initial === "function" ? initial() : initial,
-                );
-                // One setter for good: effects depend on it.
-                const set = useMemo(
-                    () => (next: unknown) => {
-                        current.value =
-                            typeof next === "function"
-                                ? next(current.value)
-                                : next;
-                    },
-                    [],
-                );
-                return [current.value, set];
-            },
-        },
-        render<T>(component: () => T) {
-            cursor = 0;
-            const result = component();
-            for (const effect of effects.splice(0)) effect();
-            return result;
-        },
-        reset() {
-            slots = [];
-            effects = [];
-        },
-    };
-});
-
 vi.mock("react", async (importActual) => ({
     ...(await importActual<typeof import("react")>()),
-    ...hooks.react,
+    ...(await import("./helpers/hook-store")).hooks.react,
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/lib/platform/browser-router", () => ({
@@ -105,6 +35,7 @@ import { OnboardingForm } from "@/features/onboarding/components/onboarding-form
 import { SourceStep } from "@/features/onboarding/components/source-step";
 import { SpeakersStep } from "@/features/onboarding/components/speakers-step";
 import { TranscriptionStep } from "@/features/onboarding/components/transcription-step";
+import { hooks, settle } from "./helpers/hook-store";
 
 const EXPANDED: unknown[] = [
     DataSourceFieldControl,
@@ -136,13 +67,6 @@ const textOf = (node: ReactNode): string =>
                 : String(child),
         )
         .join("");
-
-/** Lets requests answer and their state settle. */
-const settle = async () => {
-    for (let turn = 0; turn < 10; turn += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-};
 
 function openSetup({
     connected = [] as string[],
@@ -222,6 +146,9 @@ function openSetup({
     };
 }
 
+/**
+ * The setup form without a DOM: the tests press the controls it renders.
+ */
 describe("default transcript source, from the page to the request", () => {
     beforeEach(() => {
         hooks.reset();
