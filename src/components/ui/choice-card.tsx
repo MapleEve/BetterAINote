@@ -10,8 +10,6 @@ export type ChoiceCardGroupProps = Omit<
     React.ComponentProps<"div">,
     "defaultValue" | "dir" | "onChange"
 > & {
-    /** Side by side, or one below the other. */
-    columns?: 1 | 2;
     disabled?: boolean;
     /** Called with an empty string when the chosen card is pressed again. */
     onValueChange: (value: string) => void;
@@ -19,20 +17,11 @@ export type ChoiceCardGroupProps = Omit<
 };
 
 /** A few alternatives that each need a sentence of explanation. */
-export function ChoiceCardGroup({
-    className,
-    columns = 2,
-    ...props
-}: ChoiceCardGroupProps) {
+export function ChoiceCardGroup({ className, ...props }: ChoiceCardGroupProps) {
     return (
         <ToggleGroupPrimitive.Root
             data-slot="choice-card-group"
-            className={cn(
-                styles.group,
-                columns === 1 && styles.stacked,
-                className,
-            )}
-            orientation={columns === 1 ? "vertical" : undefined}
+            className={cn(styles.group, className)}
             type="single"
             {...props}
         />
@@ -47,7 +36,6 @@ export type ChoiceCardProps = Omit<
     badge?: React.ReactNode;
     badgeTone?: "neutral" | "accent";
     description?: React.ReactNode;
-    media?: React.ReactNode;
     title: React.ReactNode;
 };
 
@@ -56,7 +44,6 @@ export function ChoiceCard({
     badgeTone = "neutral",
     className,
     description,
-    media,
     title,
     ...props
 }: ChoiceCardProps) {
@@ -66,7 +53,6 @@ export function ChoiceCard({
             className={cn(styles.card, className)}
             {...props}
         >
-            {media}
             <span className={styles.text}>
                 <span className={styles.title}>
                     {title}

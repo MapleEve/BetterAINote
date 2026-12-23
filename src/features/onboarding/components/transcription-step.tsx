@@ -1,11 +1,8 @@
-import {
-    SettingsActions,
-    SettingsButton,
-} from "@/components/business/settings-actions";
+import { SettingsButton } from "@/components/business/settings-actions";
+import { SetupActions, SetupNote } from "@/components/business/setup-card";
 import { SourceMark } from "@/components/business/source-mark";
 import { useLanguage } from "@/components/language-provider";
-import { Banner } from "@/components/ui/banner";
-import { ChoiceCard, ChoiceCardGroup } from "@/components/ui/choice-card";
+import { OptionRow, OptionRowGroup } from "@/components/ui/option-row";
 import {
     DEFAULT_TRANSCRIPTION_SOURCES,
     type DefaultTranscriptionSource,
@@ -48,62 +45,64 @@ export function TranscriptionStep({
         if (option?.connected) setDefaultTranscriptionSource(option.id);
     };
 
+    const nothingToChoose = !options.some((option) => option.connected);
+
     return (
-        <section aria-label={t("onboarding.transcription.section")}>
-            {options.some((option) => !option.connected) ? (
-                <Banner
-                    className="mb-4"
-                    title={t("onboarding.transcription.connectFirst")}
-                    variant="notice"
-                />
-            ) : null}
-            <ChoiceCardGroup
+        <>
+            <OptionRowGroup
                 aria-label={t("onboarding.transcription.sources")}
-                columns={1}
                 disabled={isSaving}
                 onValueChange={choose}
                 value={defaultTranscriptionSource ?? ""}
             >
-                {options.map((option) => {
-                    const status = t(
-                        option.connected
-                            ? "onboarding.transcription.connected"
-                            : "onboarding.transcription.notConnected",
-                    );
-                    return (
-                        <ChoiceCard
-                            key={option.id}
-                            aria-label={`${option.name} · ${status}`}
-                            description={status}
-                            disabled={isSaving || !option.connected}
-                            media={
-                                <SourceMark
-                                    label={option.name}
-                                    provider={option.id}
-                                    size="card"
-                                />
-                            }
-                            title={option.name}
-                            value={option.id}
-                        />
-                    );
-                })}
-            </ChoiceCardGroup>
-            <SettingsActions aria-label={t("onboarding.transcription.actions")}>
+                {options.map((option) => (
+                    <OptionRow
+                        key={option.id}
+                        disabled={isSaving || !option.connected}
+                        media={
+                            <SourceMark
+                                label={option.name}
+                                provider={option.id}
+                                size="row"
+                            />
+                        }
+                        value={option.id}
+                    >
+                        {option.name} ·{" "}
+                        {t(
+                            option.connected
+                                ? "onboarding.transcription.connected"
+                                : "onboarding.transcription.notConnected",
+                        )}
+                    </OptionRow>
+                ))}
+            </OptionRowGroup>
+            {options.every((option) => option.connected) ? null : (
+                <SetupNote>
+                    {t(
+                        nothingToChoose
+                            ? "onboarding.transcription.noneConnected"
+                            : "onboarding.transcription.connectFirst",
+                    )}
+                </SetupNote>
+            )}
+            <SetupActions aria-label={t("onboarding.transcription.actions")}>
                 <SettingsButton disabled={isSaving} onClick={onBack}>
                     {t("onboarding.back")}
                 </SettingsButton>
-                <SettingsButton disabled={isSaving} onClick={onSkip}>
-                    {t("onboarding.skip")}
-                </SettingsButton>
+                {nothingToChoose ? null : (
+                    <SettingsButton disabled={isSaving} onClick={onSkip}>
+                        {t("onboarding.skip")}
+                    </SettingsButton>
+                )}
                 <SettingsButton
                     disabled={isSaving}
-                    onClick={onNext}
+                    onClick={nothingToChoose ? onSkip : onNext}
                     variant="primary"
                 >
                     {t("onboarding.next")}
                 </SettingsButton>
-            </SettingsActions>
-        </section>
+            </SetupActions>
+        </>
     );
 }

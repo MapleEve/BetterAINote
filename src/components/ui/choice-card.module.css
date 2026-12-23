@@ -4,14 +4,9 @@
         grid-template-columns: 1fr 1fr;
         gap: 10px;
     }
-    .stacked {
-        grid-template-columns: 1fr;
-        gap: 8px;
-    }
     .card {
         display: flex;
         align-items: flex-start;
-        gap: 10px;
         min-width: 0;
         padding: 12px 14px;
         border: 1px solid var(--line-hairline);
@@ -24,17 +19,11 @@
             border-color var(--duration-fast) var(--ease-out),
             box-shadow var(--duration-fast) var(--ease-out);
     }
-    .stacked .card {
-        align-items: center;
-    }
     .text {
         display: flex;
         flex-direction: column;
         gap: 4px;
         min-width: 0;
-    }
-    .stacked .text {
-        gap: 2px;
     }
     .title {
         display: flex;

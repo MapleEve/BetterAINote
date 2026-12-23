@@ -82,6 +82,7 @@ afterEach(() => {
 });
 
 const noop = () => {};
+const text = (html: string) => html.replaceAll("<!-- -->", "");
 
 function renderSourceStep(isSaving = false) {
     return renderToStaticMarkup(
@@ -96,9 +97,7 @@ function renderSourceStep(isSaving = false) {
             currentProviderCatalog: DATA_SOURCE_CATALOG.plaud,
             isConnecting: false,
             isSaving,
-            notices: null,
             onNext: noop,
-            paneProps: { title: "连接来源" },
             provider: "plaud",
             providerFields: [],
             providerOptions: [
@@ -108,7 +107,6 @@ function renderSourceStep(isSaving = false) {
             selectProvider: noop,
             setAuthMode: noop,
             setBaseUrl: noop,
-            sourceLabel: "Plaud",
             updateField: noop,
             usesCustomServerSelector: true,
         }),
@@ -172,7 +170,7 @@ describe("onboarding runtime render", () => {
         const html = renderToStaticMarkup(React.createElement(OnboardingForm));
 
         expect(html).toContain("<main");
-        expect(html).toContain('aria-labelledby="onboarding-title"');
+        expect(html).toContain('aria-labelledby="onboarding-step-title"');
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain('aria-label="上手步骤"');
         expect(html).toContain('aria-current="step"');
@@ -186,21 +184,23 @@ describe("onboarding runtime render", () => {
         const html = renderSourceStep();
 
         expect(html).toContain('aria-label="来源选项"');
-        expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
-        expect(html.match(/aria-pressed="false"/g)).toHaveLength(1);
-        expect(html).toContain('aria-label="TicNote: 已连接"');
-        expect(html).not.toContain('aria-label="Plaud: 已连接"');
+        expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
+        expect(html.match(/aria-checked="false"/g)).toHaveLength(1);
+        expect(text(html)).toContain("Plaud · 未连接");
+        expect(text(html)).toContain("TicNote · 已连接");
         expect(html).toContain("下一步");
+        // Choosing a source to connect is the point, so none is locked.
+        expect(html).not.toContain('disabled=""');
         expect(renderSourceStep(true)).toMatch(
-            /<button(?=[^>]*data-slot="provider-card")(?=[^>]*disabled="")/,
+            /<button(?=[^>]*data-slot="option-row")(?=[^>]*disabled="")/,
         );
     });
 
     it("only offers connected sources as the default transcript source", () => {
         const button = (html: string, label: string) =>
             html
-                .match(/<button[^>]*>/g)
-                ?.find((tag) => tag.includes(`aria-label="${label}"`));
+                .match(/<button[^>]*data-slot="option-row".*?<\/button>/g)
+                ?.find((row) => row.replaceAll("<!-- -->", "").includes(label));
         const partial = renderTranscriptionStep(["plaud", "ticnote"]);
 
         expect(button(partial, "TicNote · 已连接")).not.toContain(
@@ -216,6 +216,15 @@ describe("onboarding runtime render", () => {
                 "feishu-minutes",
             ]),
         ).not.toContain("未连接的来源不能选");
+    });
+
+    it("lets the step pass when no connected source can be the default", () => {
+        const html = renderTranscriptionStep(["plaud", "iflyrec"]);
+
+        expect(html).toContain("不选也可以继续，录音照常同步");
+        expect(html).not.toContain("跳过");
+        expect(html).toContain("下一步");
+        expect(renderTranscriptionStep(["ticnote"])).toContain(">跳过<");
     });
 
     it("reports what is really connected and saved", () => {

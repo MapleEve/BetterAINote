@@ -1,8 +1,5 @@
-import {
-    SettingsActions,
-    SettingsButton,
-} from "@/components/business/settings-actions";
-import { SettingsSection } from "@/components/business/settings-pane";
+import { SettingsButton } from "@/components/business/settings-actions";
+import { SetupActions } from "@/components/business/setup-card";
 import { useLanguage } from "@/components/language-provider";
 import { FieldRow, FieldValue } from "@/components/ui/field-row";
 import type {
@@ -13,7 +10,7 @@ import type {
 import type { SourceProvider } from "@/lib/data-sources/catalog";
 import {
     getSourceAuthModeDisplayLabel,
-    getSourceProviderLabel,
+    getSourceProviderSettingsLabel,
 } from "@/lib/data-sources/presentation";
 
 const SPEAKER_STATE_KEYS: Record<SpeakerSaveState, string> = {
@@ -55,68 +52,76 @@ export function FinishStep({
     const name = speakerName.trim();
 
     return (
-        <SettingsSection
-            headingId="onboarding-summary-heading"
-            title={t("onboarding.finish.summary")}
-        >
-            <FieldRow name={t("onboarding.finish.source")} variant="setting">
-                <FieldValue>
-                    {connectedSource
-                        ? getSourceProviderLabel(
-                              connectedSource.provider,
-                              language,
-                          )
-                        : notConnected}
-                    {pendingSources.map((source) => (
-                        <span className="block" key={source}>
-                            {getSourceProviderLabel(source, language)}
-                            {t("onboarding.finish.pending")}
-                        </span>
-                    ))}
-                </FieldValue>
-            </FieldRow>
-            <FieldRow name={t("onboarding.finish.auth")} variant="setting">
-                <FieldValue>
-                    {connectedSource?.authMode
-                        ? getSourceAuthModeDisplayLabel(
-                              connectedSource.authMode,
-                              language,
-                          )
-                        : notConnected}
-                </FieldValue>
-            </FieldRow>
-            <FieldRow
-                name={t("onboarding.finish.transcription")}
-                variant="setting"
-            >
-                <FieldValue aria-live="polite">
-                    {t(
-                        defaultTranscriptionSource
-                            ? `onboarding.transcription.${defaultTranscriptionSource}`
-                            : "onboarding.finish.notSelected",
-                    )}
-                    {transcriptionChanged || defaultTranscriptionSource ? (
-                        <span className="sr-only">
-                            {t(
-                                transcriptionChanged
-                                    ? "onboarding.finish.pending"
-                                    : "onboarding.finish.saved",
-                            )}
-                        </span>
-                    ) : null}
-                </FieldValue>
-            </FieldRow>
-            <FieldRow name={t("onboarding.finish.speaker")} variant="setting">
-                <FieldValue aria-live="polite">
-                    {name || t("onboarding.finish.noProfile")}
-                    {name ? (
-                        <span className="sr-only">
-                            {t(SPEAKER_STATE_KEYS[speakerState])}
-                        </span>
-                    ) : null}
-                </FieldValue>
-            </FieldRow>
-            <SettingsActions
+        <>
+            <section aria-label={t("onboarding.finish.summary")}>
+                <FieldRow
+                    name={t("onboarding.finish.source")}
+                    variant="setting"
+                >
+                    <FieldValue>
+                        {connectedSource
+                            ? getSourceProviderSettingsLabel(
+                                  connectedSource.provider,
+                                  language,
+                              )
+                            : notConnected}
+                        {pendingSources.map((source) => (
+                            <span className="block" key={source}>
+                                {getSourceProviderSettingsLabel(
+                                    source,
+                                    language,
+                                )}
+                                {t("onboarding.finish.pending")}
+                            </span>
+                        ))}
+                    </FieldValue>
+                </FieldRow>
+                <FieldRow name={t("onboarding.finish.auth")} variant="setting">
+                    <FieldValue>
+                        {connectedSource?.authMode
+                            ? getSourceAuthModeDisplayLabel(
+                                  connectedSource.authMode,
+                                  language,
+                              )
+                            : notConnected}
+                    </FieldValue>
+                </FieldRow>
+                <FieldRow
+                    name={t("onboarding.finish.transcription")}
+                    variant="setting"
+                >
+                    <FieldValue aria-live="polite">
+                        {t(
+                            defaultTranscriptionSource
+                                ? `onboarding.transcription.${defaultTranscriptionSource}`
+                                : "onboarding.finish.notSelected",
+                        )}
+                        {transcriptionChanged || defaultTranscriptionSource ? (
+                            <span className="sr-only">
+                                {t(
+                                    transcriptionChanged
+                                        ? "onboarding.finish.pending"
+                                        : "onboarding.finish.saved",
+                                )}
+                            </span>
+                        ) : null}
+                    </FieldValue>
+                </FieldRow>
+                <FieldRow
+                    name={t("onboarding.finish.speaker")}
+                    variant="setting"
+                >
+                    <FieldValue aria-live="polite">
+                        {name || t("onboarding.finish.noProfile")}
+                        {name ? (
+                            <span className="sr-only">
+                                {t(SPEAKER_STATE_KEYS[speakerState])}
+                            </span>
+                        ) : null}
+                    </FieldValue>
+                </FieldRow>
+            </section>
+            <SetupActions
                 aria-label={t("onboarding.finish.actions")}
                 data-step-actions="finish"
             >
@@ -138,7 +143,7 @@ export function FinishStep({
                             : "onboarding.finish.submit",
                     )}
                 </SettingsButton>
-            </SettingsActions>
-        </SettingsSection>
+            </SetupActions>
+        </>
     );
 }

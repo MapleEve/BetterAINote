@@ -1,17 +1,4 @@
 @layer components {
-    .window {
-        display: flex;
-        flex-direction: column;
-        width: 920px;
-        max-width: 100%;
-        height: min(100%, 760px);
-        overflow: hidden;
-        border: 1px solid var(--line-hairline);
-        border-radius: 16px;
-        background: var(--bg-elevated);
-        box-shadow: var(--shadow-xl);
-        color: var(--fg-primary);
-    }
     .header {
         display: flex;
         flex: none;
@@ -74,9 +61,6 @@
         .compact {
             display: block;
         }
-    }
-    :global([data-theme="dark"]) .window {
-        border-color: var(--glass-border);
     }
     :global([data-theme="dark"]) .header,
     :global([data-theme="dark"]) .compact {

@@ -562,7 +562,7 @@ async function countAnonymousUsers() {
 }
 
 function currentOnboardingPanel(page: Page) {
-    return page.getByRole("main", { name: "上手 / Onboarding · 4 步" });
+    return page.getByRole("main", { name: /^第 \d 步 · / });
 }
 
 function sotControl(page: Page, control: string) {
@@ -701,7 +701,7 @@ async function gotoAuthPage(page: Page, path: "/login" | "/register") {
 async function gotoOnboardingPage(page: Page) {
     await page.goto("/onboarding", { waitUntil: "domcontentloaded" });
     await expect(
-        page.getByRole("main", { name: "上手 / Onboarding · 4 步" }),
+        page.getByRole("main", { name: /^第 \d 步 · / }),
     ).toBeVisible();
 }
 
@@ -2336,7 +2336,7 @@ test("SOT onboarding exposes source, default transcription, speaker, and finish 
 
     const panel = currentOnboardingPanel(page);
     await expect(
-        page.getByRole("main", { name: "上手 / Onboarding · 4 步" }),
+        page.getByRole("main", { name: /^第 \d 步 · / }),
     ).toBeVisible();
     await expect(panel).toBeVisible();
     await expect(page.locator(".sidebar, .panel")).toHaveCount(0);

@@ -10,7 +10,7 @@ export type SourceMarkProps = Omit<React.ComponentProps<"span">, "children"> & {
     /** Used for the letter of a provider without a logo. */
     label?: string;
     provider: string;
-    size?: "card" | "nav" | "tag" | "chip" | "mini";
+    size?: "card" | "row" | "nav" | "tag" | "chip" | "mini";
 };
 
 export function SourceMark({

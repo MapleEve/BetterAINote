@@ -64,6 +64,7 @@ const CONTENTS: { items: [id: string, title: string][]; label: string }[] = [
             ["pcard", "ProviderCard"],
             ["pdetail", "ProviderDetail"],
             ["profiles", "SpeakerProfileRow"],
+            ["setup", "SetupCard"],
             ["setctl", "Settings controls"],
         ],
         label: "设置与引导",

@@ -32,7 +32,13 @@ import {
     SettingsRailGroup,
     SettingsRailItem,
 } from "@/components/business/settings-rail";
+import {
+    SetupActions,
+    SetupCard,
+    SetupNote,
+} from "@/components/business/setup-card";
 import { ShortcutList } from "@/components/business/shortcut-list";
+import { SourceMark } from "@/components/business/source-mark";
 import {
     SpeakerProfileList,
     SpeakerProfileListSkeleton,
@@ -46,7 +52,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FieldNote, FieldRow, FieldValue } from "@/components/ui/field-row";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { OptionRow, OptionRowGroup } from "@/components/ui/option-row";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { StepProgress } from "@/components/ui/step-progress";
 import { Textarea } from "@/components/ui/textarea";
 import { Demo, noop, Section } from "../demo";
 
@@ -150,7 +158,7 @@ export function SettingsSections() {
         <>
             <Section
                 columns="wide"
-                description="设置和引导的左栏"
+                description="设置的左栏"
                 id="srail"
                 title="SettingsRailItem"
             >
@@ -416,6 +424,74 @@ export function SettingsSections() {
                         tone="danger"
                         variant="well"
                     />
+                </Demo>
+            </Section>
+
+            <Section
+                columns="wide"
+                description="首次引导的卡片"
+                id="setup"
+                title="SetupCard"
+            >
+                <Demo
+                    stage="canvas"
+                    state="selected · default · focus · disabled"
+                    title="上手 / Onboarding · 4 步"
+                >
+                    <SetupCard
+                        description="未指定来源时，新录音从这里读取"
+                        progress={
+                            <StepProgress
+                                aria-label="上手步骤"
+                                current={1}
+                                onStepChange={noop}
+                                steps={["一", "二", "三", "四"]}
+                            />
+                        }
+                        title="第 2 步 · 选一个默认转写来源"
+                    >
+                        <OptionRowGroup
+                            aria-label="默认转写来源"
+                            onValueChange={noop}
+                            value="dingtalk-a1"
+                        >
+                            {(
+                                [
+                                    ["dingtalk-a1", "钉钉 闪记 · 已连接"],
+                                    ["ticnote", "TicNote · 已连接"],
+                                    ["plaud", "Plaud · 已连接"],
+                                    ["feishu-minutes", "飞书妙记 · 未连接"],
+                                ] as const
+                            ).map(([provider, label]) => (
+                                <OptionRow
+                                    data-pin={
+                                        provider === "plaud"
+                                            ? "focus"
+                                            : undefined
+                                    }
+                                    disabled={provider === "feishu-minutes"}
+                                    key={provider}
+                                    media={
+                                        <SourceMark
+                                            provider={provider}
+                                            size="row"
+                                        />
+                                    }
+                                    value={provider}
+                                >
+                                    {label}
+                                </OptionRow>
+                            ))}
+                        </OptionRowGroup>
+                        <SetupNote>未连接的来源不能选。</SetupNote>
+                        <SetupActions aria-label="操作">
+                            <SettingsButton>返回</SettingsButton>
+                            <SettingsButton>跳过</SettingsButton>
+                            <SettingsButton variant="primary">
+                                下一步
+                            </SettingsButton>
+                        </SetupActions>
+                    </SetupCard>
                 </Demo>
             </Section>
 

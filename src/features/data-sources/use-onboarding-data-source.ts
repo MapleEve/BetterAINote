@@ -14,6 +14,7 @@ import {
     type DataSourceFormField,
     getProviderFormFields,
     getSourceProviderLabel,
+    getSourceProviderSettingsLabel,
     providerUsesCustomServerSelector,
 } from "@/lib/data-sources/presentation";
 import type { DataSourceUiState } from "@/lib/data-sources/presentation-definition-types";
@@ -113,7 +114,7 @@ export function useOnboardingDataSource({
         () =>
             DATA_SOURCE_PROVIDERS.map((item) => ({
                 provider: item,
-                label: getSourceProviderLabel(item, language),
+                label: getSourceProviderSettingsLabel(item, language),
             })),
         [language],
     );

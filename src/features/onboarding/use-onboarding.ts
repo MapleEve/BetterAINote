@@ -189,7 +189,7 @@ export function useOnboarding(onConnected?: () => void) {
         }
 
         const focusTargetByStep: Record<OnboardingStepId, string> = {
-            source: "#source-secret, button[aria-pressed]:not([disabled])",
+            source: '#source-secret, button[aria-checked="true"]:not([disabled])',
             transcription:
                 'button[aria-checked="true"]:not([disabled]), button[aria-checked="false"]:not([disabled])',
             speakers: "#speaker-name",
@@ -473,7 +473,6 @@ export function useOnboarding(onConnected?: () => void) {
         goBack,
         goToStep,
         handleFinish,
-        isBusy: controlsLocked,
         isFinishing,
         isRestoring,
         renameSpeaker,

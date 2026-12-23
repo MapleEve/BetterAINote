@@ -37,15 +37,12 @@ export type SettingsRailItemProps = Omit<
 > & {
     icon: React.ReactNode;
     label: React.ReactNode;
-    /** Opens a page of settings, or one step of a flow. */
-    kind?: "page" | "step";
     selected: boolean;
 };
 
 export function SettingsRailItem({
     className,
     icon,
-    kind = "page",
     label,
     selected,
     ...props
@@ -54,7 +51,7 @@ export function SettingsRailItem({
         <button
             data-slot="settings-rail-item"
             type="button"
-            aria-current={selected ? kind : undefined}
+            aria-current={selected ? "page" : undefined}
             className={cn(styles.item, className)}
             {...props}
         >

@@ -1,8 +1,5 @@
-import {
-    SettingsActions,
-    SettingsButton,
-} from "@/components/business/settings-actions";
-import { SettingsSection } from "@/components/business/settings-pane";
+import { SettingsButton } from "@/components/business/settings-actions";
+import { SetupActions } from "@/components/business/setup-card";
 import { useLanguage } from "@/components/language-provider";
 import { FieldRow, FieldValue } from "@/components/ui/field-row";
 import { Input } from "@/components/ui/input";
@@ -34,60 +31,61 @@ export function SpeakersStep({
     const name = speakerName.trim();
 
     return (
-        <SettingsSection
-            description={t("onboarding.speakers.firstHint")}
-            headingId="speaker-profile-title"
-            title={t("onboarding.speakers.first")}
-        >
-            <FieldRow
-                description={t("onboarding.speakers.nameHint")}
-                descriptionId="speaker-name-description"
-                htmlFor="speaker-name"
-                name={t("onboarding.speakers.name")}
-                variant="setting"
-            >
-                <Input
-                    aria-describedby="speaker-name-description"
-                    className="w-60"
-                    disabled={locked}
-                    id="speaker-name"
-                    onChange={(event) => setSpeakerName(event.target.value)}
-                    placeholder={t("onboarding.speakers.namePlaceholder")}
-                    value={speakerName}
-                />
-            </FieldRow>
-            <FieldRow
-                description={t("onboarding.speakers.voiceprintHint")}
-                descriptionId="speaker-voiceprint-description"
-                htmlFor="speaker-voiceprint"
-                name={t("onboarding.speakers.voiceprint")}
-                variant="setting"
-            >
-                <Input
-                    aria-describedby="speaker-voiceprint-description"
-                    className="w-60"
-                    disabled={locked}
-                    id="speaker-voiceprint"
-                    onChange={(event) =>
-                        setSpeakerVoiceprint(event.target.value)
-                    }
-                    placeholder="voiceprint-local-1"
-                    value={speakerVoiceprint}
-                />
-            </FieldRow>
-            <FieldRow name={t("onboarding.speakers.status")} variant="setting">
-                <FieldValue>
-                    {name
-                        ? t(
-                              speakerState === "saved"
-                                  ? "onboarding.speakers.created"
-                                  : "onboarding.speakers.willCreate",
-                              { name },
-                          )
-                        : t("onboarding.speakers.empty")}
-                </FieldValue>
-            </FieldRow>
-            <SettingsActions aria-label={t("onboarding.speakers.actions")}>
+        <>
+            <div>
+                <FieldRow
+                    description={t("onboarding.speakers.nameHint")}
+                    descriptionId="speaker-name-description"
+                    htmlFor="speaker-name"
+                    name={t("onboarding.speakers.name")}
+                    variant="setting"
+                >
+                    <Input
+                        aria-describedby="speaker-name-description"
+                        className="w-60"
+                        disabled={locked}
+                        id="speaker-name"
+                        onChange={(event) => setSpeakerName(event.target.value)}
+                        placeholder={t("onboarding.speakers.namePlaceholder")}
+                        value={speakerName}
+                    />
+                </FieldRow>
+                <FieldRow
+                    description={t("onboarding.speakers.voiceprintHint")}
+                    descriptionId="speaker-voiceprint-description"
+                    htmlFor="speaker-voiceprint"
+                    name={t("onboarding.speakers.voiceprint")}
+                    variant="setting"
+                >
+                    <Input
+                        aria-describedby="speaker-voiceprint-description"
+                        className="w-60"
+                        disabled={locked}
+                        id="speaker-voiceprint"
+                        onChange={(event) =>
+                            setSpeakerVoiceprint(event.target.value)
+                        }
+                        placeholder="voiceprint-local-1"
+                        value={speakerVoiceprint}
+                    />
+                </FieldRow>
+                <FieldRow
+                    name={t("onboarding.speakers.status")}
+                    variant="setting"
+                >
+                    <FieldValue>
+                        {name
+                            ? t(
+                                  speakerState === "saved"
+                                      ? "onboarding.speakers.created"
+                                      : "onboarding.speakers.willCreate",
+                                  { name },
+                              )
+                            : t("onboarding.speakers.empty")}
+                    </FieldValue>
+                </FieldRow>
+            </div>
+            <SetupActions aria-label={t("onboarding.speakers.actions")}>
                 <SettingsButton disabled={locked} onClick={onBack}>
                     {t("onboarding.back")}
                 </SettingsButton>
@@ -106,7 +104,7 @@ export function SpeakersStep({
                             : "onboarding.speakers.save",
                     )}
                 </SettingsButton>
-            </SettingsActions>
-        </SettingsSection>
+            </SetupActions>
+        </>
     );
 }

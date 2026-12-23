@@ -1,25 +1,11 @@
-import type { ComponentProps, ReactNode } from "react";
-import {
-    ProviderCard,
-    ProviderList,
-} from "@/components/business/provider-card";
-import {
-    ProviderFields,
-    ProviderLayout,
-} from "@/components/business/provider-detail";
-import {
-    SettingsActions,
-    SettingsButton,
-} from "@/components/business/settings-actions";
-import {
-    SettingsPane,
-    SettingsSection,
-} from "@/components/business/settings-pane";
+import { ProviderFields } from "@/components/business/provider-detail";
+import { SettingsButton } from "@/components/business/settings-actions";
+import { SetupActions } from "@/components/business/setup-card";
+import { SourceMark } from "@/components/business/source-mark";
 import { useLanguage } from "@/components/language-provider";
-import { StatusPill } from "@/components/ui/badge";
 import { FieldRow, FieldValue } from "@/components/ui/field-row";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { OptionRow, OptionRowGroup } from "@/components/ui/option-row";
 import { DataSourceFieldControl } from "@/features/data-sources/data-source-field-control";
 import { SourceAuthModePicker } from "@/features/data-sources/source-auth-mode-picker";
 import type { useOnboardingDataSource } from "@/features/data-sources/use-onboarding-data-source";
@@ -33,16 +19,13 @@ export function SourceStep({
     currentProviderCatalog,
     isConnecting,
     isSaving,
-    notices,
     onNext,
-    paneProps,
     provider,
     providerFields,
     providerOptions,
     selectProvider,
     setAuthMode,
     setBaseUrl,
-    sourceLabel,
     updateField,
     usesCustomServerSelector,
 }: Pick<
@@ -56,170 +39,127 @@ export function SourceStep({
     | "selectProvider"
     | "setAuthMode"
     | "setBaseUrl"
-    | "sourceLabel"
     | "updateField"
     | "usesCustomServerSelector"
 > & {
     isConnecting: boolean;
     isSaving: boolean;
-    notices: ReactNode;
     onNext: () => void;
-    paneProps: ComponentProps<typeof SettingsPane>;
 }) {
     const { language, t } = useLanguage();
-    const connected = connectedProviders.includes(provider);
+    const hasAuthModes = currentProviderCatalog.authModes.length > 1;
 
     return (
-        <ProviderLayout
-            compactNavigation={
-                <Select
-                    aria-label={t("onboarding.source.label")}
-                    disabled={isSaving}
-                    id="source-provider"
-                    onValueChange={selectProvider}
-                    options={providerOptions.map((item) => ({
-                        label: item.label,
-                        value: item.provider,
-                    }))}
-                    value={provider}
-                />
-            }
-            list={
-                <ProviderList
-                    aria-label={t("onboarding.source.options")}
-                    title={`${t("onboarding.source.label")} · ${providerOptions.length}`}
-                >
-                    {providerOptions.map((item) => (
-                        <ProviderCard
-                            key={item.provider}
-                            disabled={isSaving}
-                            hint={t(
-                                item.provider === provider
-                                    ? "onboarding.source.optionActive"
-                                    : "onboarding.source.optionInactive",
+        <>
+            <OptionRowGroup
+                aria-label={t("onboarding.source.options")}
+                disabled={isSaving}
+                onValueChange={(value) => {
+                    // One source always stays chosen; its fields are below.
+                    if (value) selectProvider(value);
+                }}
+                value={provider}
+            >
+                {providerOptions.map((item) => (
+                    <OptionRow
+                        key={item.provider}
+                        media={
+                            <SourceMark
+                                label={item.label}
+                                provider={item.provider}
+                                size="row"
+                            />
+                        }
+                        value={item.provider}
+                    >
+                        {item.label} ·{" "}
+                        {t(
+                            connectedProviders.includes(item.provider)
+                                ? "onboarding.transcription.connected"
+                                : "onboarding.transcription.notConnected",
+                        )}
+                    </OptionRow>
+                ))}
+            </OptionRowGroup>
+            <div className="pt-3.5">
+                {hasAuthModes ? (
+                    <SourceAuthModePicker
+                        authMode={currentDraft.authMode}
+                        authModes={currentProviderCatalog.authModes}
+                        disabled={isSaving}
+                        onChange={setAuthMode}
+                    />
+                ) : null}
+                <ProviderFields>
+                    {currentProviderCatalog.authModes.length > 1 ? null : (
+                        <FieldRow
+                            name={t("onboarding.source.authMode")}
+                            variant="setting"
+                        >
+                            <FieldValue>
+                                {getSourceAuthModeDisplayLabel(
+                                    currentDraft.authMode,
+                                    language,
+                                )}
+                            </FieldValue>
+                        </FieldRow>
+                    )}
+                    {usesCustomServerSelector ? (
+                        <FieldRow
+                            name={t("onboarding.source.serviceAddress")}
+                            variant="setting"
+                        >
+                            <FieldValue>
+                                {t("onboarding.source.serviceBySignIn")}
+                            </FieldValue>
+                        </FieldRow>
+                    ) : (
+                        <FieldRow
+                            description={t(
+                                "onboarding.source.serviceAddressHint",
                             )}
-                            name={item.label}
-                            onClick={() => selectProvider(item.provider)}
-                            provider={item.provider}
-                            selected={item.provider === provider}
-                            status={
-                                connectedProviders.includes(item.provider)
-                                    ? {
-                                          label: t(
-                                              "onboarding.transcription.connected",
-                                          ),
-                                          tone: "ok",
-                                      }
-                                    : undefined
-                            }
+                            descriptionId="source-base-url-description"
+                            htmlFor="source-base-url"
+                            name={t("onboarding.source.serviceAddress")}
+                            variant="setting"
+                        >
+                            <Input
+                                aria-describedby="source-base-url-description"
+                                className="w-60"
+                                disabled={isSaving}
+                                id="source-base-url"
+                                onChange={(event) =>
+                                    setBaseUrl(event.target.value)
+                                }
+                                value={currentDraft.baseUrl}
+                            />
+                        </FieldRow>
+                    )}
+                    {providerFields.map((field) => (
+                        <DataSourceFieldControl
+                            key={field.id}
+                            disabled={isSaving}
+                            field={field}
+                            fieldId={field.id}
+                            onValueChange={updateField}
                         />
                     ))}
-                </ProviderList>
-            }
-        >
-            <SettingsPane {...paneProps}>
-                {notices}
-                <SettingsSection
-                    description={t("onboarding.source.authModeHint")}
-                    headingId="onboarding-source-heading"
-                    title={sourceLabel}
-                    trailing={
-                        <StatusPill
-                            size="detail"
-                            tone={connected ? "ok" : "neu"}
-                        >
-                            {t(
-                                connected
-                                    ? "onboarding.transcription.connected"
-                                    : "onboarding.transcription.notConnected",
-                            )}
-                        </StatusPill>
-                    }
+                </ProviderFields>
+            </div>
+            <SetupActions aria-label={t("onboarding.source.actions")}>
+                <SettingsButton
+                    busy={isConnecting}
+                    disabled={isSaving}
+                    onClick={onNext}
+                    variant="primary"
                 >
-                    <div className="pt-3">
-                        {currentProviderCatalog.authModes.length > 1 ? (
-                            <SourceAuthModePicker
-                                authMode={currentDraft.authMode}
-                                authModes={currentProviderCatalog.authModes}
-                                disabled={isSaving}
-                                onChange={setAuthMode}
-                            />
-                        ) : null}
-                        <ProviderFields>
-                            {currentProviderCatalog.authModes.length >
-                            1 ? null : (
-                                <FieldRow
-                                    name={t("onboarding.source.authMode")}
-                                    variant="setting"
-                                >
-                                    <FieldValue>
-                                        {getSourceAuthModeDisplayLabel(
-                                            currentDraft.authMode,
-                                            language,
-                                        )}
-                                    </FieldValue>
-                                </FieldRow>
-                            )}
-                            {usesCustomServerSelector ? (
-                                <FieldRow
-                                    name={t("onboarding.source.serviceAddress")}
-                                    variant="setting"
-                                >
-                                    <FieldValue>
-                                        {t("onboarding.source.serviceBySignIn")}
-                                    </FieldValue>
-                                </FieldRow>
-                            ) : (
-                                <FieldRow
-                                    description={t(
-                                        "onboarding.source.serviceAddressHint",
-                                    )}
-                                    descriptionId="source-base-url-description"
-                                    htmlFor="source-base-url"
-                                    name={t("onboarding.source.serviceAddress")}
-                                    variant="setting"
-                                >
-                                    <Input
-                                        aria-describedby="source-base-url-description"
-                                        className="w-60"
-                                        disabled={isSaving}
-                                        id="source-base-url"
-                                        onChange={(event) =>
-                                            setBaseUrl(event.target.value)
-                                        }
-                                        value={currentDraft.baseUrl}
-                                    />
-                                </FieldRow>
-                            )}
-                            {providerFields.map((field) => (
-                                <DataSourceFieldControl
-                                    key={field.id}
-                                    disabled={isSaving}
-                                    field={field}
-                                    fieldId={field.id}
-                                    onValueChange={updateField}
-                                />
-                            ))}
-                        </ProviderFields>
-                    </div>
-                    <SettingsActions
-                        aria-label={t("onboarding.source.actions")}
-                    >
-                        <SettingsButton
-                            busy={isConnecting}
-                            disabled={isSaving}
-                            onClick={onNext}
-                            variant="primary"
-                        >
-                            {t(
-                                isConnecting
-                                    ? "onboarding.source.connecting"
-                                    : "onboarding.next",
-                            )}
-                        </SettingsButton>
-                    </SettingsActions>
-                </SettingsSection>
-            </SettingsPane>
-        </ProviderLayout>
+                    {t(
+                        isConnecting
+                            ? "onboarding.source.connecting"
+                            : "onboarding.next",
+                    )}
+                </SettingsButton>
+            </SetupActions>
+        </>
     );
 }
