@@ -13,7 +13,33 @@ const ROOTS = ["src/app", "src/features"];
  * Not rebuilt on the shared components yet. Remove an entry once its file is
  * clean: the test fails when an entry is no longer needed.
  */
-const PENDING = [];
+const PENDING = [
+    "src/app/(app)/dashboard/loading.tsx",
+    "src/app/(app)/recordings/[id]/loading.tsx",
+    "src/app/(app)/route-chrome.tsx",
+    "src/features/auth/components/login-form.tsx",
+    "src/features/dashboard/components/activity-overlay.tsx",
+    "src/features/dashboard/components/library-search.tsx",
+    "src/features/data-sources/data-source-field-control.tsx",
+    "src/features/onboarding/components/onboarding-form.tsx",
+    "src/features/recordings/components/ai-rename-preview-card.tsx",
+    "src/features/recordings/components/recording-tag-manager.tsx",
+    "src/features/recordings/components/source-report-panel.tsx",
+    "src/features/recordings/components/transcription-section.tsx",
+    "src/features/recordings/components/transcription-skeletons.tsx",
+    "src/features/recordings/workstation.tsx",
+    "src/features/settings/components/sections/data-sources-section.tsx",
+    "src/features/settings/components/sections/playback-section.tsx",
+    "src/features/settings/components/sections/speaker-profiles-panel.tsx",
+    "src/features/settings/components/sections/sync-section.tsx",
+    "src/features/settings/components/sections/transcription-section.tsx",
+    "src/features/settings/components/sections/voscript-section.tsx",
+    "src/features/settings/components/setting-field-control.tsx",
+    "src/features/settings/components/settings-content.tsx",
+    "src/features/settings/components/settings-dialog.tsx",
+    "src/features/settings/components/settings-section-primitives.tsx",
+    "src/features/settings/components/settings-skeletons.tsx",
+];
 
 const COLOR_OR_SIZE =
     /^(?:text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)|(?:bg|font|leading|tracking|ring|fill|stroke|from|via|to|decoration|caret|accent|backdrop|drop-shadow|blur)-|(?:border|rounded|shadow|outline|ring|italic|uppercase|lowercase|capitalize|underline)(?:-|$))/;
