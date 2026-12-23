@@ -64,7 +64,6 @@ import {
     getRecordingListStatus,
     type RecordingQueryResponse,
 } from "@/features/dashboard/recording-list-view";
-import { readResponseError } from "@/features/dashboard/response-error";
 import {
     DISMISSED_TRANSCRIPTION_RUNS_STORAGE_KEY,
     type DismissedTranscriptionRuns,
@@ -100,23 +99,17 @@ import {
 } from "@/features/dashboard/transcript-data";
 import { useActivityDismissals } from "@/features/dashboard/use-activity-dismissals";
 import { useActivityFocus } from "@/features/dashboard/use-activity-focus";
+import { useAiRename } from "@/features/dashboard/use-ai-rename";
 import { useCopyActions } from "@/features/dashboard/use-copy-actions";
 import { useDashboardSync } from "@/features/dashboard/use-dashboard-sync";
 import { useDetailSheet } from "@/features/dashboard/use-detail-sheet";
 import { useListReload } from "@/features/dashboard/use-list-reload";
 import { useRecordingList } from "@/features/dashboard/use-recording-list";
+import { useRenameTitle } from "@/features/dashboard/use-rename-title";
 import { useSidebarLayout } from "@/features/dashboard/use-sidebar-layout";
 import { useSourceReport } from "@/features/dashboard/use-source-report";
 import { useTranscriptContent } from "@/features/dashboard/use-transcript-content";
 import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
-import {
-    type AiRenameState,
-    aiRenameApplyStep,
-    aiRenameButtonStep,
-    aiRenameFailureFromResponse,
-    isSameAiRenameSession,
-    nextTitleGenerationConfigured,
-} from "@/features/recordings/ai-rename-flow";
 import { AiRenamePreview } from "@/features/recordings/components/ai-rename-preview";
 import { RecordingPlayer } from "@/features/recordings/components/recording-player";
 import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
@@ -201,24 +194,10 @@ export function Workstation({
     const [searchOpen, setSearchOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [detailTab, setDetailTab] = useState<DetailTab>("transcript");
-    const [editingTitle, setEditingTitle] = useState(false);
-    const [draftTitle, setDraftTitle] = useState(recordings[0]?.filename ?? "");
-    const [renaming, setRenaming] = useState(false);
-    const [renameError, setRenameError] = useState<string | null>(null);
     const [moreOpen, setMoreOpen] = useState(false);
     const [tagOpen, setTagOpen] = useState(false);
     const [availableTags, setAvailableTags] = useState<RecordingTag[]>([]);
     const [tagLoadError, setTagLoadError] = useState("");
-    const [aiOpen, setAiOpen] = useState(false);
-    const [aiState, setAiState] = useState<AiRenameState>("loading");
-    const [aiPreviewTitle, setAiPreviewTitle] = useState("");
-    const [aiError, setAiError] = useState("");
-    const aiRequestIdRef = useRef(0);
-    const aiServerUnavailableRef = useRef(false);
-    const [aiApplying, setAiApplying] = useState(false);
-    const [titleGenerationConfigured, setTitleGenerationConfigured] = useState<
-        boolean | null
-    >(null);
     const [retxStates, setRetxStates] = useState<Map<string, RetxState>>(
         () => new Map(),
     );
@@ -242,11 +221,7 @@ export function Workstation({
     const [resolvedTranscriptionIds, setResolvedTranscriptionIds] = useState<
         ReadonlySet<string>
     >(() => new Set());
-    const renameTriggerRef = useRef<HTMLButtonElement | null>(null);
     const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
-    const selectedRecordingIdRef = useRef<string | null>(
-        recordings[0]?.id ?? null,
-    );
     const transcriptionOperationVersionRef = useRef(0);
     const transcriptionPollsRef = useRef(
         new Map<
@@ -539,19 +514,22 @@ export function Workstation({
             : "upstream";
     const moreActionsShowRetranscribe =
         moreActionsState === "local-only" || moreActionsState === "upstream";
-    const hasSelectedTranscript = Boolean(selectedTranscription?.hasTranscript);
-    const aiUnavailableIsService = Boolean(
-        selectedRecording &&
-            titleGenerationConfigured === false &&
-            hasSelectedTranscript,
-    );
-    const aiUnavailableReason = selectedRecording
-        ? titleGenerationConfigured === true && !hasSelectedTranscript
-            ? t("recordingDetail.ai.needsTranscript")
-            : aiUnavailableIsService
-              ? t("recordingDetail.ai.serviceUnavailable")
-              : ""
-        : t("recordingDetail.ai.selectRecording");
+    const rename = useRenameTitle({
+        recording: selectedRecording,
+        initialRecordingId: recordings[0]?.id ?? null,
+        initialTitle: recordings[0]?.filename ?? "",
+        onRetitled: list.retitleRecording,
+        t,
+    });
+    const ai = useAiRename({
+        recording: selectedRecording,
+        initialRecordingId: recordings[0]?.id ?? null,
+        hasTranscript: Boolean(selectedTranscription?.hasTranscript),
+        settingsOpen,
+        onRetitled: list.retitleRecording,
+        onAppliedToOpen: rename.setDraft,
+        t,
+    });
     const availableTagsRef = useRef(availableTags);
     availableTagsRef.current = availableTags;
     const applyDashboardTagCatalog = useCallback(
@@ -805,26 +783,6 @@ export function Workstation({
     }, []);
 
     useEffect(() => {
-        if (!selectedRecording) {
-            selectedRecordingIdRef.current = null;
-            setRenameError(null);
-            return;
-        }
-        if (selectedRecordingIdRef.current === selectedRecording.id) {
-            return;
-        }
-        selectedRecordingIdRef.current = selectedRecording.id;
-        setDraftTitle(selectedRecording.filename);
-        setRenameError(null);
-        aiRequestIdRef.current += 1;
-        setAiOpen(false);
-        setAiState("loading");
-        setAiPreviewTitle("");
-        setAiError("");
-        setAiApplying(false);
-    }, [selectedRecording]);
-
-    useEffect(() => {
         if (settingsOpen) {
             setSearchOpen(false);
             closeActivityOverlay();
@@ -834,54 +792,6 @@ export function Workstation({
             setTagFilterOpen(false);
         }
     }, [closeActivityOverlay, setDrawerOpen, settingsOpen, setTagFilterOpen]);
-
-    // Runs on mount and again whenever the settings dialog closes, so a service
-    // configured there is usable without a reload.
-    useEffect(() => {
-        if (settingsOpen) return;
-        let active = true;
-        fetch("/api/settings/title-generation", { cache: "no-store" })
-            .then((response) => (response.ok ? response.json() : null))
-            .then((data: { titleGenerationApiKeySet?: boolean } | null) => {
-                if (!active) return;
-                setTitleGenerationConfigured((current) =>
-                    nextTitleGenerationConfigured(current, data),
-                );
-            })
-            .catch(() => {
-                if (active) {
-                    setTitleGenerationConfigured((current) =>
-                        nextTitleGenerationConfigured(current, null),
-                    );
-                }
-            });
-        return () => {
-            active = false;
-        };
-    }, [settingsOpen]);
-
-    useEffect(() => {
-        if (!selectedRecordingId || titleGenerationConfigured === null) return;
-        if (aiUnavailableReason) {
-            if (aiOpen) {
-                setAiState("unavailable");
-                setAiError(aiUnavailableReason);
-            }
-            return;
-        }
-        // Keep the panel open when the server itself reported the gap.
-        if (aiState === "unavailable" && !aiServerUnavailableRef.current) {
-            setAiOpen(false);
-            setAiState("loading");
-            setAiError("");
-        }
-    }, [
-        aiOpen,
-        aiState,
-        aiUnavailableReason,
-        selectedRecordingId,
-        titleGenerationConfigured,
-    ]);
 
     useEffect(() => {
         if (!tagOpen) return;
@@ -913,8 +823,7 @@ export function Workstation({
         setMoreOpen(false);
         setTagOpen(false);
         setTagFilterOpen(false);
-        setAiOpen(false);
-        setAiApplying(false);
+        ai.dismiss();
         window.history.replaceState(null, "", `/dashboard#${section}`);
         setSettingsOpen(true);
     }
@@ -926,16 +835,11 @@ export function Workstation({
 
     function selectRecording(recordingId: string) {
         if (!list.showRecording(recordingId)) return;
-        setRenameError(null);
-        setEditingTitle(false);
+        rename.close();
         setMoreOpen(false);
         setTagOpen(false);
         setTagFilterOpen(false);
-        setAiOpen(false);
-        setAiState("loading");
-        setAiPreviewTitle("");
-        setAiError("");
-        setAiApplying(false);
+        ai.reset();
     }
 
     function handleLibrarySearchOpenChange(open: boolean) {
@@ -943,7 +847,7 @@ export function Workstation({
             setActivityOpen(false);
             setMoreOpen(false);
             setTagOpen(false);
-            setAiOpen(false);
+            ai.hide();
             setDrawerOpen(false);
         }
         setSearchOpen(open);
@@ -1003,180 +907,12 @@ export function Workstation({
         openActivityItem(item);
     }
 
-    function restoreRenameTriggerFocus() {
-        window.requestAnimationFrame(() => {
-            renameTriggerRef.current?.focus({ preventScroll: true });
-        });
-    }
-
-    function startRenamingRecording() {
-        if (!selectedRecording) return;
-        setRenameError(null);
-        setDraftTitle(selectedRecording.filename);
-        setEditingTitle(true);
-    }
-
-    function cancelRenamingRecording() {
-        setRenameError(null);
-        setEditingTitle(false);
-        setDraftTitle(selectedRecording?.filename ?? "");
-        restoreRenameTriggerFocus();
-    }
-
-    async function renameRecording() {
-        if (!selectedRecording || renaming) return;
-        const filename = draftTitle.trim();
-        if (!filename || filename === selectedRecording.filename) {
-            cancelRenamingRecording();
-            return;
-        }
-        setRenameError(null);
-        setRenaming(true);
-        try {
-            const response = await fetch(
-                `/api/recordings/${selectedRecording.id}/rename`,
-                {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ filename }),
-                },
-            );
-            if (!response.ok) {
-                const message = t("recordingDetail.rename.failed");
-                setRenameError(message);
-                toast.error(message);
-                return;
-            }
-            list.retitleRecording(selectedRecording.id, filename);
-            setDraftTitle(filename);
-            setRenameError(null);
-            setEditingTitle(false);
-            restoreRenameTriggerFocus();
-            toast.success(t("recordingDetail.rename.success"));
-        } catch {
-            const message = t("recordingDetail.rename.failed");
-            setRenameError(message);
-            toast.error(message);
-        } finally {
-            setRenaming(false);
-        }
-    }
-
-    async function previewAutoRename() {
-        if (!selectedRecording) return;
-        if (aiUnavailableReason) {
-            setAiOpen(true);
-            setAiState("unavailable");
-            setAiError(aiUnavailableReason);
-            setAiApplying(false);
-            return;
-        }
-        const recordingId = selectedRecording.id;
-        const requestId = aiRequestIdRef.current + 1;
-        aiRequestIdRef.current = requestId;
-        aiServerUnavailableRef.current = false;
-        const isStale = () =>
-            aiRequestIdRef.current !== requestId ||
-            selectedRecordingIdRef.current !== recordingId;
-        setAiOpen(true);
-        setAiState("loading");
-        setAiPreviewTitle("");
-        setAiError("");
-        setAiApplying(false);
-        const fail = (code: string | null) => {
-            if (isStale()) return;
-            const failure = aiRenameFailureFromResponse(code);
-            setAiError(
-                failure.state === "error"
-                    ? t("recordingDetail.ai.noResult")
-                    : failure.reason === "transcript"
-                      ? t("recordingDetail.ai.needsTranscript")
-                      : t("recordingDetail.ai.serviceUnavailable"),
-            );
-            aiServerUnavailableRef.current = failure.state === "unavailable";
-            setAiState(failure.state);
-        };
-        try {
-            const response = await fetch(
-                `/api/recordings/${recordingId}/rename/auto`,
-                {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ mode: "preview" }),
-                },
-            );
-            const data = (await response.json().catch(() => null)) as {
-                filename?: string;
-                code?: string;
-            } | null;
-            if (isStale()) return;
-            if (!response.ok || !data?.filename?.trim()) {
-                fail(data?.code ?? null);
-                return;
-            }
-            setAiPreviewTitle(data.filename.trim());
-            setAiState("preview");
-        } catch {
-            fail(null);
-        }
-    }
-
-    async function applyAiRename() {
-        if (!selectedRecording || !aiPreviewTitle.trim()) return;
-        const recordingId = selectedRecording.id;
-        const session = { recordingId, requestId: aiRequestIdRef.current };
-        const isCurrent = () =>
-            isSameAiRenameSession(session, {
-                recordingId: selectedRecordingIdRef.current,
-                requestId: aiRequestIdRef.current,
-            });
-        const step = aiRenameApplyStep(aiState);
-        if (step === "review") {
-            setAiState("review");
-            return;
-        }
-        if (step !== "commit") return;
-        const filename = aiPreviewTitle.trim();
-        setAiApplying(true);
-        try {
-            const response = await fetch(
-                `/api/recordings/${recordingId}/rename`,
-                {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ filename }),
-                },
-            );
-            if (!response.ok) {
-                const error = await readResponseError(
-                    response,
-                    t("recordingDetail.ai.writebackFailed"),
-                );
-                toast.error(error);
-                return;
-            }
-            list.retitleRecording(recordingId, filename);
-            toast.success(t("recordingDetail.ai.applied"));
-            // The user may have moved on while this was saving.
-            if (!isCurrent()) return;
-            setDraftTitle(filename);
-            setAiOpen(false);
-            setAiState("loading");
-            setAiPreviewTitle("");
-            setAiError("");
-        } catch {
-            toast.error(t("recordingDetail.ai.writebackFailed"));
-        } finally {
-            if (isCurrent()) setAiApplying(false);
-        }
-    }
-
     async function deleteRecording() {
         if (!selectedRecording || !localDeleteAvailable) return;
         moreTriggerRef.current?.focus({ preventScroll: true });
         setMoreOpen(false);
         setTagOpen(false);
-        setAiOpen(false);
+        ai.hide();
         if (!(await deleteLocalRecording(selectedRecording))) return;
         const deletedId = selectedRecording.id;
         activity.forget(deletedId);
@@ -1334,29 +1070,17 @@ export function Workstation({
         selectRecording(nextRecording.id);
     }
 
-    function closeAiRename() {
-        aiRequestIdRef.current += 1;
-        setAiOpen(false);
-        setAiApplying(false);
-    }
-
-    function pressAiRename() {
-        const step = aiRenameButtonStep({ applying: aiApplying, open: aiOpen });
-        if (step === "close") closeAiRename();
-        if (step === "generate") void previewAutoRename();
-    }
-
     const aiRenamePanel = selectedRecording ? (
         <AiRenamePreview
-            applying={aiApplying}
-            failure={aiError}
-            onApply={() => void applyAiRename()}
-            onClose={closeAiRename}
-            onRegenerate={() => void previewAutoRename()}
-            open={aiOpen}
+            applying={ai.applying}
+            failure={ai.failure}
+            onApply={() => void ai.apply()}
+            onClose={ai.close}
+            onRegenerate={() => void ai.preview()}
+            open={ai.open}
             originalTitle={selectedRecording.filename}
-            state={aiState}
-            suggestion={aiPreviewTitle}
+            state={ai.state}
+            suggestion={ai.suggestion}
         />
     ) : null;
     const listMessageAction: Record<RecordingListEmptyKind, () => void> = {
@@ -1412,7 +1136,7 @@ export function Workstation({
         setActivityOpen(false);
         setMoreOpen(false);
         setTagOpen(false);
-        setAiOpen(false);
+        ai.hide();
     };
     const detailBackButton = (
         <IconButton
@@ -1481,7 +1205,7 @@ export function Workstation({
                         setSearchOpen(false);
                         setMoreOpen(false);
                         setTagOpen(false);
-                        setAiOpen(false);
+                        ai.hide();
                         toggleActivity();
                     }}
                     open={activityOpen}
@@ -1870,9 +1594,9 @@ export function Workstation({
                         >
                             {selectedRecording ? (
                                 <>
-                                    {editingTitle ? (
+                                    {rename.editing ? (
                                         <RenameEditor
-                                            error={renameError}
+                                            error={rename.error}
                                             labels={{
                                                 cancel: t("common.cancel"),
                                                 input: t(
@@ -1885,27 +1609,24 @@ export function Workstation({
                                                 ),
                                             }}
                                             leading={detailBackButton}
-                                            onCancel={cancelRenamingRecording}
-                                            onChange={(value) => {
-                                                setRenameError(null);
-                                                setDraftTitle(value);
-                                            }}
+                                            onCancel={rename.cancel}
+                                            onChange={rename.change}
                                             onSubmit={() =>
-                                                void renameRecording()
+                                                void rename.submit()
                                             }
-                                            saving={renaming}
-                                            value={draftTitle}
+                                            saving={rename.saving}
+                                            value={rename.draft}
                                         />
                                     ) : (
                                         <DetailHeader
                                             actions={
                                                 <DetailActions
                                                     aiRename={{
-                                                        onRun: pressAiRename,
-                                                        open: aiOpen,
+                                                        onRun: ai.press,
+                                                        open: ai.open,
                                                         panel: aiRenamePanel,
                                                         unavailableReason:
-                                                            aiUnavailableReason,
+                                                            ai.unavailableReason,
                                                     }}
                                                     deleteLocal={{
                                                         available:
@@ -1932,12 +1653,12 @@ export function Workstation({
                                                         setMoreOpen(open);
                                                     }}
                                                     onRename={() => {
-                                                        setAiOpen(false);
+                                                        ai.hide();
                                                         setTagOpen(false);
-                                                        startRenamingRecording();
+                                                        rename.start();
                                                     }}
                                                     renameTriggerRef={
-                                                        renameTriggerRef
+                                                        rename.triggerRef
                                                     }
                                                     retranscribe={
                                                         moreActionsShowRetranscribe
