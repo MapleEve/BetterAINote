@@ -200,3 +200,58 @@ describe("appearance stays inside components", () => {
         expect(findAppearance("x.tsx", code)).toEqual([]);
     });
 });
+
+/**
+ * CSS Modules renames every animation it sees. A name from globals.css has to
+ * be written as `global(name)`, or the animation silently never runs.
+ */
+export function findBrokenAnimations(css: string, globals: string) {
+    const namesIn = (text: string) =>
+        new Set(
+            [...text.matchAll(/@keyframes\s+([\w-]+)/g)].map(
+                ([, name]) => name,
+            ),
+        );
+    const shared = namesIn(globals);
+    const own = namesIn(css);
+    const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    return [...plain.matchAll(/(?:^|[;{\s])animation(?:-name)?:\s*([^;}]+)/g)]
+        .flatMap(([, value]) => value.split(/,(?![^(]*\))/))
+        .map((value) => value.trim())
+        .filter((value) => {
+            const reference = value.match(/global\(([\w-]+)\)/);
+            if (reference) return !shared.has(reference[1]);
+            if (/^(?:none|inherit|initial|unset|revert)$/.test(value)) {
+                return false;
+            }
+            return !value.split(/\s+/).some((word) => own.has(word));
+        });
+}
+
+describe("component animations", () => {
+    const globals = readFileSync("src/app/globals.css", "utf8");
+
+    it("only uses animations that exist under the name it asks for", () => {
+        const broken = readdirSync("src", { recursive: true, encoding: "utf8" })
+            .filter((file) => file.endsWith(".module.css"))
+            .flatMap((file) =>
+                findBrokenAnimations(
+                    readFileSync(path.join("src", file), "utf8"),
+                    globals,
+                ).map((value) => `${file} ${value}`),
+            );
+        expect(broken).toEqual([]);
+    });
+
+    it.each([
+        [".a { animation: spin 1s; }", ["spin 1s"]],
+        [".a { animation: global(missing) 1s; }", ["global(missing) 1s"]],
+        [".a { animation: global(spin) 1s var(--ease); }", []],
+        ["@keyframes own { to { top: 0 } } .a { animation: own 1s; }", []],
+        [".a { animation: none; }", []],
+    ])("checks %s", (css, expected) => {
+        expect(findBrokenAnimations(css, "@keyframes spin { }")).toEqual(
+            expected,
+        );
+    });
+});

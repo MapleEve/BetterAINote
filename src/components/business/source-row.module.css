@@ -19,7 +19,7 @@
         background: var(--signal-info);
         box-shadow: 0 0 0 2px
             color-mix(in srgb, var(--signal-info) 24%, transparent);
-        animation: bpulse 1.2s ease-in-out infinite;
+        animation: global(bpulse) 1.2s ease-in-out infinite;
     }
     .error {
         background: var(--signal-danger);
@@ -100,5 +100,10 @@
     :global([data-theme="dark"]) .action.reauth {
         border-color: var(--glass-border);
         background: rgb(255 255 255 / 0.05);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .syncing {
+            animation: none;
+        }
     }
 }

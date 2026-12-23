@@ -20,10 +20,15 @@
         overflow: hidden;
     }
     .content[data-state="open"] {
-        animation: popover-in 180ms var(--ease-out);
+        animation: global(popover-in) 180ms var(--ease-out);
     }
     :global([data-theme="dark"]) .content {
         border-color: var(--glass-border);
         background: var(--graphite-900);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .content[data-state="open"] {
+            animation: none;
+        }
     }
 }

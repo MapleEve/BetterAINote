@@ -27,7 +27,7 @@
         --tone: var(--signal-info);
     }
     .syncing .dot {
-        animation: bpulse 1.4s ease-in-out infinite;
+        animation: global(bpulse) 1.4s ease-in-out infinite;
     }
     .error {
         --tone: var(--signal-danger);
@@ -53,5 +53,10 @@
         font: 500 11px var(--font-mono);
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .syncing .dot {
+            animation: none;
+        }
     }
 }

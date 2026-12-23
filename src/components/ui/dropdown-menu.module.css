@@ -15,7 +15,7 @@
         transform-origin: var(--radix-dropdown-menu-content-transform-origin);
     }
     .content[data-state="open"] {
-        animation: popover-in 180ms var(--ease-out);
+        animation: global(popover-in) 180ms var(--ease-out);
     }
     .item {
         position: relative;
@@ -78,5 +78,10 @@
     }
     :global([data-theme="dark"]) .separator {
         background: var(--glass-border-soft);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .content[data-state="open"] {
+            animation: none;
+        }
     }
 }

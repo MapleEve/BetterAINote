@@ -65,7 +65,7 @@
         transform-origin: var(--radix-select-content-transform-origin);
     }
     .content[data-state="open"] {
-        animation: popover-in 180ms var(--ease-out);
+        animation: global(popover-in) 180ms var(--ease-out);
     }
     .viewport {
         padding: 6px;
@@ -127,5 +127,10 @@
     :global([data-theme="dark"]) .content {
         border-color: var(--glass-border);
         box-shadow: 0 12px 32px rgb(0 0 0 / 0.42);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .content[data-state="open"] {
+            animation: none;
+        }
     }
 }

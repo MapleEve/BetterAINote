@@ -70,6 +70,11 @@
         color: var(--signal-info);
     }
     .pulse .dot {
-        animation: bpulse 1.4s ease-in-out infinite;
+        animation: global(bpulse) 1.4s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .pulse .dot {
+            animation: none;
+        }
     }
 }

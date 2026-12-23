@@ -207,7 +207,7 @@ describe("React surface SSR coverage", () => {
             ),
         );
 
-        expect(html).toContain('data-slot="card"');
+        expect(html).toContain('data-slot="panel"');
         expect(html).toMatch(/<button[^>]*data-variant="primary"[^>]*>Sync</);
         expect(html).toMatch(/<button[^>]*data-variant="glass"[^>]*>Preview</);
         expect(html).toContain('data-slot="input"');

@@ -31,6 +31,16 @@
             "react": "recommended"
         }
     },
+    "overrides": [
+        {
+            "includes": ["src/**/*.module.css"],
+            "linter": {
+                "rules": {
+                    "correctness": { "noUnknownFunction": "off" }
+                }
+            }
+        }
+    ],
     "assist": {
         "actions": {
             "source": {

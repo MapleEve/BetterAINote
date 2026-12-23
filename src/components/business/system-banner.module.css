@@ -108,12 +108,17 @@
             var(--signal-info) 50%,
             transparent
         );
-        animation: sbn-sweep 1.4s linear infinite;
+        animation: global(sbn-sweep) 1.4s linear infinite;
     }
     .actions {
         display: flex;
         flex: none;
         align-items: center;
         gap: 6px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .indeterminate .bar {
+            animation: none;
+        }
     }
 }
