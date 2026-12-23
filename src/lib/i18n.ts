@@ -1393,7 +1393,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                     "You can still check for new recordings manually.",
                 lastUpdatedAt: "Last updated {time}",
                 waitingForAutoUpdate: "Waiting for automatic updates",
-                nextUpdateAt: "Next around {time}",
+                nextUpdateAt: "Next update {time}",
                 partialUpdateFailedTitle: "Some sources failed to update",
                 partialUpdateRetry: "{count} to retry",
                 partialUpdateFailed:

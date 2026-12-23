@@ -1,7 +1,7 @@
 import type * as React from "react";
 import type { ReactNode } from "react";
-
 import { type BadgeTone, StatusPill } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/banner";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { EmptyState, type EmptyStateProps } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -167,13 +167,13 @@ export function SourceReportMissingNotice({
     state: "summary-missing" | "transcript-missing";
 }) {
     return (
-        <div
-            className={styles.notice}
+        <Banner
             data-state={state}
             data-testid={`source-report-missing-${state}`}
-        >
-            {children}
-        </div>
+            description={children}
+            tone="warn"
+            variant="note"
+        />
     );
 }
 

@@ -110,19 +110,6 @@
         text-wrap: pretty;
         white-space: pre-wrap;
     }
-    .notice {
-        padding: 10px 12px;
-        border: 1px solid
-            color-mix(in srgb, var(--signal-warning) 28%, transparent);
-        border-radius: 10px;
-        background: color-mix(
-            in srgb,
-            var(--signal-warning) 8%,
-            var(--bg-elevated)
-        );
-        color: var(--fg-secondary);
-        font: 500 12.5px / 1.55 var(--font-sans);
-    }
     .actions {
         display: flex;
         flex-wrap: wrap;

@@ -16,6 +16,8 @@ import {
 
 interface UseRecordingPlaybackOptions {
     audioUrl: string | null | undefined;
+    /** Pass the page's own so that they outlive the player. */
+    levels?: PlaybackLevels;
     onEnded?: () => void;
 }
 
@@ -28,28 +30,15 @@ function isPlaybackAbort(error: unknown) {
     );
 }
 
-export function useRecordingPlayback({
-    audioUrl,
-    onEnded,
-}: UseRecordingPlaybackOptions) {
-    const [isPlaying, setIsPlaying] = useState(false);
-    const [currentTime, setCurrentTime] = useState(0);
-    const [duration, setDuration] = useState(0);
+/** Volume, speed and autoplay: the saved defaults until changed by hand. */
+export function usePlaybackLevels() {
     const [volume, setVolume] = useState(75);
     const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1.0);
     const [autoPlayNext, setAutoPlayNext] = useState(false);
     const { hasLoaded, settings } = usePlaybackSettingsStore();
-    const audioRef = useRef<HTMLAudioElement>(null);
-    const isSeekingRef = useRef(false);
     const hasAppliedDefaultsRef = useRef(false);
     const changedByUserRef = useRef({ speed: false, volume: false });
     const mutedFromVolumeRef = useRef<number | null>(null);
-    const handleEndedRef = useRef<(() => void) | undefined>(undefined);
-    const audioSrc = audioUrl ?? "";
-
-    useEffect(() => {
-        handleEndedRef.current = autoPlayNext ? onEnded : undefined;
-    }, [autoPlayNext, onEnded]);
 
     useEffect(() => {
         if (!hasLoaded) {
@@ -73,6 +62,69 @@ export function useRecordingPlayback({
         settings.defaultPlaybackSpeed,
         settings.defaultVolume,
     ]);
+
+    const changeVolume = useCallback(
+        (next: number | ((previous: number) => number)) => {
+            changedByUserRef.current.volume = true;
+            mutedFromVolumeRef.current = null;
+            setVolume(next);
+        },
+        [],
+    );
+
+    const toggleMute = useCallback(() => {
+        changedByUserRef.current.volume = true;
+        if (volume > 0) {
+            mutedFromVolumeRef.current = volume;
+            setVolume(0);
+            return;
+        }
+        setVolume(mutedFromVolumeRef.current ?? 70);
+        mutedFromVolumeRef.current = null;
+    }, [volume]);
+
+    const changeSpeed = useCallback((next: PlaybackSpeed) => {
+        changedByUserRef.current.speed = true;
+        setPlaybackSpeed(next);
+    }, []);
+
+    return {
+        autoPlayNext,
+        changeSpeed,
+        changeVolume,
+        playbackSpeed,
+        toggleMute,
+        volume,
+    };
+}
+
+export type PlaybackLevels = ReturnType<typeof usePlaybackLevels>;
+
+export function useRecordingPlayback({
+    audioUrl,
+    levels: sharedLevels,
+    onEnded,
+}: UseRecordingPlaybackOptions) {
+    const ownLevels = usePlaybackLevels();
+    const {
+        autoPlayNext,
+        changeSpeed,
+        changeVolume,
+        playbackSpeed,
+        toggleMute,
+        volume,
+    } = sharedLevels ?? ownLevels;
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [currentTime, setCurrentTime] = useState(0);
+    const [duration, setDuration] = useState(0);
+    const audioRef = useRef<HTMLAudioElement>(null);
+    const isSeekingRef = useRef(false);
+    const handleEndedRef = useRef<(() => void) | undefined>(undefined);
+    const audioSrc = audioUrl ?? "";
+
+    useEffect(() => {
+        handleEndedRef.current = autoPlayNext ? onEnded : undefined;
+    }, [autoPlayNext, onEnded]);
 
     useEffect(() => {
         setCurrentTime(0);
@@ -108,26 +160,6 @@ export function useRecordingPlayback({
             audio.playbackRate = playbackSpeed;
         }
     });
-
-    const changeVolume = useCallback(
-        (next: number | ((previous: number) => number)) => {
-            changedByUserRef.current.volume = true;
-            mutedFromVolumeRef.current = null;
-            setVolume(next);
-        },
-        [],
-    );
-
-    const toggleMute = useCallback(() => {
-        changedByUserRef.current.volume = true;
-        if (volume > 0) {
-            mutedFromVolumeRef.current = volume;
-            setVolume(0);
-            return;
-        }
-        setVolume(mutedFromVolumeRef.current ?? 70);
-        mutedFromVolumeRef.current = null;
-    }, [volume]);
 
     // Binds once per source. `onEnded` is a new function on every render of the
     // caller, and this effect sets state: depending on it would let each render
@@ -233,8 +265,7 @@ export function useRecordingPlayback({
         const nextIndex = (currentIndex + 1) % PLAYBACK_SPEED_OPTIONS.length;
         const nextSpeed = PLAYBACK_SPEED_OPTIONS[nextIndex] ?? 1.0;
 
-        changedByUserRef.current.speed = true;
-        setPlaybackSpeed(nextSpeed);
+        changeSpeed(nextSpeed);
 
         const audio = audioRef.current;
         if (!audio) {
@@ -242,7 +273,7 @@ export function useRecordingPlayback({
         }
 
         audio.playbackRate = nextSpeed;
-    }, [playbackSpeed]);
+    }, [changeSpeed, playbackSpeed]);
 
     useEffect(() => {
         const removeKeydownListener = subscribeToBrowserWindowEvent(

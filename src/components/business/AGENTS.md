@@ -26,6 +26,9 @@
 - `source-tag.tsx`
 - `source-transcript-row.tsx`
 - `speaker-avatar.tsx`
+- `speaker-create-form.tsx`
+- `speaker-merge-popover.tsx`
+- `speaker-panel-header.tsx`
 - `speaker-row.tsx`
 - `sync-pill.tsx`
 - `system-banner.tsx`

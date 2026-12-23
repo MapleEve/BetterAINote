@@ -8,6 +8,7 @@ import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import type { SpeakerSaveRequest } from "@/hooks/use-speaker-review";
 import { cn } from "@/lib/utils";
@@ -747,5 +748,30 @@ export function SpeakerRawRow({
                 {t("speakerReview.restoreRaw")}
             </Button>
         </RowShell>
+    );
+}
+
+/** Rows of the same shape while the speakers are being read. */
+export function SpeakerListSkeleton({ label }: { label: string }) {
+    return (
+        <ul
+            aria-busy="true"
+            aria-label={label}
+            aria-live="polite"
+            className="m-0 flex list-none flex-col gap-1.5 p-0"
+        >
+            {["w-2/5", "w-[30%]", "w-1/5"].map((width) => (
+                <li className={styles.row} key={width}>
+                    <div className={styles.main}>
+                        <Skeleton className="mr-2 size-7" shape="round" />
+                        <div className={styles.identity}>
+                            <Skeleton className={cn("h-3.5", width)} />
+                            <Skeleton className="h-2.5 w-1/4" />
+                        </div>
+                        <Skeleton className="h-1 w-25" />
+                    </div>
+                </li>
+            ))}
+        </ul>
     );
 }

@@ -48,8 +48,6 @@ export const SOURCE_PROVIDER_MARKS = [
     },
 ] as const satisfies readonly SourceProviderMark[];
 
-export type SourceProviderKey = (typeof SOURCE_PROVIDER_MARKS)[number]["key"];
-
 export function findSourceProviderMark(
     provider: string | null | undefined,
 ): SourceProviderMark | null {

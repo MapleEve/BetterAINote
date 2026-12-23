@@ -1,9 +1,15 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { syncDesktopTheme } from "@/lib/platform/desktop-theme";
-import { readAppState, updateAppState } from "../../electron/app-state";
+import { openAppState } from "../../electron/app-state";
 import { parseThemeSource } from "../../electron/theme";
 
 describe("desktop theme", () => {
@@ -34,28 +40,47 @@ describe("desktop theme", () => {
 
         it("starts with the system theme when nothing usable is saved", () => {
             const first = { onboarded: false, theme: "system" };
-            expect(readAppState(file)).toEqual(first);
+            expect(openAppState(file).get()).toEqual(first);
             writeFileSync(file, "not json");
-            expect(readAppState(file)).toEqual(first);
+            expect(openAppState(file).get()).toEqual(first);
             writeFileSync(file, '{"onboarded":"yes","theme":"blue"}');
-            expect(readAppState(file)).toEqual(first);
+            expect(openAppState(file).get()).toEqual(first);
         });
 
         it("reads state written before the theme was saved", () => {
             writeFileSync(file, '{"onboarded":true}');
-            expect(readAppState(file)).toEqual({
+            expect(openAppState(file).get()).toEqual({
                 onboarded: true,
                 theme: "system",
             });
         });
 
         it("changes one value and keeps the other", () => {
-            updateAppState(file, { onboarded: true });
-            updateAppState(file, { theme: "dark" });
-            expect(readAppState(file)).toEqual({
+            const state = openAppState(file);
+            state.update({ onboarded: true });
+            state.update({ theme: "dark" });
+            expect(openAppState(file).get()).toEqual({
                 onboarded: true,
                 theme: "dark",
             });
+        });
+
+        it("keeps running and leaves the file alone when it cannot be read", () => {
+            // Reading a directory fails with something other than "missing".
+            mkdirSync(file);
+            const state = openAppState(file);
+            state.update({ theme: "dark" });
+            expect(state.get().theme).toBe("dark");
+            expect(readdirSync(directory)).toEqual(["state.json"]);
+        });
+
+        it("does not throw when saving fails", () => {
+            const log = vi.spyOn(console, "error").mockImplementation(() => {});
+            const state = openAppState(path.join(directory, "gone", "s.json"));
+            expect(() => state.update({ theme: "light" })).not.toThrow();
+            expect(state.get().theme).toBe("light");
+            expect(log).toHaveBeenCalledOnce();
+            log.mockRestore();
         });
     });
 

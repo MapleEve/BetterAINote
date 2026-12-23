@@ -15,15 +15,17 @@ import styles from "./speaker-merge-popover.module.css";
 /** Pairs of speakers that look like the same person, each merged on request. */
 export function SpeakerMergePopover({
     candidates,
+    defaultOpen = false,
     busy,
     onMerge,
 }: {
     candidates: SpeakerMergeCandidate[];
     busy: boolean;
+    defaultOpen?: boolean;
     onMerge: (candidate: SpeakerMergeCandidate) => void;
 }) {
     const { t } = useLanguage();
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(defaultOpen);
 
     return (
         <Popover open={open} onOpenChange={setOpen}>

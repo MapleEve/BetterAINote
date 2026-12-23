@@ -5,6 +5,7 @@ import DashboardLoading from "@/app/(app)/dashboard/loading";
 import RecordingError from "@/app/(app)/recordings/[id]/error";
 import RecordingLoading from "@/app/(app)/recordings/[id]/loading";
 import RecordingNotFound from "@/app/(app)/recordings/[id]/not-found";
+import { SpeakerListSkeleton } from "@/components/business/speaker-row";
 import { UserTagIcon } from "@/components/business/user-tag-icon";
 import { LanguageProvider } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
@@ -21,10 +22,7 @@ import { DataSourceFieldControl } from "@/features/data-sources/data-source-fiel
 import { AiRenamePreviewCard } from "@/features/recordings/components/ai-rename-preview-card";
 import { SourceReportPanel } from "@/features/recordings/components/source-report-panel";
 import { TranscriptionSection } from "@/features/recordings/components/transcription-section";
-import {
-    SpeakerReviewSkeleton,
-    TranscriptOutputSkeleton,
-} from "@/features/recordings/components/transcription-skeletons";
+import { TranscriptOutputSkeleton } from "@/features/recordings/components/transcription-skeletons";
 import { RecordingWorkstation } from "@/features/recordings/workstation";
 import { SettingFieldControl } from "@/features/settings/components/setting-field-control";
 import { SettingsContent } from "@/features/settings/components/settings-content";
@@ -538,7 +536,9 @@ describe("React surface SSR coverage", () => {
                     autoLoad: false,
                 }),
                 React.createElement(TranscriptOutputSkeleton),
-                React.createElement(SpeakerReviewSkeleton),
+                React.createElement(SpeakerListSkeleton, {
+                    label: "正在加载说话人复核",
+                }),
             ),
         );
         const classTokens = extractClassTokens(html);

@@ -5,21 +5,24 @@ import styles from "./banner.module.css";
 
 export type BannerTone = "neutral" | "info" | "ok" | "warn" | "err";
 
-export type BannerProps = Omit<
-    React.ComponentProps<"div">,
-    "children" | "title"
-> & {
+export type BannerProps = Omit<React.ComponentProps<"div">, "title"> & {
     actions?: React.ReactNode;
+    /** Below the description, for example a progress bar. */
+    children?: React.ReactNode;
     description?: React.ReactNode;
     icon?: React.ReactNode;
-    title: React.ReactNode;
+    title?: React.ReactNode;
     tone?: BannerTone;
-    /** `card` floats in a pane, `strip` spans a panel, `compact` is a single line. */
-    variant?: "card" | "strip" | "compact";
+    /**
+     * `card` floats in a pane, `strip` spans a panel, `compact` is a single
+     * line, `note` only explains, `system` speaks for the whole app.
+     */
+    variant?: "card" | "strip" | "compact" | "note" | "system";
 };
 
 export function Banner({
     actions,
+    children,
     className,
     description,
     icon,
@@ -48,10 +51,11 @@ export function Banner({
                 </span>
             ) : null}
             <div className={styles.body}>
-                <div className={styles.title}>{title}</div>
+                {title ? <div className={styles.title}>{title}</div> : null}
                 {description ? (
                     <div className={styles.description}>{description}</div>
                 ) : null}
+                {children}
             </div>
             {actions ? <div className={styles.actions}>{actions}</div> : null}
         </div>

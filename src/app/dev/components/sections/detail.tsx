@@ -390,6 +390,9 @@ export function DetailSections() {
                 <Demo stage="canvas" state="muted" title="Muted">
                     <Player volume={0} />
                 </Demo>
+                <Demo stage="menu" state="open" title="Volume · open">
+                    <Player volumeOpen />
+                </Demo>
                 <Demo
                     stage="canvas"
                     state="disabled"

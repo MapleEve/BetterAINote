@@ -4,6 +4,7 @@ import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import styles from "./gallery.module.css";
+import { ComposedSections } from "./sections/composed";
 import { DetailSections } from "./sections/detail";
 import { FeedbackSections } from "./sections/feedback";
 import { LibrarySections } from "./sections/library";
@@ -58,6 +59,15 @@ const CONTENTS: { items: [id: string, title: string][]; label: string }[] = [
         label: "录音详情",
     },
     { items: [["window", "WindowTitlebar / Topbar"]], label: "窗口" },
+    {
+        items: [
+            ["shell-parts", "Sidebar / ListHeader"],
+            ["tag-controls", "UserTagButton / CopyButton"],
+            ["speaker-parts", "SpeakerPanel"],
+            ["source-report", "SourceReport"],
+        ],
+        label: "组合零件",
+    },
 ];
 
 const PENDING = [
@@ -130,6 +140,7 @@ export function ComponentGallery() {
                 <FeedbackSections />
                 <DetailSections />
                 <WindowSections />
+                <ComposedSections />
                 <section className={styles.section}>
                     <header className={styles.sectionHead}>
                         <h2>尚未还原</h2>

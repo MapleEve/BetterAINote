@@ -70,11 +70,6 @@
     .viewport {
         padding: 6px;
     }
-    .label {
-        padding: 6px 10px;
-        color: var(--fg-tertiary);
-        font: 600 11px var(--font-sans);
-    }
     .item {
         position: relative;
         display: flex;
@@ -107,11 +102,6 @@
         width: 14px;
         height: 14px;
         stroke-width: 2.2;
-    }
-    .separator {
-        height: 1px;
-        margin: 4px 2px;
-        background: var(--line-hairline);
     }
     .scroll {
         display: flex;
