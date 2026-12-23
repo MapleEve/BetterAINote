@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     activityRefreshKey,
     activityRunKey,
+    areActivityEntriesEqual,
     findRunsTheListMissed,
     mergeActivityJobs,
 } from "@/features/dashboard/transcription-activity";
@@ -25,6 +26,11 @@ export const ACTIVE_ACTIVITY_POLL_MS = 3000;
  * transcription on its own, so this also runs while nothing is active.
  */
 export const IDLE_ACTIVITY_POLL_MS = 30000;
+/**
+ * A list reload can fail quietly or keep its rows, so it is asked for again
+ * after later answers, this often per run at most.
+ */
+export const MAX_LIST_RELOADS_PER_RUN = 3;
 
 interface ActivitySnapshot {
     completedSince: string;
@@ -66,6 +72,46 @@ export function useTranscriptionActivity({
     const sentRef = useRef(0);
     const appliedRef = useRef(0);
     const requestsRef = useRef(new Set<AbortController>());
+    // The state again, to compare an answer without setting it.
+    const snapshotRef = useRef<ActivitySnapshot | null>(null);
+    const show = useCallback((next: ActivitySnapshot) => {
+        snapshotRef.current = next;
+        setSnapshot(next);
+    }, []);
+
+    const listRef = useRef({ liveJobs, liveRecordings, onListBehind });
+    listRef.current = { liveJobs, liveRecordings, onListBehind };
+    const shownRunsRef = useRef(new Set<string>());
+    const listReloadsRef = useRef(new Map<string, number>());
+    /**
+     * Reloads the list for runs it lacks: at once for a new one, and again only
+     * after a later answer, so that a reload has time to arrive.
+     */
+    const reloadListForMissedRuns = useCallback(
+        (
+            entries: ActivitySnapshot["entries"],
+            list: typeof listRef.current,
+            afterAnswer: boolean,
+        ) => {
+            const reloads = listReloadsRef.current;
+            const due = findRunsTheListMissed({
+                entries,
+                liveJobs: list.liveJobs,
+                liveRecordings: list.liveRecordings,
+                shownRuns: shownRunsRef.current,
+            }).filter((run) => {
+                const asked = reloads.get(run) ?? 0;
+                return afterAnswer
+                    ? asked > 0 && asked < MAX_LIST_RELOADS_PER_RUN
+                    : asked === 0;
+            });
+            if (due.length === 0) return;
+            for (const run of due)
+                reloads.set(run, (reloads.get(run) ?? 0) + 1);
+            list.onListBehind();
+        },
+        [],
+    );
 
     const refresh = useCallback(async () => {
         sentRef.current += 1;
@@ -87,18 +133,21 @@ export function useTranscriptionActivity({
                 Date.parse(data.checkedAt) -
                     (performance.now() - openedAtRef.current),
             ).toISOString();
-            setSnapshot({
-                completedSince: completedSinceRef.current,
-                entries: new Map(
-                    data.entries.map((entry) => [entry.recordingId, entry]),
-                ),
-            });
+            const entries = new Map(
+                data.entries.map((entry) => [entry.recordingId, entry]),
+            );
+            const shown = snapshotRef.current;
+            // Unchanged answers must not draw the whole workstation again.
+            if (!shown || !areActivityEntriesEqual(shown.entries, entries)) {
+                show({ completedSince: completedSinceRef.current, entries });
+            }
+            reloadListForMissedRuns(entries, listRef.current, true);
         } catch {
             // What is shown stays; the next request tries again.
         } finally {
             requestsRef.current.delete(controller);
         }
-    }, []);
+    }, [reloadListForMissedRuns, show]);
 
     useEffect(() => {
         const requests = requestsRef.current;
@@ -157,22 +206,22 @@ export function useTranscriptionActivity({
         if (refreshKey) void refresh();
     }, [refresh, refreshKey]);
 
-    const shownRunsRef = useRef(new Set<string>());
     useEffect(() => {
-        const shownRuns = shownRunsRef.current;
         for (const [recordingId, job] of liveJobs) {
-            shownRuns.add(activityRunKey(recordingId, job));
+            shownRunsRef.current.add(activityRunKey(recordingId, job));
         }
-        const missed = findRunsTheListMissed({
+        reloadListForMissedRuns(
             entries,
-            liveJobs,
-            liveRecordings,
-            shownRuns,
-        });
-        if (missed.length === 0) return;
-        for (const run of missed) shownRuns.add(run);
-        onListBehind();
-    }, [entries, liveJobs, liveRecordings, onListBehind]);
+            { liveJobs, liveRecordings, onListBehind },
+            false,
+        );
+    }, [
+        entries,
+        liveJobs,
+        liveRecordings,
+        onListBehind,
+        reloadListForMissedRuns,
+    ]);
 
     const canRetranscribe = useCallback(
         (recordingId: string) => {
@@ -191,15 +240,15 @@ export function useTranscriptionActivity({
         (recordingId: string) => {
             // Answers already on the way may still name it.
             appliedRef.current = sentRef.current;
-            setSnapshot((current) => {
-                if (!current?.entries.has(recordingId)) return current;
-                const next = new Map(current.entries);
-                next.delete(recordingId);
-                return { ...current, entries: next };
-            });
+            const shown = snapshotRef.current;
+            if (shown?.entries.has(recordingId)) {
+                const entries = new Map(shown.entries);
+                entries.delete(recordingId);
+                show({ ...shown, entries });
+            }
             void refresh();
         },
-        [refresh],
+        [refresh, show],
     );
 
     return { ...merged, canRetranscribe, forget };

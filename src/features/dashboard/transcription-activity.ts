@@ -5,6 +5,7 @@
  * of one recording apart.
  */
 import {
+    arePublicTranscriptionJobsEqual,
     isActiveTranscriptionJob,
     type PublicTranscriptionJob,
     type TranscriptionActivityEntry,
@@ -30,6 +31,20 @@ export function activityRunKey(
     job: PublicTranscriptionJob,
 ) {
     return `${recordingId}@${job.requestedAt ?? ""}`;
+}
+
+/** Whether two answers say the same about every recording. */
+export function areActivityEntriesEqual(left: Entries, right: Entries) {
+    if (left.size !== right.size) return false;
+    return [...right].every(([recordingId, entry]) => {
+        const other = left.get(recordingId);
+        return (
+            other !== undefined &&
+            other.title === entry.title &&
+            other.canRetranscribe === entry.canRetranscribe &&
+            arePublicTranscriptionJobsEqual(other.job, entry.job)
+        );
+    });
 }
 
 /** What the notices are built from, newest run first. */
@@ -118,7 +133,7 @@ export function activityRefreshKey({
 /**
  * Runs of listed recordings that the list has never shown, for example one the
  * background worker started. The list has to reload, or it would contradict the
- * notices. `shownRuns` keeps this to one reload per run.
+ * notices. The caller limits how often it asks for one run.
  */
 export function findRunsTheListMissed({
     entries,

@@ -79,6 +79,7 @@ function elements(node: unknown): ReactElement<Record<string, unknown>>[] {
 }
 
 let requests: Array<{ method: string; url: string }>;
+let activityAnswers: boolean;
 let entries: TranscriptionActivityEntry[];
 let listed: { recording: Recording; transcriptionJob?: unknown };
 
@@ -128,6 +129,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     requests = [];
     entries = [failedElsewhere()];
+    activityAnswers = true;
     listed = { recording: recording("page-1") };
     installBrowser();
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -135,6 +137,8 @@ beforeEach(() => {
         requests.push({ method, url });
         if (url.startsWith("/api/settings/")) return Response.json({});
         if (url.startsWith("/api/recordings/activity")) {
+            // Left unanswered: only what the page already knows can change.
+            if (!activityAnswers) return new Promise<Response>(() => undefined);
             return Response.json({ checkedAt: RUN, entries });
         }
         if (url.startsWith("/api/recordings/query")) {
@@ -171,7 +175,7 @@ afterEach(() => {
 async function open() {
     // The page's props keep their identity between renders.
     const props = {
-        recordings: [recording("page-1")],
+        recordings: [listed.recording],
         transcriptions: new Map(),
         transcriptionJobs: new Map(),
         pagination: { page: 1, pageSize: 50, total: 51 },
@@ -200,7 +204,13 @@ async function open() {
         return (actions?.props.retranscribe as { disabled: boolean } | null)
             ?.disabled;
     };
-    return { panel, retranscribeBusy, update };
+    const deleteOpenRecording = () => {
+        const actions = elements(render()).find(
+            (item) => item.type === DetailActions,
+        );
+        (actions?.props.deleteLocal as { onRun: () => void }).onRun();
+    };
+    return { deleteOpenRecording, panel, retranscribeBusy, update };
 }
 
 describe("notices about recordings that are not on the list page", () => {
@@ -270,6 +280,27 @@ describe("notices about recordings that are not on the list page", () => {
         await update();
 
         expect(retranscribeBusy()).toBe(false);
+    });
+
+    it("drops the notice of a deleted recording without waiting for a request", async () => {
+        // Gone at its source, so its local copy may be deleted.
+        listed = {
+            recording: { ...recording("page-1"), upstreamDeleted: true },
+        };
+        entries = [
+            { ...failedElsewhere(), recordingId: "page-1", title: "Title" },
+        ];
+        const { deleteOpenRecording, panel, update } = await open();
+        expect(panel().items.map((item) => item.id)).toEqual([
+            "transcription-failed-page-1",
+        ]);
+
+        activityAnswers = false;
+        deleteOpenRecording();
+        await update();
+
+        expect(panel().items).toEqual([]);
+        expect(panel().pendingCount).toBe(0);
     });
 
     it("says so when the recording has no audio to transcribe", async () => {

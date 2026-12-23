@@ -30,6 +30,7 @@ import { useActivityDismissals } from "@/features/dashboard/use-activity-dismiss
 import {
     ACTIVE_ACTIVITY_POLL_MS,
     IDLE_ACTIVITY_POLL_MS,
+    MAX_LIST_RELOADS_PER_RUN,
     useTranscriptionActivity,
 } from "@/features/dashboard/use-transcription-activity";
 import type {
@@ -472,8 +473,71 @@ describe("following the activity of all recordings", () => {
         expect((await update()).jobs.has("page-1")).toBe(false);
     });
 
-    it("reloads the list once for a run the worker started", async () => {
+    it("keeps what it shows while the answers stay the same", async () => {
+        entries = [entry("page-2", job("processing"))];
+        const first = await update();
+
+        // Equal content, new objects, as every answer is.
+        entries = [entry("page-2", job("processing"))];
+        tick();
+        const same = await update();
+        expect(requests).toHaveLength(2);
+        expect(same.jobs).toBe(first.jobs);
+        expect(same.recordingNameById).toBe(first.recordingNameById);
+
+        for (const changed of [
+            [entry("page-2", job("processing"), "Renamed")],
+            [entry("page-2", job("failed"), "Renamed")],
+            [
+                {
+                    ...entry("page-2", job("failed"), "Renamed"),
+                    canRetranscribe: false,
+                },
+            ],
+            [],
+        ]) {
+            const before = await update();
+            entries = changed;
+            tick();
+            expect((await update()).jobs).not.toBe(before.jobs);
+        }
+    });
+
+    it("asks the list again after later answers, a limited number of times", async () => {
         entries = [entry("page-1", job("pending"))];
+        await update();
+        expect(input.onListBehind).toHaveBeenCalledTimes(1);
+
+        // The list changing by itself is no reason to reload once more.
+        input = { ...input, liveRecordings: [listed("page-1")] };
+        await update();
+        expect(input.onListBehind).toHaveBeenCalledTimes(1);
+
+        // Each reload comes back without the run.
+        for (let answer = 2; answer <= MAX_LIST_RELOADS_PER_RUN; answer += 1) {
+            tick();
+            await update();
+            expect(input.onListBehind).toHaveBeenCalledTimes(answer);
+        }
+        tick();
+        await update();
+        tick();
+        await update();
+        expect(input.onListBehind).toHaveBeenCalledTimes(
+            MAX_LIST_RELOADS_PER_RUN,
+        );
+    });
+
+    it("stops asking once the list has the run", async () => {
+        entries = [entry("page-1", job("pending"))];
+        await update();
+
+        input = { ...input, liveJobs: jobsOf(["page-1", job("pending")]) };
+        await update();
+        tick();
+        await update();
+        // Also when its status poll drops it again afterwards.
+        input = { ...input, liveJobs: new Map() };
         await update();
         tick();
         await update();
