@@ -50,6 +50,8 @@ export function RenameEditor({
                 onChange={(event) => onChange(event.target.value)}
                 onFocus={(event) => event.currentTarget.select()}
                 onKeyDown={(event) => {
+                    // The request is on its way and cannot be taken back.
+                    if (saving) return;
                     // Enter also confirms an IME candidate.
                     if (event.nativeEvent.isComposing) return;
                     if (event.key === "Enter") onSubmit();

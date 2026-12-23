@@ -4,7 +4,11 @@
 仪表盘工作台、搜索、列表和转写轮询。
 
 ## 真实文件
+- `filter-state.ts`
+- `recording-list-controller.ts`
+- `recording-list-url-state.ts`
 - `retranscription-dismissals.ts`
+- `source-filter-state.ts`
 - `workstation.tsx`
 
 ## 下级入口

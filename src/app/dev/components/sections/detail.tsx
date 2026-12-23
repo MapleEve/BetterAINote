@@ -1,4 +1,10 @@
-import { AudioLines, CircleAlert, FileText, Unplug } from "lucide-react";
+import {
+    AudioLines,
+    CircleAlert,
+    FileText,
+    Unplug,
+    UsersRound,
+} from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { DetailHeader } from "@/components/business/detail-header";
 import { PlayerControls } from "@/components/business/player-controls";
@@ -16,10 +22,13 @@ import {
     SourceTranscriptRow,
     SourceTranscriptRowSkeleton,
 } from "@/components/business/source-transcript-row";
+import { SpeakerCreateForm } from "@/components/business/speaker-create-form";
+import { SpeakerMergePopover } from "@/components/business/speaker-merge-popover";
 import { SpeakerRow } from "@/components/business/speaker-row";
 import { TranscriptTurn } from "@/components/business/transcript-turn";
 import { UserTag } from "@/components/business/user-tag";
 import { PencilGlyph, SparkleGlyph } from "@/components/icons/glyphs";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
@@ -530,6 +539,39 @@ export function DetailSections() {
                         <ul className="flex flex-col gap-1.5">{rows}</ul>
                     </Demo>
                 ))}
+                <Demo stage="canvas" state="empty" title="No saved speakers">
+                    <EmptyState
+                        description="在某一段录音里把说话人改名后会自动建立。"
+                        icon={<UsersRound />}
+                        title="还没有已保存的说话人"
+                        variant="inset"
+                    />
+                </Demo>
+                <Demo state="action" title="Merge similar">
+                    <SpeakerMergePopover
+                        busy={false}
+                        candidates={[]}
+                        onMerge={noop}
+                    />
+                </Demo>
+                <Demo
+                    stage="canvas"
+                    state="create"
+                    title="Create new · saved speaker"
+                >
+                    <SpeakerCreateForm
+                        canEnrollVoiceprint
+                        defaultName="兆和 · Engineering"
+                        group={speaker({
+                            name: "说话人 3",
+                            profileId: null,
+                            segmentCount: 9,
+                        })}
+                        onCancel={noop}
+                        onSave={noop}
+                        profiles={[]}
+                    />
+                </Demo>
             </Section>
 
             <Section
@@ -551,6 +593,9 @@ export function DetailSections() {
                         />
                     </Demo>
                 ))}
+                <Demo stage="canvas" state="disabled" title="Unavailable">
+                    <Badge>当前来源不支持私有重转写</Badge>
+                </Demo>
             </Section>
         </>
     );

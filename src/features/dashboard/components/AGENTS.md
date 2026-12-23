@@ -5,11 +5,17 @@
 
 ## 真实文件
 - `activity-overlay.tsx`
-- `library-search.tsx`
+- `detail-actions.tsx`
 - `library-search-request.ts`
+- `library-search.tsx`
+- `recording-list-state.tsx`
 - `recording-list.tsx`
+- `source-filter-stack-strip.tsx`
+- `source-provider-rows.tsx`
+- `source-report-view.tsx`
 - `sync-status.tsx`
 - `system-banner.tsx`
+- `topbar-overlay-portal.tsx`
 - `transcription-panel.tsx`
 
 ## 下级入口

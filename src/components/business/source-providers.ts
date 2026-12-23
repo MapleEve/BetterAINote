@@ -1,3 +1,13 @@
+type SourceProviderMark = {
+    cover: boolean;
+    icon: string | null;
+    /** A black drawing that needs light ink on dark surfaces. */
+    ink?: boolean;
+    key: string;
+    label: string;
+    letter: string;
+};
+
 /** Fixed marks of the providers, in the order the sidebar lists them. */
 export const SOURCE_PROVIDER_MARKS = [
     {
@@ -19,6 +29,7 @@ export const SOURCE_PROVIDER_MARKS = [
         label: "Plaud",
         icon: "/assets/sources/plaud.png",
         cover: true,
+        ink: true,
         letter: "P",
     },
     {
@@ -35,10 +46,12 @@ export const SOURCE_PROVIDER_MARKS = [
         cover: false,
         letter: "讯",
     },
-] as const;
+] as const satisfies readonly SourceProviderMark[];
 
 export type SourceProviderKey = (typeof SOURCE_PROVIDER_MARKS)[number]["key"];
 
-export function findSourceProviderMark(provider: string | null | undefined) {
+export function findSourceProviderMark(
+    provider: string | null | undefined,
+): SourceProviderMark | null {
     return SOURCE_PROVIDER_MARKS.find((item) => item.key === provider) ?? null;
 }

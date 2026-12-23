@@ -67,4 +67,11 @@
     :global([data-theme="dark"]) .mini img {
         filter: grayscale(1) brightness(1.4) contrast(0.85);
     }
+    /* Tags keep a white tile in the dark, so only these two turn over. */
+    :global([data-theme="dark"]) .ink.nav img {
+        filter: invert(1);
+    }
+    :global([data-theme="dark"]) .ink.mini img {
+        filter: grayscale(1) invert(1);
+    }
 }

@@ -215,7 +215,7 @@ export function TranscriptionPanel({
             data-panel="dashboard-transcript-shell"
         >
             <PanelHeader
-                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-3"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5"
                 data-part="dashboard-transcript-header"
             >
                 <SegmentedTabs

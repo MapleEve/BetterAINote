@@ -4,12 +4,13 @@
 跨功能共享 UI、图标、主题和基础面板，不能反向依赖 feature。
 
 ## 真实文件
+- `app-route-shell.tsx`
 - `footer.tsx`
 - `language-provider.tsx`
-- `panel.tsx`
 - `theme-provider.tsx`
 
 ## 下级入口
+- `src/components/business/`
 - `src/components/icons/`
 - `src/components/ui/`
 
