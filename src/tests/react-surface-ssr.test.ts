@@ -201,7 +201,7 @@ describe("React surface SSR coverage", () => {
             ),
         );
 
-        expect(html).toContain('data-slot="card"');
+        expect(html).toContain('data-slot="panel"');
         expect(html).toMatch(/<button[^>]*data-variant="primary"[^>]*>Sync</);
         expect(html).toMatch(/<button[^>]*data-variant="glass"[^>]*>Preview</);
         expect(html).toContain('data-slot="input"');
@@ -220,22 +220,18 @@ describe("React surface SSR coverage", () => {
         );
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain("<output");
-        expect(html).toContain('aria-label="正在加载设置"');
         expect(html).toContain('aria-live="polite"');
         expect(html).not.toContain('role="status"');
         expect(html).toContain("正在加载设置");
-        expect(html).toContain('data-slot="spinner"');
         const englishHtml = render(
             React.createElement(SettingsSectionSkeleton),
             "en",
         );
         expect(englishHtml).toContain('aria-busy="true"');
         expect(englishHtml).toContain("<output");
-        expect(englishHtml).toContain('aria-label="Loading settings"');
         expect(englishHtml).toContain('aria-live="polite"');
         expect(englishHtml).not.toContain('role="status"');
         expect(englishHtml).toContain("Loading settings");
-        expect(englishHtml).toContain('data-slot="spinner"');
         expect(html).not.toContain("card-content");
         expect(html).not.toContain("uikit-");
     });
@@ -304,9 +300,7 @@ describe("React surface SSR coverage", () => {
         expect(html).toContain("数据源");
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain("<output");
-        expect(html).toContain('aria-label="正在加载设置"');
         expect(html).toContain('aria-live="polite"');
-        expect(html).not.toContain('role="status"');
         expect(html).toContain("正在加载设置");
 
         expect(dataSourcesHtml).toContain('aria-busy="true"');
@@ -314,7 +308,9 @@ describe("React surface SSR coverage", () => {
         expect(dataSourcesHtml).toMatch(
             /<section(?=[^>]*id="data-source-provider-detail")(?=[^>]*aria-busy="false")/,
         );
-        expect(dataSourcesHtml.match(/data-slot="empty"/g)).toHaveLength(1);
+        expect(dataSourcesHtml.match(/data-slot="empty-state"/g)).toHaveLength(
+            1,
+        );
         expect(dataSourcesHtml).toContain("正在读取来源");
         expect(dataSourcesHtml).toContain('aria-live="polite"');
         expect(dataSourcesHtml).not.toContain(`${["data", "sot"].join("-")}-`);

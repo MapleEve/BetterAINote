@@ -42,20 +42,16 @@
         border-color: var(--glass-border);
     }
     .scrim[data-state="open"] {
-        /* biome-ignore lint/correctness/noUnknownFunction: names a keyframe of globals.css. */
         animation: global(scrim-in) 220ms var(--ease-out);
     }
     .scrim[data-state="closed"] {
-        /* biome-ignore lint/correctness/noUnknownFunction: names a keyframe of globals.css. */
         animation: global(scrim-out) 220ms var(--ease-out) forwards;
     }
     .dialog[data-state="open"] {
-        /* biome-ignore lint/correctness/noUnknownFunction: names a keyframe of globals.css. */
         animation: global(dialog-in) 280ms var(--ease-out);
     }
     .dialog[data-state="closed"] {
         pointer-events: none;
-        /* biome-ignore lint/correctness/noUnknownFunction: names a keyframe of globals.css. */
         animation: global(dialog-out) 220ms var(--ease-out) forwards;
     }
     @media (prefers-reduced-motion: reduce) {

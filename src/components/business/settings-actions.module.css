@@ -25,7 +25,6 @@
     }
     .saving::before {
         background: var(--signal-info);
-        /* biome-ignore lint/correctness/noUnknownFunction: names a keyframe of globals.css. */
         animation: global(bpulse) 1.2s ease-in-out infinite;
     }
     .saved {
