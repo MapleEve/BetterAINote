@@ -267,6 +267,37 @@ describe("stacking order", () => {
     });
 });
 
+describe("popover sizes", () => {
+    // The bundler decides which sheet comes last, and that changes with the
+    // import graph. A size must not depend on it.
+    it("are not contested by the popover's own default", () => {
+        const sheet = (file: string) =>
+            readFileSync(`src/components/${file}`, "utf8").replace(
+                /\/\*[\s\S]*?\*\//g,
+                "",
+            );
+        const properties = (css: string, selector: RegExp) =>
+            new Set(
+                [...css.matchAll(selector)].flatMap(([, body]) =>
+                    [...body.matchAll(/(?:^|;)\s*([\w-]+)\s*:/g)].map(
+                        ([, property]) => property,
+                    ),
+                ),
+            );
+        const sized = properties(
+            sheet("business/overlay-size.module.css"),
+            /\.[\w-]+\s*\{([^}]*)\}/g,
+        );
+        const own = properties(
+            sheet("ui/popover.module.css"),
+            /(?:^|[{}])\s*\.surface\s*\{([^}]*)\}/g,
+        );
+        const contested = [...own].filter((property) => sized.has(property));
+        expect(sized).toContain("width");
+        expect(contested).toEqual([]);
+    });
+});
+
 /**
  * CSS Modules renames every animation it sees. A name from globals.css has to
  * be written as `global(name)`, or the animation silently never runs.

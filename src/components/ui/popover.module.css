@@ -1,6 +1,9 @@
 @layer components {
-    .surface {
+    /* A default with no weight, so that a size class wins in any sheet order. */
+    :where(.surface) {
         width: 288px;
+    }
+    .surface {
         max-width: calc(100vw - 32px);
         padding: 14px;
         border: 1px solid var(--line-hairline);
