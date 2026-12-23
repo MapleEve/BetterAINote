@@ -36,7 +36,9 @@
             "includes": ["src/**/*.module.css"],
             "linter": {
                 "rules": {
-                    "correctness": { "noUnknownFunction": "off" }
+                    "correctness": {
+                        "noUnknownFunction": "off"
+                    }
                 }
             }
         }
