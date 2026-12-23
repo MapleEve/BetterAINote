@@ -37,7 +37,7 @@ export function Demo({
     wide = false,
 }: {
     children: ReactNode;
-    stage?: "row" | "column" | "canvas" | "sidebar" | "menu";
+    stage?: "row" | "column" | "canvas" | "sidebar" | "menu" | "overlay";
     state: string;
     title: string;
     wide?: boolean;

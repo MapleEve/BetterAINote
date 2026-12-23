@@ -23,6 +23,7 @@ async function loadRuntime() {
             },
         };
     });
+    // Every control that can be pressed ends up in the same list.
     vi.doMock("@/components/ui/icon-button", async (importOriginal) => {
         const actual =
             await importOriginal<
@@ -33,6 +34,22 @@ async function loadRuntime() {
             IconButton: (props: ComponentProps<typeof actual.IconButton>) => {
                 capturedButtons.push(props as CapturedButton);
                 return React.createElement(actual.IconButton, props);
+            },
+        };
+    });
+    vi.doMock("@/components/business/tag-choice", async (importOriginal) => {
+        const actual =
+            await importOriginal<
+                typeof import("@/components/business/tag-choice")
+            >();
+        return {
+            ...actual,
+            TagChoice: (props: ComponentProps<typeof actual.TagChoice>) => {
+                capturedButtons.push({
+                    ...props,
+                    "data-control": "recording-tag-toggle",
+                } as CapturedButton);
+                return React.createElement(actual.TagChoice, props);
             },
         };
     });

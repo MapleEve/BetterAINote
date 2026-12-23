@@ -25,7 +25,6 @@ export function useDeleteLocalRecording() {
                 confirmLabel: t("recordingDetail.delete.confirm"),
                 retryLabel: t("recordingDetail.delete.retry"),
                 cancelLabel: t("common.cancel"),
-                surface: "recording-retranscribe",
                 onConfirm: async () => {
                     const failure = await deleteLocalRecording(recording.id);
                     if (!failure || failure === "cleanup-pending") {

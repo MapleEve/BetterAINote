@@ -5,8 +5,8 @@ import styles from "./input.module.css";
 export type InputProps = React.ComponentProps<"input"> & {
     /** Spaces out the dots of a hidden value. */
     masked?: boolean;
-    /** `mono` for identifiers and addresses, `sans` for names, `title` for the recording title. */
-    variant?: "mono" | "sans" | "title";
+    /** `mono` for identifiers and addresses, `sans` for names, `title` for the recording title, `compact` for a popover. */
+    variant?: "mono" | "sans" | "title" | "compact";
 };
 
 export function Input({

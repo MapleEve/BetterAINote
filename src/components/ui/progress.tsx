@@ -1,78 +1,61 @@
-"use client";
-
 import type * as React from "react";
 
 import { cn } from "@/lib/utils";
+import styles from "./progress.module.css";
 
-type ProgressDataAttributes = {
-    [key: `data-${string}`]: string | number | boolean | undefined;
+export type ProgressProps = Omit<
+    React.ComponentProps<"div">,
+    "aria-label" | "children"
+> & {
+    label: string;
+    max?: number;
+    size?: "md" | "sm";
+    /** Leave it out while the amount is unknown. */
+    value?: number;
+    /** Spoken instead of the percentage. */
+    valueText?: string;
 };
 
-type ProgressProps = Omit<React.ComponentProps<"div">, "value"> &
-    ProgressDataAttributes & {
-        value?: number | null;
-        max?: number;
-        getValueLabel?: (value: number, max: number) => string;
-        indicatorClassName?: string;
-        indicatorProps?: React.ComponentProps<"div"> & ProgressDataAttributes;
-    };
-
-function Progress({
+export function Progress({
     className,
-    getValueLabel,
-    indicatorClassName,
-    indicatorProps,
-    max,
+    label,
+    max = 100,
+    size = "md",
     value,
+    valueText,
     ...props
 }: ProgressProps) {
-    const {
-        className: indicatorPropsClassName,
-        style: indicatorPropsStyle,
-        ...indicatorRestProps
-    } = indicatorProps ?? {};
-    const maxValue =
-        typeof max === "number" && Number.isFinite(max) && max > 0 ? max : 100;
-    const progressValue =
-        typeof value === "number" && Number.isFinite(value)
-            ? Math.min(maxValue, Math.max(0, value))
-            : null;
-    const progressPercent =
-        progressValue === null ? 0 : (progressValue / maxValue) * 100;
-    const valueLabel =
-        progressValue === null
+    const percent =
+        value === undefined || max <= 0
             ? undefined
-            : getValueLabel?.(progressValue, maxValue);
-
+            : Math.min(100, Math.max(0, (value / max) * 100));
     return (
         <div
             data-slot="progress"
-            role="progressbar"
-            aria-valuemax={maxValue}
+            aria-label={label}
+            aria-valuemax={max}
             aria-valuemin={0}
-            aria-valuenow={progressValue ?? undefined}
-            aria-valuetext={valueLabel}
+            aria-valuenow={percent === undefined ? undefined : value}
+            aria-valuetext={
+                valueText ??
+                (percent === undefined ? label : `${Math.round(percent)}%`)
+            }
             className={cn(
-                "relative h-2 w-full overflow-hidden rounded-full bg-primary/20",
+                styles.track,
+                size === "sm" && styles.sm,
+                percent === undefined && styles.indeterminate,
                 className,
             )}
+            data-state={percent === undefined ? "indeterminate" : "determinate"}
+            role="progressbar"
             {...props}
         >
-            <div
-                {...indicatorRestProps}
-                data-slot="progress-indicator"
-                className={cn(
-                    "h-full w-full flex-1 bg-primary transition-all",
-                    indicatorClassName,
-                    indicatorPropsClassName,
-                )}
-                style={{
-                    transform: `translateX(-${100 - progressPercent}%)`,
-                    ...indicatorPropsStyle,
-                }}
+            <span
+                className={styles.bar}
+                style={
+                    percent === undefined ? undefined : { width: `${percent}%` }
+                }
             />
         </div>
     );
 }
-
-export { Progress };

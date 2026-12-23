@@ -9,12 +9,7 @@ import RecordingLoading from "@/app/(app)/recordings/[id]/loading";
 import RecordingNotFound from "@/app/(app)/recordings/[id]/not-found";
 import { LanguageProvider } from "@/components/language-provider";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
-import {
-    Empty,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyTitle,
-} from "@/components/ui/empty";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
     getSegmentedTabsKeyboardActivationValue,
     SegmentedTabs,
@@ -33,7 +28,7 @@ import {
 } from "@/features/dashboard/filter-state";
 import { Workstation } from "@/features/dashboard/workstation";
 import { OnboardingForm } from "@/features/onboarding/components/onboarding-form";
-import { AiRenamePreviewCard } from "@/features/recordings/components/ai-rename-preview-card";
+import { AiRenamePreview } from "@/features/recordings/components/ai-rename-preview";
 import { RecordingTagManagerPanel } from "@/features/recordings/components/recording-tag-manager";
 import { RecordingWorkstation } from "@/features/recordings/workstation";
 import { SettingsContent } from "@/features/settings/components/settings-content";
@@ -349,26 +344,16 @@ function renderAiRenameRuntime(
     state: "loading" | "preview" | "review" | "error" | "unavailable",
 ) {
     return renderRuntime(
-        React.createElement(AiRenamePreviewCard, {
-            title: "AI title preview",
-            subtitle: "Review the suggested title",
-            state,
-            originalFilename: "weekly-sync.m4a",
-            filename: "2026-07-30 Weekly Sync.m4a",
-            message:
-                state === "loading"
-                    ? "Generating a title from this recording"
-                    : "Review the suggested title before applying it.",
-            hint: state === "error" ? "Try again or close this preview." : null,
-            isApplying: false,
-            isRegenerating: state === "loading",
-            applyLabel: "Apply title",
-            cancelLabel: "Cancel",
-            closeLabel: "Close",
-            regenerateLabel: "Retry",
+        React.createElement(AiRenamePreview, {
+            applying: false,
+            failure: "Try again or close this preview.",
             onApply: vi.fn(),
-            onCancel: vi.fn(),
+            onClose: vi.fn(),
             onRegenerate: vi.fn(),
+            open: true,
+            originalTitle: "weekly-sync.m4a",
+            state,
+            suggestion: "2026-07-30 Weekly Sync.m4a",
         }),
     );
 }
@@ -451,26 +436,16 @@ describe("full UI replacement regression coverage", () => {
             }),
         );
         const empty = renderToStaticMarkup(
-            React.createElement(
-                Empty,
-                null,
-                React.createElement(
-                    EmptyHeader,
-                    null,
-                    React.createElement(EmptyTitle, null, "Nothing here"),
-                    React.createElement(
-                        EmptyDescription,
-                        null,
-                        "Choose another source.",
-                    ),
-                ),
-            ),
+            React.createElement(EmptyState, {
+                description: "Choose another source.",
+                title: "Nothing here",
+            }),
         );
 
         expect(settings).toContain('aria-label="Data source list"');
         expect(settings).toContain('aria-live="polite"');
         expect(settings).toContain('id="data-source-provider-detail"');
-        expect(empty).toContain('data-slot="empty"');
+        expect(empty).toContain('data-slot="empty-state"');
         expect(empty).toContain("Nothing here");
         expect(normalizeSettingsSection("appearance")).toBe("appearance");
         expect(normalizeSettingsSection("not-a-section")).toBeNull();
@@ -827,7 +802,7 @@ describe("full UI replacement regression coverage", () => {
         expect(loading).toContain('data-state="loading"');
         expect(loading).toContain('data-slot="spinner"');
         expect(error).toContain('data-state="error"');
-        expect(error).toContain('data-slot="alert"');
+        expect(error).toContain('role="alert"');
         expect(error).toContain("Try again or close this preview.");
         expectProductFilesToExclude(
             ["app/globals.css"],
@@ -849,7 +824,6 @@ describe("full UI replacement regression coverage", () => {
         expect(review).toContain('data-state="review"');
         expect(review).toContain("weekly-sync.m4a");
         expect(review).toContain("2026-07-30 Weekly Sync.m4a");
-        expect(review).toContain("Apply title");
         expect(findings).toEqual([]);
     });
 

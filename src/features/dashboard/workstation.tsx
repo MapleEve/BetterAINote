@@ -35,17 +35,19 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Panel, PanelHeader, PanelScroll } from "@/components/ui/panel";
 import { Scrim } from "@/components/ui/scrim";
+import { ActivityCenter } from "@/features/dashboard/components/activity-center";
 import {
     type ActivityActionState,
-    ActivityCenter,
     type ActivityItem,
     buildActivityItems,
     countPendingActivityItems,
+    failedActivitySources,
     getActivityPanelState,
     getExpiredActivityDismissals,
     hasActivityProblem,
     isActivityWorkerDown,
-} from "@/features/dashboard/components/activity-overlay";
+    sourceSyncFailedActivityId,
+} from "@/features/dashboard/components/activity-items";
 import { DetailActions } from "@/features/dashboard/components/detail-actions";
 import {
     LibrarySearch,
@@ -78,6 +80,7 @@ import {
     restoreDashboardFilterState,
     serializeDashboardFilterState,
 } from "@/features/dashboard/filter-state";
+import { nextSyncText } from "@/features/dashboard/next-sync-text";
 import {
     adaptRecordingListFacets,
     applyRecordingTagAssignmentToFacets,
@@ -88,6 +91,7 @@ import {
     type RecordingListFacets,
     type RecordingListTimelineFilter,
     reconcileRecordingSelection,
+    WIDEST_LIST_FILTER,
 } from "@/features/dashboard/recording-list-controller";
 import {
     isRecordingListUrlCurrent,
@@ -101,6 +105,7 @@ import {
     isTranscriptionRunDismissed,
     parseDismissedTranscriptionRuns,
 } from "@/features/dashboard/retranscription-dismissals";
+import { useReplacedTranscript } from "@/features/dashboard/retranscription-runs";
 import {
     DASHBOARD_SOURCE_FILTER_STORAGE_KEY,
     type DashboardSourceFilter,
@@ -108,14 +113,16 @@ import {
     parseDashboardSourceFilter,
     resolveConnectedSourceStatus,
 } from "@/features/dashboard/source-filter-state";
+import { useDashboardDataSources } from "@/features/dashboard/use-dashboard-data-sources";
 import {
     type AiRenameState,
     aiRenameApplyStep,
+    aiRenameButtonStep,
     aiRenameFailureFromResponse,
     isSameAiRenameSession,
     nextTitleGenerationConfigured,
 } from "@/features/recordings/ai-rename-flow";
-import { AiRenamePreviewCard as AiRenamePreview } from "@/features/recordings/components/ai-rename-preview-card";
+import { AiRenamePreview } from "@/features/recordings/components/ai-rename-preview";
 import { RecordingPlayer } from "@/features/recordings/components/recording-player";
 import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
 import { useDeleteLocalRecording } from "@/features/recordings/use-delete-local-recording";
@@ -128,15 +135,8 @@ import {
 } from "@/features/source-report/use-source-repull";
 import { type SyncWorkerErrorReason, useAutoSync } from "@/hooks/use-auto-sync";
 import { usePlaybackLevels } from "@/hooks/use-recording-playback";
-import {
-    type DataSourceDisplayState,
-    getSourceProviderLabel,
-} from "@/lib/data-sources/presentation";
-import {
-    formatRecordingDuration,
-    formatTimeAgo,
-    formatTimeUntil,
-} from "@/lib/format-date";
+import { getSourceProviderLabel } from "@/lib/data-sources/presentation";
+import { formatRecordingDuration, formatTimeAgo } from "@/lib/format-date";
 import type { UiLanguage } from "@/lib/i18n";
 import {
     refreshBrowserRoute,
@@ -164,7 +164,6 @@ import {
 } from "@/lib/transcription/job-state";
 import { applySpeakerMap } from "@/lib/transcription/voice-transcribe-metadata";
 import { cn } from "@/lib/utils";
-import { getDataSources } from "@/services/data-sources";
 import {
     pollRecordingTranscription,
     queueRecordingTranscription,
@@ -532,39 +531,6 @@ function formatSourceReportDate(value: string | null | undefined) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-}
-
-function formatAbsoluteDate(value: string, language: UiLanguage) {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-    return new Intl.DateTimeFormat(language, {
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-    }).format(date);
-}
-
-function formatRelativeDate(
-    value: string,
-    language: UiLanguage,
-    t: Translator,
-) {
-    const date = new Date(value);
-    const diff = Date.now() - date.getTime();
-    if (Number.isNaN(date.getTime()) || diff < 0) {
-        return t("recordingDetail.relativeJustNow");
-    }
-    const hours = Math.floor(diff / 3_600_000);
-    if (hours < 1) return t("recordingDetail.relativeWithinHour");
-    if (hours < 24) {
-        return t("recordingDetail.relativeHoursAgo", { count: hours });
-    }
-    const days = Math.floor(hours / 24);
-    if (days < 7) {
-        return t("recordingDetail.relativeDaysAgo", { count: days });
-    }
-    return formatAbsoluteDate(value, language);
 }
 
 function getDayBucket(value: string, t: Translator) {
@@ -1104,7 +1070,6 @@ export function Workstation({
     const [recordingFacets, setRecordingFacets] =
         useState<RecordingListFacets | null>(null);
     const [detailTab, setDetailTab] = useState<DetailTab>("transcript");
-    const [query, setQuery] = useState("");
     const [librarySearchFilter, setLibrarySearchFilter] =
         useState<LibrarySearchFilter | null>(null);
     const [editingTitle, setEditingTitle] = useState(false);
@@ -1144,11 +1109,6 @@ export function Workstation({
         data: null,
         error: "",
     });
-    const [dataSources, setDataSources] = useState<DataSourceDisplayState[]>(
-        [],
-    );
-    const [dataSourcesLoading, setDataSourcesLoading] = useState(true);
-    const [dataSourcesError, setDataSourcesError] = useState("");
     const [activityOpen, setActivityOpen] = useState(false);
     const [dismissedActivityIds, setDismissedActivityIds] = useState<
         Set<string>
@@ -1171,6 +1131,7 @@ export function Workstation({
     const renameTriggerRef = useRef<HTMLButtonElement | null>(null);
     const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
     const activityOverlayRef = useRef<HTMLDivElement | null>(null);
+    const activityPanelRef = useRef<HTMLDivElement | null>(null);
     const tagFilterRef = useRef<HTMLDivElement | null>(null);
     const detailPanelRef = useRef<HTMLElement | null>(null);
     const detailBackRef = useRef<HTMLButtonElement | null>(null);
@@ -1252,20 +1213,6 @@ export function Workstation({
         [],
     );
 
-    const loadDataSources = useCallback(async () => {
-        setDataSourcesLoading(true);
-        setDataSourcesError("");
-        try {
-            const data = await getDataSources();
-            setDataSources(data.sources);
-        } catch {
-            // What was read before is still the best answer.
-            setDataSourcesError(t("recordingDetail.dataSourcesLoadFailed"));
-        } finally {
-            setDataSourcesLoading(false);
-        }
-    }, [t]);
-
     const clearActivityFocusRestoreTimers = useCallback(() => {
         for (const timer of activityFocusRestoreTimerRefs.current) {
             window.clearTimeout(timer);
@@ -1286,6 +1233,7 @@ export function Workstation({
                 !activeHTMLElement ||
                 activeElement === document.body ||
                 activeElement === document.documentElement ||
+                activityPanelRef.current?.contains(activeElement) ||
                 activeElement === activityTriggerRef.current ||
                 activeElement === settingsTriggerRef.current;
 
@@ -1358,7 +1306,6 @@ export function Workstation({
     const clearRecordingListFilters = useCallback(() => {
         selectFavorite("all");
         selectSource("all");
-        setQuery("");
         setLibrarySearchFilter(null);
         setTimelineFilter("all");
         selectTagFilter("all");
@@ -1476,6 +1423,15 @@ export function Workstation({
     });
     const playbackLevels = usePlaybackLevels();
     const syncFinishedAt = workerStatus?.lastFinishedAt?.getTime() ?? null;
+    const {
+        dataSources,
+        isLoading: dataSourcesLoading,
+        load: loadDataSources,
+        loadFailed: dataSourcesFailed,
+    } = useDashboardDataSources(workerStatus ? syncFinishedAt : undefined);
+    const dataSourcesError = dataSourcesFailed
+        ? t("recordingDetail.dataSourcesLoadFailed")
+        : "";
     const observedSyncFinishedAtRef = useRef<number | null | undefined>(
         undefined,
     );
@@ -1489,15 +1445,8 @@ export function Workstation({
             syncFinishedAt !== null
         ) {
             reloadRecordingListQuietly();
-            // Which sources failed is part of what the run changed.
-            void loadDataSources();
         }
-    }, [
-        loadDataSources,
-        reloadRecordingListQuietly,
-        syncFinishedAt,
-        workerStatus,
-    ]);
+    }, [reloadRecordingListQuietly, syncFinishedAt, workerStatus]);
     const syncSystemBannerKind = syncSystemBannerState(
         workerStatus?.lastErrorReason ?? lastSyncResult?.reason,
         workerStatus?.lastError ?? lastSyncResult?.error,
@@ -1517,10 +1466,6 @@ export function Workstation({
             }),
         );
     }, [syncSystemBannerKind]);
-
-    useEffect(() => {
-        void loadDataSources();
-    }, [loadDataSources]);
 
     useEffect(() => {
         setLiveRecordings(recordings);
@@ -1551,7 +1496,6 @@ export function Workstation({
             [
                 favorite,
                 source,
-                query.trim(),
                 librarySearchFilter?.type ?? "",
                 librarySearchFilter?.label ?? "",
                 listMode,
@@ -1565,7 +1509,6 @@ export function Workstation({
             itemsPerPage,
             librarySearchFilter,
             listMode,
-            query,
             selectedTagFilter,
             source,
             timelineFilter,
@@ -1599,7 +1542,6 @@ export function Workstation({
             listMode,
             page: listPage,
             pageSize: itemsPerPage,
-            query,
             selectedTagFilter,
             sort: displaySettings.recordingListSortOrder,
             source,
@@ -1722,7 +1664,6 @@ export function Workstation({
         librarySearchFilter,
         listMode,
         listPage,
-        query,
         selectedTagFilter,
         source,
         timelineFilter,
@@ -1759,27 +1700,15 @@ export function Workstation({
           )
         : liveRecordings.length;
 
-    const filteredRecordings = useMemo(() => {
-        const normalizedQuery = query.trim().toLocaleLowerCase();
-        const filtered = liveRecordings.filter((recording) => {
-            if (source !== "all" && recording.sourceProvider !== source) {
-                return false;
-            }
-            return (
-                !normalizedQuery ||
-                [
-                    recording.filename,
-                    recording.sourceProvider,
-                    ...recording.tags.map((tag) => tag.name),
-                    liveTranscriptions.get(recording.id)?.text ?? "",
-                ]
-                    .join(" ")
-                    .toLocaleLowerCase()
-                    .includes(normalizedQuery)
-            );
-        });
-        return filtered;
-    }, [liveRecordings, liveTranscriptions, query, source]);
+    const filteredRecordings = useMemo(
+        () =>
+            source === "all"
+                ? liveRecordings
+                : liveRecordings.filter(
+                      (recording) => recording.sourceProvider === source,
+                  ),
+        [liveRecordings, source],
+    );
     const timelineCounts = useMemo(() => {
         const counts: Record<TimelineFilter, number> = {
             all: filteredRecordings.length,
@@ -1987,7 +1916,6 @@ export function Workstation({
     }, [filteredRecordings, listMode, selectedTagFilter, t]);
     const listHasExternalFilter =
         source !== "all" ||
-        query.trim().length > 0 ||
         librarySearchFilter !== null ||
         favorite === "transcribed";
     const listHasSelectedTagFilter =
@@ -2128,7 +2056,6 @@ export function Workstation({
     );
     const hasSourceNarrowingFilter =
         favorite !== "all" ||
-        query.trim().length > 0 ||
         librarySearchFilter !== null ||
         (listMode === "tags" && selectedTagFilter !== "all") ||
         (listMode === "timeline" && timelineFilter !== "all");
@@ -2162,10 +2089,9 @@ export function Workstation({
                                   ? "syncing"
                                   : hasSourceSyncFailed(
                                           dataSource,
-                                          // A paused source keeps its last error.
-                                          dataSources.filter(
-                                              (item) => item.enabled,
-                                          ),
+                                          // Paused ones too: the error that is
+                                          // known is theirs, not that of others.
+                                          dataSources,
                                           hasSyncError,
                                       )
                                     ? "sync-error"
@@ -2273,36 +2199,14 @@ export function Workstation({
                           : "activityOverlay.status.autoUpdatePaused",
                   )
                 : syncStateLabel(syncButtonState, t);
-    const syncSummary =
-        syncButtonState === "error"
-            ? partialSyncErrorCount > 0
-                ? t("activityOverlay.status.partialUpdateFailed", {
-                      count: partialSyncErrorCount,
-                  })
-                : workerStatus?.lastError ||
-                  lastSyncResult?.error ||
-                  t("activityOverlay.status.updateRequestFailed")
-            : syncButtonState === "success"
-              ? t("activityOverlay.items.sourceUpdateCompleteTitle")
-              : lastSyncTime
-                ? t("activityOverlay.status.lastUpdatedAt", {
-                      time: formatRelativeDate(
-                          lastSyncTime.toISOString(),
-                          language,
-                          t,
-                      ),
-                  })
-                : autoSyncEnabled
-                  ? nextSyncTime
-                      ? t("activityOverlay.status.nextUpdateAt", {
-                            time: formatRelativeDate(
-                                nextSyncTime.toISOString(),
-                                language,
-                                t,
-                            ),
-                        })
-                      : t("activityOverlay.status.waitingForAutoUpdate")
-                  : t("activityOverlay.status.manualCheckAvailable");
+    const syncErrorText =
+        partialSyncErrorCount > 0
+            ? t("activityOverlay.status.partialUpdateFailed", {
+                  count: partialSyncErrorCount,
+              })
+            : workerStatus?.lastError ||
+              lastSyncResult?.error ||
+              t("activityOverlay.status.updateRequestFailed");
 
     const syncPillTitle = syncButtonBusy
         ? syncStateLabel(syncButtonState, t)
@@ -2324,26 +2228,14 @@ export function Workstation({
             ]
                 .filter(Boolean)
                 .join(" · ");
-    const nextSyncLabel =
-        autoSyncEnabled && nextSyncTime
-            ? formatTimeUntil(nextSyncTime, language)
-            : "";
     const syncPillDetail =
-        syncButtonState === "error"
-            ? partialSyncErrorCount > 0
-                ? t("activityOverlay.status.partialUpdateRetry", {
-                      count: partialSyncErrorCount,
-                  })
-                : syncSummary
-            : nextSyncLabel
-              ? t("activityOverlay.status.nextUpdateAt", {
-                    time: nextSyncLabel,
+        syncButtonState !== "error"
+            ? nextSyncText(t, language, { autoSyncEnabled, nextSyncTime })
+            : partialSyncErrorCount > 0
+              ? t("activityOverlay.status.partialUpdateRetry", {
+                    count: partialSyncErrorCount,
                 })
-              : t(
-                    autoSyncEnabled
-                        ? "activityOverlay.status.waitingForAutoUpdate"
-                        : "activityOverlay.status.manualCheckAvailable",
-                );
+              : syncErrorText;
 
     firstListedIdRef.current = listEligibleRecordings[0]?.id ?? "";
     const requestedRecordingMissing = Boolean(
@@ -2389,6 +2281,11 @@ export function Workstation({
         requestedRecordingId,
         selectedRecordingId,
     ]);
+    const replacesTranscript = useReplacedTranscript(
+        liveJobs,
+        liveTranscriptions,
+        isActiveTranscriptionJob,
+    );
     const selectedTranscription = selectedRecording
         ? liveTranscriptions.get(selectedRecording.id)
         : undefined;
@@ -2461,12 +2358,25 @@ export function Workstation({
                           ? "completed"
                           : "idle"
                 : "idle";
+    const hasTranscriptNow = Boolean(selectedTranscription?.hasTranscript);
     const dashboardRetxCopy = getRetranscriptionBannerCopy(t, {
         failureReason:
             selectedExplicitRetxState === "submit-failed"
                 ? "not-submitted"
                 : selectedJob?.failureReason,
-        hasTranscript: Boolean(selectedTranscription?.hasTranscript),
+        // A first run saves its transcript before it reports success, so a
+        // run goes by what there was when it started. A run first seen just
+        // now is not noted yet; what there is now is what will be noted.
+        hasTranscript:
+            selectedRecording &&
+            (dashboardRetxState === "running" ||
+                dashboardRetxState === "completed")
+                ? replacesTranscript(
+                      selectedRecording.id,
+                      selectedJob,
+                      dashboardRetxState === "running" && hasTranscriptNow,
+                  )
+                : hasTranscriptNow,
         job: selectedJob,
         state: dashboardRetxState,
     });
@@ -2814,6 +2724,7 @@ export function Workstation({
     const activityItems = useMemo(
         () =>
             buildActivityItems({
+                failedSources: failedActivitySources(dataSources, language),
                 isAutoSyncing,
                 lastSyncResult,
                 workerStatus,
@@ -2826,7 +2737,9 @@ export function Workstation({
                 t,
             }),
         [
+            dataSources,
             isAutoSyncing,
+            language,
             lastSyncResult,
             liveJobs,
             recordingNameById,
@@ -2894,12 +2807,15 @@ export function Workstation({
     useEffect(() => {
         restoreDismissedActivity(["source-sync-error", "source-sync-success"]);
     }, [lastSyncResult, restoreDismissedActivity]);
-    const lastSyncFinishedAt = workerStatus?.lastFinishedAt?.getTime();
     // biome-ignore lint/correctness/useExhaustiveDependencies: a finished sync is the trigger
     useEffect(() => {
-        restoreDismissedActivity(["source-sync-summary"]);
-    }, [lastSyncFinishedAt, restoreDismissedActivity]);
-
+        restoreDismissedActivity([
+            "source-sync-summary",
+            ...SOURCE_PROVIDER_MARKS.map(({ key }) =>
+                sourceSyncFailedActivityId(key),
+            ),
+        ]);
+    }, [syncFinishedAt, restoreDismissedActivity]);
     const loadSourceReport = useCallback(async () => {
         if (!selectedRecordingId || !selectedRecordingHasSource) {
             setSourceReport({
@@ -3472,6 +3388,7 @@ export function Workstation({
             if (
                 activeElement === document.body ||
                 activeElement === document.documentElement ||
+                activityPanelRef.current?.contains(activeElement) ||
                 activeElement === activityTriggerRef.current ||
                 activeElement === settingsTriggerRef.current
             ) {
@@ -3482,7 +3399,7 @@ export function Workstation({
     }, [activityOpen]);
 
     useEffect(() => {
-        if (!drawerOpen && !activityOpen) return;
+        if (!drawerOpen) return;
 
         const handleKeyDown = (event: KeyboardEvent) => {
             if (drawerOpen && event.key === "Tab") {
@@ -3520,9 +3437,6 @@ export function Workstation({
 
             if (event.key !== "Escape") return;
             event.preventDefault();
-            if (activityOpen) {
-                closeActivityOverlay({ restoreFocus: true });
-            }
             if (drawerOpen) {
                 setDrawerOpen(false);
                 window.setTimeout(() => {
@@ -3534,13 +3448,6 @@ export function Workstation({
         const handlePointerDown = (event: PointerEvent) => {
             const target = event.target;
             if (!(target instanceof Node)) return;
-            if (
-                activityOpen &&
-                activityOverlayRef.current &&
-                !activityOverlayRef.current.contains(target)
-            ) {
-                closeActivityOverlay();
-            }
             if (
                 drawerOpen &&
                 sourceDrawerRef.current &&
@@ -3557,7 +3464,7 @@ export function Workstation({
             document.removeEventListener("keydown", handleKeyDown);
             document.removeEventListener("pointerdown", handlePointerDown);
         };
-    }, [activityOpen, closeActivityOverlay, drawerOpen]);
+    }, [drawerOpen]);
 
     useEffect(() => {
         if (!drawerOpen) return;
@@ -4297,8 +4204,8 @@ export function Workstation({
             title: t("transcription.retranscribeConfirmTitle"),
             description: t("transcription.retranscribeConfirmDescription"),
             details: [
-                t("transcription.retranscribeConfirmDetailTranscript"),
                 t("transcription.retranscribeConfirmDetailSpeakers"),
+                t("transcription.retranscribeConfirmDetailTitle"),
                 t("transcription.retranscribeConfirmDetailSource"),
             ],
             confirmLabel: t("transcription.retranscribeConfirmLabel"),
@@ -4321,49 +4228,29 @@ export function Workstation({
         selectRecording(nextRecording.id);
     }
 
+    function closeAiRename() {
+        aiRequestIdRef.current += 1;
+        setAiOpen(false);
+        setAiApplying(false);
+    }
+
+    function pressAiRename() {
+        const step = aiRenameButtonStep({ applying: aiApplying, open: aiOpen });
+        if (step === "close") closeAiRename();
+        if (step === "generate") void previewAutoRename();
+    }
+
     const aiRenamePanel = selectedRecording ? (
         <AiRenamePreview
-            className="right-px"
-            applyLabel={t("transcription.aiRenameApply")}
-            bodyLabel={t("transcription.aiRenameSuggestedTitle")}
-            cancelLabel={t("common.cancel")}
-            closeLabel={t("transcription.aiRenameClosePreview")}
-            filename={aiPreviewTitle}
-            hint={
-                aiState === "unavailable" &&
-                aiError === t("recordingDetail.ai.serviceUnavailable")
-                    ? t("recordingDetail.ai.serviceHint")
-                    : null
-            }
-            isApplying={aiApplying}
-            isRegenerating={aiState === "loading"}
-            message={
-                aiState === "loading"
-                    ? t("recordingDetail.ai.generating")
-                    : aiState === "review"
-                      ? t("recordingDetail.ai.reviewHint")
-                      : aiState === "preview"
-                        ? t("recordingDetail.ai.previewHint")
-                        : aiError
-            }
-            onApply={applyAiRename}
-            onCancel={() => {
-                aiRequestIdRef.current += 1;
-                setAiOpen(false);
-                setAiApplying(false);
-            }}
-            onRegenerate={previewAutoRename}
-            originalFilename={selectedRecording.filename}
-            regenerateLabel={
-                aiState === "error"
-                    ? t("common.retry")
-                    : aiState === "loading"
-                      ? t("recordingDetail.ai.generatingShort")
-                      : t("transcription.aiRenameRegenerate")
-            }
+            applying={aiApplying}
+            failure={aiError}
+            onApply={() => void applyAiRename()}
+            onClose={closeAiRename}
+            onRegenerate={() => void previewAutoRename()}
+            open={aiOpen}
+            originalTitle={selectedRecording.filename}
             state={aiState}
-            subtitle={t("recordingDetail.ai.previewOnly")}
-            title={t("transcription.aiRenamePreview")}
+            suggestion={aiPreviewTitle}
         />
     ) : null;
     const sidebarCollapsed = (collapsed || narrowViewport) && !drawerOpen;
@@ -4401,9 +4288,10 @@ export function Workstation({
                   kind: "no-results",
                   message: sourceFilterStackMessage,
                   onAction: () => {
-                      selectFavorite("all");
-                      applyListMode("timeline");
-                      setQuery("");
+                      selectFavorite(WIDEST_LIST_FILTER.favorite);
+                      applyListMode(WIDEST_LIST_FILTER.listMode);
+                      setLibrarySearchFilter(WIDEST_LIST_FILTER.libraryFilter);
+                      setTimelineFilter(WIDEST_LIST_FILTER.timeline);
                   },
               }
             : {
@@ -4469,9 +4357,7 @@ export function Workstation({
                     onApplyFilter={applyLibrarySearchFilter}
                     onOpenChange={handleLibrarySearchOpenChange}
                     onOpenRecording={openSearchResultRecording}
-                    onQueryChange={setQuery}
                     open={searchOpen}
-                    query={query}
                 />
                 <IconButton
                     aria-busy={syncButtonBusy}
@@ -4490,9 +4376,11 @@ export function Workstation({
                     itemActionStates={activityItemActionStates}
                     items={visibleActivityItems}
                     language={language}
-                    onClose={() => closeActivityOverlay({ restoreFocus: true })}
                     onDismissItem={dismissActivityItem}
                     onItemAction={(item) => void runActivityAction(item)}
+                    onClose={(restoreFocus) =>
+                        closeActivityOverlay({ restoreFocus })
+                    }
                     onOpenItem={openActivityItem}
                     onSync={() => void runManualSync()}
                     onToggle={() => {
@@ -4505,6 +4393,7 @@ export function Workstation({
                         setActivityOpen((open) => !open);
                     }}
                     open={activityOpen}
+                    panelRef={activityPanelRef}
                     panelState={getActivityPanelState(
                         visibleActivityItems,
                         syncButtonState,
@@ -4512,9 +4401,12 @@ export function Workstation({
                     )}
                     pendingCount={activityBadgeCount}
                     status={{
-                        line: syncStatusLabel,
+                        line: syncPillTitle,
                         state: syncButtonState,
-                        sub: syncSummary,
+                        sub:
+                            syncButtonState === "error"
+                                ? syncErrorText
+                                : syncPillDetail,
                     }}
                     syncActionState={activitySyncActionState}
                     syncBusy={syncButtonBusy}
@@ -4934,8 +4826,7 @@ export function Workstation({
                                             actions={
                                                 <DetailActions
                                                     aiRename={{
-                                                        onRun: () =>
-                                                            void previewAutoRename(),
+                                                        onRun: pressAiRename,
                                                         open: aiOpen,
                                                         panel: aiRenamePanel,
                                                         unavailableReason:
@@ -5019,6 +4910,7 @@ export function Workstation({
                                         status={selectedPlayerStatus}
                                         tagManagerPanel={
                                             <RecordingTagManager
+                                                open={tagOpen}
                                                 availableTags={availableTags}
                                                 loadError={tagLoadError || null}
                                                 onAvailableTagsChange={

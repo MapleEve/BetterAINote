@@ -4,6 +4,10 @@ import {
     isTranscriptionRunDismissed,
     parseDismissedTranscriptionRuns,
 } from "@/features/dashboard/retranscription-dismissals";
+import {
+    noteEarlierTranscripts,
+    replacedTranscript,
+} from "@/features/dashboard/retranscription-runs";
 import { formatTimeAgo } from "@/lib/format-date";
 import { translate, type UiLanguage } from "@/lib/i18n";
 import {
@@ -241,8 +245,76 @@ describe("transcription banner", () => {
         expect(copy("zh-CN", "failed", true).title).toBe("本次重新转写失败");
         expect(copy("zh-CN", "failed", true).description).toContain("原稿");
 
+        expect(copy("zh-CN", "completed", true)).toEqual({
+            description: "逐字稿已更新；说话人命名沿用，请核对。",
+            title: "重新转写完成",
+        });
+
         expect(copy("zh-CN", "running", false).title).toBe("正在转写");
         expect(copy("zh-CN", "failed", false).title).toBe("转写失败");
+        expect(copy("zh-CN", "completed", false)).toEqual({
+            description: "逐字稿已生成。",
+            title: "转写完成",
+        });
+    });
+
+    it.each([
+        "zh-CN",
+        "en",
+    ] as const)("only names what a finished run changed (%s)", (language) => {
+        for (const again of [true, false]) {
+            expect(copy(language, "completed", again).description).not.toMatch(
+                /摘要|summary/i,
+            );
+        }
+    });
+
+    it("remembers whether a run started with a transcript", () => {
+        const isActive = (job: { status: string }) =>
+            job.status !== "succeeded";
+        const run = (status: string, requestedAt = "t1") =>
+            new Map([["A", { requestedAt, status }]]);
+        const started = noteEarlierTranscripts(
+            {},
+            run("processing"),
+            isActive,
+            () => false,
+        );
+        // The transcript can be there before the run is reported as finished.
+        const later = noteEarlierTranscripts(
+            started,
+            run("processing"),
+            isActive,
+            () => true,
+        );
+        expect(later).toBe(started);
+        expect(replacedTranscript(later, "A", { requestedAt: "t1" })).toBe(
+            false,
+        );
+        // What was noted stands, whatever the recording has by now.
+        expect(
+            replacedTranscript(later, "A", { requestedAt: "t1" }, true),
+        ).toBe(false);
+
+        const again = noteEarlierTranscripts(
+            later,
+            run("pending", "t2"),
+            isActive,
+            () => true,
+        );
+        expect(replacedTranscript(again, "A", { requestedAt: "t2" })).toBe(
+            true,
+        );
+        // Finished before this page saw it: not known, so nothing is claimed.
+        const unseen = noteEarlierTranscripts(
+            {},
+            run("succeeded"),
+            isActive,
+            () => true,
+        );
+        expect(replacedTranscript(unseen, "A", { requestedAt: "t1" })).toBe(
+            false,
+        );
     });
 
     it.each([

@@ -11,7 +11,6 @@ function expectLoadingRegion(html: string, label: string) {
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain("<aside");
     expect(html).toContain("<main");
-    expect(html).toContain("<header");
     expect(html).toContain("加载中");
 }
 
@@ -22,6 +21,8 @@ describe("route loading surfaces", () => {
         );
 
         expectLoadingRegion(html, "正在加载仪表盘");
+        // The workbench draws its own title bar; the app shell gives other pages one.
+        expect(html).toContain('data-slot="window-titlebar"');
         expect(html).toContain('aria-hidden="true"');
         expect(
             (html.match(/data-slot="skeleton"/g) ?? []).length,
@@ -34,6 +35,7 @@ describe("route loading surfaces", () => {
         );
 
         expectLoadingRegion(html, "正在加载录音详情");
+        expect(html).not.toContain('data-slot="window-titlebar"');
         expect(html).toContain('aria-hidden="true"');
         expect(
             (html.match(/data-slot="skeleton"/g) ?? []).length,

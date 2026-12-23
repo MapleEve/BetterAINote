@@ -1,0 +1,61 @@
+/* Sonner ships unlayered rules for placement, so these stay unlayered too. */
+.stack.stack {
+    z-index: var(--z-toast);
+}
+.stack .toast {
+    --tone: var(--signal-success);
+    right: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 36px;
+    margin-inline: auto;
+    padding: 6px 14px 6px 10px;
+    border: 1px solid var(--line-hairline);
+    border-radius: 18px;
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-lg);
+    color: var(--fg-primary);
+    font: 600 12.5px var(--font-sans);
+}
+.stack .toast:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-lg), var(--shadow-focus);
+}
+.stack .icon {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--tone) 14%, transparent);
+    color: var(--tone);
+}
+.icon svg {
+    width: 12px;
+    height: 12px;
+    stroke-width: 2.4;
+}
+.stack .error {
+    --tone: var(--signal-danger);
+}
+.stack .info {
+    --tone: var(--signal-info);
+}
+.stack .warning {
+    --tone: var(--signal-warning);
+}
+.content {
+    min-width: 0;
+}
+.title {
+    overflow-wrap: anywhere;
+}
+.description {
+    color: var(--fg-secondary);
+    font: 500 11.5px / 1.4 var(--font-sans);
+}

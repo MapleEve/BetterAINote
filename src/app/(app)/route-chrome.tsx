@@ -1,236 +1,142 @@
 "use client";
 
-import Image from "next/image";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
+import { RecordingListSkeleton } from "@/components/business/recording-list-skeleton";
+import { Sidebar } from "@/components/business/sidebar";
+import { Breadcrumbs, Topbar } from "@/components/business/topbar";
+import { TranscriptSkeleton } from "@/components/business/transcript-turn";
+import { WindowTitlebar } from "@/components/business/window-titlebar";
 import { useLanguage } from "@/components/language-provider";
-import { Card } from "@/components/ui/card";
-import {
-    Empty,
-    EmptyContent,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-} from "@/components/ui/empty";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Panel, PanelHeader, PanelScroll } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-const routeFallbackShellClassName =
-    "flex h-[calc(100svh-var(--window-inset))] bg-background text-foreground transition-all duration-300 ease-out";
-const routeFallbackSidebarClassName =
-    "relative flex w-64 shrink-0 min-w-0 flex-col overflow-hidden rounded-none border-r border-border bg-card px-3 pb-3 pt-4 text-card-foreground shadow-sm max-lg:pointer-events-none max-lg:w-0 max-lg:border-r-0 max-lg:px-0 max-lg:opacity-0";
-const routeFallbackBrandClassName = "flex items-center gap-2.5 px-2 pb-4 pt-1";
-const routeFallbackBrandImageClassName = "size-9 rounded-lg";
-const routeFallbackBrandTextClassName = "min-w-0";
-const routeFallbackBrandNameClassName =
-    "truncate text-sm font-semibold text-foreground";
-const routeFallbackBrandSubtitleClassName =
-    "mt-0.5 truncate text-xs font-medium text-muted-foreground";
-const routeFallbackMainClassName =
-    "flex h-[calc(100svh-var(--window-inset))] min-w-0 flex-1 flex-col bg-background";
-const routeFallbackTopbarClassName =
-    "relative flex h-14 flex-none items-center gap-3.5 border-b border-border bg-background/80 px-5 py-3 shadow-none backdrop-blur-xl backdrop-saturate-150 max-lg:box-border max-lg:min-w-0 max-lg:max-w-full";
-const routeFallbackCrumbsClassName =
-    "flex min-w-0 items-center gap-2 text-sm font-medium text-muted-foreground";
-const routeFallbackCrumbCurrentClassName =
-    "truncate font-semibold text-foreground";
-const routeFallbackWorkspaceClassName =
-    "flex min-h-0 flex-1 gap-4 px-5 pb-5 pt-4 max-lg:box-border max-lg:min-w-0 max-lg:max-w-full max-lg:flex-col";
-const routeFallbackWorkspaceSingleClassName =
-    "flex min-h-0 flex-1 flex-col px-5 pb-5 pt-4 max-lg:box-border max-lg:min-w-0 max-lg:max-w-full";
+const NAV_ROWS = [
+    { key: "all", width: "w-24" },
+    { key: "timeline", width: "w-28" },
+    { key: "tags", width: "w-16" },
+    { key: "favorites", width: "w-20" },
+    { key: "sources", width: "w-24" },
+] as const;
 
-const routeFallbackSurfaceClassName =
-    "min-h-0 gap-0 overflow-hidden rounded-2xl border-border bg-card shadow-sm backdrop-blur-none";
-
-const routeFallbackEmptyDetailClassName = cn(
-    routeFallbackSurfaceClassName,
-    "flex min-w-0 flex-col gap-4",
-);
-const routeFallbackEmptyPanelClassName =
-    "min-h-72 flex-1 border-0 bg-transparent px-6 py-9 shadow-none md:px-6 md:py-9";
-const routeFallbackEmptyIconClassName =
-    "mb-1 size-12 rounded-full border border-border bg-muted text-muted-foreground";
-const routeFallbackEmptyTitleClassName =
-    "text-sm font-semibold tracking-normal text-foreground";
-const routeFallbackEmptyDescriptionClassName =
-    "max-w-xs text-sm text-muted-foreground";
-
-type RouteFallbackChromeProps = {
-    "aria-busy"?: boolean;
-    "data-panel"?: string;
-    "data-shell"?: string;
+type RouteChromeProps = {
+    "aria-label"?: string;
+    busy?: boolean;
     children: ReactNode;
-    className?: string;
     current: string;
-    workspaceClassName?: string;
-    workspaceVariant?: "split" | "single";
+    "data-shell"?: string;
+    /** The workbench draws its own title bar; other pages get one from the app shell. */
+    ownsTitlebar?: boolean;
+    split?: boolean;
 };
 
-function RouteFallbackChrome({
-    "aria-busy": ariaBusy,
-    "data-panel": workspacePanel,
-    "data-shell": dataShell,
+/** The frame of the app while a page is loading or could not be shown. */
+export function RouteChrome({
+    busy = false,
     children,
-    className,
     current,
-    workspaceClassName,
-    workspaceVariant = "split",
-}: RouteFallbackChromeProps) {
+    ownsTitlebar = false,
+    split = false,
+    ...props
+}: RouteChromeProps) {
     const { t } = useLanguage();
     return (
-        <div
-            aria-busy={ariaBusy}
-            className={cn(routeFallbackShellClassName, className)}
-            data-shell={dataShell}
+        <section
+            aria-busy={busy || undefined}
+            aria-live={busy ? "polite" : undefined}
+            className={cn(
+                "flex flex-col",
+                ownsTitlebar
+                    ? "h-screen"
+                    : "h-[calc(100svh-var(--window-inset))]",
+            )}
+            {...props}
         >
-            <aside className={routeFallbackSidebarClassName}>
-                <div className={routeFallbackBrandClassName}>
-                    <Image
-                        src="/assets/logo-mark-steel.svg"
-                        alt=""
-                        width={36}
-                        height={36}
-                        unoptimized
-                        className={routeFallbackBrandImageClassName}
-                    />
-                    <div className={routeFallbackBrandTextClassName}>
-                        <div className={routeFallbackBrandNameClassName}>
-                            BetterAINote
-                        </div>
-                        <div className={routeFallbackBrandSubtitleClassName}>
-                            {t("appShell.privateWorkspace")}
-                        </div>
-                    </div>
-                </div>
-            </aside>
-            <main className={routeFallbackMainClassName}>
-                <header className={routeFallbackTopbarClassName}>
-                    <div className={routeFallbackCrumbsClassName}>
-                        <span className={routeFallbackCrumbCurrentClassName}>
-                            {current}
-                        </span>
-                    </div>
-                </header>
-                <div
-                    className={cn(
-                        workspaceVariant === "single"
-                            ? routeFallbackWorkspaceSingleClassName
-                            : routeFallbackWorkspaceClassName,
-                        workspaceClassName,
-                    )}
-                    data-panel={workspacePanel}
+            {ownsTitlebar ? <WindowTitlebar /> : null}
+            <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] max-[861px]:grid-cols-[minmax(0,1fr)]">
+                <Sidebar
+                    className="w-(--sidebar-w) max-[861px]:hidden"
+                    footer={busy ? <Skeleton className="h-10 w-full" /> : null}
+                    navLabel={t("appShell.appNavigation")}
+                    subtitle={t("appShell.privateWorkspace")}
                 >
-                    {children}
-                </div>
-            </main>
-        </div>
+                    {busy ? (
+                        <div className="flex flex-col gap-4 px-2.5 pt-4">
+                            {NAV_ROWS.map((row) => (
+                                <Skeleton
+                                    className={cn("h-3.5", row.width)}
+                                    key={row.key}
+                                />
+                            ))}
+                        </div>
+                    ) : null}
+                </Sidebar>
+                <main className="flex min-h-0 min-w-0 flex-col">
+                    <Topbar>
+                        <Breadcrumbs
+                            current={current}
+                            label={t("appShell.currentPage")}
+                            trail={[]}
+                        />
+                    </Topbar>
+                    <div
+                        className={cn(
+                            "grid min-h-0 flex-1 gap-(--workspace-gap) p-(--workspace-pad)",
+                            split &&
+                                "grid-cols-[min(var(--list-w),42%)_minmax(0,1fr)] max-[861px]:grid-cols-[minmax(0,1fr)]",
+                        )}
+                    >
+                        {children}
+                    </div>
+                </main>
+            </div>
+        </section>
     );
 }
 
-type RouteFallbackEmptyStateProps = Omit<
-    ComponentProps<typeof Card>,
-    "children" | "title"
-> & {
-    actions: ReactNode;
-    contentPanel?: ReactElement<ComponentProps<typeof Empty>>;
-    description: ReactNode;
-    icon: ReactNode;
-    title: ReactNode;
-};
+export function RouteListLoading() {
+    return (
+        <Panel variant="list">
+            <RecordingListSkeleton />
+        </Panel>
+    );
+}
 
-function RouteFallbackEmptyState({
+export function RouteDetailLoading({ label }: { label: string }) {
+    return (
+        <Panel>
+            <PanelHeader>
+                <Skeleton className="h-8 w-60" />
+            </PanelHeader>
+            <PanelScroll>
+                <div className="px-5 pt-4">
+                    <TranscriptSkeleton label={label} />
+                </div>
+            </PanelScroll>
+        </Panel>
+    );
+}
+
+export function RouteMessage({
     actions,
-    contentPanel,
     description,
     icon,
     title,
-    ...cardProps
-}: RouteFallbackEmptyStateProps) {
+}: {
+    actions: ReactNode;
+    description: string;
+    icon: ReactNode;
+    title: string;
+}) {
     return (
-        <Card
-            {...cardProps}
-            variant="default"
-            hasNoPadding
-            className={cn(
-                routeFallbackEmptyDetailClassName,
-                cardProps.className,
-            )}
-        >
-            <Empty
-                variant="default"
-                {...contentPanel?.props}
-                className={cn(
-                    routeFallbackEmptyPanelClassName,
-                    contentPanel?.props.className,
-                )}
-            >
-                <EmptyHeader>
-                    <EmptyMedia
-                        aria-hidden="true"
-                        variant="icon"
-                        className={routeFallbackEmptyIconClassName}
-                    >
-                        {icon}
-                    </EmptyMedia>
-                    <EmptyTitle className={routeFallbackEmptyTitleClassName}>
-                        {title}
-                    </EmptyTitle>
-                    <EmptyDescription
-                        className={routeFallbackEmptyDescriptionClassName}
-                    >
-                        {description}
-                    </EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent>{actions}</EmptyContent>
-            </Empty>
-        </Card>
+        <EmptyState
+            actions={actions}
+            data-panel="recording-route-empty"
+            description={description}
+            icon={icon}
+            title={title}
+            variant="panel"
+        />
     );
 }
-
-type RouteFallbackDetailLoadingSkeletonProps = {
-    className?: string;
-} & Record<`data-${string}`, string | boolean | undefined>;
-
-function RouteFallbackDetailLoadingSkeleton({
-    className,
-}: RouteFallbackDetailLoadingSkeletonProps) {
-    return (
-        <Card
-            variant="default"
-            hasNoPadding
-            className={cn(
-                routeFallbackSurfaceClassName,
-                "flex min-h-0 min-w-0 flex-col gap-4",
-                "flex-1",
-                className,
-            )}
-        >
-            <div
-                aria-hidden="true"
-                className="flex min-h-0 flex-1 flex-col gap-3.5"
-            >
-                <div className="mb-3 flex items-center gap-2.5">
-                    <Skeleton className="size-8 rounded-full" />
-                    <Skeleton className="h-2 w-20 rounded" />
-                </div>
-                <div className="flex items-center gap-3">
-                    <Skeleton className="h-2 w-20 rounded" />
-                    <Skeleton className="h-2 w-3/5 rounded" />
-                </div>
-                <div className="flex items-center border-b border-border px-3.5 py-3">
-                    <Skeleton className="h-2 w-20 rounded" />
-                </div>
-                <div className="min-h-0 flex-1">
-                    <Skeleton className="h-2 w-11/12 rounded" />
-                </div>
-            </div>
-        </Card>
-    );
-}
-
-export {
-    RouteFallbackChrome,
-    RouteFallbackDetailLoadingSkeleton,
-    RouteFallbackEmptyState,
-    routeFallbackSurfaceClassName,
-};

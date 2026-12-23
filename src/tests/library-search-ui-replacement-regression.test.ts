@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const languageState = vi.hoisted(() => ({ language: "zh-CN" }));
@@ -147,7 +147,19 @@ vi.mock("@/components/language-provider", () => ({
     }),
 }));
 
+import { SearchHighlight } from "@/components/business/search-highlight";
+import { SearchPanel } from "@/components/business/search-panel";
+import { SearchResultRow } from "@/components/business/search-result-row";
+import { UserTag } from "@/components/business/user-tag";
 import { LibrarySearch } from "@/features/dashboard/components/library-search";
+
+/** Components without hooks of their own; the walker looks inside them. */
+const TRANSPARENT = new Set<unknown>([
+    SearchHighlight,
+    SearchPanel,
+    SearchResultRow,
+    UserTag,
+]);
 
 type Props = Record<string, unknown>;
 
@@ -165,6 +177,10 @@ function findElement(
     }
     const element = node as ReactElement<Props>;
     if (element.props && predicate(element.props)) return element;
+    if (TRANSPARENT.has(element.type)) {
+        const render = element.type as (props: Props) => unknown;
+        return findElement(render(element.props), predicate);
+    }
     const children = element.props?.children;
     const candidates = Array.isArray(children) ? children : [children];
     for (const child of candidates) {
@@ -174,17 +190,38 @@ function findElement(
     return undefined;
 }
 
-function renderLibrarySearch(props: Parameters<typeof LibrarySearch>[0]) {
+function renderLibrarySearch(
+    props: Parameters<typeof LibrarySearch>[0] & { query?: string },
+) {
+    const { query = "" } = props;
     let tree: ReactElement;
+    let leave: (restoreFocus: boolean) => void;
     const render = () => {
         reactHarness.beginRender();
-        tree = LibrarySearch(props);
+        const { onClose, open, trigger, ...panel } = LibrarySearch(props).props;
+        leave = onClose;
+        tree = createElement(
+            "div",
+            null,
+            trigger,
+            open ? createElement(SearchPanel, panel) : null,
+        );
         reactHarness.flushEffects();
         return tree;
     };
 
     render();
+    const type = (value: string) => {
+        const input = findElement(tree, (item) => item.role === "combobox")
+            ?.props.onChange as (event: { target: { value: string } }) => void;
+        input({ target: { value } });
+        render();
+    };
+    if (query) type(query);
     return {
+        /** Escape restores the focus, a press outside does not. */
+        leave: (restoreFocus: boolean) => leave(restoreFocus),
+        type,
         get tree() {
             return tree;
         },
@@ -256,14 +293,12 @@ describe("library search runtime interaction regression", () => {
         vi.restoreAllMocks();
     });
 
-    it("opens from the trigger and forwards controlled query changes", () => {
+    it("opens from the trigger and shows what is typed", () => {
         const onOpenChange = vi.fn();
-        const onQueryChange = vi.fn();
         const view = renderLibrarySearch({
             onApplyFilter: vi.fn(),
             onOpenChange,
             onOpenRecording: vi.fn(),
-            onQueryChange,
             open: false,
             query: "",
         });
@@ -280,7 +315,6 @@ describe("library search runtime interaction regression", () => {
             onApplyFilter: vi.fn(),
             onOpenChange,
             onOpenRecording: vi.fn(),
-            onQueryChange,
             open: true,
             query: "Alpha",
         });
@@ -288,168 +322,101 @@ describe("library search runtime interaction regression", () => {
             openView.tree,
             (props) => props.role === "combobox",
         );
-        expect(input?.props["aria-expanded"]).toBe(true);
-        (
-            input?.props.onChange as (event: {
-                target: { value: string };
-            }) => void
-        )({ target: { value: "Beta" } });
-        expect(onQueryChange).toHaveBeenCalledWith("Beta");
+        // There is no list to show before the first answer.
+        expect(input?.props["aria-expanded"]).toBe(false);
+        openView.type("Beta");
+        expect(
+            findElement(openView.tree, (props) => props.role === "combobox")
+                ?.props.value,
+        ).toBe("Beta");
     });
 
-    it("renders the no-query panel with the compact SOT surface and scope geometry", () => {
-        const view = renderLibrarySearch({
-            onApplyFilter: vi.fn(),
-            onOpenChange: vi.fn(),
-            onOpenRecording: vi.fn(),
-            onQueryChange: vi.fn(),
-            open: true,
-            query: "",
-        });
-
-        const panel = findElement(
+    it("explains what can be searched until something is typed", () => {
+        const { view } = renderOpenable(true);
+        const message = findElement(
             view.tree,
-            (props) => props.role === "dialog",
+            (props) => props["data-part"] === "library-search-message",
         );
-        const inputRow = findElement(
-            view.tree,
-            (props) =>
-                typeof props.className === "string" &&
-                props.className.includes("h-[49px]"),
-        );
-        const scope = findElement(
-            view.tree,
-            (props) =>
-                typeof props.className === "string" &&
-                props.className.includes("gap-[6px]"),
-        );
-        const noQueryState = findElement(
-            view.tree,
-            (props) => props["aria-live"] === "polite",
-        );
-
-        expect(panel?.props.variant).toBe("default");
-        expect(panel?.props.hasNoPadding).toBe(true);
-        // The SOT panel is opaque: nothing behind it may show through.
-        expect(panel?.props.className).toContain("bg-[var(--card-popover-bg)]");
-        expect(panel?.props.className).toContain("rounded-[12px]");
-        expect(inputRow?.props.variant).toBe("default");
-        expect(inputRow?.props.className).toContain("h-[49px]");
-        expect(inputRow?.props.className).toContain("border-border");
-        expect(inputRow?.props.className).toContain("py-2");
+        expect(message?.props["data-state"]).toBe("no-query");
+        expect(message?.props["aria-live"]).toBe("polite");
         expect(
-            findElement(view.tree, (props) => props.role === "combobox")?.props
-                .className,
-        ).toContain("text-[13.5px]");
-        expect(scope?.props.className).toContain("gap-[6px]");
-        expect(scope?.props.className).toContain("border-border");
-        expect(scope?.props.className).toContain("bg-muted");
-        expect(scope?.props.className).toContain("py-2");
-        expect(noQueryState?.props.children).toBeDefined();
-        expect(
-            findElement(
-                noQueryState,
-                (props) =>
-                    typeof props.className === "string" &&
-                    props.className.includes("px-4 py-[22px]"),
-            ),
+            findElement(message, (p) => p.children === "librarySearch.noQuery"),
         ).toBeDefined();
+        expect(
+            findElement(view.tree, (props) => props.role === "listbox"),
+        ).toBeUndefined();
+        expect(
+            findElement(view.tree, (p) => p.role === "combobox")?.props[
+                "aria-expanded"
+            ],
+        ).toBe(false);
     });
 
-    it("groups results under labelled headings and marks the matching text", async () => {
-        vi.stubGlobal(
-            "fetch",
-            vi.fn(() =>
-                Promise.resolve(
-                    new Response(
-                        JSON.stringify({
-                            results: [
-                                {
-                                    body: "Alpha tag",
-                                    entityId: "tag-1",
-                                    entityType: "tag",
-                                    recordingId: null,
-                                    source: null,
-                                    speaker: null,
-                                    recordingCount: 2,
-                                    sourceCount: 2,
-                                    tagColor: "purple",
-                                    tagIcon: "heart",
-                                    title: "Alpha tag",
-                                },
-                                {
-                                    body: "Alpha recording",
-                                    entityId: "rec-1",
-                                    entityType: "recording",
-                                    recordingId: "rec-1",
-                                    source: "ticnote",
-                                    speaker: null,
-                                    title: "Alpha recording",
-                                },
-                            ],
-                        }),
-                        { headers: { "Content-Type": "application/json" } },
-                    ),
-                ),
-            ),
+    it("groups the results, shows a tag as such and marks the match", async () => {
+        vi.stubGlobal("fetch", async () =>
+            Response.json({
+                results: [
+                    {
+                        body: "Alpha tag",
+                        entityId: "tag-1",
+                        entityType: "tag",
+                        recordingId: null,
+                        source: null,
+                        speaker: null,
+                        recordingCount: 2,
+                        sourceCount: 2,
+                        tagColor: "purple",
+                        tagIcon: "heart",
+                        title: "Alpha tag",
+                    },
+                    {
+                        body: "Alpha recording",
+                        entityId: "rec-1",
+                        entityType: "recording",
+                        recordingId: "rec-1",
+                        source: "ticnote",
+                        speaker: null,
+                        title: "Alpha recording",
+                    },
+                ],
+            }),
         );
-        const view = renderLibrarySearch({
-            onApplyFilter: vi.fn(),
-            onOpenChange: vi.fn(),
-            onOpenRecording: vi.fn(),
-            onQueryChange: vi.fn(),
-            open: true,
-            query: "Alpha",
-        });
+        const { view } = renderOpenable(true, "Alpha");
         await waitForLibrarySearchRender(view, (tree) =>
             Boolean(findElement(tree, (props) => props.role === "listbox")),
         );
 
-        const listbox = findElement(
-            view.tree,
-            (props) => props.role === "listbox",
-        );
         const group = findElement(
-            listbox,
+            view.tree,
             (props) => props["aria-labelledby"] === "library-search-group-tag",
         );
         expect(
-            findElement(
-                findElement(
-                    listbox,
-                    (props) => props["data-result-type"] === "recording",
-                ),
-                (props) => props.children === "TicNote",
-            ),
-        ).toBeTruthy();
-        const legend = findElement(
-            group,
-            (props) => props.id === "library-search-group-tag",
-        );
+            findElement(group, (p) => p.id === "library-search-group-tag"),
+        ).toBeDefined();
         const option = findElement(group, (props) => props.role === "option");
-        const tag = findElement(option, (props) => Boolean(props.tag));
+        const tag = findElement(
+            option,
+            (props) => props["data-tag-color"] === "purple",
+        );
+        expect(tag?.props["data-tag-icon"]).toBe("heart");
         const highlight = findElement(
             tag,
             (props) => props.children === "Alpha",
         );
-
-        expect(group?.props["aria-labelledby"]).toBe(
-            "library-search-group-tag",
-        );
-        expect(legend?.props.id).toBe(group?.props["aria-labelledby"]);
-        expect(option).toBeDefined();
-        expect(tag?.props.tag).toMatchObject({
-            color: "purple",
-            icon: "heart",
-        });
         expect(highlight?.type).toBe("mark");
+        const recording = findElement(
+            view.tree,
+            (props) => props["data-result-type"] === "recording",
+        );
+        expect(
+            findElement(recording, (p) => p.text === "TicNote"),
+        ).toBeTruthy();
     });
 
     it("requests the selected scope and applies the active result through real handlers", async () => {
         const onApplyFilter = vi.fn();
         const onOpenChange = vi.fn();
         const onOpenRecording = vi.fn();
-        const onQueryChange = vi.fn();
         const fetchMock = vi.fn<typeof fetch>((input) => {
             const url = new URL(String(input), "https://example.test");
             const entityType =
@@ -489,7 +456,6 @@ describe("library search runtime interaction regression", () => {
             onApplyFilter,
             onOpenChange,
             onOpenRecording,
-            onQueryChange,
             open: true,
             query: "Alpha",
         });
@@ -508,7 +474,7 @@ describe("library search runtime interaction regression", () => {
             Boolean(
                 findElement(
                     tree,
-                    (props) => props.children === "Transcript title · 00:01",
+                    (props) => props.text === "Transcript title · 00:01",
                 ),
             ),
         );
@@ -535,13 +501,11 @@ describe("library search runtime interaction regression", () => {
         });
         expect(preventDefault).toHaveBeenCalledOnce();
         expect(onOpenRecording).toHaveBeenCalledWith("rec-1");
-        expect(onQueryChange).toHaveBeenCalledWith("");
         expect(onOpenChange).toHaveBeenCalledWith(false);
         expect(onApplyFilter).not.toHaveBeenCalled();
     });
 
-    it("explains a failed search, sends it again on retry, and clears the query", async () => {
-        const onQueryChange = vi.fn();
+    it("offers a retry after a failed search and clears the query", async () => {
         const fetchMock = vi
             .fn<typeof fetch>()
             .mockRejectedValueOnce(new Error("Search unavailable"))
@@ -556,7 +520,6 @@ describe("library search runtime interaction regression", () => {
             onApplyFilter: vi.fn(),
             onOpenChange: vi.fn(),
             onOpenRecording: vi.fn(),
-            onQueryChange,
             open: true,
             query: "Alpha",
         });
@@ -570,15 +533,16 @@ describe("library search runtime interaction regression", () => {
             ),
         );
 
+        const error = findElement(
+            view.tree,
+            (props) => props["data-part"] === "library-search-message",
+        );
+        expect(error?.props["data-state"]).toBe("error");
         const clear = findElement(
             view.tree,
             (props) => props["aria-label"] === "Clear search",
         );
-        const retry = findElement(
-            view.tree,
-            (props) => props.children === "Retry",
-        );
-        expect(retry?.props.type).toBe("button");
+        const retry = findElement(error, (props) => props.children === "Retry");
 
         (retry?.props.onClick as () => void)();
         expect(reactHarness.consumePendingRender()).toBe(true);
@@ -589,7 +553,11 @@ describe("library search runtime interaction regression", () => {
         expect(fetchMock.mock.calls[1][0]).toBe(fetchMock.mock.calls[0][0]);
 
         (clear?.props.onClick as () => void)();
-        expect(onQueryChange).toHaveBeenCalledWith("");
+        view.rerender();
+        expect(
+            findElement(view.tree, (props) => props.role === "combobox")?.props
+                .value,
+        ).toBe("");
     });
 
     function renderOpenable(open: boolean, query = "") {
@@ -597,12 +565,40 @@ describe("library search runtime interaction regression", () => {
             onApplyFilter: vi.fn(),
             onOpenChange: vi.fn(),
             onOpenRecording: vi.fn(),
-            onQueryChange: vi.fn(),
             open,
             query,
         };
         return { props, view: renderLibrarySearch(props) };
     }
+
+    it("keeps typing, clearing and closing to itself", async () => {
+        vi.stubGlobal("fetch", async () => Response.json({ results: [] }));
+        const { props, view } = renderOpenable(true, "zzunmatchedzz");
+        await waitForLibrarySearchRender(view, (tree) =>
+            Boolean(
+                findElement(
+                    tree,
+                    (item) => item["data-state"] === "no-results",
+                ),
+            ),
+        );
+        const clear = findElement(
+            view.tree,
+            (item) => item["aria-label"] === "Clear search",
+        );
+        (clear?.props.onClick as () => void)();
+        view.rerender();
+        expect(
+            findElement(view.tree, (item) => item.role === "combobox")?.props
+                .value,
+        ).toBe("");
+        view.type("weekly");
+        view.leave(true);
+
+        expect(props.onApplyFilter).not.toHaveBeenCalled();
+        expect(props.onOpenRecording).not.toHaveBeenCalled();
+        expect(props.onOpenChange.mock.calls).toEqual([[false]]);
+    });
 
     it("toggles with the keyboard shortcut and leaves other keys alone", () => {
         const { props, view } = renderOpenable(false);
@@ -626,16 +622,15 @@ describe("library search runtime interaction regression", () => {
         expect(props.onOpenChange).toHaveBeenLastCalledWith(false);
     });
 
-    it("returns focus to the opener on Escape, but not while composing text", () => {
+    it("returns focus to the opener on Escape, not after a press outside", () => {
         const opener = new TestElement();
         testDocument.activeElement = opener;
-        const { props } = renderOpenable(true);
+        const { props, view } = renderOpenable(true);
 
-        pressKey("Escape", { isComposing: true });
-        expect(props.onOpenChange).not.toHaveBeenCalled();
-
-        pressKey("Escape");
+        view.leave(false);
         expect(props.onOpenChange).toHaveBeenCalledWith(false);
+        expect(opener.focus).not.toHaveBeenCalled();
+        view.leave(true);
         expect(opener.focus).toHaveBeenCalledOnce();
     });
 
@@ -668,7 +663,6 @@ describe("library search runtime interaction regression", () => {
 
         expect(props.onApplyFilter).toHaveBeenCalledWith({ label, type });
         expect(props.onOpenRecording).not.toHaveBeenCalled();
-        expect(props.onQueryChange).toHaveBeenCalledWith("");
         expect(props.onOpenChange).toHaveBeenCalledWith(false);
     });
 
@@ -688,9 +682,10 @@ describe("library search runtime interaction regression", () => {
         );
         const { props, view } = renderOpenable(true, "Alpha");
         const isLoading = () =>
-            findElement(view.tree, (item) => item.role === "dialog")?.props[
-                "data-state"
-            ];
+            findElement(
+                view.tree,
+                (item) => item["data-part"] === "library-search-message",
+            )?.props["data-state"];
         // Typing must not flash "no results" before the first answer.
         expect(isLoading()).toBe("loading");
         await waitForLibrarySearchRender(view, (tree) =>
@@ -708,6 +703,7 @@ describe("library search runtime interaction regression", () => {
             view.rerender();
             return input()?.["aria-activedescendant"];
         };
+        expect(input()?.["aria-expanded"]).toBe(true);
         expect(press("ArrowDown")).toBe("library-search-result-1");
         expect(press("ArrowDown")).toBe("library-search-result-1");
         expect(press("ArrowUp")).toBe("library-search-result-0");
@@ -716,9 +712,11 @@ describe("library search runtime interaction regression", () => {
         expect(props.onOpenRecording).not.toHaveBeenCalled();
         press("Enter");
         expect(props.onOpenRecording).toHaveBeenCalledWith("rec-2");
+        // The next search starts empty.
+        expect(input()?.value).toBe("");
     });
 
-    it("keeps the indexing progress geometry and disabled search controls aligned with the SOT", async () => {
+    it("locks the search and reports progress while the index is rebuilt", async () => {
         vi.stubGlobal(
             "fetch",
             vi.fn(() =>
@@ -743,7 +741,6 @@ describe("library search runtime interaction regression", () => {
             onApplyFilter: vi.fn(),
             onOpenChange: vi.fn(),
             onOpenRecording: vi.fn(),
-            onQueryChange: vi.fn(),
             open: true,
             query: "Alpha",
         });
@@ -759,49 +756,18 @@ describe("library search runtime interaction regression", () => {
             view.tree,
             (props) => props.role === "combobox",
         );
-        const indexingState = findElement(
+        const progress = findElement(
             view.tree,
-            (props) => props["aria-live"] === "polite",
-        );
-        // The shared Progress primitive renders the progressbar role and
-        // its indicator; known job counts make it a determinate bar.
-        const progressbar = findElement(
-            indexingState,
-            (props) => typeof props.indicatorClassName === "string",
+            (props) => props.valueText === "Rebuilding search index",
         );
         const scopeItem = findElement(
             view.tree,
             (props) => props["data-scope"] === "all",
         );
-        const copy = findElement(
-            indexingState,
-            (props) =>
-                typeof props.className === "string" &&
-                props.className.includes("px-4 py-[22px]"),
-        );
 
         expect(input?.props["aria-disabled"]).toBe(true);
         expect(input?.props.readOnly).toBe(true);
         expect(scopeItem?.props.disabled).toBe(true);
-        expect(indexingState?.props["data-state"]).toBe("indexing");
-        expect(indexingState?.props.className).toContain("gap-2.5");
-        expect(indexingState?.props.className).toContain("px-4 py-3.5");
-        expect(progressbar?.props.className).toContain("min-w-0 flex-1");
-        expect(progressbar?.props.className).toContain(
-            "var(--signal-info)_16%",
-        );
-        expect(progressbar?.props["aria-valuetext"]).toBe(
-            "Rebuilding search index",
-        );
-        expect(progressbar?.props.indicatorClassName).toContain(
-            "bg-[var(--signal-info)]",
-        );
-        expect(progressbar?.props.indicatorClassName).not.toContain(
-            "animate-pulse",
-        );
-        expect(progressbar?.props.value).toBe(2);
-        expect(progressbar?.props.max).toBe(5);
-        expect(copy?.props.className).toContain("px-4 py-[22px]");
-        expect(copy?.props.className).toContain("text-muted-foreground");
+        expect(progress?.props).toMatchObject({ max: 5, value: 2 });
     });
 });

@@ -15,14 +15,8 @@ const SHELL = "src/components";
  * clean: the test fails when an entry is no longer needed.
  */
 const PENDING = [
-    "src/app/(app)/recordings/[id]/loading.tsx",
-    "src/app/(app)/route-chrome.tsx",
     "src/components/app-route-shell.tsx",
     "src/features/auth/components/login-form.tsx",
-    "src/features/dashboard/components/activity-overlay.tsx",
-    "src/features/dashboard/components/library-search.tsx",
-    "src/features/recordings/components/ai-rename-preview-card.tsx",
-    "src/features/recordings/components/recording-tag-manager.tsx",
     "src/features/recordings/components/source-report-panel.tsx",
     "src/features/recordings/components/transcription-section.tsx",
     "src/features/recordings/components/transcription-skeletons.tsx",

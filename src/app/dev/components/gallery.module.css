@@ -69,10 +69,6 @@
     color: var(--fg-tertiary);
     font-size: 12px;
 }
-.pending {
-    color: var(--fg-tertiary);
-    font-size: 13px;
-}
 .grid {
     display: grid;
     gap: 14px;
@@ -143,4 +139,14 @@
     align-items: flex-start;
     justify-content: flex-end;
     min-height: 220px;
+}
+/* Popovers and dialogs drawn in the page, at their real width. */
+.overlay {
+    align-items: center;
+    min-height: 360px;
+}
+.dialog {
+    display: grid;
+    justify-content: center;
+    padding: 12px;
 }

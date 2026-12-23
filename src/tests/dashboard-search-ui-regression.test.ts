@@ -4,15 +4,18 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { ActivityItem } from "@/components/business/activity-item";
+import { ActivityPanel } from "@/components/business/activity-panel";
+import { ActivityCenter } from "@/features/dashboard/components/activity-center";
 import {
-    ActivityCenter,
     buildActivityItems,
     countPendingActivityItems,
+    failedActivitySources,
     getActivityPanelState,
     getExpiredActivityDismissals,
     hasActivityProblem,
     WORKER_UNAVAILABLE_ACTIVITY_ID,
-} from "@/features/dashboard/components/activity-overlay";
+} from "@/features/dashboard/components/activity-items";
 import type { PublicTranscriptionJob } from "@/lib/transcription/job-state";
 
 function makeTranslator() {
@@ -22,6 +25,13 @@ function makeTranslator() {
                   .map(([name, value]) => `${name}=${value}`)
                   .join(",")}}`
             : key;
+}
+
+/** The panel itself; the popover around it only exists in a browser. */
+function renderActivity(props: Parameters<typeof ActivityCenter>[0]) {
+    return renderToStaticMarkup(
+        createElement(ActivityPanel, ActivityCenter(props).props),
+    );
 }
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,80 +49,9 @@ describe("dashboard search semantic regression", () => {
         const workstation = readSource("features/dashboard/workstation.tsx");
 
         expect(workstation).toContain("const [searchOpen, setSearchOpen]");
-        expect(workstation).toContain("const [query, setQuery]");
         expect(workstation).toContain("<LibrarySearch");
         expect(workstation).not.toMatch(
             /<ActivityOverlay[\s/>]|<TopbarOverlayPortal[\s/>]|uikit-|glass-surface|glass-control/,
-        );
-    });
-
-    it("keeps ARIA relationships for search results", () => {
-        const librarySearch = readSource(
-            "features/dashboard/components/library-search.tsx",
-        );
-
-        expect(librarySearch).toContain('role="dialog"');
-        expect(librarySearch).toContain('role="combobox"');
-        expect(librarySearch).toContain('role="listbox"');
-        expect(librarySearch).toContain('role="option"');
-        expect(librarySearch).toContain(
-            "aria-controls={LIBRARY_SEARCH_RESULTS_ID}",
-        );
-        expect(librarySearch).toContain("aria-activedescendant={");
-        expect(librarySearch).toContain("aria-selected={");
-        expect(librarySearch).toContain('aria-live="polite"');
-    });
-
-    it("keeps presentation ownership local and avoids global legacy selectors", () => {
-        const workstation = readSource("features/dashboard/workstation.tsx");
-        const librarySearch = readSource(
-            "features/dashboard/components/library-search.tsx",
-        );
-        const productGlobals = readSource("app/globals.css");
-
-        for (const source of [workstation, librarySearch]) {
-            expect(source).not.toMatch(/\b(?:data-sot|sot-)/i);
-        }
-        expect(productGlobals).not.toMatch(/\.ls-[a-z0-9-]+(?![\w-])/);
-        expect(productGlobals).not.toMatch(/\.search(?![\w-])/);
-    });
-
-    it("keeps loading copy and semantic controls on the live backend contract", () => {
-        const librarySearch = readSource(
-            "features/dashboard/components/library-search.tsx",
-        );
-        const i18n = readSource("lib/i18n.ts");
-        const librarySearchE2E = readRepoSource(
-            "e2e/library-search-backend.spec.ts",
-        );
-
-        expect(i18n).toContain('loading: "检索中"');
-        expect(librarySearch).toContain('{t("librarySearch.loading")}');
-        for (const marker of [
-            'data-control="dashboard-search"',
-            'data-panel="library-search"',
-            'data-control="library-search-input"',
-            'data-control="library-search-scope"',
-            'data-part="library-search-indexing"',
-            'data-control="library-search-result"',
-        ]) {
-            expect(librarySearch).toContain(marker);
-        }
-        expect(librarySearchE2E).toContain(
-            'test("library search uses the real /api/search route against the seeded local read model",',
-        );
-        expect(librarySearchE2E).toContain(
-            'test("library search shows the real backend indexing state while search index jobs are active",',
-        );
-        expect(librarySearchE2E).toContain(
-            'toHaveAttribute("data-control", "dashboard-search")',
-        );
-        expect(librarySearchE2E).toContain(
-            'toHaveAttribute("data-panel", "library-search")',
-        );
-        expect(librarySearchE2E).toContain("page.waitForResponse");
-        expect(librarySearchE2E).not.toMatch(
-            /data-sot|sot-|route\(|fulfill|addInitScript|mock|\.skip\(|\.only\(|mask:|tolerance/,
         );
     });
 
@@ -138,29 +77,6 @@ describe("dashboard search semantic regression", () => {
         expect(dashboardSourceFilterE2E).not.toMatch(
             /data-sot-|addStyleTag|cloneNode|SOT_FIXTURE_PROJECT_ROOT|SOT_SOURCE_ASSET_DIR|route\(|fulfill|addInitScript|mock|\.skip\(|\.only\(|mask:|tolerance/,
         );
-    });
-
-    it("preserves grouped result semantics for filters and recording navigation", () => {
-        const librarySearch = readSource(
-            "features/dashboard/components/library-search.tsx",
-        );
-
-        expect(librarySearch).toContain("groupedSearchResults");
-        expect(librarySearch).toContain("SEARCH_RESULT_TYPES.map");
-        expect(librarySearch).toContain("searchResultAction(result)");
-        expect(librarySearch).toContain(
-            'result.entityType === "tag" || result.entityType === "speaker"',
-        );
-        expect(librarySearch).toContain("onApplyFilter({");
-        expect(librarySearch).toContain("onOpenRecording(result.recordingId);");
-        expect(librarySearch).toContain('onQueryChange("");');
-        expect(librarySearch).toContain('role="listbox"');
-        expect(librarySearch).toContain('role="option"');
-        expect(librarySearch).toContain("aria-selected={");
-        expect(librarySearch).toMatch(
-            /key=\{`\$\{result\.entityType\}:\$\{result\.entityId\}`\}/,
-        );
-        expect(librarySearch).toContain("aria-disabled={");
     });
 
     it("coordinates search with the other dashboard overlays", () => {
@@ -201,6 +117,7 @@ describe("dashboard search semantic regression", () => {
     it("keeps activity items derived from sync and transcription state", () => {
         const t = makeTranslator();
         const items = buildActivityItems({
+            failedSources: [],
             isAutoSyncing: true,
             lastSyncResult: {
                 success: false,
@@ -271,6 +188,7 @@ describe("dashboard search semantic regression", () => {
     it("keeps the four Activity Center panel states", () => {
         const t = makeTranslator();
         const workerDown = buildActivityItems({
+            failedSources: [],
             isAutoSyncing: false,
             lastSyncResult: null,
             workerStatus: {
@@ -303,6 +221,7 @@ describe("dashboard search semantic regression", () => {
         // hide an outage that starts in the meantime.
         expect(
             buildActivityItems({
+                failedSources: [],
                 isAutoSyncing: false,
                 lastSyncResult: {
                     success: false,
@@ -326,6 +245,7 @@ describe("dashboard search semantic regression", () => {
         // Without any heartbeat the worker is not serving this user yet.
         expect(
             buildActivityItems({
+                failedSources: [],
                 isAutoSyncing: false,
                 lastSyncResult: null,
                 workerStatus: {
@@ -362,7 +282,8 @@ describe("dashboard search semantic regression", () => {
             t,
             language: "zh-CN" as const,
             open: true,
-            anchorRef: null,
+            anchorRef: { current: null },
+            panelRef: null,
             triggerRef: null,
             pendingCount: 0,
             hasProblem: false,
@@ -382,15 +303,12 @@ describe("dashboard search semantic regression", () => {
             },
         };
 
-        const empty = renderToStaticMarkup(
-            createElement(ActivityCenter, {
-                ...baseProps,
-                items: [],
-                panelState: "empty",
-            }),
-        );
-        expect(empty).toContain('role="dialog"');
-        expect(empty).toContain('aria-label="activityOverlay.title"');
+        const empty = renderActivity({
+            ...baseProps,
+            items: [],
+            panelState: "empty",
+        });
+        expect(empty).toContain("activityOverlay.title");
         expect(empty).toContain("activityOverlay.emptyTitle");
         expect(empty).toContain("activityOverlay.emptyBody");
         expect(empty).toContain("last update line");
@@ -407,35 +325,31 @@ describe("dashboard search semantic regression", () => {
                 },
             },
         ]) {
-            const dismissed = renderToStaticMarkup(
-                createElement(ActivityCenter, {
-                    ...baseProps,
-                    ...props,
-                    items: [],
-                    panelState: "empty",
-                }),
-            );
+            const dismissed = renderActivity({
+                ...baseProps,
+                ...props,
+                items: [],
+                panelState: "empty",
+            });
             expect(dismissed).toContain("activityOverlay.emptyTitle");
             expect(dismissed).not.toContain("activityOverlay.emptyBody");
         }
 
-        const workerDown = renderToStaticMarkup(
-            createElement(ActivityCenter, {
-                ...baseProps,
-                syncBusy: true,
-                pendingCount: 1,
-                items: [
-                    {
-                        id: WORKER_UNAVAILABLE_ACTIVITY_ID,
-                        tone: "error",
-                        title: "worker title",
-                        body: "worker body",
-                        action: "settings",
-                    },
-                ],
-                panelState: "worker-down",
-            }),
-        );
+        const workerDown = renderActivity({
+            ...baseProps,
+            syncBusy: true,
+            pendingCount: 1,
+            items: [
+                {
+                    id: WORKER_UNAVAILABLE_ACTIVITY_ID,
+                    tone: "error",
+                    title: "worker title",
+                    body: "worker body",
+                    action: "settings",
+                },
+            ],
+            panelState: "worker-down",
+        });
         // System conditions override the last-update summary.
         expect(workerDown).toContain("activityOverlay.status.workerDownLine");
         expect(workerDown).not.toContain("last update line");
@@ -445,33 +359,130 @@ describe("dashboard search semantic regression", () => {
         expect(workerDown).toMatch(/<output[^>]*data-state="error"/);
 
         // No time is shown for an item whose time is not known.
-        expect(workerDown).not.toContain("dashboard-activity-time");
-        const dated = renderToStaticMarkup(
-            createElement(ActivityCenter, {
-                ...baseProps,
-                items: [
-                    {
-                        id: "transcription-failed-rec-1",
-                        tone: "warn",
-                        title: "failed title",
-                        body: "failed body",
-                        occurredAt: new Date(Date.now() - 3 * 3_600_000),
-                    },
-                ],
-                panelState: "default",
-            }),
-        );
+        expect(workerDown).not.toContain("activity-item-time");
+        const dated = renderActivity({
+            ...baseProps,
+            items: [
+                {
+                    id: "transcription-failed-rec-1",
+                    tone: "warn",
+                    title: "failed title",
+                    body: "failed body",
+                    occurredAt: new Date(Date.now() - 3 * 3_600_000),
+                },
+            ],
+            panelState: "default",
+        });
         expect(dated).toContain("3 小时前");
 
-        const syncing = renderToStaticMarkup(
-            createElement(ActivityCenter, {
-                ...baseProps,
-                items: [],
-                panelState: "syncing",
-            }),
-        );
+        const syncing = renderActivity({
+            ...baseProps,
+            items: [],
+            panelState: "syncing",
+        });
         expect(syncing).toContain("activityOverlay.status.syncingLine");
         expect(syncing).toMatch(/<output[^>]*data-state="syncing"/);
+    });
+
+    it("names the sources that failed and falls back when they are not known", () => {
+        const items = (
+            failedSources: Parameters<
+                typeof buildActivityItems
+            >[0]["failedSources"],
+            errorCount: number,
+        ) =>
+            buildActivityItems({
+                failedSources,
+                isAutoSyncing: false,
+                lastSyncResult: null,
+                liveJobs: new Map(),
+                recordingNameById: new Map(),
+                resolvedRecordingIds: new Set(),
+                t: makeTranslator(),
+                workerStatus: {
+                    healthy: true,
+                    isRunning: false,
+                    lastFinishedAt: new Date("2026-04-18T10:00:00.000Z"),
+                    lastHeartbeatAt: new Date(),
+                    lastStartedAt: null,
+                    lastSummary: {
+                        errorCount,
+                        newRecordings: 0,
+                        removedRecordings: 0,
+                        updatedRecordings: 2,
+                    },
+                    manualTriggerRequestedAt: null,
+                },
+            }).map(({ action, id, title }) => ({ action, id, title }));
+        const plaud = {
+            name: "Plaud",
+            permissionDenied: false,
+            provider: "plaud",
+        };
+
+        expect(
+            items(
+                [
+                    plaud,
+                    {
+                        name: "TicNote",
+                        permissionDenied: true,
+                        provider: "ticnote",
+                    },
+                ],
+                2,
+            ),
+        ).toEqual([
+            {
+                action: "sync",
+                id: "source-sync-failed-plaud",
+                title: "activityOverlay.items.sourceSyncFailedTitle{source=Plaud}",
+            },
+            {
+                action: "settings",
+                id: "source-sync-failed-ticnote",
+                title: "activityOverlay.items.sourceSyncFailedTitle{source=TicNote}",
+            },
+        ]);
+        expect(items([], 1)[0]?.title).toBe(
+            "activityOverlay.items.sourceUpdatePartialTitle",
+        );
+        // An error left from an earlier sync does not spoil a clean one.
+        expect(items([plaud], 0)[0]?.title).toBe(
+            "activityOverlay.items.lastUpdateCompleteTitle",
+        );
+    });
+
+    it("does not blame a paused source for the last sync", () => {
+        type Sources = Parameters<typeof failedActivitySources>[0];
+        const source = (change: Partial<Sources[number]>) =>
+            ({
+                enabled: true,
+                lastSyncError: "failed",
+                lastSyncFinishedAt: null,
+                provider: "plaud",
+                ...change,
+            }) as Sources[number];
+        expect(
+            failedActivitySources(
+                [
+                    source({ enabled: false }),
+                    source({ lastSyncError: null, provider: "dingtalk-a1" }),
+                    source({
+                        lastSyncError: "permission-denied",
+                        provider: "ticnote",
+                    }),
+                ],
+                "zh-CN",
+            ),
+        ).toEqual([
+            {
+                finishedAt: null,
+                name: "TicNote",
+                permissionDenied: true,
+                provider: "ticnote",
+            },
+        ]);
     });
 
     it("lets a dismissed item return only when its condition recurs", () => {
@@ -528,11 +539,12 @@ describe("dashboard search semantic regression", () => {
             action: "retry-transcription" as const,
             recordingId: "rec-1",
         };
-        const tree = ActivityCenter({
+        const { items } = ActivityCenter({
             t,
             language: "zh-CN",
             open: true,
-            anchorRef: null,
+            anchorRef: { current: null },
+            panelRef: null,
             triggerRef: null,
             items: [failedItem],
             pendingCount: 1,
@@ -548,7 +560,9 @@ describe("dashboard search semantic regression", () => {
             onItemAction,
             onOpenItem,
             onDismissItem: () => {},
-        });
+        }).props;
+        const { id: _id, ...item } = items[0];
+        const tree = ActivityItem(item);
         type Node = {
             type?: unknown;
             props?: Record<string, unknown> & { children?: unknown };
@@ -598,70 +612,41 @@ describe("dashboard search semantic regression", () => {
 
     it("offers a sync failure for retry again once the last retry finished", () => {
         const renderAction = (syncActionState: "busy" | "done") =>
-            renderToStaticMarkup(
-                createElement(ActivityCenter, {
-                    t: makeTranslator(),
-                    language: "zh-CN",
-                    open: true,
-                    anchorRef: null,
-                    triggerRef: null,
-                    pendingCount: 1,
-                    hasProblem: true,
-                    syncActionState,
-                    syncBusy: syncActionState === "busy",
-                    itemActionStates: new Map(),
-                    items: [
-                        {
-                            id: "source-sync-summary",
-                            tone: "warn",
-                            title: "Partly failed",
-                            body: "body",
-                            action: "sync",
-                        },
-                    ],
-                    panelState: "default",
-                    status: { state: "error", line: "line", sub: "sub" },
-                    onToggle: () => {},
-                    onClose: () => {},
-                    onSync: () => {},
-                    onItemAction: () => {},
-                    onOpenItem: () => {},
-                    onDismissItem: () => {},
-                }),
-            ).match(
+            renderActivity({
+                t: makeTranslator(),
+                language: "zh-CN",
+                open: true,
+                anchorRef: { current: null },
+                panelRef: null,
+                triggerRef: null,
+                pendingCount: 1,
+                hasProblem: true,
+                syncActionState,
+                syncBusy: syncActionState === "busy",
+                itemActionStates: new Map(),
+                items: [
+                    {
+                        id: "source-sync-summary",
+                        tone: "warn",
+                        title: "Partly failed",
+                        body: "body",
+                        action: "sync",
+                    },
+                ],
+                panelState: "default",
+                status: { state: "error", line: "line", sub: "sub" },
+                onToggle: () => {},
+                onClose: () => {},
+                onSync: () => {},
+                onItemAction: () => {},
+                onOpenItem: () => {},
+                onDismissItem: () => {},
+            }).match(
                 /<button[^>]*data-control="dashboard-activity-action"[^>]*>/,
             )?.[0];
 
         expect(renderAction("busy")).toContain('disabled=""');
         expect(renderAction("done")).toContain('data-state="idle"');
         expect(renderAction("done")).not.toContain('disabled=""');
-    });
-
-    it("shares Escape and pointer dismissal behavior across dashboard overlays", () => {
-        const workstation = readSource("features/dashboard/workstation.tsx");
-
-        expect(workstation).toContain(
-            "if (!drawerOpen && !activityOpen) return;",
-        );
-        expect(workstation).toContain('if (event.key !== "Escape") return;');
-        expect(workstation).toContain(
-            "closeActivityOverlay({ restoreFocus: true });",
-        );
-        expect(workstation).toContain("setDrawerOpen(false);");
-        expect(workstation).toContain(
-            "!activityOverlayRef.current.contains(target)",
-        );
-        expect(workstation).toContain(
-            'document.addEventListener("keydown", handleKeyDown)',
-        );
-        expect(workstation).toContain(
-            'document.addEventListener("pointerdown", handlePointerDown)',
-        );
-        expect(workstation).toContain(
-            'document.removeEventListener("keydown", handleKeyDown)',
-        );
-        expect(workstation).toContain(
-            'document.removeEventListener("pointerdown", handlePointerDown)',
-        );
     });
 });

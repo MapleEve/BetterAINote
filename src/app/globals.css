@@ -93,11 +93,6 @@
     --bg-elevated-subtle: var(--bg-recessed);
     --card-elevated-bg: var(--bg-elevated);
     --card-elevated-border: var(--line-hairline);
-    --card-popover-bg: var(--bg-elevated);
-    --card-popover-border: var(--line-hairline);
-    --card-popover-divider: var(--line-hairline);
-    --card-popover-footer-bg: var(--bg-recessed);
-    --card-popover-note-fg: rgba(0, 0, 0, 0.5);
     --card-popover-shadow:
         0 1px 2px rgb(15 23 42 / 0.04), 0 12px 32px -8px rgb(15 23 42 / 0.18), 0
         24px 64px -12px rgb(15 23 42 / 0.22);
@@ -257,7 +252,6 @@
        future popover can opt in without rediscovering the order. */
     --z-popover-inline: 60; /* in-row anchored popovers (AI rename, vol, tag-filter) */
     --z-topbar: 200; /* the topbar bar itself */
-    --z-dropdown: 220; /* panels of the topbar, below every dialog */
     --z-drawer-scrim: 300; /* mobile drawer scrim */
     --z-drawer: 310; /* mobile drawer sidebar */
     --z-sheet-scrim: 320; /* behind the recording detail on narrow windows */
@@ -426,11 +420,6 @@
     --card-elevated-bg: rgb(31 36 42 / 0.7);
     --card-elevated-bg: color-mix(in srgb, var(--bg-elevated) 70%, transparent);
     --card-elevated-border: var(--glass-border-soft);
-    --card-popover-bg: var(--graphite-900);
-    --card-popover-border: var(--glass-border);
-    --card-popover-divider: var(--glass-border-soft);
-    --card-popover-footer-bg: rgb(255 255 255 / 0.03);
-    --card-popover-note-fg: rgba(0, 0, 0, 0.5);
     --card-popover-shadow:
         0 1px 2px rgb(0 0 0 / 0.5), 0 12px 32px -8px rgb(0 0 0 / 0.55), 0 24px
         64px -12px rgb(0 0 0 / 0.6);
@@ -825,6 +814,12 @@
     }
 }
 
+@keyframes popover-out {
+    to {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.99);
+    }
+}
 /* Dialogs. The closing ones have names of their own, because Radix waits for a
    closing animation only when its name differs from the opening one. Moved by
    `translate`, so a dialog may be centred with `transform`. */

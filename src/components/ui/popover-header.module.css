@@ -1,0 +1,55 @@
+@layer components {
+    .header {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--line-hairline);
+    }
+    .text {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    /* The cross is lighter here than on a banner. */
+    .header button svg {
+        width: 12px;
+        height: 12px;
+    }
+    .title {
+        color: var(--fg-primary);
+        font: 600 13px var(--font-sans);
+    }
+    .subtitle {
+        color: var(--fg-tertiary);
+        font: 500 11px var(--font-mono);
+    }
+    .compact {
+        padding: 8px 12px;
+    }
+    .compact .title {
+        overflow: hidden;
+        font-size: 12.5px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .quiet {
+        align-items: flex-start;
+        padding-bottom: 8px;
+    }
+    .quiet .title {
+        color: var(--fg-secondary);
+        font-size: 11px;
+        letter-spacing: 0.02em;
+    }
+    .quiet .subtitle {
+        font-family: var(--font-sans);
+    }
+    :global([data-theme="dark"]) .header {
+        border-bottom-color: var(--glass-border-soft);
+    }
+}

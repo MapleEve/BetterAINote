@@ -40,18 +40,25 @@ export type FilterChipProps = Omit<
     "asChild"
 > & {
     count?: number;
+    /** `pill` is the rounded search scope. */
+    variant?: "tab" | "pill";
 };
 
 export function FilterChip({
     children,
     className,
     count,
+    variant = "tab",
     ...props
 }: FilterChipProps) {
     return (
         <ToggleGroupPrimitive.Item
             data-slot="filter-chip"
-            className={cn(styles.chip, className)}
+            className={cn(
+                styles.chip,
+                variant === "pill" && styles.pill,
+                className,
+            )}
             {...props}
         >
             {children}

@@ -103,8 +103,8 @@ export type RetranscriptionBannerState =
 
 /**
  * Banner of a transcription run. "Again" and "the current result" are only
- * said when there is an earlier transcript. A finished run always has one, so
- * its wording fits a first run too.
+ * said when there is an earlier transcript. After a finished run the caller
+ * has to say whether one was replaced, because by then there always is one.
  */
 export function getRetranscriptionBannerCopy(
     t: Translator,
@@ -124,8 +124,20 @@ export function getRetranscriptionBannerCopy(
     switch (state) {
         case "completed":
             return {
-                title: t(key("completedTitle")),
-                description: t(key("completedDescription")),
+                title: t(
+                    key(
+                        hasTranscript
+                            ? "completedTitle"
+                            : "firstCompletedTitle",
+                    ),
+                ),
+                description: t(
+                    key(
+                        hasTranscript
+                            ? "completedDescription"
+                            : "firstCompletedDescription",
+                    ),
+                ),
             };
         case "failed":
             return {

@@ -1,6 +1,5 @@
 @layer components {
     .tag {
-        --tag-c: var(--graphite-500);
         display: inline-flex;
         align-items: center;
         gap: 5px;
@@ -16,7 +15,7 @@
         font: 600 11.5px var(--font-sans);
         outline: none;
     }
-    .tag svg {
+    .tag > svg {
         width: 11px;
         height: 11px;
         flex: none;
@@ -27,23 +26,14 @@
         text-overflow: ellipsis;
         white-space: nowrap;
     }
-    .blue {
-        --tag-c: var(--tag-blue);
-    }
-    .purple {
-        --tag-c: var(--tag-violet);
-    }
-    .red {
-        --tag-c: var(--tag-rose);
-    }
-    .orange {
-        --tag-c: var(--tag-amber);
-    }
-    .green {
-        --tag-c: var(--tag-green);
-    }
-    .slate {
-        --tag-c: var(--tag-slate);
+    /* A tag on a recording that can be taken off again. */
+    .pill {
+        padding: 0 4px 0 8px;
+        border-color: var(--line-hairline);
+        border-radius: 999px;
+        background: var(--bg-recessed);
+        color: var(--fg-primary);
+        font-size: 11px;
     }
     .control {
         height: 24px;

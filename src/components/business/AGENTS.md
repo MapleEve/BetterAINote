@@ -4,6 +4,11 @@
 业务组件：由 `src/components/ui` 的基础组件组成，只收数据和回调，不请求接口，不依赖 feature。
 
 ## 真实文件
+- `activity-item.tsx`
+- `activity-panel.tsx`
+- `activity-popover.tsx`
+- `ai-rename-panel.tsx`
+- `ai-rename-popover.tsx`
 - `copy-button.tsx`
 - `detail-header.tsx`
 - `favorite-nav-item.tsx`
@@ -20,6 +25,10 @@
 - `recording-list-skeleton.tsx`
 - `rename-editor.tsx`
 - `retranscribe-banner.tsx`
+- `search-highlight.tsx`
+- `search-panel.tsx`
+- `search-popover.tsx`
+- `search-result-row.tsx`
 - `settings-actions.tsx`
 - `settings-frame.tsx`
 - `settings-pane.tsx`
@@ -41,6 +50,14 @@
 - `speaker-row.tsx`
 - `sync-pill.tsx`
 - `system-banner.tsx`
+- `tag-choice.tsx`
+- `tag-delete-view.tsx`
+- `tag-edit-view.tsx`
+- `tag-look-picker.tsx`
+- `tag-manage-view.tsx`
+- `tag-manager-frame.tsx`
+- `tag-manager-popover.tsx`
+- `tag-name-field.tsx`
 - `tag-selector.tsx`
 - `timeline-filter.tsx`
 - `topbar.tsx`

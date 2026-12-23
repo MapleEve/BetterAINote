@@ -39,14 +39,7 @@ import {
     DropdownMenuShortcut,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-    Empty,
-    EmptyContent,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-} from "@/components/ui/empty";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
     Field,
     FieldContent,
@@ -61,10 +54,11 @@ import {
 } from "@/components/ui/segmented-tabs";
 import { SystemBanner } from "@/features/dashboard/components/system-banner";
 import {
+    type AiRenameState,
     aiRenameApplyStep,
     aiRenameFailureFromResponse,
 } from "@/features/recordings/ai-rename-flow";
-import { AiRenamePreviewCard as AiRenamePreview } from "@/features/recordings/components/ai-rename-preview-card";
+import { AiRenamePreview } from "@/features/recordings/components/ai-rename-preview";
 import { RecordingPlayer } from "@/features/recordings/components/recording-player";
 import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
 import {
@@ -85,6 +79,7 @@ import {
     getSourceTabLabel,
 } from "@/lib/data-sources/presentation";
 import { formatDateTime } from "@/lib/format-date";
+import { isComposingKey } from "@/lib/ime";
 import {
     navigateBrowserRoute,
     useBrowserRouteController,
@@ -129,8 +124,6 @@ const RECORDING_DETAIL_HEADER_TITLE_CLASS_NAME =
 const RECORDING_DETAIL_HEADER_TITLE_INPUT_CLASS_NAME = "h-8 min-w-0 flex-1";
 const RECORDING_DETAIL_HEADER_LOCAL_BADGE_CLASS_NAME = "ml-1 shrink-0";
 const RECORDING_DETAIL_HEADER_STATUS_BADGE_CLASS_NAME = "ml-1 shrink-0";
-const RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME =
-    "[--card-popover-bg:color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] [--card-popover-footer-bg:rgb(255_255_255_/_0.03)] [--card-popover-shadow:0_18px_44px_rgb(0_0_0_/_0.4)]";
 const RECORDING_WORKSTATION_SHELL_CLASS_NAME =
     "grid h-[calc(100svh-var(--window-inset))] min-h-[720px] grid-cols-[264px_1fr] transition-[grid-template-columns] duration-300 ease-out max-[860px]:h-auto max-[860px]:min-h-[100svh] max-[860px]:grid-cols-[minmax(0,1fr)] max-[860px]:overflow-x-clip";
 const RECORDING_WORKSTATION_MAIN_CLASS_NAME =
@@ -176,7 +169,6 @@ const RECORDING_SOURCE_RECORD_BODY_CLASS_NAME =
 const RECORDING_SOURCE_RECORD_TABS_CLASS_NAME = "flex min-w-0";
 const RECORDING_SOURCE_RECORD_HINT_CLASS_NAME = "m-0";
 const RECORDING_SOURCE_RECORD_PANE_CLASS_NAME = "min-h-0";
-const RECORDING_SOURCE_RECORD_EMPTY_CLASS_NAME = "min-h-[280px] flex-1";
 const recordingWorkstationTopbarClassNames = {
     topbar: "relative z-[var(--z-topbar)] flex h-14 flex-none flex-row items-center gap-3.5 border-b border-border bg-background/80 px-5 py-3 shadow-none supports-[backdrop-filter]:bg-background/60 max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border",
     crumbs: "flex items-center gap-2 text-sm font-medium text-muted-foreground",
@@ -846,20 +838,25 @@ export function RecordingWorkstation({
         }
     }, [autoRenameDisabledReason, canAutoRenameRecording, recording.id, t]);
 
-    const handleAutoRenamePreviewCancel = useCallback(() => {
-        autoRenameRequestIdRef.current += 1;
-        setIsAutoRenaming(false);
-        setIsApplyingAutoRename(false);
-        setAutoRenamePreview(null);
-        setAutoRenameError(null);
-        setAutoRenameUnavailableOpen(false);
-        setAutoRenameServerUnavailable(null);
-        setAutoRenameStep("preview");
+    const handleAutoRenamePreviewClose = useCallback(
+        (restoreFocus: boolean) => {
+            autoRenameRequestIdRef.current += 1;
+            setIsAutoRenaming(false);
+            setIsApplyingAutoRename(false);
+            setAutoRenamePreview(null);
+            setAutoRenameError(null);
+            setAutoRenameUnavailableOpen(false);
+            setAutoRenameServerUnavailable(null);
+            setAutoRenameStep("preview");
 
-        requestAnimationFrame(() => {
-            autoRenameTriggerRef.current?.focus({ preventScroll: true });
-        });
-    }, []);
+            // After a press outside, the focus belongs where the user pressed.
+            if (!restoreFocus) return;
+            requestAnimationFrame(() => {
+                autoRenameTriggerRef.current?.focus({ preventScroll: true });
+            });
+        },
+        [],
+    );
 
     const handleAutoRenamePreviewApply = useCallback(async () => {
         const nextFilename = autoRenamePreview?.trim();
@@ -1004,10 +1001,9 @@ export function RecordingWorkstation({
         const confirmed = await confirm({
             title: t("transcription.retranscribeConfirmTitle"),
             description: t("transcription.retranscribeConfirmDescription"),
-            surface: "recording-retranscribe",
             details: [
-                t("transcription.retranscribeConfirmDetailTranscript"),
                 t("transcription.retranscribeConfirmDetailSpeakers"),
+                t("transcription.retranscribeConfirmDetailTitle"),
                 t("transcription.retranscribeConfirmDetailSource"),
             ],
             confirmLabel: t("transcription.retranscribeConfirmLabel"),
@@ -1111,7 +1107,6 @@ export function RecordingWorkstation({
         recording.sourceProvider,
         language,
     );
-    const autoRenameSubtitle = t("recordingDetail.ai.previewOnly");
     const autoRenameServiceUnavailable =
         autoRenameServerUnavailable === "service" ||
         (autoRenameServerUnavailable === null &&
@@ -1121,91 +1116,35 @@ export function RecordingWorkstation({
         : autoRenameServerUnavailable === "transcript"
           ? t("recordingDetail.ai.needsTranscript")
           : autoRenameDisabledReason;
-    const autoRenameUnavailableHint = autoRenameServiceUnavailable
-        ? t("recordingDetail.ai.serviceHint")
-        : null;
-    const autoRenamePanel =
-        isAutoRenaming && !autoRenamePreview ? (
-            <AiRenamePreview
-                applyLabel={t("transcription.aiRenameApply")}
-                bodyLabel={t("transcription.aiRenameSuggestedTitle")}
-                cancelLabel={t("common.cancel")}
-                className={RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME}
-                closeLabel={t("transcription.aiRenameClosePreview")}
-                isApplying={false}
-                isRegenerating={isAutoRenaming}
-                message={t("recordingDetail.ai.generating")}
-                onApply={handleAutoRenamePreviewApply}
-                onCancel={handleAutoRenamePreviewCancel}
-                onRegenerate={handleAutoRename}
-                regenerateLabel={t("recordingDetail.ai.generatingShort")}
-                state="loading"
-                subtitle={autoRenameSubtitle}
-                title={t("transcription.aiRenamePreview")}
-            />
-        ) : autoRenameError ? (
-            <AiRenamePreview
-                applyLabel={t("transcription.aiRenameApply")}
-                bodyLabel={t("transcription.aiRenameSuggestedTitle")}
-                cancelLabel={t("common.cancel")}
-                className={RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME}
-                closeLabel={t("transcription.aiRenameClosePreview")}
-                isApplying={false}
-                isRegenerating={isAutoRenaming}
-                message={autoRenameError}
-                onApply={handleAutoRenamePreviewApply}
-                onCancel={handleAutoRenamePreviewCancel}
-                onRegenerate={handleAutoRename}
-                regenerateLabel={t("common.retry")}
-                state="error"
-                subtitle={autoRenameSubtitle}
-                title={t("transcription.aiRenamePreview")}
-            />
-        ) : autoRenamePreview ? (
-            <AiRenamePreview
-                applyLabel={t("transcription.aiRenameApply")}
-                bodyLabel={t("transcription.aiRenameSuggestedTitle")}
-                cancelLabel={t("common.cancel")}
-                className={RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME}
-                closeLabel={t("transcription.aiRenameClosePreview")}
-                filename={autoRenamePreview}
-                isApplying={isApplyingAutoRename}
-                isRegenerating={isAutoRenaming}
-                message={
-                    autoRenameStep === "review"
-                        ? t("recordingDetail.ai.reviewHint")
-                        : t("recordingDetail.ai.previewHint")
-                }
-                onApply={handleAutoRenamePreviewApply}
-                onCancel={handleAutoRenamePreviewCancel}
-                onRegenerate={handleAutoRename}
-                originalFilename={filename}
-                regenerateLabel={t("transcription.aiRenameRegenerate")}
-                state={autoRenameStep}
-                subtitle={autoRenameSubtitle}
-                title={t("transcription.aiRenamePreview")}
-            />
-        ) : autoRenameServerUnavailable ||
-          (autoRenameUnavailableOpen && autoRenameDisabledReason) ? (
-            <AiRenamePreview
-                bodyLabel={t("transcription.aiRenameSuggestedTitle")}
-                className={RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME}
-                closeLabel={t("transcription.aiRenameClosePreview")}
-                hint={autoRenameUnavailableHint}
-                isApplying={false}
-                isRegenerating={false}
-                message={autoRenameUnavailableMessage}
-                onCancel={handleAutoRenamePreviewCancel}
-                onApply={handleAutoRenamePreviewApply}
-                onRegenerate={handleAutoRename}
-                applyLabel={t("transcription.aiRenameApply")}
-                cancelLabel={t("common.cancel")}
-                regenerateLabel={t("transcription.aiRenameRegenerate")}
-                state="unavailable"
-                subtitle={autoRenameSubtitle}
-                title={t("transcription.aiRenamePreview")}
-            />
-        ) : null;
+    const autoRenameState: AiRenameState | null =
+        isAutoRenaming && !autoRenamePreview
+            ? "loading"
+            : autoRenameError
+              ? "error"
+              : autoRenamePreview
+                ? autoRenameStep
+                : autoRenameServerUnavailable ||
+                    (autoRenameUnavailableOpen && autoRenameDisabledReason)
+                  ? "unavailable"
+                  : null;
+    const autoRenameOpen = autoRenameState !== null;
+    const autoRenamePanel = (
+        <AiRenamePreview
+            applying={isApplyingAutoRename}
+            failure={
+                autoRenameState === "unavailable"
+                    ? autoRenameUnavailableMessage
+                    : autoRenameError
+            }
+            onApply={() => void handleAutoRenamePreviewApply()}
+            onClose={handleAutoRenamePreviewClose}
+            onRegenerate={() => void handleAutoRename()}
+            open={autoRenameOpen}
+            originalTitle={filename}
+            state={autoRenameState ?? "loading"}
+            suggestion={autoRenamePreview ?? ""}
+        />
+    );
 
     const recordingDetailHeaderState = isSavingRename
         ? "saving"
@@ -1465,6 +1404,7 @@ export function RecordingWorkstation({
                                         event.currentTarget.select()
                                     }
                                     onKeyDown={(event) => {
+                                        if (isComposingKey(event)) return;
                                         if (event.key === "Enter") {
                                             handleRenameSave();
                                         }
@@ -1543,7 +1483,7 @@ export function RecordingWorkstation({
                                         }
                                         aria-haspopup="dialog"
                                         variant="glass"
-                                        aria-expanded={Boolean(autoRenamePanel)}
+                                        aria-expanded={autoRenameOpen}
                                         aria-busy={isAutoRenaming}
                                         title={
                                             autoRenameDisabledReason ??
@@ -1557,7 +1497,7 @@ export function RecordingWorkstation({
                                         data-state={
                                             autoRenameDisabledReason
                                                 ? "unavailable"
-                                                : autoRenamePanel
+                                                : autoRenameOpen
                                                   ? "open"
                                                   : "idle"
                                         }
@@ -1811,6 +1751,7 @@ export function RecordingWorkstation({
                                     }
                                     tagManagerPanel={
                                         <RecordingTagManager
+                                            open={tagManagerOpen}
                                             recording={taggedRecording}
                                             availableTags={tagCatalog}
                                             loadError={
@@ -2140,37 +2081,23 @@ export function RecordingWorkstation({
                                             />
                                         </div>
                                     ) : (
-                                        <Empty
-                                            className={
-                                                RECORDING_SOURCE_RECORD_EMPTY_CLASS_NAME
-                                            }
+                                        <EmptyState
                                             data-panel="recording-source-record-empty"
-                                        >
-                                            <EmptyHeader>
-                                                <EmptyMedia
-                                                    aria-hidden="true"
-                                                    data-part="recording-source-record-empty-icon"
-                                                    variant="icon"
-                                                >
-                                                    <FileText />
-                                                </EmptyMedia>
-                                                <EmptyTitle data-part="recording-source-record-empty-title">
-                                                    {t(
-                                                        "transcription.noTranscriptAvailable",
-                                                    )}
-                                                </EmptyTitle>
-                                                <EmptyDescription data-part="recording-source-record-empty-description">
+                                            description={
+                                                <>
                                                     {t(
                                                         "recording.localWorkflowDescription",
+                                                    )}{" "}
+                                                    {t(
+                                                        "recording.transcriptTabsHint",
                                                     )}
-                                                </EmptyDescription>
-                                            </EmptyHeader>
-                                            <EmptyContent data-part="recording-source-record-empty-content">
-                                                {t(
-                                                    "recording.transcriptTabsHint",
-                                                )}
-                                            </EmptyContent>
-                                        </Empty>
+                                                </>
+                                            }
+                                            icon={<FileText />}
+                                            title={t(
+                                                "transcription.noTranscriptAvailable",
+                                            )}
+                                        />
                                     )}
                                 </div>
                             </section>

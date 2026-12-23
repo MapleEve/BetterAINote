@@ -59,7 +59,7 @@ export function DetailActions({
                     <SparkleGlyph />
                     {t("recordingDetail.shell.aiRename")}
                 </Button>
-                {aiRename.open ? aiRename.panel : null}
+                {aiRename.panel}
             </div>
             <MoreActionsMenu
                 deleteLocal={deleteLocal}

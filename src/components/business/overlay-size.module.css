@@ -1,0 +1,19 @@
+/* Preferred size of each popover; all of them shrink with the window. */
+@layer components {
+    .search {
+        width: 460px;
+        max-height: min(540px, var(--radix-popover-content-available-height));
+    }
+    .activity {
+        width: 380px;
+        max-height: min(520px, var(--radix-popover-content-available-height));
+    }
+    .tags {
+        width: 320px;
+        max-height: min(460px, var(--radix-popover-content-available-height));
+    }
+    .title {
+        width: 360px;
+        max-height: var(--radix-popover-content-available-height);
+    }
+}

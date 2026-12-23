@@ -90,9 +90,12 @@ describe("recording player", () => {
         expect(html).not.toContain("Later");
     });
 
-    it("renders the tag manager only while it is open", () => {
+    it("says whether the tag manager is open and leaves showing it to the popover", () => {
         const tagManagerPanel = createElement("p", null, "tag manager");
-        expect(render({}, { tagManagerPanel })).not.toContain("tag manager");
+        // It stays in place while closed, so that closing can fade out.
+        expect(render({}, { tagManagerPanel })).toMatch(
+            /<button(?=[^>]*data-control="recording-tag-manager")(?=[^>]*aria-expanded="false")[^>]*>/,
+        );
 
         const open = render({}, { isTagManagerOpen: true, tagManagerPanel });
         expect(open).toContain("tag manager");

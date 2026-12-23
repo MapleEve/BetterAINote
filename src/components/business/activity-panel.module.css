@@ -1,0 +1,59 @@
+@layer components {
+    .panel {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        max-height: inherit;
+    }
+    .statusText {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+    .sub {
+        color: var(--fg-tertiary);
+        font: 500 11px var(--font-mono);
+    }
+    .status {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--line-hairline);
+        background: var(--bg-recessed);
+    }
+    .dot {
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--signal-success);
+    }
+    .status[data-state="syncing"] .dot {
+        background: var(--signal-info);
+        animation: global(bpulse) 1.4s ease-in-out infinite;
+    }
+    .status[data-state="error"] .dot {
+        background: var(--signal-danger);
+    }
+    .line {
+        color: var(--fg-primary);
+        font: 600 12px var(--font-sans);
+    }
+    .list {
+        flex: 1;
+        min-height: 0;
+        max-height: 340px;
+        overflow-y: auto;
+        margin: 0;
+        padding: 4px;
+        list-style: none;
+    }
+    :global([data-theme="dark"]) .status {
+        border-bottom-color: var(--glass-border-soft);
+        background: rgb(255 255 255 / 0.03);
+    }
+}

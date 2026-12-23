@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
     hasSourceSyncFailed,
@@ -60,6 +62,22 @@ describe("sources that failed to update", () => {
     it("marks only the source the worker named", () => {
         expect(hasSourceSyncFailed(failed, [fine, failed], true)).toBe(true);
         expect(hasSourceSyncFailed(fine, [fine, failed], true)).toBe(false);
+    });
+
+    it("leaves working sources alone when the only failed one is paused", async () => {
+        const paused = { ...failed, enabled: false };
+        const working = { ...fine, enabled: true };
+        expect(hasSourceSyncFailed(working, [working, paused], true)).toBe(
+            false,
+        );
+        // The page has to pass the paused ones along.
+        const page = await readFile(
+            path.join(process.cwd(), "src/features/dashboard/workstation.tsx"),
+            "utf8",
+        );
+        expect(page.replace(/\/\/.*|\s+/g, "")).toContain(
+            "hasSourceSyncFailed(dataSource,dataSources,hasSyncError",
+        );
     });
 
     it("keeps the named source marked after a later run went through", () => {

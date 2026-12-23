@@ -40,7 +40,7 @@ export function Sidebar({
             <nav aria-label={navLabel} className={styles.nav}>
                 {children}
             </nav>
-            <div className={styles.footer}>{footer}</div>
+            {footer ? <div className={styles.footer}>{footer}</div> : null}
         </aside>
     );
 }

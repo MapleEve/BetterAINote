@@ -66,6 +66,20 @@ async function installRenderedControlCapture() {
             },
         };
     });
+    vi.doMock("@/components/business/tag-choice", async (importOriginal) => {
+        const actual =
+            await importOriginal<
+                typeof import("@/components/business/tag-choice")
+            >();
+
+        return {
+            ...actual,
+            TagChoice: (props: ComponentProps<typeof actual.TagChoice>) => {
+                capturedButtons.push(props as unknown as CapturedButtonProps);
+                return React.createElement(actual.TagChoice, props);
+            },
+        };
+    });
     vi.doMock("@/components/ui/segmented-tabs", async (importOriginal) => {
         const actual =
             await importOriginal<
@@ -114,7 +128,8 @@ async function loadRenderedRuntime() {
         { renderToStaticMarkup },
         { LanguageProvider },
         { ConfirmDialogProvider },
-        { AiRenamePreviewCard },
+        { AiRenamePreview },
+        { AiRenamePanel },
         { RecordingPlayer },
         { TranscriptionPanel },
         { RecordingWorkstation },
@@ -126,12 +141,13 @@ async function loadRenderedRuntime() {
         { default: RecordingLoading },
         { default: RecordingNotFound },
         { default: RecordingError },
-        { RecordingTagManager },
+        { RecordingTagManager, RecordingTagManagerPanel },
     ] = await Promise.all([
         import("react-dom/server"),
         import("@/components/language-provider"),
         import("@/components/ui/confirm-dialog"),
-        import("@/features/recordings/components/ai-rename-preview-card"),
+        import("@/features/recordings/components/ai-rename-preview"),
+        import("@/components/business/ai-rename-panel"),
         import("@/features/recordings/components/recording-player"),
         import("@/features/dashboard/components/transcription-panel"),
         import("@/features/recordings/workstation"),
@@ -147,7 +163,8 @@ async function loadRenderedRuntime() {
     ]);
 
     return {
-        AiRenamePreviewCard,
+        AiRenamePanel,
+        AiRenamePreview,
         ConfirmDialogProvider,
         CopyButton,
         LanguageProvider,
@@ -158,6 +175,7 @@ async function loadRenderedRuntime() {
         RecordingNotFound,
         RecordingPlayer,
         RecordingTagManager,
+        RecordingTagManagerPanel,
         RecordingWorkstation,
         RenameEditor,
         SourceReportPanel,
@@ -1104,6 +1122,7 @@ describe("recording detail copy and title action UI regressions", () => {
             dashboardWorkstation,
             readSource("features/dashboard/components/detail-actions.tsx"),
             readSource("features/dashboard/components/source-report-view.tsx"),
+            readSource("features/recordings/components/ai-rename-preview.tsx"),
         ].join("\n");
 
         for (const key of [
@@ -1825,9 +1844,7 @@ describe("recording detail copy and title action UI regressions", () => {
         expect(onClose).toHaveBeenCalledOnce();
 
         const toggleButton = capturedButtons.find(
-            (button) =>
-                button["data-control"] === "recording-tag-toggle" &&
-                button["data-tag-id"] === "tag-review",
+            (button) => button["data-tag-id"] === "tag-review",
         );
         expect(toggleButton?.onClick).toBeTypeOf("function");
         (toggleButton?.onClick as (() => void) | undefined)?.();
@@ -1852,10 +1869,11 @@ describe("recording detail copy and title action UI regressions", () => {
 
     it("localizes tag management and AI rename review without translating user content", () => {
         const {
-            AiRenamePreviewCard,
+            AiRenamePanel,
+            AiRenamePreview,
             LanguageProvider,
             React,
-            RecordingTagManager,
+            RecordingTagManagerPanel,
             renderToStaticMarkup,
         } = renderedRuntime;
         const tag: RecordingTag = {
@@ -1869,7 +1887,7 @@ describe("recording detail copy and title action UI regressions", () => {
                 React.createElement(
                     LanguageProvider,
                     { children: undefined, language },
-                    React.createElement(RecordingTagManager, {
+                    React.createElement(RecordingTagManagerPanel, {
                         availableTags: [tag],
                         onAvailableTagsChange: vi.fn(),
                         onClose: vi.fn(),
@@ -1878,26 +1896,31 @@ describe("recording detail copy and title action UI regressions", () => {
                             id: "recording-tag-i18n",
                             tags: [tag],
                         } as unknown as Parameters<
-                            typeof RecordingTagManager
+                            typeof RecordingTagManagerPanel
                         >[0]["recording"],
                     }),
                 ),
             );
+        /** The popover needs a page to open in; its content does not. */
+        const AiReview = () => {
+            const popover = AiRenamePreview({
+                applying: false,
+                onApply: vi.fn(),
+                onClose: vi.fn(),
+                onRegenerate: vi.fn(),
+                open: true,
+                originalTitle: "Original user title",
+                state: "review",
+                suggestion: "Generated user title",
+            });
+            return React.createElement(AiRenamePanel, popover.props);
+        };
         const renderAiReview = (language: UiLanguage) =>
             renderToStaticMarkup(
                 React.createElement(
                     LanguageProvider,
                     { children: undefined, language },
-                    React.createElement(AiRenamePreviewCard, {
-                        applyLabel: translate(language, "common.confirm"),
-                        cancelLabel: translate(language, "common.cancel"),
-                        filename: "Generated user title",
-                        isApplying: false,
-                        isRegenerating: false,
-                        originalFilename: "Original user title",
-                        state: "review",
-                        title: "AI rename",
-                    }),
+                    React.createElement(AiReview),
                 ),
             );
 
@@ -1933,7 +1956,7 @@ describe("recording detail copy and title action UI regressions", () => {
             "features/recordings/components/recording-tag-manager.tsx",
         );
         const aiRenameSource = readSource(
-            "features/recordings/components/ai-rename-preview-card.tsx",
+            "features/recordings/components/ai-rename-preview.tsx",
         );
         expect(tagManagerSource).not.toMatch(/[\p{Script=Han}]/u);
         expect(aiRenameSource).not.toMatch(/[\p{Script=Han}]/u);

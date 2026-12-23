@@ -1,8 +1,11 @@
+import { X } from "lucide-react";
 import type * as React from "react";
 
 import { PlusGlyph } from "@/components/icons/glyphs";
+import { IconButton } from "@/components/ui/icon-button";
 import type { RecordingTag } from "@/lib/recording-tags";
 import { cn } from "@/lib/utils";
+import tagColors from "./tag-color.module.css";
 import styles from "./user-tag.module.css";
 import { UserTagIcon } from "./user-tag-icon";
 
@@ -23,11 +26,45 @@ export function UserTag({
             data-slot="user-tag"
             data-tag-color={tag.color}
             data-tag-icon={tag.icon}
-            className={cn(styles.tag, styles[tag.color], className)}
+            className={cn(styles.tag, tagColors[tag.color], className)}
             {...props}
         >
             <UserTagIcon icon={tag.icon} />
             <span className={styles.label}>{children ?? tag.name}</span>
+        </span>
+    );
+}
+
+/** A tag that is on the recording, with a button to take it off. */
+export function RemovableUserTag({
+    disabled,
+    onRemove,
+    removeLabel,
+    tag,
+}: {
+    disabled?: boolean;
+    onRemove: () => void;
+    removeLabel: string;
+    tag: UserTagData;
+}) {
+    return (
+        <span
+            data-slot="user-tag"
+            data-tag-color={tag.color}
+            data-tag-icon={tag.icon}
+            data-part="recording-tag-selected-chip"
+            className={cn(styles.tag, tagColors[tag.color], styles.pill)}
+        >
+            <UserTagIcon icon={tag.icon} />
+            <span className={styles.label}>{tag.name}</span>
+            <IconButton
+                aria-label={removeLabel}
+                disabled={disabled}
+                onClick={onRemove}
+                size="inline"
+            >
+                <X aria-hidden="true" />
+            </IconButton>
         </span>
     );
 }
@@ -46,7 +83,7 @@ export function UserTagButton({
             type="button"
             className={cn(
                 styles.tag,
-                styles[tag.color],
+                tagColors[tag.color],
                 styles.control,
                 className,
             )}

@@ -41,6 +41,15 @@ export function aiRenameApplyStep(
     return null;
 }
 
+/** What the AI rename button does; a title that is being saved cannot be left. */
+export function aiRenameButtonStep(panel: {
+    applying: boolean;
+    open: boolean;
+}): "ignore" | "close" | "generate" {
+    if (panel.applying) return "ignore";
+    return panel.open ? "close" : "generate";
+}
+
 /** One opening of the panel for one recording; regenerating starts another. */
 export type AiRenameSession = {
     recordingId: string | null;

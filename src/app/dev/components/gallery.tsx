@@ -9,6 +9,7 @@ import { DetailSections } from "./sections/detail";
 import { FeedbackSections } from "./sections/feedback";
 import { LibrarySections } from "./sections/library";
 import { NavigationSections } from "./sections/navigation";
+import { OverlaySections } from "./sections/overlays";
 import { PrimitiveSections } from "./sections/primitives";
 import { SettingsSections } from "./sections/settings";
 import { WindowSections } from "./sections/window";
@@ -42,7 +43,13 @@ const CONTENTS: { items: [id: string, title: string][]; label: string }[] = [
     },
     {
         items: [
+            ["search", "SearchPopover"],
+            ["activity", "ActivityItem"],
+            ["tagmgr", "TagManagerPopover"],
             ["more", "MoreActionsMenu"],
+            ["airn", "AIRenamePopover"],
+            ["confirm", "ConfirmDialog"],
+            ["toast", "Toast"],
             ["sysbanner", "SystemBanner"],
         ],
         label: "浮层与提示",
@@ -81,16 +88,6 @@ const CONTENTS: { items: [id: string, title: string][]; label: string }[] = [
         ],
         label: "组合零件",
     },
-];
-
-const PENDING = [
-    "SearchPopover",
-    "ActivityItem",
-    "TagManagerPopover",
-    "AIRenamePopover",
-    "ConfirmDialog",
-    "Toast",
-    "Drawer",
 ];
 
 export function ComponentGallery() {
@@ -147,18 +144,12 @@ export function ComponentGallery() {
                 <PrimitiveSections />
                 <NavigationSections />
                 <LibrarySections />
+                <OverlaySections />
                 <FeedbackSections />
                 <DetailSections />
                 <SettingsSections />
                 <WindowSections />
                 <ComposedSections />
-                <section className={styles.section}>
-                    <header className={styles.sectionHead}>
-                        <h2>尚未还原</h2>
-                        <span>下一个 PR</span>
-                    </header>
-                    <p className={styles.pending}>{PENDING.join("、")}</p>
-                </section>
             </main>
         </div>
     );

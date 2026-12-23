@@ -13,7 +13,8 @@ export type ButtonVariant =
     | "danger"
     | "ghost-danger"
     | "link";
-export type ButtonSize = "md" | "sm";
+/** `field` lines up with a compact input next to it. */
+export type ButtonSize = "md" | "sm" | "field";
 export type ButtonStatus = "idle" | "loading" | "success" | "error";
 
 export type ButtonProps = React.ComponentProps<"button"> & {
@@ -22,6 +23,8 @@ export type ButtonProps = React.ComponentProps<"button"> & {
     block?: boolean;
     /** Monospace label for short numeric values such as playback speed. */
     mono?: boolean;
+    /** `sm` keeps the icon behind a short label, as in a popover footer. */
+    iconSize?: "md" | "sm";
     size?: ButtonSize;
     status?: ButtonStatus;
     variant?: ButtonVariant;
@@ -32,6 +35,7 @@ export function Button({
     block = false,
     children,
     className,
+    iconSize = "md",
     mono = false,
     size = "md",
     status = "idle",
@@ -49,8 +53,9 @@ export function Button({
             className={cn(
                 styles.button,
                 styles[variant],
-                size === "sm" && styles.sm,
+                size !== "md" && styles[size],
                 block && styles.block,
+                iconSize === "sm" && styles.smallIcon,
                 mono && styles.mono,
                 status === "success" && styles.success,
                 status === "error" && styles.error,

@@ -2923,9 +2923,7 @@ test("dashboard shows and dismisses completed retranscription state", async ({
             "completed",
         );
         await expect(completedBanner).toContainText("转写完成");
-        await expect(completedBanner).toContainText(
-            "逐字稿、说话人映射与摘要已刷新",
-        );
+        await expect(completedBanner).toContainText("逐字稿已生成。");
         await expect(retranscribeButton(page)).toHaveAttribute(
             "data-retx-state",
             "completed",

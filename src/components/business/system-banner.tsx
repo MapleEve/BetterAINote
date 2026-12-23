@@ -1,6 +1,7 @@
 import type * as React from "react";
 
 import { Banner } from "@/components/ui/banner";
+import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import styles from "./system-banner.module.css";
 
@@ -35,7 +36,6 @@ export function SystemBanner({
     tone,
     ...props
 }: SystemBannerProps) {
-    const unknown = progress != null && progress.value === undefined;
     return (
         <Banner
             actions={actions}
@@ -55,32 +55,7 @@ export function SystemBanner({
             {...props}
         >
             {progress ? (
-                <div
-                    aria-label={progress.label}
-                    aria-valuemax={100}
-                    aria-valuemin={0}
-                    aria-valuenow={progress.value}
-                    aria-valuetext={
-                        unknown
-                            ? progress.label
-                            : `${Math.round(progress.value ?? 0)}%`
-                    }
-                    className={cn(
-                        styles.track,
-                        unknown && styles.indeterminate,
-                    )}
-                    data-state={unknown ? "indeterminate" : "determinate"}
-                    role="progressbar"
-                >
-                    <span
-                        className={styles.bar}
-                        style={
-                            unknown
-                                ? undefined
-                                : { width: `${progress.value}%` }
-                        }
-                    />
-                </div>
+                <Progress label={progress.label} value={progress.value} />
             ) : null}
         </Banner>
     );

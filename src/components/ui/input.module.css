@@ -23,6 +23,11 @@
         border-radius: 8px;
         font: 600 16px / 1.35 var(--font-display);
     }
+    .compact {
+        height: 28px;
+        border-radius: 6px;
+        font: 500 12px var(--font-sans);
+    }
     .masked {
         letter-spacing: 0.15em;
     }

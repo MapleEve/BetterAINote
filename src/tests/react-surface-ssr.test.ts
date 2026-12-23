@@ -19,7 +19,6 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Workstation } from "@/features/dashboard/workstation";
 import { DataSourceFieldControl } from "@/features/data-sources/data-source-field-control";
-import { AiRenamePreviewCard } from "@/features/recordings/components/ai-rename-preview-card";
 import { SourceReportPanel } from "@/features/recordings/components/source-report-panel";
 import { TranscriptionSection } from "@/features/recordings/components/transcription-section";
 import { TranscriptOutputSkeleton } from "@/features/recordings/components/transcription-skeletons";
@@ -131,7 +130,7 @@ function extractClassTokens(html: string) {
 }
 
 describe("React surface SSR coverage", () => {
-    it("renders App Router fallback chrome through shadcn surfaces", () => {
+    it("renders the App Router fallbacks inside the app frame", () => {
         const html = render(
             React.createElement(
                 "section",
@@ -153,18 +152,10 @@ describe("React surface SSR coverage", () => {
         expect(html).toContain("加载失败");
         expect(html).toMatch(/<button[^>]*type="button"[^>]*>重试<\/button>/);
         expect(html).toMatch(/<a[^>]*href="\/dashboard"[^>]*>返回工作台<\/a>/);
-        expect(html).toContain('data-slot="card"');
+        expect(html).toContain('data-slot="panel"');
         expect(html).toContain('data-slot="skeleton"');
-        expect(html).toContain('data-slot="empty"');
+        expect(html).toContain('data-panel="recording-route-empty"');
         expect(html).toContain('data-slot="button"');
-        for (const semanticToken of [
-            "bg-background",
-            "bg-card",
-            "border-border",
-            "text-muted-foreground",
-        ]) {
-            expect(html).toContain(semanticToken);
-        }
         expect(html).not.toContain("routeChromeStyles");
         expect(html).not.toContain("bg-[var(--bg-elevated)]");
         expect(html).not.toContain("border-[var(--line-hairline)]");
@@ -375,126 +366,6 @@ describe("React surface SSR coverage", () => {
         );
         expect(html).toMatch(
             /<section[^>]*aria-label="Speaker Labels"[^>]*aria-busy="true"[^>]*data-panel="speaker-review"[^>]*data-state="loading"[^>]*>/,
-        );
-    });
-
-    it("renders the AI rename loading state with busy controls", () => {
-        const html = render(
-            React.createElement(AiRenamePreviewCard, {
-                title: "AI title preview",
-                subtitle: "Generating a title",
-                message: "Generating a title from the recording",
-                state: "loading",
-                isApplying: false,
-                isRegenerating: true,
-                applyLabel: "Apply title",
-                cancelLabel: "Cancel",
-                closeLabel: "Close",
-                regenerateLabel: "Retry",
-                onApply: vi.fn(),
-                onCancel: vi.fn(),
-                onRegenerate: vi.fn(),
-            }),
-            "en",
-        );
-
-        expect(html).toMatch(
-            /<div(?=[^>]*data-control="ai-rename-preview")(?=[^>]*data-state="loading")[^>]*>/,
-        );
-        expect(html).toContain("Generating a title from the recording");
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Retry")(?=[^>]*disabled="")(?=[^>]*aria-busy="true")[^>]*>[\s\S]*?Retry<\/button>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Apply title")(?=[^>]*disabled="")(?=[^>]*aria-disabled="true")[^>]*>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Cancel")[^>]*>[\s\S]*?Cancel[\s\S]*?<\/button>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Close")(?=[^>]*title="Close")[^>]*>/,
-        );
-    });
-
-    it("renders the AI rename error state and actionable retry controls", () => {
-        const html = render(
-            React.createElement(AiRenamePreviewCard, {
-                title: "AI title preview",
-                subtitle: "Title generation",
-                message: "Unable to generate a title",
-                hint: "Try again or close this preview.",
-                state: "error",
-                isApplying: false,
-                isRegenerating: false,
-                applyLabel: "Apply title",
-                cancelLabel: "Cancel",
-                closeLabel: "Close",
-                regenerateLabel: "Retry",
-                onApply: vi.fn(),
-                onCancel: vi.fn(),
-                onRegenerate: vi.fn(),
-            }),
-            "en",
-        );
-
-        expect(html).toMatch(
-            /<div(?=[^>]*data-control="ai-rename-preview")(?=[^>]*data-state="error")[^>]*>/,
-        );
-        expect(html).toContain("Unable to generate a title");
-        expect(html).toContain("Try again or close this preview.");
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Retry")(?=[^>]*aria-disabled="false")[^>]*>[\s\S]*?Retry<\/button>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Apply title")(?=[^>]*disabled="")(?=[^>]*aria-disabled="true")[^>]*>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Cancel")[^>]*>[\s\S]*?Cancel[\s\S]*?<\/button>/,
-        );
-    });
-
-    it("renders AI rename review suggestions with enabled apply and cancel controls", () => {
-        const html = render(
-            React.createElement(AiRenamePreviewCard, {
-                title: "AI title preview",
-                subtitle: "Review the suggested title",
-                state: "review",
-                originalFilename: "weekly-sync.m4a",
-                filename: "2026-07-30 Weekly Sync.m4a",
-                message: "Review the suggested title before applying it.",
-                isApplying: false,
-                isRegenerating: false,
-                applyLabel: "Apply title",
-                cancelLabel: "Cancel",
-                closeLabel: "Close",
-                regenerateLabel: "Retry",
-                onApply: vi.fn(),
-                onCancel: vi.fn(),
-                onRegenerate: vi.fn(),
-            }),
-            "en",
-        );
-
-        expect(html).toMatch(
-            /<div(?=[^>]*data-control="ai-rename-preview")(?=[^>]*data-state="review")[^>]*>/,
-        );
-        expect(html).toContain("Review and confirm");
-        expect(html).toContain("Original title");
-        expect(html).toContain("weekly-sync.m4a");
-        expect(html).toContain("New title");
-        expect(html).toContain("2026-07-30 Weekly Sync.m4a");
-        expect(html).not.toMatch(/[\p{Script=Han}]/u);
-        expect(html).toContain(
-            "Review the suggested title before applying it.",
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Retry")(?=[^>]*aria-disabled="false")[^>]*>[\s\S]*?Retry<\/button>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Apply title")(?=[^>]*aria-disabled="false")[^>]*>[\s\S]*?Apply title<\/button>/,
-        );
-        expect(html).toMatch(
-            /<button(?=[^>]*aria-label="Cancel")[^>]*>[\s\S]*?Cancel[\s\S]*?<\/button>/,
         );
     });
 

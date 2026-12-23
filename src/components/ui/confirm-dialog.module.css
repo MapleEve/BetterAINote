@@ -1,0 +1,23 @@
+@layer components {
+    .details {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 4px 0 8px;
+        padding-left: 18px;
+        font-size: 12.5px;
+    }
+    .details li {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+    }
+    .details li::before {
+        color: var(--fg-tertiary);
+        font-weight: 700;
+        content: "·";
+    }
+    .failure {
+        margin-bottom: 8px;
+    }
+}
