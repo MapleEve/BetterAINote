@@ -9,11 +9,11 @@ export type EmptyStateProps = Omit<
 > & {
     actions?: React.ReactNode;
     description?: React.ReactNode;
-    icon: React.ReactNode;
+    icon?: React.ReactNode;
     title: React.ReactNode;
-    tone?: "neutral" | "danger";
-    /** `plain` sits in a pane, `inset` is a dashed well, `panel` replaces a whole panel. */
-    variant?: "plain" | "inset" | "panel";
+    tone?: "neutral" | "danger" | "success";
+    /** `plain` sits in a pane, `inset` is a dashed well, `panel` replaces a whole panel, `popover` fills a small overlay. */
+    variant?: "plain" | "inset" | "panel" | "popover";
 };
 
 export function EmptyState({
@@ -34,14 +34,16 @@ export function EmptyState({
             className={cn(
                 styles.state,
                 variant !== "plain" && styles[variant],
-                tone === "danger" && styles.danger,
+                tone !== "neutral" && styles[tone],
                 className,
             )}
             {...props}
         >
-            <span aria-hidden="true" className={styles.icon}>
-                {icon}
-            </span>
+            {icon ? (
+                <span aria-hidden="true" className={styles.icon}>
+                    {icon}
+                </span>
+            ) : null}
             <div className={styles.title}>{title}</div>
             {description ? (
                 <div className={styles.description}>{description}</div>

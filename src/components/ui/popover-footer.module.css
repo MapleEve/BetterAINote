@@ -1,0 +1,23 @@
+@layer components {
+    .footer {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 14px;
+        border-top: 1px solid var(--line-hairline);
+        background: var(--bg-recessed);
+    }
+    .footer button svg {
+        width: 11px;
+        height: 11px;
+        stroke-width: 2;
+    }
+    .spacer {
+        flex: 1;
+    }
+    :global([data-theme="dark"]) .footer {
+        border-top-color: var(--glass-border-soft);
+        background: rgb(255 255 255 / 0.03);
+    }
+}

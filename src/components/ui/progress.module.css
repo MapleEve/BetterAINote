@@ -1,0 +1,42 @@
+@layer components {
+    .track {
+        position: relative;
+        width: 100%;
+        min-width: 120px;
+        height: 6px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--fg-tertiary) 14%, transparent);
+    }
+    .bar {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: inherit;
+        background: var(--signal-info);
+        transition: width var(--duration-base) var(--ease-out);
+    }
+    .indeterminate {
+        background: color-mix(in srgb, var(--signal-info) 12%, transparent);
+    }
+    .indeterminate .bar {
+        width: 32%;
+        background: linear-gradient(
+            90deg,
+            transparent,
+            var(--signal-info) 50%,
+            transparent
+        );
+        animation: global(sbn-sweep) 1.4s linear infinite;
+    }
+    .sm {
+        min-width: 80px;
+        height: 4px;
+        background: color-mix(in srgb, var(--fg-tertiary) 18%, transparent);
+    }
+    .sm.indeterminate {
+        background: color-mix(in srgb, var(--signal-info) 14%, transparent);
+    }
+    .sm.indeterminate .bar {
+        width: 36%;
+    }
+}

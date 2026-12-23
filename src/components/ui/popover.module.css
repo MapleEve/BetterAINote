@@ -1,6 +1,5 @@
 @layer components {
-    .content {
-        z-index: var(--z-dropdown);
+    .surface {
         width: 288px;
         max-width: calc(100vw - 32px);
         padding: 14px;
@@ -10,7 +9,6 @@
         box-shadow: var(--card-popover-shadow);
         color: var(--fg-primary);
         outline: none;
-        transform-origin: var(--radix-popover-content-transform-origin);
     }
     .sm {
         padding: 8px 10px;
@@ -19,11 +17,32 @@
         padding: 0;
         overflow: hidden;
     }
-    .content[data-state="open"] {
-        animation: popover-in 180ms var(--ease-out);
+    .content {
+        z-index: var(--z-dropdown);
+        transform-origin: var(--radix-popover-content-transform-origin);
     }
-    :global([data-theme="dark"]) .content {
+    .content[data-state="open"] {
+        animation: global(popover-in) 180ms var(--ease-out);
+    }
+    .content[data-state="closed"] {
+        pointer-events: none;
+        animation: global(popover-out) 180ms var(--ease-out) forwards;
+    }
+    .card {
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-md);
+    }
+    :global([data-theme="dark"]) .surface {
         border-color: var(--glass-border);
         background: var(--graphite-900);
+    }
+    :global([data-theme="dark"]) .card {
+        background: var(--bg-elevated);
+        box-shadow: 0 18px 44px rgb(0 0 0 / 0.4);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .content[data-state] {
+            animation-duration: 1ms;
+        }
     }
 }

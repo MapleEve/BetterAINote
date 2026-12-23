@@ -129,8 +129,6 @@ const RECORDING_DETAIL_HEADER_TITLE_CLASS_NAME =
 const RECORDING_DETAIL_HEADER_TITLE_INPUT_CLASS_NAME = "h-8 min-w-0 flex-1";
 const RECORDING_DETAIL_HEADER_LOCAL_BADGE_CLASS_NAME = "ml-1 shrink-0";
 const RECORDING_DETAIL_HEADER_STATUS_BADGE_CLASS_NAME = "ml-1 shrink-0";
-const RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME =
-    "[--card-popover-bg:color-mix(in_srgb,var(--bg-elevated)_92%,transparent)] [--card-popover-footer-bg:rgb(255_255_255_/_0.03)] [--card-popover-shadow:0_18px_44px_rgb(0_0_0_/_0.4)]";
 const RECORDING_WORKSTATION_SHELL_CLASS_NAME =
     "grid h-[calc(100svh-var(--window-inset))] min-h-[720px] grid-cols-[264px_1fr] transition-[grid-template-columns] duration-300 ease-out max-[860px]:h-auto max-[860px]:min-h-[100svh] max-[860px]:grid-cols-[minmax(0,1fr)] max-[860px]:overflow-x-clip";
 const RECORDING_WORKSTATION_MAIN_CLASS_NAME =
@@ -1004,7 +1002,6 @@ export function RecordingWorkstation({
         const confirmed = await confirm({
             title: t("transcription.retranscribeConfirmTitle"),
             description: t("transcription.retranscribeConfirmDescription"),
-            surface: "recording-retranscribe",
             details: [
                 t("transcription.retranscribeConfirmDetailTranscript"),
                 t("transcription.retranscribeConfirmDetailSpeakers"),
@@ -1130,7 +1127,6 @@ export function RecordingWorkstation({
                 applyLabel={t("transcription.aiRenameApply")}
                 bodyLabel={t("transcription.aiRenameSuggestedTitle")}
                 cancelLabel={t("common.cancel")}
-                className={RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME}
                 closeLabel={t("transcription.aiRenameClosePreview")}
                 isApplying={false}
                 isRegenerating={isAutoRenaming}
@@ -1148,7 +1144,6 @@ export function RecordingWorkstation({
                 applyLabel={t("transcription.aiRenameApply")}
                 bodyLabel={t("transcription.aiRenameSuggestedTitle")}
                 cancelLabel={t("common.cancel")}
-                className={RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME}
                 closeLabel={t("transcription.aiRenameClosePreview")}
                 isApplying={false}
                 isRegenerating={isAutoRenaming}
@@ -1166,7 +1161,6 @@ export function RecordingWorkstation({
                 applyLabel={t("transcription.aiRenameApply")}
                 bodyLabel={t("transcription.aiRenameSuggestedTitle")}
                 cancelLabel={t("common.cancel")}
-                className={RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME}
                 closeLabel={t("transcription.aiRenameClosePreview")}
                 filename={autoRenamePreview}
                 isApplying={isApplyingAutoRename}
@@ -1189,7 +1183,6 @@ export function RecordingWorkstation({
           (autoRenameUnavailableOpen && autoRenameDisabledReason) ? (
             <AiRenamePreview
                 bodyLabel={t("transcription.aiRenameSuggestedTitle")}
-                className={RECORDING_DETAIL_AI_RENAME_PANEL_CLASS_NAME}
                 closeLabel={t("transcription.aiRenameClosePreview")}
                 hint={autoRenameUnavailableHint}
                 isApplying={false}
@@ -1811,6 +1804,7 @@ export function RecordingWorkstation({
                                     }
                                     tagManagerPanel={
                                         <RecordingTagManager
+                                            open={tagManagerOpen}
                                             recording={taggedRecording}
                                             availableTags={tagCatalog}
                                             loadError={

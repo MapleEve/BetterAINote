@@ -470,7 +470,7 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
             '[data-control="dashboard-activity-sync"]',
         );
         await expect(immediateUpdateButton).toBeVisible();
-        await expect(immediateUpdateButton).toHaveText("更新");
+        await expect(immediateUpdateButton).toHaveText("立即更新");
         const immediateUpdateResponse = waitForManualSyncPost(page);
         await immediateUpdateButton.click();
         expect((await immediateUpdateResponse).status()).toBe(400);

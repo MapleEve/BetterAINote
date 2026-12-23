@@ -1,0 +1,98 @@
+@layer components {
+    .item {
+        display: grid;
+        grid-template-columns: 26px minmax(0, 1fr) auto;
+        align-items: start;
+        gap: 10px;
+        padding: 10px;
+        border-radius: 8px;
+        outline: none;
+    }
+    .item + .item {
+        border-top: 1px solid var(--line-hairline);
+        border-radius: 0;
+    }
+    .item[data-clickable="true"] {
+        cursor: pointer;
+    }
+    .item[data-clickable="true"]:is(:hover, [data-pin="hover"]) {
+        background: var(--bg-recessed);
+    }
+    .item:is(:focus-visible, [data-pin="focus"]) {
+        border-radius: 8px;
+        box-shadow: inset 0 0 0 2px
+            color-mix(in srgb, var(--accent) 50%, transparent);
+    }
+    .icon {
+        --tint: 14%;
+        --edge: 30%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border: 1px solid
+            color-mix(in srgb, var(--tone) var(--edge), transparent);
+        border-radius: 7px;
+        background: color-mix(in srgb, var(--tone) var(--tint), transparent);
+        color: var(--tone);
+    }
+    .icon svg {
+        width: 12px;
+        height: 12px;
+        stroke-width: 2;
+    }
+    .success {
+        --tone: var(--signal-success);
+    }
+    .error {
+        --tone: var(--signal-danger);
+    }
+    .info {
+        --tone: var(--signal-info);
+    }
+    .warn {
+        --tone: var(--signal-warning);
+    }
+    .warn .icon {
+        --tint: 18%;
+        --edge: 32%;
+        color: var(--signal-warning-strong);
+    }
+    .loading .icon {
+        border-color: var(--line-hairline);
+        background: var(--bg-recessed);
+        color: var(--fg-tertiary);
+    }
+    .text {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .title {
+        color: var(--fg-primary);
+        font: 600 12.5px / 1.35 var(--font-sans);
+    }
+    .body {
+        margin-top: 2px;
+        color: var(--fg-secondary);
+        font: 500 12px / 1.5 var(--font-sans);
+    }
+    .time {
+        margin-top: 4px;
+        color: var(--fg-tertiary);
+        font: 500 11px / 1.4 var(--font-mono);
+        letter-spacing: 0.02em;
+    }
+    .actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 6px;
+    }
+    :global([data-theme="dark"]) .item + .item {
+        border-top-color: var(--glass-border-soft);
+    }
+}

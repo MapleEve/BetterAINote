@@ -55,6 +55,18 @@
         width: 48px;
         height: 48px;
     }
+    .popover {
+        padding: 28px 18px;
+    }
+    .popover .icon {
+        width: 40px;
+        height: 40px;
+    }
+    .popover .icon svg {
+        width: 18px;
+        height: 18px;
+        stroke-width: 2.4;
+    }
     .title {
         color: var(--fg-primary);
         font: 600 13px / 1.35 var(--font-sans);
@@ -85,6 +97,11 @@
         border-color: color-mix(in srgb, var(--signal-danger) 28%, transparent);
         background: color-mix(in srgb, var(--signal-danger) 14%, transparent);
         color: var(--signal-danger);
+    }
+    .success .icon {
+        border-color: transparent;
+        background: color-mix(in srgb, var(--signal-success) 14%, transparent);
+        color: var(--signal-success);
     }
     :global([data-theme="dark"]) .panel {
         border-color: var(--glass-border-soft);

@@ -14,8 +14,9 @@ export type BannerProps = Omit<
     icon?: React.ReactNode;
     title: React.ReactNode;
     tone?: BannerTone;
-    /** `card` floats in a pane, `strip` spans a panel, `compact` is a single line. */
-    variant?: "card" | "strip" | "compact";
+    /** `card` floats in a pane, `strip` spans a panel, `compact` is a single line,
+     * `inline` reports a failure inside a popover or dialog, `confirm` explains what will be lost. */
+    variant?: "card" | "strip" | "compact" | "inline" | "confirm";
 };
 
 export function Banner({

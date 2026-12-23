@@ -36,6 +36,24 @@
         box-shadow: var(--shadow-xs);
         color: var(--fg-primary);
     }
+    .pill {
+        padding: 0 10px;
+        border-radius: 999px;
+        color: var(--fg-tertiary);
+        font: 500 11.5px / 1 var(--font-sans);
+    }
+    .pill:is(:hover, [data-pin="hover"]) {
+        background: var(--bg-elevated);
+    }
+    .pill[aria-checked="true"] {
+        border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+        background: var(--accent-soft);
+        box-shadow: none;
+        color: var(--accent);
+    }
+    .pill:disabled {
+        opacity: 0.45;
+    }
     .chip:is(:focus-visible, [data-pin="focus"]) {
         box-shadow: var(--shadow-focus);
     }

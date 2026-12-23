@@ -8,6 +8,7 @@ import { DetailSections } from "./sections/detail";
 import { FeedbackSections } from "./sections/feedback";
 import { LibrarySections } from "./sections/library";
 import { NavigationSections } from "./sections/navigation";
+import { OverlaySections } from "./sections/overlays";
 import { PrimitiveSections } from "./sections/primitives";
 import { WindowSections } from "./sections/window";
 
@@ -40,7 +41,13 @@ const CONTENTS: { items: [id: string, title: string][]; label: string }[] = [
     },
     {
         items: [
+            ["search", "SearchPopover"],
+            ["activity", "ActivityItem"],
+            ["tagmgr", "TagManagerPopover"],
             ["more", "MoreActionsMenu"],
+            ["airn", "AIRenamePopover"],
+            ["confirm", "ConfirmDialog"],
+            ["toast", "Toast"],
             ["sysbanner", "SystemBanner"],
         ],
         label: "浮层与提示",
@@ -60,18 +67,7 @@ const CONTENTS: { items: [id: string, title: string][]; label: string }[] = [
     { items: [["window", "WindowTitlebar / Topbar"]], label: "窗口" },
 ];
 
-const PENDING = [
-    "SearchPopover",
-    "ActivityItem",
-    "TagManagerPopover",
-    "AIRenamePopover",
-    "ConfirmDialog",
-    "Toast",
-    "Drawer",
-    "SettingsRailItem",
-    "ProviderCard",
-    "ProviderDetail",
-];
+const PENDING = ["SettingsRailItem", "ProviderCard", "ProviderDetail"];
 
 export function ComponentGallery() {
     const { resolvedTheme, setTheme } = useTheme();
@@ -127,6 +123,7 @@ export function ComponentGallery() {
                 <PrimitiveSections />
                 <NavigationSections />
                 <LibrarySections />
+                <OverlaySections />
                 <FeedbackSections />
                 <DetailSections />
                 <WindowSections />

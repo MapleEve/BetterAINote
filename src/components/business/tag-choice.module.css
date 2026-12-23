@@ -1,0 +1,97 @@
+@layer components {
+    .selected,
+    .choice {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        max-width: 100%;
+        border: 1px solid var(--line-hairline);
+        border-radius: 999px;
+        background: var(--bg-recessed);
+        white-space: nowrap;
+    }
+    .selected > svg,
+    .choice > svg {
+        width: 11px;
+        height: 11px;
+        flex: none;
+        stroke-width: 2;
+    }
+    .name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .selected {
+        height: 22px;
+        padding: 0 4px 0 8px;
+        box-shadow: var(--shadow-xs);
+        color: var(--fg-primary);
+        font: 600 11px var(--font-sans);
+    }
+    .choice {
+        height: 24px;
+        padding: 0 10px;
+        color: var(--fg-secondary);
+        font: 600 11.5px var(--font-sans);
+        cursor: pointer;
+        outline: none;
+    }
+    .choice:is(:hover, [data-pin="hover"]) {
+        background: var(--bg-elevated);
+        color: var(--fg-primary);
+    }
+    .choice[aria-pressed="true"] {
+        border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+        background: var(--accent-soft);
+        color: var(--accent);
+    }
+    .choice:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow: var(--shadow-focus);
+    }
+    .choice:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+    .choice[aria-busy="true"] {
+        opacity: 1;
+    }
+    .check {
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        width: 14px;
+        height: 14px;
+        margin-left: 2px;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--accent) 70%, transparent);
+        color: var(--accent-on);
+    }
+    .check svg {
+        width: 9px;
+        height: 9px;
+        stroke-width: 3;
+    }
+    .blue {
+        --tag-c: var(--tag-blue);
+    }
+    .purple {
+        --tag-c: var(--tag-violet);
+    }
+    .red {
+        --tag-c: var(--tag-rose);
+    }
+    .orange {
+        --tag-c: var(--tag-amber);
+    }
+    .green {
+        --tag-c: var(--tag-green);
+    }
+    .slate {
+        --tag-c: var(--tag-slate);
+    }
+    :global([data-theme="dark"]) .selected {
+        border-color: color-mix(in srgb, var(--tag-c) 36%, transparent);
+        background: color-mix(in srgb, var(--tag-c) 18%, transparent);
+        color: color-mix(in srgb, var(--tag-c) 30%, var(--fg-primary));
+    }
+}

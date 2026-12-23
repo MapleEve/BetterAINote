@@ -140,7 +140,7 @@ export function RecordingPlayer({
                             onClick={onToggleTagManager}
                         />
                     ) : null}
-                    {isTagManagerOpen ? tagManagerPanel : null}
+                    {tagManagerPanel}
                 </>
             }
         >

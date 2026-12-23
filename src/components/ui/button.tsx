@@ -12,7 +12,8 @@ export type ButtonVariant =
     | "ghost"
     | "danger"
     | "link";
-export type ButtonSize = "md" | "sm";
+/** `field` lines up with a compact input next to it. */
+export type ButtonSize = "md" | "sm" | "field";
 export type ButtonStatus = "idle" | "loading" | "success" | "error";
 
 export type ButtonProps = React.ComponentProps<"button"> & {
@@ -48,7 +49,7 @@ export function Button({
             className={cn(
                 styles.button,
                 styles[variant],
-                size === "sm" && styles.sm,
+                size !== "md" && styles[size],
                 block && styles.block,
                 mono && styles.mono,
                 status === "success" && styles.success,

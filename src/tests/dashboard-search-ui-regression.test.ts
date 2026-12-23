@@ -12,7 +12,7 @@ import {
     getExpiredActivityDismissals,
     hasActivityProblem,
     WORKER_UNAVAILABLE_ACTIVITY_ID,
-} from "@/features/dashboard/components/activity-overlay";
+} from "@/features/dashboard/components/activity-items";
 import type { PublicTranscriptionJob } from "@/lib/transcription/job-state";
 
 function makeTranslator() {

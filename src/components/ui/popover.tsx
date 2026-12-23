@@ -36,15 +36,33 @@ function PopoverClose({
     return <PopoverPrimitive.Close data-slot="popover-close" {...props} />;
 }
 
+type PopoverSurfaceOptions = {
+    padding?: "md" | "sm" | "none";
+    /** `card` is the softer, rounder sheet used for the title preview. */
+    surface?: "menu" | "card";
+};
+
+function surfaceClassName(
+    { padding = "md", surface = "menu" }: PopoverSurfaceOptions,
+    className?: string,
+) {
+    return cn(
+        styles.surface,
+        padding !== "md" && styles[padding],
+        surface === "card" && styles.card,
+        className,
+    );
+}
+
 function PopoverContent({
     className,
     align = "center",
-    padding = "md",
+    padding,
     sideOffset = 4,
+    surface,
     ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content> & {
-    padding?: "md" | "sm" | "none";
-}) {
+}: React.ComponentProps<typeof PopoverPrimitive.Content> &
+    PopoverSurfaceOptions) {
     return (
         <PopoverPortal>
             <PopoverPrimitive.Content
@@ -52,13 +70,28 @@ function PopoverContent({
                 align={align}
                 sideOffset={sideOffset}
                 className={cn(
+                    surfaceClassName({ padding, surface }, className),
                     styles.content,
-                    padding !== "md" && styles[padding],
-                    className,
                 )}
                 {...props}
             />
         </PopoverPortal>
+    );
+}
+
+/** The same sheet in the normal flow, without any floating behaviour. */
+function PopoverSurface({
+    className,
+    padding,
+    surface,
+    ...props
+}: React.ComponentProps<"div"> & PopoverSurfaceOptions) {
+    return (
+        <div
+            data-slot="popover-surface"
+            className={surfaceClassName({ padding, surface }, className)}
+            {...props}
+        />
     );
 }
 
@@ -82,5 +115,6 @@ export {
     PopoverClose,
     PopoverContent,
     PopoverPortal,
+    PopoverSurface,
     PopoverTrigger,
 };

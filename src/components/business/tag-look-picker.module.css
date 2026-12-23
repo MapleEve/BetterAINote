@@ -1,0 +1,37 @@
+@layer components {
+    .rows {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .rows .label {
+        flex: none;
+        color: var(--fg-tertiary);
+        font: 600 10.5px var(--font-sans);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+    /* Rows of tiles start next to their label. */
+    .rows + .rows {
+        align-items: baseline;
+    }
+    .cards {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 10px 12px;
+        border: 1px solid var(--line-hairline);
+        border-radius: var(--radius-md);
+        background: var(--bg-recessed);
+    }
+    .cards .label {
+        color: var(--fg-tertiary);
+        font: 600 11px / 1 var(--font-mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+    .grid {
+        display: grid;
+        grid-template-columns: repeat(6, 28px);
+    }
+}

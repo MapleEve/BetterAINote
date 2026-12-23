@@ -386,7 +386,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 queued: "已加入更新",
                 done: "已完成",
                 retry: "重试",
-                update: "更新",
+                update: "立即更新",
             },
             items: {
                 sourceUpdatingTitle: "正在更新来源",
@@ -1420,7 +1420,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 queued: "Update queued",
                 done: "Done",
                 retry: "Retry",
-                update: "Update",
+                update: "Update now",
             },
             items: {
                 sourceUpdatingTitle: "Updating sources",

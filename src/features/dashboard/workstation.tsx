@@ -30,14 +30,13 @@ import {
 import { RefreshGlyph, TagGlyph } from "@/components/icons/glyphs";
 import { useLanguage } from "@/components/language-provider";
 import type { BadgeTone } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Panel, PanelHeader, PanelScroll } from "@/components/ui/panel";
+import { ActivityCenter } from "@/features/dashboard/components/activity-center";
 import {
     type ActivityActionState,
-    ActivityCenter,
     type ActivityItem,
     buildActivityItems,
     countPendingActivityItems,
@@ -45,7 +44,7 @@ import {
     getExpiredActivityDismissals,
     hasActivityProblem,
     isActivityWorkerDown,
-} from "@/features/dashboard/components/activity-overlay";
+} from "@/features/dashboard/components/activity-items";
 import { DetailActions } from "@/features/dashboard/components/detail-actions";
 import {
     LibrarySearch,
@@ -1169,6 +1168,7 @@ export function Workstation({
     const renameTriggerRef = useRef<HTMLButtonElement | null>(null);
     const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
     const activityOverlayRef = useRef<HTMLDivElement | null>(null);
+    const activityPanelRef = useRef<HTMLDivElement | null>(null);
     const tagFilterRef = useRef<HTMLDivElement | null>(null);
     const detailPanelRef = useRef<HTMLElement | null>(null);
     const detailBackRef = useRef<HTMLButtonElement | null>(null);
@@ -1284,6 +1284,7 @@ export function Workstation({
                 !activeHTMLElement ||
                 activeElement === document.body ||
                 activeElement === document.documentElement ||
+                activityPanelRef.current?.contains(activeElement) ||
                 activeElement === activityTriggerRef.current ||
                 activeElement === settingsTriggerRef.current;
 
@@ -3510,6 +3511,7 @@ export function Workstation({
             if (
                 activeElement === document.body ||
                 activeElement === document.documentElement ||
+                activityPanelRef.current?.contains(activeElement) ||
                 activeElement === activityTriggerRef.current ||
                 activeElement === settingsTriggerRef.current
             ) {
@@ -3575,7 +3577,8 @@ export function Workstation({
             if (
                 activityOpen &&
                 activityOverlayRef.current &&
-                !activityOverlayRef.current.contains(target)
+                !activityOverlayRef.current.contains(target) &&
+                !activityPanelRef.current?.contains(target)
             ) {
                 closeActivityOverlay();
             }
@@ -4358,9 +4361,15 @@ export function Workstation({
         selectRecording(nextRecording.id);
     }
 
+    function cancelAiRename() {
+        aiRequestIdRef.current += 1;
+        setAiOpen(false);
+        setAiApplying(false);
+    }
+
     const aiRenamePanel = selectedRecording ? (
         <AiRenamePreview
-            className="right-px"
+            open={aiOpen}
             applyLabel={t("transcription.aiRenameApply")}
             bodyLabel={t("transcription.aiRenameSuggestedTitle")}
             cancelLabel={t("common.cancel")}
@@ -4384,11 +4393,7 @@ export function Workstation({
                         : aiError
             }
             onApply={applyAiRename}
-            onCancel={() => {
-                aiRequestIdRef.current += 1;
-                setAiOpen(false);
-                setAiApplying(false);
-            }}
+            onCancel={cancelAiRename}
             onRegenerate={previewAutoRename}
             originalFilename={selectedRecording.filename}
             regenerateLabel={
@@ -4542,6 +4547,7 @@ export function Workstation({
                         setActivityOpen((open) => !open);
                     }}
                     open={activityOpen}
+                    panelRef={activityPanelRef}
                     panelState={getActivityPanelState(
                         visibleActivityItems,
                         syncButtonState,
@@ -4977,8 +4983,13 @@ export function Workstation({
                                             actions={
                                                 <DetailActions
                                                     aiRename={{
-                                                        onRun: () =>
-                                                            void previewAutoRename(),
+                                                        onRun: () => {
+                                                            if (aiOpen) {
+                                                                cancelAiRename();
+                                                            } else {
+                                                                void previewAutoRename();
+                                                            }
+                                                        },
                                                         open: aiOpen,
                                                         panel: aiRenamePanel,
                                                         unavailableReason:
@@ -5061,6 +5072,7 @@ export function Workstation({
                                         status={selectedPlayerStatus}
                                         tagManagerPanel={
                                             <RecordingTagManager
+                                                open={tagOpen}
                                                 availableTags={availableTags}
                                                 loadError={tagLoadError || null}
                                                 onAvailableTagsChange={

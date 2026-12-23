@@ -1,0 +1,92 @@
+@layer components {
+    .group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .md {
+        gap: 6px;
+    }
+    .md:has(.swatch) {
+        gap: 8px;
+    }
+    .swatch,
+    .tile {
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        padding: 0;
+        cursor: pointer;
+        outline: none;
+    }
+    .swatch {
+        width: 18px;
+        height: 18px;
+        border: 2px solid transparent;
+        border-radius: 50%;
+        background: var(--swatch);
+        background-clip: border-box;
+        transition: transform var(--duration-fast) var(--ease-out);
+    }
+    .swatch:is(:hover, [data-pin="hover"]) {
+        transform: scale(1.1);
+    }
+    .swatch[aria-checked="true"] {
+        border-color: var(--fg-primary);
+        box-shadow: 0 0 0 2px var(--bg-elevated) inset;
+    }
+    .tile {
+        width: 22px;
+        height: 22px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 5px;
+        background: var(--bg-recessed);
+        color: var(--fg-secondary);
+    }
+    .tile svg {
+        width: 11px;
+        height: 11px;
+        stroke-width: 2;
+    }
+    .tile:is(:hover, [data-pin="hover"]) {
+        background: var(--bg-elevated);
+        color: var(--fg-primary);
+    }
+    .tile[aria-checked="true"] {
+        border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+        background: var(--accent-soft);
+        color: var(--accent);
+    }
+    .md .tile {
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-sm);
+        background: var(--bg-elevated);
+    }
+    .md .tile svg {
+        width: 14px;
+        height: 14px;
+    }
+    .md .tile:is(:hover, [data-pin="hover"]) {
+        border-color: var(--line-strong);
+    }
+    .md .tile[aria-checked="true"] {
+        border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+        background: color-mix(in srgb, var(--accent) 14%, transparent);
+    }
+    .swatch:is(:focus-visible, [data-pin="focus"]),
+    .tile:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow: var(--shadow-focus);
+    }
+    .swatch[aria-checked="true"]:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow:
+            0 0 0 2px var(--bg-elevated) inset,
+            var(--shadow-focus);
+    }
+    .swatch:disabled,
+    .tile:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        pointer-events: none;
+    }
+}

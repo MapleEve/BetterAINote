@@ -5,9 +5,16 @@ import styles from "./icon-button.module.css";
 
 /**
  * `md` is the standard control, `titlebar` sits in the window title bar,
- * `close` closes panels and banners, `inline` lives inside a chip.
+ * `close` closes panels and banners, `panel` sits in a popover header,
+ * `dismiss` clears one row or field, `inline` lives inside a chip.
  */
-export type IconButtonSize = "md" | "titlebar" | "close" | "inline";
+export type IconButtonSize =
+    | "md"
+    | "titlebar"
+    | "close"
+    | "panel"
+    | "dismiss"
+    | "inline";
 
 export type IconButtonProps = React.ComponentProps<"button"> & {
     /** Short count shown on the corner, for example unread notifications. */

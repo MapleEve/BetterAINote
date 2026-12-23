@@ -990,6 +990,25 @@
     }
 }
 
+@keyframes popover-out {
+    to {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.99);
+    }
+}
+@keyframes dialog-in {
+    from {
+        opacity: 0;
+        transform: translate(-50%, calc(-50% + 8px)) scale(0.985);
+    }
+}
+@keyframes dialog-out {
+    to {
+        opacity: 0;
+        transform: translate(-50%, calc(-50% + 8px)) scale(0.985);
+    }
+}
+
 @keyframes spin {
     to {
         transform: rotate(360deg);

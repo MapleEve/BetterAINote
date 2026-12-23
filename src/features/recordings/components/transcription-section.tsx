@@ -152,7 +152,6 @@ export function TranscriptionSection({
         const confirmed = await confirm({
             title: t("transcription.retranscribeConfirmTitle"),
             description: t("transcription.retranscribeConfirmDescription"),
-            surface: "recording-retranscribe",
             details: [
                 t("transcription.retranscribeConfirmDetailTranscript"),
                 t("transcription.retranscribeConfirmDetailSpeakers"),

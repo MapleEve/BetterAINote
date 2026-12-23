@@ -1,42 +1,28 @@
 "use client";
 
-import { Check, CircleAlert, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
     type MutableRefObject,
-    type ReactNode,
-    useEffect,
+    type RefObject,
     useId,
     useMemo,
     useRef,
     useState,
 } from "react";
-import { UserTagIcon } from "@/components/business/user-tag-icon";
-import { useLanguage } from "@/components/language-provider";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
-    Popover,
-    PopoverAnchor,
-    PopoverContent,
-} from "@/components/ui/popover";
-import { Spinner } from "@/components/ui/spinner";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+    TagManagerPanel,
+    type TagManagerPanelLabels,
+} from "@/components/business/tag-manager-panel";
+import { TagManagerPopover } from "@/components/business/tag-manager-popover";
+import { useLanguage } from "@/components/language-provider";
 import {
     adjustRecordingTagCounts,
     isDuplicateRecordingTagName,
-    isRecordingTagColor,
-    isRecordingTagIcon,
     isValidRecordingTagName,
     MAX_RECORDING_TAG_NAME_LENGTH,
     normalizeRecordingTagName,
     RECORDING_TAG_COLORS,
     RECORDING_TAG_ICONS,
     type RecordingTag,
-    type RecordingTagColor,
-    type RecordingTagIcon,
     toggleRecordingTagId,
 } from "@/lib/recording-tags";
 import {
@@ -119,110 +105,51 @@ export function recordingTagErrorKey(
         : fallback;
 }
 
-function SectionLabel({ children, id }: { children: ReactNode; id?: string }) {
-    return (
-        <div
-            className="flex min-h-[10.5px] items-center justify-between gap-2 font-mono text-[10.5px] leading-none font-semibold tracking-[0.08em] text-muted-foreground uppercase"
-            id={id}
-        >
-            {children}
-        </div>
-    );
-}
-
-function PanelFooter({ children }: { children: ReactNode }) {
-    return (
-        <footer className="flex shrink-0 items-center gap-1.5 border-t border-[var(--card-popover-divider)] bg-[var(--card-popover-footer-bg)] px-3.5 py-2.5">
-            {children}
-        </footer>
-    );
-}
-
 const DEFAULT_DRAFT: RecordingTagDraft = {
     color: "purple",
     icon: "grid",
     name: "",
 };
 
-function TagColorPicker({
-    disabled,
-    labelId,
-    onChange,
-    roomy,
-    value,
-}: {
-    disabled: boolean;
-    labelId: string;
-    onChange: (color: RecordingTagColor) => void;
-    roomy?: boolean;
-    value: RecordingTagColor;
-}) {
-    const { t } = useLanguage();
-    return (
-        <ToggleGroup
-            aria-labelledby={labelId}
-            className="flex-wrap"
-            disabled={disabled}
-            onValueChange={(next) => {
-                if (isRecordingTagColor(next)) onChange(next);
-            }}
-            spacing={roomy ? 2 : 1}
-            type="single"
-            value={value}
-        >
-            {RECORDING_TAG_COLORS.map((color) => (
-                <ToggleGroupItem
-                    aria-label={t(`recordingTagManager.colors.${color}`)}
-                    className="size-[18px] rounded-full border-2 border-transparent bg-[var(--tag-c)] p-0 transition-transform hover:scale-110 hover:bg-[var(--tag-c)] data-[state=on]:border-foreground data-[state=on]:bg-[var(--tag-c)] data-[state=on]:shadow-[inset_0_0_0_2px_var(--card-popover-bg)] data-[tag-color=blue]:[--tag-c:var(--tag-blue)] data-[tag-color=green]:[--tag-c:var(--tag-green)] data-[tag-color=orange]:[--tag-c:var(--tag-amber)] data-[tag-color=purple]:[--tag-c:var(--tag-violet)] data-[tag-color=red]:[--tag-c:var(--tag-rose)] data-[tag-color=slate]:[--tag-c:var(--tag-slate)]"
-                    data-tag-color={color}
-                    key={color}
-                    value={color}
-                />
-            ))}
-        </ToggleGroup>
-    );
-}
-
-function TagIconPicker({
-    disabled,
-    grid,
-    labelId,
-    onChange,
-    value,
-}: {
-    disabled: boolean;
-    grid?: boolean;
-    labelId: string;
-    onChange: (icon: RecordingTagIcon) => void;
-    value: RecordingTagIcon;
-}) {
-    const { t } = useLanguage();
-    return (
-        <ToggleGroup
-            aria-labelledby={labelId}
-            className={grid ? undefined : "flex-wrap"}
-            disabled={disabled}
-            layout={grid ? "iconGrid" : "default"}
-            onValueChange={(next) => {
-                if (isRecordingTagIcon(next)) onChange(next);
-            }}
-            spacing={grid ? 1.5 : 1}
-            type="single"
-            value={value}
-        >
-            {RECORDING_TAG_ICONS.map((icon) => (
-                <ToggleGroupItem
-                    aria-label={t(`recordingTagManager.icons.${icon}`)}
-                    className="size-[22px] rounded-[5px] border border-border bg-muted p-0 text-[var(--fg-secondary)] hover:bg-[var(--bg-elevated)] data-[grid=true]:size-7 data-[grid=true]:bg-[var(--bg-elevated)] data-[state=on]:border-primary/50 data-[state=on]:bg-[var(--accent-soft)] data-[state=on]:text-primary [&>svg]:size-[11px] data-[grid=true]:[&>svg]:size-3.5"
-                    data-grid={grid ? "true" : undefined}
-                    key={icon}
-                    value={icon}
-                >
-                    <UserTagIcon icon={icon} />
-                </ToggleGroupItem>
-            ))}
-        </ToggleGroup>
-    );
+function tagManagerLabels(
+    t: ReturnType<typeof useLanguage>["t"],
+    selectedCount: number,
+): TagManagerPanelLabels {
+    const text = (key: string, values?: Record<string, string | number>) =>
+        t(`recordingTagManager.${key}`, values);
+    return {
+        add: text("add"),
+        addAria: text("addAria"),
+        allTags: text("allTags"),
+        cancel: text("cancel"),
+        close: text("close"),
+        color: text("color"),
+        colors: Object.fromEntries(
+            RECORDING_TAG_COLORS.map((color) => [
+                color,
+                text(`colors.${color}`),
+            ]),
+        ) as TagManagerPanelLabels["colors"],
+        deleteTag: text("deleteTag"),
+        editCatalog: text("editCatalog"),
+        editTag: (name) => text("editTag", { name }),
+        emptyDescription: text("emptyDescription"),
+        emptyTitle: text("emptyTitle"),
+        finishEditing: text("finishEditing"),
+        icon: text("icon"),
+        icons: Object.fromEntries(
+            RECORDING_TAG_ICONS.map((icon) => [icon, text(`icons.${icon}`)]),
+        ) as TagManagerPanelLabels["icons"],
+        name: text("name"),
+        namePlaceholder: text("namePlaceholder"),
+        newTag: text("newTag"),
+        noneSelected: text("noneSelected"),
+        removeTag: (name) => text("removeTag", { name }),
+        retry: text("retry"),
+        save: text("save"),
+        saving: text("saving"),
+        selected: text("selected", { count: selectedCount }),
+    };
 }
 
 type RecordingTagManagerPanelProps = RecordingTagManagerProps & {
@@ -230,6 +157,8 @@ type RecordingTagManagerPanelProps = RecordingTagManagerProps & {
     escapeHandlerRef?: MutableRefObject<(() => boolean) | null>;
     /** Reports whether a save is in flight so the shell can hold outside dismissal. */
     busyRef?: MutableRefObject<boolean>;
+    /** The name field of the open step. */
+    nameInputRef?: RefObject<HTMLInputElement | null>;
     titleId?: string;
 };
 
@@ -242,10 +171,10 @@ export function RecordingTagManagerPanel({
     onClose,
     escapeHandlerRef,
     busyRef,
+    nameInputRef,
     titleId,
 }: RecordingTagManagerPanelProps) {
     const { t } = useLanguage();
-    const idPrefix = useId();
     const [view, setView] = useState<ManagerView>({ type: "manage" });
     const [catalogEditing, setCatalogEditing] = useState(false);
     const [draft, setDraft] = useState<RecordingTagDraft>(DEFAULT_DRAFT);
@@ -254,17 +183,21 @@ export function RecordingTagManagerPanel({
     const [pending, setPending] = useState<PendingAction | null>(null);
     const [errorKey, setErrorKey] = useState<ErrorKey | null>(null);
     const [retryAction, setRetryAction] = useState<RetryAction | null>(null);
-    const createInputRef = useRef<HTMLInputElement>(null);
-    const editInputRef = useRef<HTMLInputElement>(null);
+    const ownInputRef = useRef<HTMLInputElement>(null);
+    const inputRef = nameInputRef ?? ownInputRef;
     const inFlightRef = useRef(false);
     const catalogRef = useRef(availableTags);
     const recordingTagsRef = useRef(recording.tags);
     catalogRef.current = availableTags;
     recordingTagsRef.current = recording.tags;
 
-    const selectedTagIds = useMemo(
-        () => recording.tags.map((tag) => tag.id),
-        [recording.tags],
+    const selectedTags = useMemo(
+        () =>
+            recording.tags.map(
+                (tag) =>
+                    availableTags.find((item) => item.id === tag.id) ?? tag,
+            ),
+        [availableTags, recording.tags],
     );
     const busy = pending !== null;
     const visibleError = errorKey
@@ -385,7 +318,7 @@ export function RecordingTagManagerPanel({
             [...recordingTagsRef.current.map((tag) => tag.id), created.id],
             created.id,
         );
-        requestAnimationFrame(() => createInputRef.current?.focus());
+        requestAnimationFrame(() => inputRef.current?.focus());
     };
 
     const submitUpdate = async (
@@ -476,14 +409,14 @@ export function RecordingTagManagerPanel({
         setEditDraft({ color: tag.color, icon: tag.icon, name: tag.name });
         setView({ tag, type: "edit" });
         requestAnimationFrame(() => {
-            editInputRef.current?.focus();
-            editInputRef.current?.select();
+            inputRef.current?.focus();
+            inputRef.current?.select();
         });
     };
 
     const showManage = () => {
         setView({ type: "manage" });
-        requestAnimationFrame(() => createInputRef.current?.focus());
+        requestAnimationFrame(() => inputRef.current?.focus());
     };
 
     const backToManage = () => {
@@ -499,378 +432,6 @@ export function RecordingTagManagerPanel({
               ? t("recordingTagManager.deleteTitle", { name: view.tag.name })
               : t("recordingTagManager.title");
 
-    const errorAlert = visibleError ? (
-        <Alert
-            density="compact"
-            layout="inline"
-            role="alert"
-            variant="statusError"
-        >
-            <CircleAlert aria-hidden="true" className="size-3.5!" />
-            <AlertDescription className="min-w-0 flex-1" density="compact">
-                <span className="min-w-0 flex-1">{visibleError}</span>
-                {retryAction ? (
-                    <Button
-                        className="h-6 px-2 text-xs"
-                        disabled={busy}
-                        onClick={retry}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                    >
-                        {t("recordingTagManager.retry")}
-                    </Button>
-                ) : null}
-            </AlertDescription>
-        </Alert>
-    ) : null;
-
-    const renderManage = () => {
-        const selectedTags = recording.tags.map(
-            (tag) => availableTags.find((item) => item.id === tag.id) ?? tag,
-        );
-        return (
-            <>
-                {errorAlert}
-                {availableTags.length === 0 ? (
-                    <div
-                        className="px-2.5 pt-3.5 pb-1 text-center"
-                        data-part="recording-tag-manager-empty"
-                    >
-                        <div className="m-0 mb-1 text-[13px] leading-[1.35] font-semibold text-foreground">
-                            {t("recordingTagManager.emptyTitle")}
-                        </div>
-                        <div className="m-0 text-xs leading-normal font-medium text-muted-foreground">
-                            {t("recordingTagManager.emptyDescription")}
-                        </div>
-                    </div>
-                ) : (
-                    <>
-                        <section
-                            aria-labelledby={`${idPrefix}-selected`}
-                            className="flex flex-col gap-2"
-                        >
-                            <SectionLabel id={`${idPrefix}-selected`}>
-                                {t("recordingTagManager.selected", {
-                                    count: selectedTags.length,
-                                })}
-                            </SectionLabel>
-                            <div className="flex min-h-[22px] flex-wrap gap-1">
-                                {selectedTags.length === 0 ? (
-                                    <div className="m-0 text-xs leading-[22px] text-muted-foreground">
-                                        {t("recordingTagManager.noneSelected")}
-                                    </div>
-                                ) : (
-                                    selectedTags.map((tag) => (
-                                        <span
-                                            className="inline-flex h-[22px] max-w-full items-center gap-[5px] rounded-full border border-border bg-muted pr-1 pl-2 text-[11px] font-semibold text-foreground [&>svg]:size-[11px] [&>svg]:shrink-0"
-                                            data-part="recording-tag-selected-chip"
-                                            data-tag-id={tag.id}
-                                            key={tag.id}
-                                        >
-                                            <UserTagIcon icon={tag.icon} />
-                                            <span className="truncate">
-                                                {tag.name}
-                                            </span>
-                                            <IconButton
-                                                aria-label={t(
-                                                    "recordingTagManager.removeTag",
-                                                    { name: tag.name },
-                                                )}
-                                                className="size-4 rounded-full text-muted-foreground hover:bg-[var(--bg-elevated)] [&_svg]:size-[9px]"
-                                                disabled={busy}
-                                                onClick={() => toggleTag(tag)}
-                                                size="close"
-                                                type="button"
-                                            >
-                                                <X />
-                                            </IconButton>
-                                        </span>
-                                    ))
-                                )}
-                            </div>
-                        </section>
-                        <section
-                            aria-labelledby={`${idPrefix}-all`}
-                            className="flex flex-col gap-2"
-                        >
-                            <SectionLabel>
-                                <span id={`${idPrefix}-all`}>
-                                    {t("recordingTagManager.allTags")}
-                                </span>
-                                <Button
-                                    className="h-5 px-1.5 font-sans text-[11px] tracking-normal normal-case"
-                                    data-control="recording-tag-catalog-edit"
-                                    disabled={busy}
-                                    onClick={() =>
-                                        setCatalogEditing((value) => !value)
-                                    }
-                                    size="sm"
-                                    type="button"
-                                    variant="ghost"
-                                >
-                                    {catalogEditing
-                                        ? t("recordingTagManager.finishEditing")
-                                        : t("recordingTagManager.editCatalog")}
-                                </Button>
-                            </SectionLabel>
-                            <div className="flex flex-wrap gap-1">
-                                {availableTags.map((tag) => {
-                                    const selected = selectedTagIds.includes(
-                                        tag.id,
-                                    );
-                                    const tagBusy =
-                                        pending?.type === "assignment" &&
-                                        pending.tagId === tag.id;
-                                    return (
-                                        <Button
-                                            aria-busy={tagBusy || undefined}
-                                            aria-label={
-                                                catalogEditing
-                                                    ? t(
-                                                          "recordingTagManager.editTag",
-                                                          { name: tag.name },
-                                                      )
-                                                    : undefined
-                                            }
-                                            aria-pressed={
-                                                catalogEditing
-                                                    ? undefined
-                                                    : selected
-                                            }
-                                            className="h-6 max-w-full gap-[5px] rounded-full border-border bg-muted px-2.5 text-[11.5px] font-semibold text-[var(--fg-secondary)] shadow-none hover:bg-[var(--bg-elevated)] hover:text-foreground has-[>svg]:px-2.5 aria-pressed:border-primary/35 aria-pressed:bg-[var(--accent-soft)] aria-pressed:text-primary data-[tag-color=blue]:[--tag-c:var(--tag-blue)] data-[tag-color=green]:[--tag-c:var(--tag-green)] data-[tag-color=orange]:[--tag-c:var(--tag-amber)] data-[tag-color=purple]:[--tag-c:var(--tag-violet)] data-[tag-color=red]:[--tag-c:var(--tag-rose)] data-[tag-color=slate]:[--tag-c:var(--tag-slate)] [&>svg]:size-[11px]"
-                                            data-control="recording-tag-toggle"
-                                            data-tag-color={tag.color}
-                                            data-tag-id={tag.id}
-                                            disabled={busy}
-                                            key={tag.id}
-                                            onClick={() =>
-                                                catalogEditing
-                                                    ? openEdit(tag)
-                                                    : toggleTag(tag)
-                                            }
-                                            size="sm"
-                                            type="button"
-                                            variant="glass"
-                                        >
-                                            {tagBusy ? (
-                                                <Spinner
-                                                    aria-hidden="true"
-                                                    size="xs"
-                                                />
-                                            ) : (
-                                                <UserTagIcon
-                                                    className="text-[var(--tag-c)]"
-                                                    icon={tag.icon}
-                                                />
-                                            )}
-                                            <span className="truncate">
-                                                {tag.name}
-                                            </span>
-                                            {catalogEditing ? (
-                                                <Pencil aria-hidden="true" />
-                                            ) : selected ? (
-                                                <span
-                                                    aria-hidden="true"
-                                                    className="ml-0.5 inline-grid size-3.5 place-items-center rounded-full bg-primary/70 text-primary-foreground [&>svg]:size-[9px]"
-                                                >
-                                                    <Check strokeWidth={3} />
-                                                </span>
-                                            ) : null}
-                                        </Button>
-                                    );
-                                })}
-                            </div>
-                        </section>
-                    </>
-                )}
-                <fieldset
-                    aria-labelledby={`${idPrefix}-create`}
-                    className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
-                >
-                    {availableTags.length > 0 ? (
-                        <SectionLabel id={`${idPrefix}-create`}>
-                            {t("recordingTagManager.newTag")}
-                        </SectionLabel>
-                    ) : (
-                        <span className="sr-only" id={`${idPrefix}-create`}>
-                            {t("recordingTagManager.newTag")}
-                        </span>
-                    )}
-                    <div className="flex items-center gap-1.5">
-                        <Input
-                            aria-label={t("recordingTagManager.name")}
-                            className="h-7 min-w-0 flex-1 rounded-md border-border bg-muted px-2.5 py-0 text-xs font-medium shadow-none md:text-xs"
-                            disabled={busy}
-                            maxLength={MAX_RECORDING_TAG_NAME_LENGTH}
-                            onChange={(event) => {
-                                const name = event.target.value;
-                                setDraft((current) => ({ ...current, name }));
-                                if (errorKey === "duplicateName") clearError();
-                            }}
-                            onKeyDown={(event) => {
-                                if (event.key !== "Enter") return;
-                                event.preventDefault();
-                                void submitCreate(draft);
-                            }}
-                            data-control="recording-tag-create-name"
-                            placeholder={t(
-                                "recordingTagManager.namePlaceholder",
-                            )}
-                            ref={createInputRef}
-                            value={draft.name}
-                        />
-                        <Button
-                            aria-busy={pending?.type === "create" || undefined}
-                            aria-label={t("recordingTagManager.addAria")}
-                            className="h-7 gap-1 border border-primary/35 px-2.5 text-[11.5px] font-semibold text-primary hover:bg-primary/15 hover:text-primary has-[>svg]:px-2.5 [&_svg]:size-[11px]"
-                            data-control="recording-tag-create"
-                            disabled={!canCreate}
-                            onClick={() => void submitCreate(draft)}
-                            size="sm"
-                            type="button"
-                            variant="ghost"
-                        >
-                            {pending?.type === "create" ? (
-                                <Spinner aria-hidden="true" size="xs" />
-                            ) : (
-                                <Plus aria-hidden="true" />
-                            )}
-                            {t("recordingTagManager.add")}
-                        </Button>
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                        <span
-                            className="w-7 shrink-0 font-mono text-[10.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase"
-                            id={`${idPrefix}-create-color`}
-                        >
-                            {t("recordingTagManager.color")}
-                        </span>
-                        <TagColorPicker
-                            disabled={busy}
-                            labelId={`${idPrefix}-create-color`}
-                            onChange={(color) =>
-                                setDraft((current) => ({ ...current, color }))
-                            }
-                            value={draft.color}
-                        />
-                    </div>
-                    <div className="flex items-start gap-2.5">
-                        <span
-                            className="w-7 shrink-0 pt-1 font-mono text-[10.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase"
-                            id={`${idPrefix}-create-icon`}
-                        >
-                            {t("recordingTagManager.icon")}
-                        </span>
-                        <TagIconPicker
-                            disabled={busy}
-                            labelId={`${idPrefix}-create-icon`}
-                            onChange={(icon) =>
-                                setDraft((current) => ({ ...current, icon }))
-                            }
-                            value={draft.icon}
-                        />
-                    </div>
-                </fieldset>
-            </>
-        );
-    };
-
-    const renderEdit = (tag: RecordingTag) => (
-        <div className="flex flex-col gap-3">
-            {errorAlert}
-            <div className="flex flex-col gap-1.5">
-                <Label
-                    className="text-xs text-muted-foreground"
-                    htmlFor={`${idPrefix}-edit-name`}
-                >
-                    {t("recordingTagManager.name")}
-                </Label>
-                <Input
-                    className="h-8 rounded-md border-border bg-muted px-2.5 py-0 text-[13px] font-medium shadow-none md:text-[13px]"
-                    disabled={busy}
-                    id={`${idPrefix}-edit-name`}
-                    maxLength={MAX_RECORDING_TAG_NAME_LENGTH}
-                    onChange={(event) => {
-                        const name = event.target.value;
-                        setEditDraft((current) => ({ ...current, name }));
-                        if (errorKey === "duplicateName") clearError();
-                    }}
-                    onKeyDown={(event) => {
-                        if (event.key !== "Enter") return;
-                        event.preventDefault();
-                        void submitUpdate(tag, editDraft);
-                    }}
-                    ref={editInputRef}
-                    value={editDraft.name}
-                />
-            </div>
-            <div className="flex flex-col gap-2.5 rounded-md border border-border bg-muted px-3 py-2.5">
-                <span
-                    className="font-mono text-[11px] leading-none font-semibold tracking-[0.06em] text-muted-foreground uppercase"
-                    id={`${idPrefix}-edit-color`}
-                >
-                    {t("recordingTagManager.color")}
-                </span>
-                <TagColorPicker
-                    disabled={busy}
-                    labelId={`${idPrefix}-edit-color`}
-                    onChange={(color) =>
-                        setEditDraft((current) => ({ ...current, color }))
-                    }
-                    roomy
-                    value={editDraft.color}
-                />
-            </div>
-            <div className="flex flex-col gap-2.5 rounded-md border border-border bg-muted px-3 py-2.5">
-                <span
-                    className="font-mono text-[11px] leading-none font-semibold tracking-[0.06em] text-muted-foreground uppercase"
-                    id={`${idPrefix}-edit-icon`}
-                >
-                    {t("recordingTagManager.icon")}
-                </span>
-                <TagIconPicker
-                    disabled={busy}
-                    grid
-                    labelId={`${idPrefix}-edit-icon`}
-                    onChange={(icon) =>
-                        setEditDraft((current) => ({ ...current, icon }))
-                    }
-                    value={editDraft.icon}
-                />
-            </div>
-        </div>
-    );
-
-    const renderDelete = (tag: RecordingTag) => {
-        const count =
-            availableTags.find((item) => item.id === tag.id)?.recordingCount ??
-            tag.recordingCount ??
-            0;
-        return (
-            <>
-                <Alert
-                    density="comfortable"
-                    layout="inline"
-                    variant="destructiveSoftNeutral"
-                >
-                    <CircleAlert
-                        aria-hidden="true"
-                        className="size-3.5! shrink-0 text-destructive"
-                    />
-                    <AlertDescription
-                        className="flex-1 text-[12.5px] text-foreground!"
-                        density="comfortable"
-                    >
-                        <strong>{tag.name}</strong>{" "}
-                        {t("recordingTagManager.deleteDescription", { count })}
-                    </AlertDescription>
-                </Alert>
-                {errorAlert}
-            </>
-        );
-    };
-
     if (escapeHandlerRef) {
         escapeHandlerRef.current = () => {
             // Keep the panel mounted while a save is in flight so its result stays visible.
@@ -882,201 +443,140 @@ export function RecordingTagManagerPanel({
         };
     }
 
+    const clearDuplicateError = () => {
+        if (errorKey === "duplicateName") clearError();
+    };
+    const common = {
+        error: visibleError
+            ? {
+                  message: visibleError,
+                  onRetry: retryAction ? retry : undefined,
+              }
+            : null,
+        labels: tagManagerLabels(t, selectedTags.length),
+        maxNameLength: MAX_RECORDING_TAG_NAME_LENGTH,
+        nameInputRef: inputRef,
+        onClose: close,
+        pending: pending && {
+            submitting: pending.type !== "assignment",
+            tagId: "tagId" in pending ? pending.tagId : null,
+        },
+        state,
+        title,
+        titleId,
+    };
+
+    if (view.type === "manage") {
+        return (
+            <TagManagerPanel
+                {...common}
+                available={availableTags}
+                draft={draft}
+                editingCatalog={catalogEditing}
+                onCancel={close}
+                onDraftChange={(change) => {
+                    setDraft((current) => ({ ...current, ...change }));
+                    if (change.name !== undefined) clearDuplicateError();
+                }}
+                onEditTag={openEdit}
+                onSubmit={() => void submitCreate(draft)}
+                onToggleEditing={() => setCatalogEditing((value) => !value)}
+                onToggleTag={toggleTag}
+                selected={selectedTags}
+                submittable={canCreate}
+                view="manage"
+            />
+        );
+    }
+    if (view.type === "edit") {
+        return (
+            <TagManagerPanel
+                {...common}
+                draft={editDraft}
+                onCancel={backToManage}
+                onDelete={() => {
+                    clearError();
+                    setView({ tag: view.tag, type: "delete" });
+                }}
+                onDraftChange={(change) => {
+                    setEditDraft((current) => ({ ...current, ...change }));
+                    if (change.name !== undefined) clearDuplicateError();
+                }}
+                onSubmit={() => void submitUpdate(view.tag, editDraft)}
+                submittable={canSaveEdit}
+                view="edit"
+            />
+        );
+    }
+    const affected =
+        availableTags.find((item) => item.id === view.tag.id)?.recordingCount ??
+        view.tag.recordingCount ??
+        0;
     return (
-        <div
-            aria-busy={busy || undefined}
-            className="flex min-h-0 flex-1 flex-col"
-            data-panel="recording-tag-manager"
-            data-state={state}
-            data-view={view.type}
-        >
-            <header className="flex h-[43px] shrink-0 items-center justify-between gap-2 border-b border-[var(--card-popover-divider)] px-3">
-                <div
-                    className="m-0 truncate text-[12.5px] leading-none font-semibold text-foreground"
-                    id={titleId}
-                >
-                    {title}
-                </div>
-                <IconButton
-                    aria-label={t("recordingTagManager.close")}
-                    className="size-[22px] text-muted-foreground [&_svg]:size-[11px]"
-                    disabled={busy}
-                    onClick={close}
-                    size="close"
-                    type="button"
-                >
-                    <X />
-                </IconButton>
-            </header>
-            <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-3.5 pt-3 pb-3.5">
-                {view.type === "edit"
-                    ? renderEdit(view.tag)
-                    : view.type === "delete"
-                      ? renderDelete(view.tag)
-                      : renderManage()}
-            </div>
-            {view.type === "edit" ? (
-                <PanelFooter>
-                    <Button
-                        className="h-7 text-[11.5px] [&_svg]:size-3 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        disabled={busy}
-                        onClick={() => {
-                            clearError();
-                            setView({ tag: view.tag, type: "delete" });
-                        }}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                    >
-                        <Trash2 aria-hidden="true" />
-                        {t("recordingTagManager.deleteTag")}
-                    </Button>
-                    <span className="flex-1" />
-                    <Button
-                        className="h-7 text-[11.5px] [&_svg]:size-3"
-                        disabled={busy}
-                        onClick={backToManage}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                    >
-                        {t("recordingTagManager.cancel")}
-                    </Button>
-                    <Button
-                        aria-busy={pending?.type === "update" || undefined}
-                        className="h-7 text-[11.5px] [&_svg]:size-3"
-                        disabled={!canSaveEdit}
-                        data-control="recording-tag-save"
-                        onClick={() => void submitUpdate(view.tag, editDraft)}
-                        size="sm"
-                        type="button"
-                    >
-                        {pending?.type === "update" ? (
-                            <Spinner aria-hidden="true" size="xs" />
-                        ) : (
-                            <Check aria-hidden="true" />
-                        )}
-                        {t("recordingTagManager.save")}
-                    </Button>
-                </PanelFooter>
-            ) : view.type === "delete" ? (
-                <PanelFooter>
-                    <span className="flex-1" />
-                    <Button
-                        className="h-7 text-[11.5px] [&_svg]:size-3"
-                        disabled={busy}
-                        onClick={() => openEdit(view.tag)}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                    >
-                        {t("recordingTagManager.cancel")}
-                    </Button>
-                    <Button
-                        aria-busy={pending?.type === "delete" || undefined}
-                        className="h-7 text-[11.5px] [&_svg]:size-3"
-                        disabled={busy}
-                        onClick={() => void confirmDelete(view.tag)}
-                        size="sm"
-                        type="button"
-                        variant="danger"
-                    >
-                        {pending?.type === "delete" ? (
-                            <Spinner aria-hidden="true" size="xs" />
-                        ) : (
-                            <Trash2 aria-hidden="true" />
-                        )}
-                        {t("recordingTagManager.deleteTag")}
-                    </Button>
-                </PanelFooter>
-            ) : null}
-            <span aria-live="polite" className="sr-only">
-                {busy ? t("recordingTagManager.saving") : ""}
-            </span>
-        </div>
+        <TagManagerPanel
+            {...common}
+            deleteName={view.tag.name}
+            deleteText={t("recordingTagManager.deleteDescription", {
+                count: affected,
+            })}
+            draft={editDraft}
+            onCancel={() => openEdit(view.tag)}
+            onDraftChange={() => {}}
+            onSubmit={() => void confirmDelete(view.tag)}
+            submittable={!busy}
+            view="delete"
+        />
     );
 }
 
-export function RecordingTagManager(props: RecordingTagManagerProps) {
+export function RecordingTagManager({
+    open = true,
+    ...props
+}: RecordingTagManagerProps & { open?: boolean }) {
     const titleId = useId();
     const escapeHandlerRef = useRef<(() => boolean) | null>(null);
     const busyRef = useRef(false);
+    const nameInputRef = useRef<HTMLInputElement | null>(null);
     const openerRef = useRef<HTMLElement | null>(null);
+    const wasOpenRef = useRef(false);
+    if (open && !wasOpenRef.current && typeof document !== "undefined") {
+        openerRef.current =
+            document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+    }
+    wasOpenRef.current = open;
 
-    useEffect(() => {
-        if (document.activeElement instanceof HTMLElement) {
-            openerRef.current = document.activeElement;
-        }
-    }, []);
-
-    const close = () => {
+    const close = (restoreFocus: boolean) => {
         const opener = openerRef.current;
         props.onClose?.();
+        if (!restoreFocus) return;
         requestAnimationFrame(() => {
             if (opener?.isConnected) opener.focus();
         });
     };
 
     return (
-        <Popover
-            modal={false}
-            onOpenChange={(open) => {
-                if (!open) close();
-            }}
-            open
+        <TagManagerPopover
+            isInsideOpener={(target) =>
+                target.closest('[data-control="recording-tag-manager"]') !==
+                null
+            }
+            isLocked={() => busyRef.current}
+            labelledBy={titleId}
+            nameInputRef={nameInputRef}
+            onClose={close}
+            onEscape={() => escapeHandlerRef.current?.() ?? false}
+            open={open}
         >
-            <PopoverAnchor asChild>
-                <span
-                    aria-hidden="true"
-                    className="block size-0"
-                    data-part="recording-tag-manager-anchor"
-                />
-            </PopoverAnchor>
-            <PopoverContent
-                align="start"
-                aria-labelledby={titleId}
-                className="z-[var(--z-modal)] flex max-h-[min(460px,var(--radix-popover-content-available-height))] w-[min(320px,calc(100vw-24px))] flex-col gap-0 overflow-hidden rounded-xl border-[var(--card-popover-border)] bg-[var(--card-popover-bg)] p-0 text-foreground [box-shadow:var(--card-popover-shadow)]"
-                collisionPadding={12}
-                data-control="recording-tag-manager-popover"
-                onEscapeKeyDown={(event) => {
-                    if (escapeHandlerRef.current?.()) event.preventDefault();
-                }}
-                onInteractOutside={(event) => {
-                    const target = event.target;
-                    if (
-                        busyRef.current ||
-                        (target instanceof Element &&
-                            target.closest(
-                                '[data-control="recording-tag-manager"]',
-                            ))
-                    ) {
-                        event.preventDefault();
-                    }
-                }}
-                onOpenAutoFocus={(event) => {
-                    event.preventDefault();
-                    const content = event.currentTarget;
-                    requestAnimationFrame(() => {
-                        if (content instanceof HTMLElement) {
-                            content
-                                .querySelector<HTMLInputElement>(
-                                    '[data-control="recording-tag-create-name"]',
-                                )
-                                ?.focus();
-                        }
-                    });
-                }}
-                side="bottom"
-                sideOffset={8}
-            >
-                <RecordingTagManagerPanel
-                    {...props}
-                    busyRef={busyRef}
-                    escapeHandlerRef={escapeHandlerRef}
-                    onClose={close}
-                    titleId={titleId}
-                />
-            </PopoverContent>
-        </Popover>
+            <RecordingTagManagerPanel
+                {...props}
+                busyRef={busyRef}
+                escapeHandlerRef={escapeHandlerRef}
+                nameInputRef={nameInputRef}
+                onClose={() => close(true)}
+                titleId={titleId}
+            />
+        </TagManagerPopover>
     );
 }

@@ -146,6 +146,39 @@
         background: none;
         color: inherit;
     }
+    /* Failure notice next to the controls it belongs to. */
+    .inline {
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: var(--radius-sm);
+        font: 500 12px / 1.4 var(--font-sans);
+    }
+    .inline .title,
+    .confirm .title {
+        color: inherit;
+        font: inherit;
+        overflow-wrap: anywhere;
+    }
+    .inline.toned {
+        --tint: 10%;
+        background: color-mix(in srgb, var(--tone) var(--tint), transparent);
+        color: var(--tone);
+    }
+    .confirm {
+        --edge: 22%;
+        gap: 8px;
+        border-radius: var(--radius-md);
+        font: 400 13px / 1.5 var(--font-sans);
+    }
+    :is(.inline, .confirm) .icon {
+        width: 14px;
+        height: 14px;
+        background: none;
+        color: inherit;
+    }
+    :is(.inline, .confirm) .icon svg {
+        stroke-width: 2;
+    }
     :global([data-theme="dark"]) .strip.neutral {
         border-color: var(--glass-border-soft);
         background: rgb(255 255 255 / 0.03);

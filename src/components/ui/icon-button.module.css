@@ -47,6 +47,26 @@
         width: 14px;
         height: 14px;
     }
+    .panel {
+        width: 26px;
+        height: 26px;
+    }
+    .panel svg {
+        width: 12px;
+        height: 12px;
+    }
+    .dismiss {
+        width: 22px;
+        height: 22px;
+        border: 0;
+        border-radius: 6px;
+        color: var(--fg-tertiary);
+    }
+    .dismiss svg {
+        width: 11px;
+        height: 11px;
+        stroke-width: 2;
+    }
     .titlebar {
         width: 24px;
         height: 24px;
