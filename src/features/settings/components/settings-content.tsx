@@ -167,8 +167,7 @@ function TitleGenerationSettingsPanel({
                         <span>{loadError}</span>
                         <Button
                             type="button"
-                            variant="default"
-                            size="sm"
+                            variant="primary"
                             className="mt-3"
                             onClick={() =>
                                 void ensureTitleGenerationSettingsLoaded().catch(
@@ -389,10 +388,7 @@ function TitleGenerationSettingsPanel({
                                 </FieldContent>
                                 <FieldControl className="min-w-0 flex-wrap justify-end">
                                     {draft.titleGenerationApiKeySet ? (
-                                        <Badge
-                                            variant="secondary"
-                                            role="status"
-                                        >
+                                        <Badge tone="neu" role="status">
                                             <CheckCircle2
                                                 aria-hidden="true"
                                                 data-icon="inline-start"
@@ -429,12 +425,12 @@ function TitleGenerationSettingsPanel({
                     <CardFooter className="flex-row-reverse gap-2 border-t py-4">
                         <Badge
                             id="title-generation-save-status"
-                            variant={
+                            tone={
                                 saveState === "error"
-                                    ? "destructive"
+                                    ? "err"
                                     : saveState === "idle"
-                                      ? "secondary"
-                                      : "default"
+                                      ? "neu"
+                                      : "info"
                             }
                             className="gap-1.5"
                             hidden={saveState === "idle"}
@@ -457,7 +453,7 @@ function TitleGenerationSettingsPanel({
                             }
                         >
                             {saveState === "saving" ? (
-                                <Spinner size="2xs" aria-hidden="true" />
+                                <Spinner size="xs" aria-hidden="true" />
                             ) : saveState === "saved" ? (
                                 <CheckCircle2 aria-hidden="true" />
                             ) : saveState === "error" ? (
@@ -470,8 +466,7 @@ function TitleGenerationSettingsPanel({
                         </Badge>
                         <Button
                             type="button"
-                            variant="default"
-                            size="sm"
+                            variant="primary"
                             disabled={busy}
                             aria-busy={saveState === "saving"}
                             aria-describedby={

@@ -1,0 +1,202 @@
+@layer components {
+    .banner {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 10px;
+        background: var(--bg-elevated);
+        color: var(--fg-primary);
+    }
+    .banner[hidden] {
+        display: none;
+    }
+    .icon {
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--fg-primary) 6%, transparent);
+        color: var(--fg-secondary);
+    }
+    .icon svg {
+        width: 14px;
+        height: 14px;
+        stroke-width: 1.8;
+    }
+    .body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+    .title {
+        color: var(--fg-primary);
+        font: 600 12.5px var(--font-sans);
+    }
+    .description {
+        color: var(--fg-tertiary);
+        font: 500 11.5px / 1.5 var(--font-sans);
+    }
+    .actions {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 6px;
+    }
+    /* Full-width strip under a panel header. */
+    .strip {
+        padding: 10px 14px;
+        border-width: 0 0 1px;
+        border-radius: 0;
+        background: var(--bg-recessed);
+    }
+    .strip .icon {
+        width: 28px;
+        height: 28px;
+        border: 1px solid var(--line-hairline);
+        background: var(--bg-elevated);
+    }
+    .strip .icon svg {
+        width: 13px;
+        height: 13px;
+        stroke-width: 2;
+    }
+    .strip .description {
+        line-height: normal;
+        color: var(--fg-secondary);
+    }
+    /* Small one-line notice inside the filter strip. */
+    .compact {
+        gap: 8px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        font: 500 11.5px var(--font-sans);
+    }
+    .compact .icon {
+        width: 14px;
+        height: 14px;
+        background: none;
+        color: inherit;
+    }
+    .compact .title {
+        color: inherit;
+        font: inherit;
+    }
+
+    .note .description {
+        color: var(--fg-secondary);
+        font: 500 12.5px / 1.55 var(--font-sans);
+    }
+    .system {
+        gap: 12px;
+        padding: 10px 14px;
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-xs);
+        font-size: var(--text-body-sm);
+        line-height: var(--lh-body-sm);
+    }
+    .system + .system {
+        margin-top: 8px;
+    }
+    .system .icon {
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-sm);
+    }
+    .system .icon svg {
+        stroke-width: 2;
+    }
+    .system .title {
+        font: inherit;
+        font-weight: 600;
+    }
+    .system .description {
+        font: 500 12px / 1.45 var(--font-sans);
+    }
+
+    .info {
+        --tone: var(--signal-info);
+        --tint: 8%;
+        --edge: 26%;
+    }
+    .ok {
+        --tone: var(--signal-success);
+        --tint: 8%;
+        --edge: 28%;
+    }
+    .warn {
+        --tone: var(--signal-warning);
+        --tint: 8%;
+        --edge: 28%;
+    }
+    .err {
+        --tone: var(--signal-danger);
+        --tint: 8%;
+        --edge: 26%;
+    }
+    .toned {
+        border-color: color-mix(in srgb, var(--tone) var(--edge), transparent);
+        background: color-mix(
+            in srgb,
+            var(--tone) var(--tint),
+            var(--bg-elevated)
+        );
+    }
+    .toned .icon {
+        background: color-mix(
+            in srgb,
+            var(--tone) var(--well, 16%),
+            transparent
+        );
+        color: var(--tone);
+    }
+    .strip.toned,
+    .compact.toned {
+        background: color-mix(in srgb, var(--tone) var(--tint), transparent);
+    }
+    .strip.toned .icon {
+        border-color: color-mix(in srgb, var(--tone) 30%, transparent);
+        background: var(--bg-elevated);
+    }
+    .compact.toned {
+        color: var(--tone);
+    }
+    .compact.err {
+        --edge: 24%;
+    }
+    .strip.err {
+        --tint: 6%;
+        --edge: 24%;
+    }
+    .compact.warn {
+        --tint: 10%;
+        color: var(--signal-warning-strong);
+    }
+    .compact.toned .icon {
+        background: none;
+        color: inherit;
+    }
+    .system.err {
+        --edge: 28%;
+        --well: 14%;
+    }
+    .system.info {
+        --tint: 9%;
+        --edge: 28%;
+    }
+    :global([data-theme="dark"]) .system.toned {
+        --tint: 10%;
+    }
+    :global([data-theme="dark"]) .system.info {
+        --tint: 11%;
+    }
+    :global([data-theme="dark"]) .strip.neutral {
+        border-color: var(--glass-border-soft);
+        background: rgb(255 255 255 / 0.03);
+    }
+}

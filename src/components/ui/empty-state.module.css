@@ -1,0 +1,94 @@
+@layer components {
+    .state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        padding: 26px 18px;
+        text-align: center;
+    }
+    .inset {
+        margin: 8px;
+        padding: 28px 18px;
+        border: 1px dashed var(--line-hairline);
+        border-radius: 10px;
+        background: var(--bg-recessed);
+    }
+    .panel {
+        flex: 1;
+        min-height: 280px;
+        gap: 8px;
+        padding: 36px 24px;
+        border: 1px solid var(--line-hairline);
+        border-radius: var(--panel-r);
+        background: var(--bg-elevated);
+        box-shadow: var(--shadow-sm);
+    }
+    .icon {
+        display: inline-grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        margin-bottom: 4px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 50%;
+        background: var(--bg-recessed);
+        color: var(--fg-tertiary);
+    }
+    .icon svg {
+        width: 22px;
+        height: 22px;
+        stroke-width: 1.6;
+    }
+    .inset .icon {
+        width: 40px;
+        height: 40px;
+        background: var(--bg-elevated);
+    }
+    .inset .icon svg {
+        width: 18px;
+        height: 18px;
+        stroke-width: 1.8;
+    }
+    .panel .icon {
+        width: 48px;
+        height: 48px;
+    }
+    .title {
+        color: var(--fg-primary);
+        font: 600 13px / 1.35 var(--font-sans);
+    }
+    .panel .title {
+        font-size: 14px;
+    }
+    .description {
+        max-width: 360px;
+        color: var(--fg-tertiary);
+        font: 500 12px / 1.55 var(--font-sans);
+    }
+    .actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+        margin-top: 8px;
+    }
+    .actions:empty {
+        display: none;
+    }
+    .danger.inset {
+        border-color: color-mix(in srgb, var(--signal-danger) 26%, transparent);
+        background: color-mix(in srgb, var(--signal-danger) 6%, transparent);
+    }
+    .danger .icon {
+        border-color: color-mix(in srgb, var(--signal-danger) 28%, transparent);
+        background: color-mix(in srgb, var(--signal-danger) 14%, transparent);
+        color: var(--signal-danger);
+    }
+    :global([data-theme="dark"]) .panel {
+        border-color: var(--glass-border-soft);
+        background: rgb(255 255 255 / 0.025);
+        box-shadow: none;
+    }
+}

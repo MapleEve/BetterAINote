@@ -1,0 +1,48 @@
+@layer components {
+    .track {
+        position: relative;
+        display: flex;
+        flex: 1;
+        align-items: center;
+        min-width: 96px;
+        height: 14px;
+        cursor: pointer;
+        touch-action: none;
+        user-select: none;
+    }
+    .track[data-disabled] {
+        opacity: 0.42;
+        cursor: not-allowed;
+        pointer-events: none;
+    }
+    .rail {
+        position: relative;
+        flex: 1;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--graphite-200);
+        box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.04);
+    }
+    .fill {
+        position: absolute;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, var(--steel-500), var(--accent));
+    }
+    .thumb {
+        display: block;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: white;
+        box-shadow:
+            0 1px 4px rgb(0 0 0 / 0.15),
+            0 0 0 1px var(--line-hairline);
+        outline: none;
+    }
+    .thumb:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow:
+            0 1px 4px rgb(0 0 0 / 0.15),
+            var(--shadow-focus);
+    }
+}

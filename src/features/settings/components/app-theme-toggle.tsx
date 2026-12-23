@@ -4,7 +4,7 @@ import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { useDisplaySettingsStore } from "../display-settings-store";
 
 export function AppThemeToggle() {
@@ -38,7 +38,7 @@ export function AppThemeToggle() {
     };
 
     return (
-        <Button
+        <IconButton
             aria-label={label}
             aria-pressed={isDark}
             aria-invalid={saveError || undefined}
@@ -54,11 +54,9 @@ export function AppThemeToggle() {
             }
             disabled={!mounted || isSaving}
             onClick={() => void toggleTheme()}
-            size="icon"
             title={saveError ? t("appShell.themeSaveFailed") : label}
-            variant="ghost"
         >
             {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-        </Button>
+        </IconButton>
     );
 }

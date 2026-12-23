@@ -558,7 +558,7 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                             )}
                                             disabled={controlsLocked}
                                             onClick={() => goToStep(step)}
-                                            size="xs"
+                                            size="sm"
                                             type="button"
                                             variant="ghost"
                                         />
@@ -609,9 +609,8 @@ export function OnboardingForm({ onConnected }: OnboardingFormProps) {
                                     <span>{t("onboarding.restoreFailed")}</span>
                                     <Button
                                         onClick={() => void restoreOnboarding()}
-                                        size="sm"
                                         type="button"
-                                        variant="outline"
+                                        variant="glass"
                                     >
                                         {t("common.retry")}
                                     </Button>
@@ -814,7 +813,7 @@ function SourceStep({
                             key={item.provider}
                             onClick={() => selectProvider(item.provider)}
                             type="button"
-                            variant="outline"
+                            variant="glass"
                         >
                             <span
                                 aria-hidden="true"
@@ -956,9 +955,9 @@ function SourceStep({
                     <Button
                         disabled={isSaving}
                         onClick={onBack}
-                        size="xs"
+                        size="sm"
                         type="button"
-                        variant="outline"
+                        variant="glass"
                     >
                         {t("onboarding.back")}
                     </Button>
@@ -966,9 +965,9 @@ function SourceStep({
                 <Button
                     disabled={isSaving}
                     onClick={onNext}
-                    size="xs"
+                    size="sm"
                     type="button"
-                    variant="default"
+                    variant="primary"
                 >
                     {isConnecting ? (
                         <Loader2 aria-hidden="true" className="animate-spin" />
@@ -1097,27 +1096,27 @@ export function TranscriptionStep({
                 <Button
                     disabled={isSaving}
                     onClick={onBack}
-                    size="xs"
+                    size="sm"
                     type="button"
-                    variant="outline"
+                    variant="glass"
                 >
                     {t("onboarding.back")}
                 </Button>
                 <Button
                     disabled={isSaving}
                     onClick={onSkip}
-                    size="xs"
+                    size="sm"
                     type="button"
-                    variant="outline"
+                    variant="glass"
                 >
                     {t("onboarding.skip")}
                 </Button>
                 <Button
                     disabled={isSaving}
                     onClick={onNext}
-                    size="xs"
+                    size="sm"
                     type="button"
-                    variant="default"
+                    variant="primary"
                 >
                     {t("onboarding.next")}
                 </Button>
@@ -1254,27 +1253,27 @@ export function SpeakersStep({
                 <Button
                     disabled={isSaving || speakerState === "saving"}
                     onClick={onBack}
-                    size="xs"
+                    size="sm"
                     type="button"
-                    variant="outline"
+                    variant="glass"
                 >
                     {t("onboarding.back")}
                 </Button>
                 <Button
                     disabled={isSaving || speakerState === "saving"}
                     onClick={onSkip}
-                    size="xs"
+                    size="sm"
                     type="button"
-                    variant="outline"
+                    variant="glass"
                 >
                     {t("onboarding.skip")}
                 </Button>
                 <Button
                     disabled={isSaving || speakerState === "saving"}
                     onClick={onNext}
-                    size="xs"
+                    size="sm"
                     type="button"
-                    variant="default"
+                    variant="primary"
                 >
                     {speakerState === "saving" ? (
                         <Loader2 aria-hidden="true" className="animate-spin" />
@@ -1415,8 +1414,8 @@ export function FinishStep({
             >
                 <Button
                     type="button"
-                    variant="outline"
-                    size="xs"
+                    variant="glass"
+                    size="sm"
                     disabled={isSaving}
                     onClick={onBack}
                 >
@@ -1424,8 +1423,8 @@ export function FinishStep({
                 </Button>
                 <Button
                     type="button"
-                    variant="default"
-                    size="xs"
+                    variant="primary"
+                    size="sm"
                     disabled={isSaving || isFinishing}
                     aria-busy={isSaving || isFinishing}
                     aria-describedby={

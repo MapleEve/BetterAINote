@@ -1,0 +1,39 @@
+@layer components {
+    .count {
+        flex: none;
+        min-width: 22px;
+        margin-left: auto;
+        padding: 1px 6px;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        background: var(--bg-recessed);
+        color: var(--fg-tertiary);
+        font: 500 11px var(--font-mono);
+        line-height: 1.45;
+        text-align: center;
+    }
+    .active {
+        border-color: color-mix(in srgb, var(--fg-primary) 8%, transparent);
+        background: color-mix(in srgb, var(--fg-primary) 9%, transparent);
+        color: var(--fg-primary);
+    }
+    .danger {
+        border-color: color-mix(in srgb, var(--signal-danger) 28%, transparent);
+        background: color-mix(in srgb, var(--signal-danger) 14%, transparent);
+        color: var(--signal-danger);
+    }
+    .void {
+        border-color: var(--line-hairline);
+        background: transparent;
+        color: var(--fg-disabled);
+        text-decoration: line-through;
+    }
+    :global([data-theme="dark"]) .neutral {
+        border-color: rgb(255 255 255 / 0.04);
+        background: rgb(255 255 255 / 0.04);
+    }
+    :global([data-theme="dark"]) .active {
+        border-color: rgb(255 255 255 / 0.06);
+        background: rgb(255 255 255 / 0.09);
+    }
+}

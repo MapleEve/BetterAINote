@@ -96,6 +96,9 @@ function stage() {
         }),
     );
     bundle("electron/main.ts", path.join(appDir, "main.cjs"), ["electron"]);
+    bundle("electron/preload.ts", path.join(appDir, "preload.cjs"), [
+        "electron",
+    ]);
 
     const native = ["libsql", "@libsql/client"];
     bundle(

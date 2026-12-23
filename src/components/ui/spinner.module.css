@@ -1,0 +1,32 @@
+@layer components {
+    .spinner {
+        display: inline-block;
+        flex: none;
+        width: 16px;
+        height: 16px;
+        border: 2px solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+        animation: global(spin) 700ms linear infinite;
+    }
+    .sm {
+        width: 12px;
+        height: 12px;
+    }
+    .xs {
+        width: 10px;
+        height: 10px;
+        border-width: 1.5px;
+    }
+    .line {
+        width: 12px;
+        height: 12px;
+        border: 1.6px solid currentColor;
+        border-top-color: transparent;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .spinner {
+            animation: none;
+        }
+    }
+}

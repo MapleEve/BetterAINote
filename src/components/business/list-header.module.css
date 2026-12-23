@@ -1,0 +1,31 @@
+@layer components {
+    .title {
+        margin: 0;
+        color: var(--fg-primary);
+        font: 600 13px var(--font-sans);
+        letter-spacing: 0;
+    }
+    .count {
+        margin-left: auto;
+        color: var(--fg-tertiary);
+        font: 500 11.5px var(--font-mono);
+    }
+    /* A narrow column keeps the count readable by tightening the switch. */
+    .bar {
+        container-type: inline-size;
+    }
+    @container (width < 320px) {
+        .bar > * {
+            --tabs-min-w: 0;
+            --tab-min-w: 64px;
+        }
+    }
+    .mode {
+        color: var(--fg-secondary);
+        font: 600 12px var(--font-sans);
+    }
+    .modeCount {
+        color: var(--fg-tertiary);
+        font: 500 11px var(--font-mono);
+    }
+}

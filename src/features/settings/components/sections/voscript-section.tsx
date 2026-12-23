@@ -432,7 +432,7 @@ function VoScriptSettingsForm({
                             onClick={() => void testConnection()}
                         >
                             {isTesting ? (
-                                <Spinner size="2xs" aria-hidden="true" />
+                                <Spinner size="xs" aria-hidden="true" />
                             ) : null}
                             {isTesting
                                 ? isZh

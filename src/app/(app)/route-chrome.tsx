@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 const routeFallbackShellClassName =
-    "flex h-screen min-h-screen bg-background text-foreground transition-all duration-300 ease-out";
+    "flex h-[calc(100svh-var(--window-inset))] bg-background text-foreground transition-all duration-300 ease-out";
 const routeFallbackSidebarClassName =
     "relative flex w-64 shrink-0 min-w-0 flex-col overflow-hidden rounded-none border-r border-border bg-card px-3 pb-3 pt-4 text-card-foreground shadow-sm max-lg:pointer-events-none max-lg:w-0 max-lg:border-r-0 max-lg:px-0 max-lg:opacity-0";
 const routeFallbackBrandClassName = "flex items-center gap-2.5 px-2 pb-4 pt-1";
@@ -27,7 +27,7 @@ const routeFallbackBrandNameClassName =
 const routeFallbackBrandSubtitleClassName =
     "mt-0.5 truncate text-xs font-medium text-muted-foreground";
 const routeFallbackMainClassName =
-    "flex h-screen min-w-0 flex-1 flex-col bg-background";
+    "flex h-[calc(100svh-var(--window-inset))] min-w-0 flex-1 flex-col bg-background";
 const routeFallbackTopbarClassName =
     "relative flex h-14 flex-none items-center gap-3.5 border-b border-border bg-background/80 px-5 py-3 shadow-none backdrop-blur-xl backdrop-saturate-150 max-lg:box-border max-lg:min-w-0 max-lg:max-w-full";
 const routeFallbackCrumbsClassName =
@@ -210,42 +210,18 @@ function RouteFallbackDetailLoadingSkeleton({
                 className="flex min-h-0 flex-1 flex-col gap-3.5"
             >
                 <div className="mb-3 flex items-center gap-2.5">
-                    <Skeleton
-                        variant="default"
-                        size="default"
-                        className="size-8 rounded-full"
-                    />
-                    <Skeleton
-                        variant="default"
-                        size="default"
-                        className="h-2 w-20 rounded"
-                    />
+                    <Skeleton className="size-8 rounded-full" />
+                    <Skeleton className="h-2 w-20 rounded" />
                 </div>
                 <div className="flex items-center gap-3">
-                    <Skeleton
-                        variant="default"
-                        size="default"
-                        className="h-2 w-20 rounded"
-                    />
-                    <Skeleton
-                        variant="default"
-                        size="default"
-                        className="h-2 w-3/5 rounded"
-                    />
+                    <Skeleton className="h-2 w-20 rounded" />
+                    <Skeleton className="h-2 w-3/5 rounded" />
                 </div>
                 <div className="flex items-center border-b border-border px-3.5 py-3">
-                    <Skeleton
-                        variant="default"
-                        size="default"
-                        className="h-2 w-20 rounded"
-                    />
+                    <Skeleton className="h-2 w-20 rounded" />
                 </div>
                 <div className="min-h-0 flex-1">
-                    <Skeleton
-                        variant="default"
-                        size="default"
-                        className="h-2 w-11/12 rounded"
-                    />
+                    <Skeleton className="h-2 w-11/12 rounded" />
                 </div>
             </div>
         </Card>

@@ -5,6 +5,7 @@ import type * as React from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { LanguageProvider } from "@/components/language-provider";
 import { ThemeProvider } from "@/components/theme-provider";
+import { DISPLAY_DENSITY_COOKIE } from "@/lib/display-density";
 import {
     DEFAULT_UI_LANGUAGE,
     UI_LANGUAGE_COOKIE,
@@ -16,6 +17,7 @@ import {
     writeBrowserDocumentLanguage,
     writeBrowserStorage,
 } from "@/lib/platform/browser-shell";
+import { syncDesktopTheme } from "@/lib/platform/desktop-theme";
 import type { DisplaySettings } from "@/services/display-settings";
 import { useDisplaySettingsStore } from "../display-settings-store";
 
@@ -36,7 +38,7 @@ export function synchronizeDisplayTheme(
 }
 
 function DisplayThemeSync() {
-    const { setTheme } = useTheme();
+    const { setTheme, theme: appliedTheme } = useTheme();
     const {
         settings: { theme },
         hasLoaded,
@@ -50,6 +52,26 @@ function DisplayThemeSync() {
     useEffect(() => {
         synchronizeDisplayTheme(hasLoaded, theme, setThemeRef.current);
     }, [hasLoaded, theme]);
+
+    useEffect(() => syncDesktopTheme(appliedTheme), [appliedTheme]);
+
+    return null;
+}
+
+function DisplayDensitySync() {
+    const {
+        settings: { displayDensity },
+        hasLoaded,
+    } = useDisplaySettingsStore();
+
+    useEffect(() => {
+        if (!hasLoaded) {
+            return;
+        }
+
+        writeBrowserCookie(DISPLAY_DENSITY_COOKIE, displayDensity);
+        document.documentElement.dataset.density = displayDensity;
+    }, [displayDensity, hasLoaded]);
 
     return null;
 }
@@ -110,6 +132,7 @@ export function DisplayPreferencesProvider({
             storageKey={DISPLAY_PREFERENCES_THEME_STORAGE_KEY}
         >
             <DisplayThemeSync />
+            <DisplayDensitySync />
             <DisplayLanguageSync initialLanguage={initialLanguage}>
                 {children}
             </DisplayLanguageSync>

@@ -1,0 +1,109 @@
+@layer components {
+    .status {
+        flex: none;
+        width: 6px;
+        min-width: 6px;
+        height: 6px;
+        margin-left: 2px;
+        border-radius: 50%;
+    }
+    .collapsed .status {
+        position: absolute;
+        right: 4px;
+        bottom: 4px;
+    }
+    .idle {
+        background: var(--signal-success);
+    }
+    .syncing {
+        background: var(--signal-info);
+        box-shadow: 0 0 0 2px
+            color-mix(in srgb, var(--signal-info) 24%, transparent);
+        animation: global(bpulse) 1.2s ease-in-out infinite;
+    }
+    .error {
+        background: var(--signal-danger);
+        box-shadow: 0 0 0 2px
+            color-mix(in srgb, var(--signal-danger) 24%, transparent);
+    }
+    .empty {
+        background: var(--signal-warning);
+    }
+    .expired {
+        background: var(--signal-warning);
+        box-shadow: 0 0 0 2px
+            color-mix(in srgb, var(--signal-warning) 24%, transparent);
+    }
+    .off {
+        background: var(--graphite-400);
+    }
+
+    .action {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex: 0 0 auto;
+        height: 22px;
+        margin-left: 6px;
+        padding: 0 9px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 999px;
+        background: var(--bg-elevated);
+        color: var(--fg-secondary);
+        font: 600 11px var(--font-sans);
+        line-height: 1;
+        cursor: pointer;
+        outline: none;
+    }
+    .action svg {
+        width: 11px;
+        height: 11px;
+        stroke-width: 2;
+    }
+    .action:hover {
+        background: white;
+        color: var(--fg-primary);
+    }
+    .action:focus-visible {
+        box-shadow: var(--shadow-focus);
+    }
+    .action.connect {
+        border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+        background: var(--accent-soft);
+        color: var(--accent);
+    }
+    .action.retry {
+        display: none;
+        border-color: color-mix(in srgb, var(--signal-danger) 30%, transparent);
+        background: color-mix(
+            in srgb,
+            var(--signal-danger) 12%,
+            var(--bg-elevated)
+        );
+        color: var(--signal-danger);
+    }
+    .action.retry:hover {
+        background: color-mix(
+            in srgb,
+            var(--signal-danger) 18%,
+            var(--bg-elevated)
+        );
+    }
+    /* The count gives way to the retry action while the row has attention. */
+    .row:is(:hover, :focus-visible, :focus-within, [data-pin="hover"]) .retry {
+        display: inline-flex;
+    }
+    .row:is(:hover, :focus-visible, :focus-within, [data-pin="hover"])
+        .retriable {
+        display: none;
+    }
+    :global([data-theme="dark"]) .action.reauth {
+        border-color: var(--glass-border);
+        background: rgb(255 255 255 / 0.05);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .syncing {
+            animation: none;
+        }
+    }
+}

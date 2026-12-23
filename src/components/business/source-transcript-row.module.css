@@ -1,0 +1,55 @@
+@layer components {
+    .list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .list[hidden] {
+        display: none;
+    }
+    .row {
+        display: grid;
+        grid-template-columns: 96px 56px minmax(0, 1fr);
+        align-items: start;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 6px;
+    }
+    .row:is(:hover, [data-pin="hover"]) {
+        background: var(--bg-recessed);
+    }
+    .time {
+        color: var(--fg-tertiary);
+        font: 500 11.5px / 1.65 var(--font-mono);
+    }
+    .speaker {
+        overflow-wrap: anywhere;
+        color: var(--fg-secondary);
+        font: 600 12px / 1.6 var(--font-sans);
+    }
+    .text {
+        margin: 0;
+        color: var(--fg-primary);
+        font: 500 12.5px / 1.55 var(--font-sans);
+        overflow-wrap: anywhere;
+        text-wrap: pretty;
+    }
+    .skeleton {
+        padding: 8px 10px;
+    }
+    @container (width < 480px) {
+        .row {
+            grid-template-columns: auto minmax(0, 1fr);
+            gap: 2px 10px;
+        }
+        .text {
+            grid-column: 1 / -1;
+        }
+    }
+    :global([data-theme="dark"]) .row:is(:hover, [data-pin="hover"]) {
+        background: rgb(255 255 255 / 0.03);
+    }
+}

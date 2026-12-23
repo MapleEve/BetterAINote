@@ -1,36 +1,21 @@
 import type * as React from "react";
 import { cn } from "@/lib/utils";
+import styles from "./skeleton.module.css";
 
-const skeletonVariants = {
-    default: "animate-pulse rounded-md bg-accent",
-    shimmer:
-        "rounded-md bg-[linear-gradient(90deg,var(--skeleton-shimmer-edge)_0%,var(--skeleton-shimmer-peak)_50%,var(--skeleton-shimmer-edge)_100%)] bg-[length:220%_100%] animate-[skeleton-shimmer_1.6s_ease-in-out_infinite]",
-} as const;
-
-const skeletonSizes = {
-    default: "",
-} as const;
-
-export type SkeletonVariant = keyof typeof skeletonVariants;
-export type SkeletonSize = keyof typeof skeletonSizes;
-
+/** Loading placeholder. Its size is layout, so the caller sets it. */
 export function Skeleton({
     className,
-    size = "default",
-    variant = "default",
+    shape = "block",
     ...props
-}: React.ComponentProps<"div"> & {
-    size?: SkeletonSize;
-    variant?: SkeletonVariant;
-}) {
+}: React.ComponentProps<"span"> & { shape?: "block" | "round" }) {
     return (
-        <div
+        <span
+            aria-hidden="true"
             data-slot="skeleton"
-            data-size={size}
-            data-variant={variant}
+            data-shape={shape}
             className={cn(
-                skeletonVariants[variant],
-                skeletonSizes[size],
+                styles.skeleton,
+                shape === "round" && styles.round,
                 className,
             )}
             {...props}

@@ -1,0 +1,13 @@
+@layer components {
+    .title {
+        flex: 1;
+        min-width: 160px;
+        margin: 0;
+        color: var(--fg-secondary);
+        font: 600 12.5px / 1.4 var(--font-sans);
+    }
+    .hint {
+        color: var(--fg-tertiary);
+        font-weight: 500;
+    }
+}

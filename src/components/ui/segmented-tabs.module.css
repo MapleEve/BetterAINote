@@ -1,0 +1,76 @@
+@layer components {
+    .tabs {
+        --inset: 4px;
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(var(--n), 1fr);
+        flex: none;
+        width: fit-content;
+        min-width: var(--tabs-min-w, 220px);
+        padding: var(--inset);
+        border: 1px solid
+            color-mix(in srgb, var(--graphite-300) 60%, transparent);
+        border-radius: 12px;
+        background: var(--bg-recessed);
+        box-shadow: inset 0 1px 2px rgb(20 22 28 / 0.04);
+    }
+    .sm {
+        --inset: 3px;
+        border-radius: 10px;
+    }
+    .indicator {
+        position: absolute;
+        top: var(--inset);
+        bottom: var(--inset);
+        left: var(--inset);
+        width: calc((100% - 2 * var(--inset)) / var(--n));
+        border-radius: 9px;
+        background: var(--accent-gradient);
+        box-shadow:
+            0 4px 12px color-mix(in srgb, var(--accent) 22%, transparent),
+            inset 0 1px 0 rgb(255 255 255 / 0.25);
+        transform: translateX(calc(var(--idx) * 100%));
+        transition: transform 460ms var(--ease-out);
+    }
+    .sm .indicator {
+        border-radius: 7px;
+    }
+    .tab {
+        position: relative;
+        z-index: 1;
+        min-width: var(--tab-min-w, 80px);
+        padding: var(--tab-pad);
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        color: var(--fg-secondary);
+        font: 600 var(--tab-fs) var(--font-sans);
+        white-space: nowrap;
+        cursor: pointer;
+        outline: none;
+        transition: color 220ms var(--ease-out);
+    }
+    .tab:is(:hover, [data-pin="hover"]) {
+        color: var(--fg-primary);
+    }
+    .tab[aria-selected="true"] {
+        color: white;
+    }
+    .tab:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow: var(--shadow-focus);
+    }
+    .tab:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+    :global([data-theme="dark"]) .tabs {
+        border-color: var(--glass-border-soft);
+        background: rgb(255 255 255 / 0.04);
+        box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.03);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .indicator {
+            transition: none;
+        }
+    }
+}

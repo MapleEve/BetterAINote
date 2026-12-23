@@ -1,0 +1,152 @@
+@layer components {
+    .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        flex: none;
+        height: var(--control-h);
+        padding: 0 var(--control-px);
+        border: 1px solid var(--line-hairline);
+        border-radius: var(--control-r);
+        background: var(--bg-elevated);
+        box-shadow: var(--shadow-xs);
+        color: var(--fg-primary);
+        font: 600 var(--control-fs) var(--font-sans);
+        text-decoration: none;
+        white-space: nowrap;
+        cursor: pointer;
+        outline: none;
+        transition:
+            background var(--duration-fast) var(--ease-out),
+            transform var(--duration-fast) var(--ease-out);
+    }
+    .button[hidden] {
+        display: none;
+    }
+    .button > [data-slot="spinner"] {
+        margin-right: 6px;
+    }
+    .button svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        stroke-width: 1.8;
+        pointer-events: none;
+    }
+    .button:is(:hover, [data-pin="hover"]) {
+        background: white;
+    }
+    .button:active {
+        transform: translateY(0.5px);
+    }
+    .button:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow: var(--shadow-focus);
+    }
+    .button:is(:disabled, [aria-disabled="true"]) {
+        opacity: 0.5;
+        cursor: not-allowed;
+        pointer-events: none;
+    }
+
+    .sm {
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 7px;
+        font-size: 12px;
+    }
+    .block {
+        width: 100%;
+    }
+    .mono {
+        min-width: 50px;
+        font-family: var(--font-mono);
+    }
+
+    .glass {
+        background: var(--glass-tint-base);
+        backdrop-filter: blur(14px) saturate(140%);
+    }
+    .ghost {
+        border-color: transparent;
+        background: transparent;
+        box-shadow: none;
+        color: var(--fg-secondary);
+    }
+    .ghost:is(:hover, [data-pin="hover"]) {
+        background: var(--bg-recessed);
+        color: var(--fg-primary);
+    }
+    .primary {
+        border-color: color-mix(in srgb, var(--accent) 60%, black 8%);
+        background: var(--accent-gradient);
+        box-shadow:
+            0 2px 6px color-mix(in srgb, var(--accent) 24%, transparent),
+            inset 0 1px 0 rgb(255 255 255 / 0.22);
+        color: white;
+    }
+    .primary:is(:hover, [data-pin="hover"]) {
+        background: linear-gradient(
+            180deg,
+            color-mix(in srgb, var(--accent) 96%, white 8%),
+            var(--accent)
+        );
+    }
+    .danger {
+        border-color: oklch(0.5 0.2 25);
+        background: linear-gradient(
+            180deg,
+            oklch(0.62 0.18 25),
+            oklch(0.55 0.2 25)
+        );
+        box-shadow:
+            0 2px 6px color-mix(in srgb, var(--signal-danger) 24%, transparent),
+            inset 0 1px 0 rgb(255 255 255 / 0.2);
+        color: white;
+    }
+    .danger:is(:hover, [data-pin="hover"]) {
+        background: linear-gradient(
+            180deg,
+            oklch(0.64 0.18 25),
+            oklch(0.57 0.2 25)
+        );
+    }
+    .link {
+        height: auto;
+        padding: 2px 6px;
+        border-color: transparent;
+        border-radius: 4px;
+        background: transparent;
+        box-shadow: none;
+        color: var(--accent);
+        font-size: 11px;
+    }
+    .link:is(:hover, [data-pin="hover"]) {
+        background: var(--accent-soft);
+    }
+
+    .success {
+        border-color: color-mix(
+            in srgb,
+            var(--signal-success) 25%,
+            transparent
+        );
+        color: color-mix(in srgb, var(--signal-success) 76%, black);
+    }
+    .error {
+        border-color: color-mix(in srgb, var(--signal-danger) 25%, transparent);
+        color: var(--signal-danger);
+    }
+
+    :global([data-theme="dark"]) .success {
+        color: var(--signal-success);
+    }
+    :global([data-theme="dark"])
+        .glass:not(:focus-visible, [data-pin="focus"]) {
+        box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.04);
+    }
+    :global([data-theme="dark"]) .neutral:is(:hover, [data-pin="hover"]),
+    :global([data-theme="dark"]) .glass:is(:hover, [data-pin="hover"]) {
+        background: rgb(255 255 255 / 0.06);
+    }
+}

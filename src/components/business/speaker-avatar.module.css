@@ -1,0 +1,38 @@
+@layer components {
+    .avatar {
+        --avatar-c: var(--fg-tertiary);
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--avatar-c) 18%, transparent);
+        color: var(--avatar-c);
+        font: 600 12px / 1 var(--font-sans);
+    }
+    .steel {
+        --avatar-c: var(--steel-500);
+        color: var(--steel-700);
+    }
+    .info {
+        --avatar-c: var(--signal-info);
+    }
+    .success {
+        --avatar-c: var(--signal-success);
+    }
+    .warning {
+        --avatar-c: var(--signal-warning);
+        color: var(--signal-warning-strong);
+    }
+    .rose {
+        --avatar-c: var(--signal-danger);
+    }
+    .unknown {
+        color: var(--fg-secondary);
+    }
+    /* Steel 700 disappears on the dark canvas. */
+    :global([data-theme="dark"]) .steel {
+        color: var(--accent);
+    }
+}

@@ -14,6 +14,7 @@ import {
     CardHeader,
     CardTitle,
 } from "@/components/ui/card";
+import { IconButton } from "@/components/ui/icon-button";
 import {
     Popover,
     PopoverAnchor,
@@ -132,10 +133,9 @@ export function AiRenamePreviewCard({
                     </div>
                     {onCancel ? (
                         <CardAction className="shrink-0">
-                            <Button
+                            <IconButton
                                 type="button"
-                                variant="ghost"
-                                size="icon-xs"
+                                size="close"
                                 className="shrink-0 text-[11.5px]"
                                 onClick={onCancel}
                                 disabled={isApplying}
@@ -146,7 +146,7 @@ export function AiRenamePreviewCard({
                                     className="size-[11px] shrink-0"
                                     aria-hidden="true"
                                 />
-                            </Button>
+                            </IconButton>
                         </CardAction>
                     ) : null}
                 </CardHeader>
@@ -221,7 +221,7 @@ export function AiRenamePreviewCard({
                                 <div className="my-1.5 flex flex-col gap-1.5">
                                     <div className="flex min-w-0 items-baseline gap-2 rounded-lg border border-border bg-muted px-2.5 py-2">
                                         <Badge
-                                            variant="ghost"
+                                            tone="neu"
                                             className="min-w-14 justify-start rounded-none border-0 bg-transparent p-0 text-[10.5px] font-semibold text-muted-foreground uppercase tracking-[0.04em] shadow-none"
                                         >
                                             {t(
@@ -234,7 +234,7 @@ export function AiRenamePreviewCard({
                                     </div>
                                     <div className="flex min-w-0 items-baseline gap-2 rounded-lg border border-border bg-muted px-2.5 py-2">
                                         <Badge
-                                            variant="ghost"
+                                            tone="neu"
                                             className="min-w-14 justify-start rounded-none border-0 bg-transparent p-0 text-[10.5px] font-semibold text-primary uppercase tracking-[0.04em] shadow-none"
                                         >
                                             {t("recordingDetail.ai.newTitle")}
@@ -270,7 +270,7 @@ export function AiRenamePreviewCard({
                             <Button
                                 type="button"
                                 variant="ghost"
-                                size="xs"
+                                size="sm"
                                 className="shrink-0 text-[11.5px]"
                                 onClick={onRegenerate}
                                 disabled={isBusy || state === "unavailable"}
@@ -295,7 +295,7 @@ export function AiRenamePreviewCard({
                             <Button
                                 type="button"
                                 variant="ghost"
-                                size="xs"
+                                size="sm"
                                 className="shrink-0 text-[11.5px]"
                                 onClick={onCancel}
                                 disabled={isApplying}
@@ -308,8 +308,8 @@ export function AiRenamePreviewCard({
                         {showApply ? (
                             <Button
                                 type="button"
-                                variant="outline"
-                                size="xs"
+                                variant="glass"
+                                size="sm"
                                 className="shrink-0 text-[11.5px]"
                                 // One press must not both open the review and
                                 // confirm it: drop the second click of a

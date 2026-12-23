@@ -5,12 +5,14 @@ import DashboardLoading from "@/app/(app)/dashboard/loading";
 import RecordingError from "@/app/(app)/recordings/[id]/error";
 import RecordingLoading from "@/app/(app)/recordings/[id]/loading";
 import RecordingNotFound from "@/app/(app)/recordings/[id]/not-found";
+import { SpeakerListSkeleton } from "@/components/business/speaker-row";
+import { UserTagIcon } from "@/components/business/user-tag-icon";
 import { LanguageProvider } from "@/components/language-provider";
-import { Panel } from "@/components/panel";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Panel } from "@/components/ui/panel";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -18,13 +20,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Workstation } from "@/features/dashboard/workstation";
 import { DataSourceFieldControl } from "@/features/data-sources/data-source-field-control";
 import { AiRenamePreviewCard } from "@/features/recordings/components/ai-rename-preview-card";
-import { RecordingTagIconGlyph } from "@/features/recordings/components/recording-tag-visuals";
 import { SourceReportPanel } from "@/features/recordings/components/source-report-panel";
 import { TranscriptionSection } from "@/features/recordings/components/transcription-section";
-import {
-    SpeakerReviewSkeleton,
-    TranscriptOutputSkeleton,
-} from "@/features/recordings/components/transcription-skeletons";
+import { TranscriptOutputSkeleton } from "@/features/recordings/components/transcription-skeletons";
 import { RecordingWorkstation } from "@/features/recordings/workstation";
 import { SettingFieldControl } from "@/features/settings/components/setting-field-control";
 import { SettingsContent } from "@/features/settings/components/settings-content";
@@ -177,14 +175,14 @@ describe("React surface SSR coverage", () => {
         expect(html).not.toContain("border-[var(--line-hairline)]");
     });
 
-    it("renders current SOT primitives without card compatibility", () => {
+    it("renders the shared primitives with their roles and states", () => {
         const html = render(
             React.createElement(
                 "main",
                 null,
                 React.createElement(Panel, null, "Panel"),
-                React.createElement(Button, { variant: "default" }, "Sync"),
-                React.createElement(Button, { variant: "outline" }, "Preview"),
+                React.createElement(Button, { variant: "primary" }, "Sync"),
+                React.createElement(Button, { variant: "glass" }, "Preview"),
                 React.createElement(Input, { defaultValue: "input" }),
                 React.createElement(Label, null, "Label"),
                 React.createElement(Textarea, { defaultValue: "note" }),
@@ -207,38 +205,23 @@ describe("React surface SSR coverage", () => {
             ),
         );
 
-        expect(html).toContain('data-slot="card"');
-        expect(html).toContain('data-variant="default"');
-        expect(html).not.toContain('class="panel');
-        expect(html).toContain('data-slot="button"');
-        expect(html).toContain('data-variant="default"');
-        expect(html).toMatch(/data-slot="button"[^>]*data-variant="outline"/);
+        expect(html).toContain('data-slot="panel"');
+        expect(html).toMatch(/<button[^>]*data-variant="primary"[^>]*>Sync</);
+        expect(html).toMatch(/<button[^>]*data-variant="glass"[^>]*>Preview</);
         expect(html).toContain('data-slot="input"');
         expect(html).toContain('data-slot="label"');
         expect(html).toContain('data-slot="textarea"');
         expect(html).toContain('data-slot="switch"');
-        expect(html).toContain('data-slot="toggle-group"');
         expect(html).toMatch(
-            /data-slot="toggle-group"[^>]*data-variant="segmented"[^>]*data-size="segmentedSm"/,
+            /<button[^>]*role="switch"[^>]*aria-checked="true"/,
         );
-        expect(html).not.toMatch(
-            /data-slot="toggle-group"[^>]*data-variant="outline"/,
+        expect(html).toContain('role="tablist"');
+        expect(html).toMatch(
+            /<button(?=[^>]*role="tab")(?=[^>]*aria-selected="true")[^>]*>One</,
         );
-        expect(html).toContain('data-tabs="2"');
-        expect(html).toContain('data-active="0"');
-        expect(html).toContain('data-slot="toggle-group-item"');
-        expect(html).toContain('data-state="on"');
-        expect(html).not.toContain('data-control="segmented-tabs"');
-        expect(html).not.toContain('data-size="sm"');
-        expect(html).not.toContain('data-control="segmented-tab"');
-        expect(html).not.toContain('data-state="active"');
-        expect(html).not.toContain('data-slot="segmented-tabs"');
-        expect(html).not.toContain('data-slot="toggle-group-indicator"');
-        expect(html).not.toContain('data-control="liquid-tabs"');
-        expect(html).not.toContain('data-control="liquid-tab"');
-        expect(html).not.toContain('data-part="liquid-tabs-indicator"');
-        expect(html).not.toContain('class="liquid-tabs');
-        expect(html).not.toContain('class="lt-tab');
+        expect(html).toMatch(
+            /<button(?=[^>]*role="tab")(?=[^>]*aria-selected="false")[^>]*>Two</,
+        );
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain("<output");
         expect(html).toContain('aria-label="正在加载设置"');
@@ -544,7 +527,7 @@ describe("React surface SSR coverage", () => {
                     fieldId: "field-login-material",
                     onValueChange: vi.fn(),
                 }),
-                React.createElement(RecordingTagIconGlyph, {
+                React.createElement(UserTagIcon, {
                     icon: "grid",
                 }),
                 React.createElement(SourceReportPanel, {
@@ -553,7 +536,9 @@ describe("React surface SSR coverage", () => {
                     autoLoad: false,
                 }),
                 React.createElement(TranscriptOutputSkeleton),
-                React.createElement(SpeakerReviewSkeleton),
+                React.createElement(SpeakerListSkeleton, {
+                    label: "正在加载说话人复核",
+                }),
             ),
         );
         const classTokens = extractClassTokens(html);

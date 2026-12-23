@@ -1,0 +1,27 @@
+@layer components {
+    .title {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        overflow: hidden;
+        color: var(--fg-primary);
+        font: 600 var(--detail-title-fs) var(--font-display);
+        letter-spacing: -0.014em;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .local {
+        display: inline-flex;
+        align-items: center;
+        flex: none;
+        height: 22px;
+        margin-left: 4px;
+        padding: 0 8px;
+        border: 1px solid
+            color-mix(in srgb, var(--signal-warning) 28%, transparent);
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--signal-warning) 14%, transparent);
+        color: var(--signal-warning-deep);
+        font: 600 11px / 1 var(--font-sans);
+    }
+}

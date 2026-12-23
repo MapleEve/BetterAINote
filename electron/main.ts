@@ -1,15 +1,10 @@
-import {
-    appendFileSync,
-    existsSync,
-    mkdirSync,
-    readFileSync,
-    writeFileSync,
-} from "node:fs";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import {
     app,
     BrowserWindow,
     dialog,
+    ipcMain,
     Menu,
     nativeTheme,
     powerMonitor,
@@ -19,6 +14,7 @@ import {
     shell,
 } from "electron";
 import { APP_ORIGIN, CREDENTIAL_HEADER, createCredential } from "./access-gate";
+import { type AppStateFile, openAppState } from "./app-state";
 import {
     buildServiceEnv,
     type DataPaths,
@@ -30,6 +26,7 @@ import { buildMenuTemplate } from "./menu";
 import { describeSecretsError, getMessages } from "./messages";
 import { loadOrCreateSecrets, SecretsError } from "./secrets";
 import { Services } from "./services";
+import { parseThemeSource, THEME_CHANNEL } from "./theme";
 import {
     isAllowedPermission,
     isAppUrl,
@@ -61,16 +58,26 @@ function getServerDir() {
         : path.join(app.getAppPath(), "../server");
 }
 
-function readOnboarded(paths: DataPaths) {
-    try {
-        return JSON.parse(readFileSync(paths.state, "utf8")).onboarded === true;
-    } catch {
-        return false;
-    }
+function windowBackground() {
+    return nativeTheme.shouldUseDarkColors ? "#111318" : "#ffffff";
 }
 
-function rememberOnboarded(paths: DataPaths) {
-    writeFileSync(paths.state, `${JSON.stringify({ onboarded: true })}\n`);
+/**
+ * The system draws the traffic lights and menus. They have to follow the
+ * theme chosen in the app, which can differ from the one of the system.
+ */
+function followAppTheme(state: AppStateFile) {
+    nativeTheme.themeSource = state.get().theme;
+    nativeTheme.on("updated", () => {
+        mainWindow?.setBackgroundColor(windowBackground());
+    });
+    ipcMain.on(THEME_CHANNEL, (event, value: unknown) => {
+        const theme = parseThemeSource(value);
+        if (!theme || !isAppUrl(event.senderFrame?.url ?? "")) return;
+        if (theme === nativeTheme.themeSource) return;
+        nativeTheme.themeSource = theme;
+        state.update({ theme });
+    });
 }
 
 /** Sends the app's own origin to the local server and nowhere else. */
@@ -114,7 +121,7 @@ function restrictPermissions(appSession: Session) {
     );
 }
 
-function createWindow(paths: DataPaths) {
+function createWindow(state: AppStateFile) {
     const window = new BrowserWindow({
         width: 1440,
         height: 900,
@@ -122,10 +129,12 @@ function createWindow(paths: DataPaths) {
         minHeight: 760,
         show: false,
         title: "BetterAINote",
-        backgroundColor: nativeTheme.shouldUseDarkColors
-            ? "#111318"
-            : "#ffffff",
+        // The page draws the title bar; the traffic lights sit in its row.
+        titleBarStyle: "hiddenInset",
+        trafficLightPosition: { x: 16, y: 12 },
+        backgroundColor: windowBackground(),
         webPreferences: {
+            preload: path.join(app.getAppPath(), "preload.cjs"),
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
@@ -156,8 +165,18 @@ function createWindow(paths: DataPaths) {
     webContents.on("will-navigate", (event) => keepInApp(event, event.url));
     webContents.on("will-redirect", (event) => keepInApp(event, event.url));
 
+    // Full screen hides the traffic lights, so the page can use their space.
+    const syncFullScreen = () => {
+        void webContents.executeJavaScript(
+            `document.documentElement.toggleAttribute("data-fullscreen", ${window.isFullScreen()})`,
+        );
+    };
+    window.on("enter-full-screen", syncFullScreen);
+    window.on("leave-full-screen", syncFullScreen);
+    webContents.on("dom-ready", syncFullScreen);
+
     // Onboarding opens until the user has left it once.
-    let onboarded = readOnboarded(paths);
+    let { onboarded } = state.get();
     let wasOnboarding = false;
     const trackOnboarding = (url: string) => {
         if (onboarded || !isAppUrl(url)) return;
@@ -165,7 +184,7 @@ function createWindow(paths: DataPaths) {
             wasOnboarding = true;
         } else if (wasOnboarding) {
             onboarded = true;
-            rememberOnboarded(paths);
+            state.update({ onboarded });
         }
     };
     webContents.on("did-navigate", (_event, url) => trackOnboarding(url));
@@ -178,10 +197,10 @@ function createWindow(paths: DataPaths) {
     );
 }
 
-function showWindow(paths: DataPaths) {
+function showWindow(state: AppStateFile) {
     if (!ready || quitting) return;
     if (!mainWindow) {
-        createWindow(paths);
+        createWindow(state);
         return;
     }
     if (mainWindow.isMinimized()) {
@@ -191,7 +210,7 @@ function showWindow(paths: DataPaths) {
     mainWindow.focus();
 }
 
-async function start(paths: DataPaths) {
+async function start(paths: DataPaths, state: AppStateFile) {
     const messages = getMessages(app.getLocale());
     Menu.setApplicationMenu(
         Menu.buildFromTemplate(buildMenuTemplate(messages)),
@@ -209,6 +228,7 @@ async function start(paths: DataPaths) {
 
     const appSession = session.defaultSession;
     restrictPermissions(appSession);
+    followAppTheme(state);
 
     services = new Services({
         serverDir,
@@ -246,7 +266,7 @@ async function start(paths: DataPaths) {
     await connectSession(appSession, port, credential);
     ready = true;
     services.startWorker();
-    showWindow(paths);
+    showWindow(state);
 }
 
 function reportStartFailure(error: unknown, paths: DataPaths) {
@@ -294,8 +314,9 @@ function run() {
         return;
     }
 
-    app.on("second-instance", () => showWindow(paths));
-    app.on("activate", () => showWindow(paths));
+    const state = openAppState(paths.state);
+    app.on("second-instance", () => showWindow(state));
+    app.on("activate", () => showWindow(state));
     // Sync keeps running without a window; quitting is explicit.
     app.on("window-all-closed", () => {});
     app.on("before-quit", (event) => {
@@ -318,7 +339,7 @@ function run() {
             // services this one would be an empty shell.
             void services?.stop().finally(() => app.exit(0));
         });
-        return start(paths).catch((error) => {
+        return start(paths, state).catch((error) => {
             if (quitting) return;
             reportStartFailure(error, paths);
             app.quit();

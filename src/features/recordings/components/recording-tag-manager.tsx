@@ -10,9 +10,11 @@ import {
     useRef,
     useState,
 } from "react";
+import { UserTagIcon } from "@/components/business/user-tag-icon";
 import { useLanguage } from "@/components/language-provider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -46,7 +48,6 @@ import {
     updateRecordingTag,
 } from "@/services/recording-tags";
 import type { Recording } from "@/types/recording";
-import { RecordingTagIconGlyph } from "./recording-tag-visuals";
 
 interface RecordingTagManagerProps {
     recording: Recording;
@@ -217,7 +218,7 @@ function TagIconPicker({
                     key={icon}
                     value={icon}
                 >
-                    <RecordingTagIconGlyph icon={icon} />
+                    <UserTagIcon icon={icon} />
                 </ToggleGroupItem>
             ))}
         </ToggleGroup>
@@ -513,7 +514,7 @@ export function RecordingTagManagerPanel({
                         className="h-6 px-2 text-xs"
                         disabled={busy}
                         onClick={retry}
-                        size="xs"
+                        size="sm"
                         type="button"
                         variant="ghost"
                     >
@@ -567,13 +568,11 @@ export function RecordingTagManagerPanel({
                                             data-tag-id={tag.id}
                                             key={tag.id}
                                         >
-                                            <RecordingTagIconGlyph
-                                                icon={tag.icon}
-                                            />
+                                            <UserTagIcon icon={tag.icon} />
                                             <span className="truncate">
                                                 {tag.name}
                                             </span>
-                                            <Button
+                                            <IconButton
                                                 aria-label={t(
                                                     "recordingTagManager.removeTag",
                                                     { name: tag.name },
@@ -581,12 +580,11 @@ export function RecordingTagManagerPanel({
                                                 className="size-4 rounded-full text-muted-foreground hover:bg-[var(--bg-elevated)] [&_svg]:size-[9px]"
                                                 disabled={busy}
                                                 onClick={() => toggleTag(tag)}
-                                                size="icon-xs"
+                                                size="close"
                                                 type="button"
-                                                variant="ghost"
                                             >
                                                 <X />
-                                            </Button>
+                                            </IconButton>
                                         </span>
                                     ))
                                 )}
@@ -607,7 +605,7 @@ export function RecordingTagManagerPanel({
                                     onClick={() =>
                                         setCatalogEditing((value) => !value)
                                     }
-                                    size="xs"
+                                    size="sm"
                                     type="button"
                                     variant="ghost"
                                 >
@@ -651,17 +649,17 @@ export function RecordingTagManagerPanel({
                                                     ? openEdit(tag)
                                                     : toggleTag(tag)
                                             }
-                                            size="xs"
+                                            size="sm"
                                             type="button"
-                                            variant="outline"
+                                            variant="glass"
                                         >
                                             {tagBusy ? (
                                                 <Spinner
                                                     aria-hidden="true"
-                                                    size="2xs"
+                                                    size="xs"
                                                 />
                                             ) : (
-                                                <RecordingTagIconGlyph
+                                                <UserTagIcon
                                                     className="text-[var(--tag-c)]"
                                                     icon={tag.icon}
                                                 />
@@ -729,12 +727,12 @@ export function RecordingTagManagerPanel({
                             data-control="recording-tag-create"
                             disabled={!canCreate}
                             onClick={() => void submitCreate(draft)}
-                            size="xs"
+                            size="sm"
                             type="button"
                             variant="ghost"
                         >
                             {pending?.type === "create" ? (
-                                <Spinner aria-hidden="true" size="2xs" />
+                                <Spinner aria-hidden="true" size="xs" />
                             ) : (
                                 <Plus aria-hidden="true" />
                             )}
@@ -899,17 +897,16 @@ export function RecordingTagManagerPanel({
                 >
                     {title}
                 </div>
-                <Button
+                <IconButton
                     aria-label={t("recordingTagManager.close")}
                     className="size-[22px] text-muted-foreground [&_svg]:size-[11px]"
                     disabled={busy}
                     onClick={close}
-                    size="icon-xs"
+                    size="close"
                     type="button"
-                    variant="ghost"
                 >
                     <X />
-                </Button>
+                </IconButton>
             </header>
             <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-3.5 pt-3 pb-3.5">
                 {view.type === "edit"
@@ -927,7 +924,7 @@ export function RecordingTagManagerPanel({
                             clearError();
                             setView({ tag: view.tag, type: "delete" });
                         }}
-                        size="xs"
+                        size="sm"
                         type="button"
                         variant="ghost"
                     >
@@ -939,7 +936,7 @@ export function RecordingTagManagerPanel({
                         className="h-7 text-[11.5px] [&_svg]:size-3"
                         disabled={busy}
                         onClick={backToManage}
-                        size="xs"
+                        size="sm"
                         type="button"
                         variant="ghost"
                     >
@@ -951,11 +948,11 @@ export function RecordingTagManagerPanel({
                         disabled={!canSaveEdit}
                         data-control="recording-tag-save"
                         onClick={() => void submitUpdate(view.tag, editDraft)}
-                        size="xs"
+                        size="sm"
                         type="button"
                     >
                         {pending?.type === "update" ? (
-                            <Spinner aria-hidden="true" size="2xs" />
+                            <Spinner aria-hidden="true" size="xs" />
                         ) : (
                             <Check aria-hidden="true" />
                         )}
@@ -969,7 +966,7 @@ export function RecordingTagManagerPanel({
                         className="h-7 text-[11.5px] [&_svg]:size-3"
                         disabled={busy}
                         onClick={() => openEdit(view.tag)}
-                        size="xs"
+                        size="sm"
                         type="button"
                         variant="ghost"
                     >
@@ -980,12 +977,12 @@ export function RecordingTagManagerPanel({
                         className="h-7 text-[11.5px] [&_svg]:size-3"
                         disabled={busy}
                         onClick={() => void confirmDelete(view.tag)}
-                        size="xs"
+                        size="sm"
                         type="button"
-                        variant="destructive"
+                        variant="danger"
                     >
                         {pending?.type === "delete" ? (
-                            <Spinner aria-hidden="true" size="2xs" />
+                            <Spinner aria-hidden="true" size="xs" />
                         ) : (
                             <Trash2 aria-hidden="true" />
                         )}

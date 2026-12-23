@@ -16,7 +16,7 @@ export default function RecordingLoading() {
         >
             <div
                 aria-busy={true}
-                className="flex h-screen min-h-screen bg-background text-foreground transition-all duration-300 ease-out"
+                className="flex h-[calc(100svh-var(--window-inset))] bg-background text-foreground transition-all duration-300 ease-out"
             >
                 <aside
                     aria-label={t("appShell.appNavigation")}
@@ -31,7 +31,7 @@ export default function RecordingLoading() {
                         className="size-9 rounded-lg"
                     />
                 </aside>
-                <main className="flex h-screen min-w-0 flex-1 flex-col bg-background">
+                <main className="flex h-[calc(100svh-var(--window-inset))] min-w-0 flex-1 flex-col bg-background">
                     <section
                         aria-label={t("appShell.currentPage")}
                         className="contents"

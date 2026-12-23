@@ -54,6 +54,11 @@ export function formatRecordingDuration(durationMs: number) {
     return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+/** Chinese copy keeps a space between a number and the word after it. */
+function spaceAfterNumber(text: string) {
+    return text.replace(/(\d)(?=\p{Script=Han})/gu, "$1 ");
+}
+
 /** "5 minutes ago", or the date once it is a week old. */
 export function formatTimeAgo(
     date: Date | string,
@@ -66,13 +71,50 @@ export function formatTimeAgo(
     if (minutes < 1) return justNow;
 
     const relative = new Intl.RelativeTimeFormat(language);
-    if (minutes < 60) return relative.format(-minutes, "minute");
+    if (minutes < 60)
+        return spaceAfterNumber(relative.format(-minutes, "minute"));
     const hours = Math.floor(minutes / 60);
-    if (hours < 24) return relative.format(-hours, "hour");
+    if (hours < 24) return spaceAfterNumber(relative.format(-hours, "hour"));
     const days = Math.floor(hours / 24);
     return days < 7
-        ? relative.format(-days, "day")
+        ? spaceAfterNumber(relative.format(-days, "day"))
         : formatDateTime(dateObj, "absolute", language);
+}
+
+/** "in 4 minutes"; empty once the moment has passed. */
+export function formatTimeUntil(date: Date, language: UiLanguage): string {
+    const minutes = Math.ceil((date.getTime() - Date.now()) / 60_000);
+    if (!(minutes > 0)) return "";
+    const relative = new Intl.RelativeTimeFormat(language);
+    return spaceAfterNumber(
+        minutes < 60
+            ? relative.format(minutes, "minute")
+            : relative.format(Math.round(minutes / 60), "hour"),
+    );
+}
+
+/** Short time of a list row: it never needs more than the day it belongs to. */
+export function formatListTime(
+    date: Date | string,
+    formatType: DateTimeFormat,
+    language: UiLanguage,
+    labels: { justNow: string; today: string; yesterday: string },
+): string {
+    const dateObj = typeof date === "string" ? new Date(date) : date;
+    if (formatType !== "absolute") {
+        return formatTimeAgo(dateObj, language, labels.justNow);
+    }
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const startOfDate = new Date(dateObj);
+    startOfDate.setHours(0, 0, 0, 0);
+    const days = Math.round(
+        (startOfToday.getTime() - startOfDate.getTime()) / 86_400_000,
+    );
+    const time = format(dateObj, "HH:mm");
+    if (days === 0) return `${labels.today} ${time}`;
+    if (days === 1) return `${labels.yesterday} ${time}`;
+    return formatCalendarDay(dateObj, language);
 }
 
 export function formatDateTime(

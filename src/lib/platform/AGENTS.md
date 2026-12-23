@@ -8,6 +8,7 @@
 - `browser-shell.ts`
 - `clipboard.ts`
 - `desktop-session.ts`
+- `desktop-theme.ts`
 - `network-errors.ts`
 - `runtime.ts`
 

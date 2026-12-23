@@ -1,39 +1,29 @@
 "use client";
 
-import {
-    Check,
-    CircleAlert,
-    Copy,
-    Globe2,
-    MessageSquareText,
-    RefreshCw,
-    X,
-} from "lucide-react";
+import { CircleAlert, Globe, MessageSquareText } from "lucide-react";
 import type { ReactNode } from "react";
-import { useLanguage } from "@/components/language-provider";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { CopyButton } from "@/components/business/copy-button";
+import { RetranscribeBanner } from "@/components/business/retranscribe-banner";
+import { speakerToneAt } from "@/components/business/speaker-avatar";
 import {
-    Empty,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-} from "@/components/ui/empty";
+    TranscriptSkeleton,
+    TranscriptTurn,
+} from "@/components/business/transcript-turn";
+import { useLanguage } from "@/components/language-provider";
+import { Badge } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Panel, PanelHeader, PanelScroll } from "@/components/ui/panel";
 import {
     type SegmentedTabItem,
     SegmentedTabs,
 } from "@/components/ui/segmented-tabs";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/spinner";
 import {
     SpeakerLabelEditor,
     type SpeakerLabelEditorProps,
 } from "@/features/recordings/components/speaker-label-editor";
 import { translate, type UiLanguage } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import type { Recording } from "@/types/recording";
 
 export type TranscriptionPanelTab = "transcript" | "speakers" | "source";
@@ -94,7 +84,6 @@ export type TranscriptionPanelProps = {
     onSpeakersChanged?: SpeakerLabelEditorProps["onSpeakersChanged"];
     sourceActions: ReactNode;
     sourcePane: ReactNode;
-    className?: string;
 };
 
 function formatTimestamp(valueMs: number | null | undefined) {
@@ -126,19 +115,9 @@ function formatTurnTimestamp(
     const start = formatTimestamp(startMs);
     const end = formatTimestamp(endMs);
     if (start && end && start !== end) {
-        return `${start} - ${end}`;
+        return `${start} – ${end}`;
     }
     return start ?? end;
-}
-
-function formatAvatarLabel(speakerName: string, index: number) {
-    const trimmed = speakerName.trim();
-    const genericMatch = trimmed.match(/^(?:Speaker|说话人)\s*(\d+)$/i);
-    if (genericMatch?.[1]) {
-        return genericMatch[1];
-    }
-
-    return Array.from(trimmed)[0] ?? `${index + 1}`;
 }
 
 function transcriptLanguageLabel(
@@ -178,7 +157,6 @@ export function TranscriptionPanel({
     onSpeakersChanged,
     sourceActions,
     sourcePane,
-    className,
 }: TranscriptionPanelProps) {
     const { language, t } = useLanguage();
     const localCopyDisabled = isCopyingLocal || localCopyState !== "ready";
@@ -210,498 +188,240 @@ export function TranscriptionPanel({
         },
     ];
 
+    const speakerNames = turns.map(
+        (turn, index) =>
+            turn.speakerName ||
+            t("transcriptionPanel.fallbackSpeaker", { index: index + 1 }),
+    );
+    const speakerOrder = [...new Set(speakerNames)];
+    const bannerState =
+        retranscription.state === "idle" ||
+        retranscription.state === "unavailable"
+            ? null
+            : retranscription.state;
+
+    const emptyDescriptionKey =
+        retranscription.state === "queued" ||
+        retranscription.state === "running"
+            ? "transcriptionPanel.transcriptEmptyDescription"
+            : retranscriptionDisabled || retranscription.state === "unavailable"
+              ? "transcriptionPanel.transcriptUnavailableDescription"
+              : "transcriptionPanel.transcriptIdleDescription";
+
     return (
-        <Card
-            hasNoPadding
-            role="region"
+        <Panel
             aria-label={t("transcriptionPanel.regionLabel")}
-            className={cn("min-h-0 flex-1 gap-0", className)}
+            className="flex-1"
             data-panel="dashboard-transcript-shell"
         >
-            <CardHeader
-                className="flex flex-row flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3"
+            <PanelHeader
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5"
                 data-part="dashboard-transcript-header"
             >
                 <SegmentedTabs
                     aria-label={t("transcriptionPanel.tabsLabel")}
-                    variant="segmented"
-                    size="segmentedSm"
-                    className="shrink-0"
                     data-control="segmented-tabs"
-                    items={tabs}
-                    value={activeTab}
-                    onValueChange={onActiveTabChange}
-                    getItemProps={(item, state) => ({
+                    getItemProps={(item) => ({
                         id: `dashboard-transcription-tab-${item.value}`,
                         "aria-controls": `dashboard-transcription-pane-${item.value}`,
-                        "data-control": "segmented-tab",
-                        "data-state": state.disabled
-                            ? "disabled"
-                            : state.active
-                              ? "active"
-                              : "idle",
                     })}
+                    items={tabs}
+                    onValueChange={onActiveTabChange}
+                    value={activeTab}
                 />
                 <div
                     className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2"
                     data-part="dashboard-transcript-actions"
                 >
-                    {activeTab === "transcript" && transcriptLanguage ? (
+                    {transcriptLanguage ? (
                         <Badge
-                            variant="outline"
-                            className="gap-1.5"
                             data-part="dashboard-transcript-language"
+                            size="lg"
+                            tone="info"
                         >
-                            <Globe2 aria-hidden="true" />
+                            <Globe aria-hidden="true" />
                             {transcriptLanguageLabel(
                                 transcriptLanguage,
                                 language,
                             )}
                         </Badge>
                     ) : null}
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        data-copy="transcript"
-                        data-copy-state={localCopyFeedback ?? undefined}
+                    {activeTab === "transcript" &&
+                    retranscription.state === "unavailable" ? (
+                        <Badge data-part="dashboard-retranscription-disabled-hint">
+                            {retranscription.disabledReason ??
+                                t("recordingDetail.retx.unavailable")}
+                        </Badge>
+                    ) : null}
+                    <CopyButton
+                        aria-label={t("transcription.copyTranscript")}
+                        busy={isCopyingLocal}
                         data-control="copy-local-transcript"
                         data-state={localCopyState}
-                        data-tab-scope="transcript"
-                        aria-busy={isCopyingLocal}
-                        aria-label={t("transcription.copyTranscript")}
-                        aria-live={localCopyFeedback ? "polite" : undefined}
                         disabled={localCopyDisabled}
+                        failedLabel={t("common.copyFailedShort")}
+                        feedback={localCopyFeedback}
                         hidden={activeTab !== "transcript"}
                         onClick={() => void onCopyLocal()}
+                        successLabel={t("common.copied")}
                     >
-                        {localCopyFeedback === "ok" ? (
-                            <Check aria-hidden="true" />
-                        ) : localCopyFeedback === "err" ? (
-                            <X aria-hidden="true" />
-                        ) : (
-                            <Copy aria-hidden="true" />
-                        )}
-                        <span>
-                            {localCopyFeedback
-                                ? localCopyFeedback === "ok"
-                                    ? t("common.copied")
-                                    : t("common.copyFailedShort")
-                                : t("transcription.copyTranscript")}
-                        </span>
-                    </Button>
+                        {t("transcription.copyTranscript")}
+                    </CopyButton>
                     {sourceActions}
-                    <Badge
-                        variant="outline"
-                        className="max-w-full whitespace-normal [&[hidden]]:hidden"
-                        hidden={
-                            activeTab !== "transcript" ||
-                            retranscription.state !== "unavailable"
-                        }
-                        data-part="dashboard-retranscription-disabled-hint"
-                    >
-                        {retranscription.disabledReason ??
-                            t("recordingDetail.retx.unavailable")}
-                    </Badge>
                     <Button
-                        id="retx-btn"
-                        variant="outline"
-                        size="sm"
-                        type="button"
                         data-control="retranscribe-recording"
-                        data-state={retranscription.state}
                         data-retx-state={retranscription.state}
-                        aria-disabled={retranscriptionDisabled}
                         disabled={retranscriptionDisabled}
-                        hidden={activeTab !== "transcript"}
+                        onClick={() => void retranscription.onRequest()}
+                        size="sm"
+                        status={
+                            retranscription.state === "queued" ||
+                            retranscription.state === "running"
+                                ? "loading"
+                                : "idle"
+                        }
                         title={
                             retranscription.state === "unavailable"
                                 ? (retranscription.disabledReason ??
                                   t("recordingDetail.retx.unavailable"))
                                 : undefined
                         }
-                        onClick={() => void retranscription.onRequest()}
+                        type="button"
+                        variant="ghost"
                     >
-                        <RefreshCw aria-hidden="true" />
                         {t("recordingDetail.retx.idleTitle")}
                     </Button>
                 </div>
-            </CardHeader>
-            <CardContent
-                className="min-h-0 flex-1 overflow-y-auto p-0"
-                data-part="dashboard-transcript-body"
-            >
-                <Alert
-                    variant={
-                        retranscription.state === "failed"
-                            ? "statusError"
-                            : "default"
-                    }
-                    density="comfortable"
-                    layout="inline"
-                    role={
-                        retranscription.state === "failed" ? "alert" : "status"
-                    }
-                    aria-live={
-                        retranscription.state === "failed"
-                            ? "assertive"
-                            : "polite"
-                    }
-                    className="rounded-none border-x-0 border-t-0 [&[hidden]]:hidden"
-                    data-panel="dashboard-retranscription"
-                    data-state={retranscription.state}
-                    data-retx-state={retranscription.state}
-                    hidden={
-                        retranscription.state === "idle" ||
-                        retranscription.state === "unavailable"
-                    }
-                >
-                    {retranscription.state === "queued" ||
-                    retranscription.state === "running" ? (
-                        <Spinner size="xs" aria-hidden="true" />
-                    ) : retranscription.state === "failed" ? (
-                        <CircleAlert aria-hidden="true" />
-                    ) : retranscription.state === "completed" ? (
-                        <Check aria-hidden="true" />
-                    ) : (
-                        <RefreshCw aria-hidden="true" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                        <AlertTitle className="line-clamp-none overflow-visible">
-                            {retranscription.title}
-                        </AlertTitle>
-                        <AlertDescription density="comfortable">
-                            {retranscription.description}
-                        </AlertDescription>
-                    </div>
-                    {retranscription.state === "failed" ? (
-                        <div className="ml-auto flex flex-none items-center gap-2">
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                type="button"
-                                data-retx-retry=""
-                                data-control="retry-retranscription"
-                                onClick={() => void retranscription.onRetry()}
-                            >
-                                {t("transcriptionPanel.retryTranscription")}
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                type="button"
-                                aria-label={t("transcriptionPanel.collapse")}
-                                data-retx-dismiss=""
-                                data-control="dismiss-retranscription-failed"
-                                onClick={retranscription.onDismiss}
-                            >
-                                <X aria-hidden="true" />
-                            </Button>
-                        </div>
-                    ) : retranscription.state === "completed" && recording ? (
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="ml-auto flex-none"
-                            type="button"
-                            aria-label={t("transcriptionPanel.collapse")}
-                            data-retx-dismiss=""
-                            data-control="dismiss-retranscription-complete"
-                            onClick={retranscription.onDismiss}
-                        >
-                            <X aria-hidden="true" />
-                        </Button>
-                    ) : null}
-                </Alert>
-                <Badge
-                    variant="secondary"
-                    role="status"
-                    aria-live="polite"
-                    className="mx-5 mt-4 [&[hidden]]:hidden"
-                    hidden={
-                        retranscription.state !== "completed" ||
-                        !retranscription.refreshedLabel
-                    }
-                    data-part="dashboard-retranscription-refresh-marker"
-                >
-                    {retranscription.refreshedLabel}
-                </Badge>
+            </PanelHeader>
+            <PanelScroll data-part="dashboard-transcript-body">
+                {bannerState ? (
+                    <RetranscribeBanner
+                        description={retranscription.description}
+                        dismissLabel={t("transcriptionPanel.collapse")}
+                        onDismiss={retranscription.onDismiss}
+                        onRetry={() => void retranscription.onRetry()}
+                        retryLabel={t("transcriptionPanel.retryTranscription")}
+                        state={bannerState}
+                        title={retranscription.title}
+                    />
+                ) : null}
+                {bannerState === "completed" &&
+                retranscription.refreshedLabel ? (
+                    <Badge
+                        aria-live="polite"
+                        className="mx-5 mt-4"
+                        data-part="dashboard-retranscription-refresh-marker"
+                        role="status"
+                        tone="ok"
+                    >
+                        {retranscription.refreshedLabel}
+                    </Badge>
+                ) : null}
                 <section
+                    aria-busy={isTranscriptLoading}
+                    aria-labelledby="dashboard-transcription-tab-transcript"
+                    className="px-5 pt-4 pb-5.5 [&[hidden]]:hidden"
+                    data-panel="dashboard-transcript-pane"
+                    data-state={transcriptState}
+                    data-tab-pane="transcript"
+                    hidden={activeTab !== "transcript"}
                     id="dashboard-transcription-pane-transcript"
                     role="tabpanel"
-                    aria-labelledby="dashboard-transcription-tab-transcript"
-                    aria-busy={isTranscriptLoading}
-                    className="px-5 py-4 [&[hidden]]:hidden"
-                    data-panel="dashboard-transcript-pane"
-                    data-tab-pane="transcript"
-                    data-state={transcriptState}
-                    hidden={activeTab !== "transcript"}
                 >
                     {transcriptError ? (
-                        <Alert
-                            variant="statusError"
-                            role="alert"
-                            className="mb-4"
+                        <Banner
+                            actions={
+                                <Button
+                                    onClick={() => void onRetryTranscript()}
+                                    size="sm"
+                                    type="button"
+                                    variant="ghost"
+                                >
+                                    {t("transcriptionPanel.retry")}
+                                </Button>
+                            }
+                            className="mb-3"
                             data-panel="dashboard-transcript-error"
-                        >
-                            <CircleAlert aria-hidden="true" />
-                            <div className="min-w-0 flex-1">
-                                <AlertTitle>
-                                    {t(
-                                        "transcriptionPanel.transcriptErrorTitle",
-                                    )}
-                                </AlertTitle>
-                                <AlertDescription>
-                                    {transcriptError}
-                                </AlertDescription>
-                            </div>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                type="button"
-                                onClick={() => void onRetryTranscript()}
-                            >
-                                {t("transcriptionPanel.retry")}
-                            </Button>
-                        </Alert>
+                            description={transcriptError}
+                            icon={<CircleAlert />}
+                            role="alert"
+                            title={t("transcriptionPanel.transcriptErrorTitle")}
+                            tone="err"
+                        />
                     ) : null}
                     {isTranscriptLoading ? (
-                        <output
-                            aria-label={t(
-                                "transcriptionPanel.transcriptLoading",
-                            )}
-                            className="block divide-y divide-dashed"
-                        >
-                            <div className="py-3" data-state="loading">
-                                <div className="mb-2 flex items-center gap-2">
-                                    <Skeleton
-                                        aria-hidden="true"
-                                        className="size-6 flex-none rounded-full"
-                                    />
-                                    <Skeleton
-                                        aria-hidden="true"
-                                        className="h-3 w-28 flex-none"
-                                    />
-                                    <Skeleton
-                                        aria-hidden="true"
-                                        className="h-3 w-20 flex-none"
-                                    />
-                                </div>
-                                <Skeleton
-                                    aria-hidden="true"
-                                    className="mt-1 h-3.5 w-full"
-                                />
-                                <Skeleton
-                                    aria-hidden="true"
-                                    className="mt-1.5 h-3.5 w-4/5"
-                                />
-                                <Skeleton
-                                    aria-hidden="true"
-                                    className="mt-1.5 h-3.5 w-3/5"
-                                />
-                            </div>
-                            <div className="py-3" data-state="loading">
-                                <div className="mb-2 flex items-center gap-2">
-                                    <Skeleton
-                                        aria-hidden="true"
-                                        className="size-6 flex-none rounded-full"
-                                    />
-                                    <Skeleton
-                                        aria-hidden="true"
-                                        className="h-3 w-32 flex-none"
-                                    />
-                                    <Skeleton
-                                        aria-hidden="true"
-                                        className="h-3 w-20 flex-none"
-                                    />
-                                </div>
-                                <Skeleton
-                                    aria-hidden="true"
-                                    className="mt-1 h-3.5 w-11/12"
-                                />
-                                <Skeleton
-                                    aria-hidden="true"
-                                    className="mt-1.5 h-3.5 w-3/4"
-                                />
-                            </div>
-                            <div className="py-3" data-state="loading">
-                                <div className="mb-2 flex items-center gap-2">
-                                    <Skeleton
-                                        aria-hidden="true"
-                                        className="size-6 flex-none rounded-full"
-                                    />
-                                    <Skeleton
-                                        aria-hidden="true"
-                                        className="h-3 w-30 flex-none"
-                                    />
-                                    <Skeleton
-                                        aria-hidden="true"
-                                        className="h-3 w-20 flex-none"
-                                    />
-                                </div>
-                                <Skeleton
-                                    aria-hidden="true"
-                                    className="mt-1 h-3.5 w-full"
-                                />
-                                <Skeleton
-                                    aria-hidden="true"
-                                    className="mt-1.5 h-3.5 w-4/5"
-                                />
-                                <Skeleton
-                                    aria-hidden="true"
-                                    className="mt-1.5 h-3.5 w-2/3"
-                                />
-                            </div>
-                        </output>
+                        <TranscriptSkeleton
+                            label={t("transcriptionPanel.transcriptLoading")}
+                        />
                     ) : turns.length ? (
-                        <ol className="m-0 list-none divide-y divide-dashed p-0">
+                        <ol className="m-0 list-none p-0">
                             {turns.map((turn, index) => {
-                                const speakerName =
-                                    turn.speakerName ||
-                                    t("transcriptionPanel.fallbackSpeaker", {
-                                        index: index + 1,
-                                    });
-                                const timeLabel = formatTurnTimestamp(
-                                    turn.startMs,
-                                    turn.endMs,
-                                );
-
+                                const speaker = speakerNames[index] ?? "";
                                 return (
-                                    <li
-                                        className="py-3"
-                                        data-item="dashboard-transcript-turn"
-                                        data-state="ready"
+                                    <TranscriptTurn
                                         key={
                                             turn.id ??
                                             `${recording?.id ?? "recording"}:${index}`
                                         }
-                                    >
-                                        <header
-                                            className="mb-2 flex min-w-0 items-center gap-2"
-                                            data-part="dashboard-transcript-speaker-row"
-                                        >
-                                            <Badge
-                                                variant="secondary"
-                                                className="size-7 flex-none justify-center rounded-full p-0 text-xs tabular-nums"
-                                                aria-label={t(
-                                                    "transcriptionPanel.speakerAria",
-                                                    { name: speakerName },
-                                                )}
-                                                data-part="dashboard-transcript-avatar"
-                                            >
-                                                {formatAvatarLabel(
-                                                    speakerName,
-                                                    index,
-                                                )}
-                                            </Badge>
-                                            <span
-                                                className="min-w-0 truncate text-sm font-medium text-foreground"
-                                                data-part="dashboard-transcript-speaker-name"
-                                            >
-                                                {speakerName}
-                                            </span>
-                                            <time
-                                                className="ml-1 flex-none font-mono text-xs tabular-nums text-muted-foreground"
-                                                data-part="dashboard-transcript-speaker-time"
-                                                data-format="mono"
-                                            >
-                                                {timeLabel ?? "--"}
-                                            </time>
-                                        </header>
-                                        <p className="m-0 text-sm/relaxed text-foreground">
-                                            {turn.text}
-                                        </p>
-                                    </li>
+                                        speaker={speaker}
+                                        text={turn.text}
+                                        timeLabel={formatTurnTimestamp(
+                                            turn.startMs,
+                                            turn.endMs,
+                                        )}
+                                        tone={speakerToneAt(
+                                            speakerOrder.indexOf(speaker),
+                                        )}
+                                    />
                                 );
                             })}
                         </ol>
                     ) : transcriptError ? null : (
-                        <Empty
-                            variant="compact"
+                        <EmptyState
                             data-panel="dashboard-transcript-empty"
-                            data-state="empty"
-                        >
-                            <EmptyHeader>
-                                <EmptyMedia
-                                    variant="icon"
-                                    aria-hidden="true"
-                                    data-part="dashboard-transcript-empty-icon"
-                                >
-                                    <MessageSquareText />
-                                </EmptyMedia>
-                                <EmptyTitle
-                                    variant="compact"
-                                    data-part="dashboard-transcript-empty-message"
-                                >
-                                    {t(
-                                        "transcriptionPanel.transcriptEmptyTitle",
-                                    )}
-                                </EmptyTitle>
-                                <EmptyDescription
-                                    variant="compact"
-                                    data-part="dashboard-transcript-empty-sub"
-                                >
-                                    {t(
-                                        "transcriptionPanel.transcriptEmptyDescription",
-                                    )}
-                                </EmptyDescription>
-                            </EmptyHeader>
-                        </Empty>
+                            description={t(emptyDescriptionKey)}
+                            icon={<MessageSquareText />}
+                            title={t("transcriptionPanel.transcriptEmptyTitle")}
+                        />
                     )}
                 </section>
                 <section
-                    id="dashboard-transcription-pane-source"
-                    role="tabpanel"
                     aria-labelledby="dashboard-transcription-tab-source"
                     className="[&[hidden]]:hidden"
                     data-tab-pane="source"
                     hidden={activeTab !== "source"}
+                    id="dashboard-transcription-pane-source"
+                    role="tabpanel"
                 >
                     {sourcePane}
                 </section>
                 <section
-                    id="dashboard-transcription-pane-speakers"
-                    role="tabpanel"
                     aria-labelledby="dashboard-transcription-tab-speakers"
                     className="[&[hidden]]:hidden"
                     data-panel="dashboard-speakers-pane"
                     data-tab-pane="speakers"
                     hidden={activeTab !== "speakers"}
+                    id="dashboard-transcription-pane-speakers"
+                    role="tabpanel"
                 >
                     {activeTab !== "speakers" ? null : recording &&
                       turns.length ? (
                         <SpeakerLabelEditor
+                            onSpeakersChanged={onSpeakersChanged}
                             recordingId={recording.id}
                             refreshKey={retranscription.state}
-                            onSpeakersChanged={onSpeakersChanged}
                         />
                     ) : (
-                        <Empty
-                            variant="compact"
-                            className="border-0 py-4 md:py-4"
-                            data-state="empty"
-                        >
-                            <EmptyHeader className="max-w-none">
-                                <EmptyMedia
-                                    variant="icon"
-                                    className="size-8"
-                                    aria-hidden="true"
-                                >
-                                    <MessageSquareText />
-                                </EmptyMedia>
-                                <EmptyTitle variant="compact">
-                                    {t("transcriptionPanel.speakerEmptyTitle")}
-                                </EmptyTitle>
-                                <EmptyDescription variant="compact">
-                                    {t(
-                                        "transcriptionPanel.speakerEmptyDescription",
-                                    )}
-                                </EmptyDescription>
-                            </EmptyHeader>
-                        </Empty>
+                        <EmptyState
+                            description={t(
+                                "transcriptionPanel.speakerEmptyDescription",
+                            )}
+                            icon={<MessageSquareText />}
+                            title={t("transcriptionPanel.speakerEmptyTitle")}
+                        />
                     )}
                 </section>
-            </CardContent>
-        </Card>
+            </PanelScroll>
+        </Panel>
     );
 }

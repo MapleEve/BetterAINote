@@ -6,7 +6,12 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createClient } from "@libsql/client";
 import { chromium } from "@playwright/test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { Sidebar } from "@/components/business/sidebar";
+import { SourceMark } from "@/components/business/source-mark";
+import { SOURCE_PROVIDER_MARKS } from "@/components/business/source-providers";
 
 type NextServer = {
     child: ChildProcessWithoutNullStreams;
@@ -295,7 +300,7 @@ async function signInAndNavigate(
     await page.goto(`${server.url}/recordings/image-diagnostics-recording`, {
         waitUntil: "domcontentloaded",
     });
-    await page.locator('[data-control="recording-player"]').waitFor();
+    await page.locator('[data-slot="player-controls"]').waitFor();
     await context.close();
     await browser.close();
 }
@@ -333,10 +338,8 @@ describe("Next Image runtime diagnostics", () => {
 
     it("keeps every fixed app logo out of the custom loader", async () => {
         const files = [
-            "src/app/(app)/dashboard/loading.tsx",
             "src/app/(app)/recordings/[id]/loading.tsx",
             "src/app/(app)/route-chrome.tsx",
-            "src/features/dashboard/workstation.tsx",
             "src/features/recordings/workstation.tsx",
         ];
 
@@ -353,47 +356,33 @@ describe("Next Image runtime diagnostics", () => {
         }
     });
 
-    it("keeps Dashboard provider marks as fixed local images and preserves intrinsic player dimensions", async () => {
-        const dashboard = await readSource(
-            "src/features/dashboard/workstation.tsx",
+    it("serves the sidebar logo and provider marks as plain local images", () => {
+        const sidebar = renderToStaticMarkup(
+            createElement(
+                Sidebar,
+                { footer: null, navLabel: "Filters", subtitle: "Workspace" },
+                null,
+            ),
         );
-        const recordingList = await readSource(
-            "src/features/dashboard/components/recording-list.tsx",
-        );
-        const playerPrimitives = await readSource(
-            "src/features/recordings/components/player-primitives.tsx",
-        );
-        const providerMarkSources = `${dashboard}\n${recordingList}`;
+        expect(sidebar).toContain('src="/assets/logo-mark-steel.svg"');
 
-        expect(
-            (
-                providerMarkSources.match(
-                    /provider marks are fixed local assets/g,
-                ) ?? []
-            ).length,
-        ).toBe(3);
-        expect(
-            (providerMarkSources.match(/<img/g) ?? []).length,
-        ).toBeGreaterThanOrEqual(2);
-        expect(dashboard).toContain('data-part="source-provider-mark"');
-        expect(recordingList).toContain(
-            'data-part="dashboard-recording-source-mark"',
-        );
-        expect(playerPrimitives).toContain("imageHeight: 382");
-        expect(playerPrimitives).toContain("imageWidth: 354");
-        expect(playerPrimitives).toContain(
-            '"block h-4 w-auto max-w-none object-contain"',
-        );
-        expect(playerPrimitives).toContain("width={badge.imageWidth}");
-        expect(playerPrimitives).toContain("height={badge.imageHeight}");
-        expect(playerPrimitives).toContain("unoptimized");
+        for (const { icon, key, letter } of SOURCE_PROVIDER_MARKS) {
+            const mark = renderToStaticMarkup(
+                createElement(SourceMark, { provider: key }),
+            );
+            // The name is always written beside the mark.
+            expect(mark, key).toContain('aria-hidden="true"');
+            if (icon) {
+                expect(mark, key).toMatch(/<img[^>]*alt=""/);
+                expect(mark, key).toContain(`src="${icon}"`);
+            } else {
+                expect(mark, key).toContain(letter);
+            }
+        }
     });
 
-    it("covers loading fallbacks statically because App Router does not expose a real navigation hook that can deterministically suspend them", async () => {
-        for (const filePath of [
-            "src/app/(app)/dashboard/loading.tsx",
-            "src/app/(app)/recordings/[id]/loading.tsx",
-        ]) {
+    it("covers the loading fallback with its own logo statically because App Router does not expose a real navigation hook that can deterministically suspend them", async () => {
+        for (const filePath of ["src/app/(app)/recordings/[id]/loading.tsx"]) {
             const source = await readSource(filePath);
             expect(source).toContain('src="/assets/logo-mark-steel.svg"');
             expect(source).toContain("width={36}");

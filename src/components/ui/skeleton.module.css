@@ -1,0 +1,24 @@
+@layer components {
+    .skeleton {
+        display: block;
+        flex: none;
+        height: 12px;
+        border-radius: 6px;
+        background: linear-gradient(
+            90deg,
+            var(--skeleton-shimmer-edge) 0%,
+            var(--skeleton-shimmer-peak) 50%,
+            var(--skeleton-shimmer-edge) 100%
+        );
+        background-size: 220% 100%;
+        animation: global(skeleton-shimmer) 1.6s ease-in-out infinite;
+    }
+    .round {
+        border-radius: 999px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .skeleton {
+            animation: none;
+        }
+    }
+}

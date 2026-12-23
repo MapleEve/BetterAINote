@@ -1,0 +1,80 @@
+@layer components {
+    .badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        flex: none;
+        width: fit-content;
+        height: 20px;
+        padding: 0 8px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 999px;
+        background: var(--bg-recessed);
+        color: var(--fg-secondary);
+        font: 600 11px var(--font-sans);
+        letter-spacing: 0.005em;
+        white-space: nowrap;
+    }
+    .badge[hidden] {
+        display: none;
+    }
+    .badge svg {
+        width: 12px;
+        height: 12px;
+        flex: none;
+        stroke-width: 1.8;
+    }
+    .lg {
+        height: 26px;
+        padding: 0 10px;
+        gap: 6px;
+    }
+    .dot {
+        margin-right: 4px;
+        width: 5px;
+        height: 5px;
+        flex: none;
+        border-radius: 50%;
+        background: currentColor;
+    }
+    .neu .dot {
+        background: var(--fg-tertiary);
+    }
+    .ok {
+        border-color: color-mix(
+            in srgb,
+            var(--signal-success) 30%,
+            transparent
+        );
+        background: color-mix(in srgb, var(--signal-success) 14%, transparent);
+        color: var(--signal-success);
+    }
+    .warn {
+        border-color: color-mix(
+            in srgb,
+            var(--signal-warning) 32%,
+            transparent
+        );
+        background: color-mix(in srgb, var(--signal-warning) 18%, transparent);
+        color: var(--signal-warning-strong);
+    }
+    .err {
+        border-color: color-mix(in srgb, var(--signal-danger) 30%, transparent);
+        background: color-mix(in srgb, var(--signal-danger) 14%, transparent);
+        color: var(--signal-danger);
+    }
+    .info {
+        border-color: color-mix(in srgb, var(--signal-info) 30%, transparent);
+        background: color-mix(in srgb, var(--signal-info) 14%, transparent);
+        color: var(--signal-info);
+    }
+    .pulse .dot {
+        animation: global(bpulse) 1.4s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .pulse .dot {
+            animation: none;
+        }
+    }
+}
