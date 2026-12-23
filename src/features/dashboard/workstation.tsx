@@ -156,6 +156,11 @@ import {
 import { useActivityDismissals } from "@/features/dashboard/use-activity-dismissals";
 import { useCopyActions } from "@/features/dashboard/use-copy-actions";
 import { useDashboardDataSources } from "@/features/dashboard/use-dashboard-data-sources";
+import {
+    MOBILE_DETAIL_MEDIA_QUERY,
+    useDetailSheet,
+} from "@/features/dashboard/use-detail-sheet";
+import { useSidebarLayout } from "@/features/dashboard/use-sidebar-layout";
 import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
 import {
     type AiRenameState,
@@ -219,17 +224,6 @@ type WorkstationProps = {
 
 const SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY =
     "settings-data-source-provider";
-const DASHBOARD_SIDEBAR_COLLAPSED_STORAGE_KEY = "dashboard-sidebar-collapsed";
-const SOURCE_DRAWER_FOCUSABLE_SELECTOR =
-    'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
-const DETAIL_FOCUSABLE_SELECTOR =
-    'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
-// Below this the sidebar folds to its icons so that list and detail keep a
-// readable width; page zoom counts as a narrower window.
-const NARROW_WORKSPACE_MEDIA_QUERY = "(width < 1024px)";
-// The same condition Tailwind emits for `max-[861px]`, so the script and the
-// styles switch together at every width, fractional ones included.
-const MOBILE_DETAIL_MEDIA_QUERY = "(width < 861px)";
 const FAVORITES: {
     value: DashboardFavoriteFilter;
     icon: ComponentType<{ "aria-hidden": "true" }>;
@@ -286,10 +280,21 @@ export function Workstation({
     const [missingRequestedRecordingId, setMissingRequestedRecordingId] =
         useState<string | null>(null);
     const [detailOpen, setDetailOpen] = useState(false);
-    const [detailMobileViewport, setDetailMobileViewport] = useState(false);
-    const [collapsed, setCollapsed] = useState(false);
-    const [narrowViewport, setNarrowViewport] = useState(false);
-    const [drawerOpen, setDrawerOpen] = useState(false);
+    const {
+        collapsed,
+        sidebarCollapsed,
+        drawerOpen,
+        setDrawerOpen,
+        sourceDrawerRef,
+        drawerTriggerRef,
+        toggleCollapsed,
+    } = useSidebarLayout();
+    const {
+        detailPanelRef,
+        detailBackRef,
+        setRecordingRow,
+        focusRecordingRow,
+    } = useDetailSheet(detailOpen);
     const [searchOpen, setSearchOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [timelineFilter, setTimelineFilter] =
@@ -363,8 +368,6 @@ export function Workstation({
     const [activitySyncActionState, setActivitySyncActionState] = useState<
         "idle" | "busy" | "done" | "error"
     >("idle");
-    const sourceDrawerRef = useRef<HTMLElement | null>(null);
-    const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
     const activityTriggerRef = useRef<HTMLButtonElement | null>(null);
     const settingsTriggerRef = useRef<HTMLButtonElement | null>(null);
     const renameTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -372,10 +375,6 @@ export function Workstation({
     const activityOverlayRef = useRef<HTMLDivElement | null>(null);
     const activityPanelRef = useRef<HTMLDivElement | null>(null);
     const tagFilterRef = useRef<HTMLDivElement | null>(null);
-    const detailPanelRef = useRef<HTMLElement | null>(null);
-    const detailBackRef = useRef<HTMLButtonElement | null>(null);
-    const detailWasSheetRef = useRef(false);
-    const recordingRowRefs = useRef(new Map<string, HTMLButtonElement>());
     const restoreActivityFocusRef = useRef(false);
     const activityFocusRestoreTimerRefs = useRef<number[]>([]);
     const sourceReportRequestRef = useRef<{
@@ -562,10 +561,6 @@ export function Workstation({
             parseDismissedTranscriptionRuns(
                 readBrowserStorage(DISMISSED_TRANSCRIPTION_RUNS_STORAGE_KEY),
             ),
-        );
-        setCollapsed(
-            readBrowserStorage(DASHBOARD_SIDEBAR_COLLAPSED_STORAGE_KEY) ===
-                "true",
         );
         setSource(
             parseDashboardSourceFilter(
@@ -1963,7 +1958,7 @@ export function Workstation({
             setTagOpen(false);
             setTagFilterOpen(false);
         }
-    }, [closeActivityOverlay, settingsOpen]);
+    }, [closeActivityOverlay, setDrawerOpen, settingsOpen]);
 
     useEffect(() => {
         if (activityOpen || !restoreActivityFocusRef.current) return;
@@ -1981,85 +1976,6 @@ export function Workstation({
         });
         return () => window.cancelAnimationFrame(frame);
     }, [activityOpen]);
-
-    useEffect(() => {
-        if (!drawerOpen) return;
-
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (drawerOpen && event.key === "Tab") {
-                const drawer = sourceDrawerRef.current;
-                const focusable = Array.from(
-                    drawer?.querySelectorAll<HTMLElement>(
-                        SOURCE_DRAWER_FOCUSABLE_SELECTOR,
-                    ) ?? [],
-                ).filter(
-                    (element) =>
-                        !element.hasAttribute("disabled") &&
-                        element.offsetParent !== null,
-                );
-                const first = focusable[0] ?? drawer;
-                const last = focusable.at(-1) ?? drawer;
-                const active = document.activeElement;
-
-                if (!drawer || !first || !last) return;
-                if (!drawer.contains(active)) {
-                    event.preventDefault();
-                    first.focus({ preventScroll: true });
-                    return;
-                }
-                if (event.shiftKey && active === first) {
-                    event.preventDefault();
-                    last.focus({ preventScroll: true });
-                    return;
-                }
-                if (!event.shiftKey && active === last) {
-                    event.preventDefault();
-                    first.focus({ preventScroll: true });
-                    return;
-                }
-            }
-
-            if (event.key !== "Escape") return;
-            event.preventDefault();
-            if (drawerOpen) {
-                setDrawerOpen(false);
-                window.setTimeout(() => {
-                    drawerTriggerRef.current?.focus({ preventScroll: true });
-                }, 180);
-            }
-        };
-
-        const handlePointerDown = (event: PointerEvent) => {
-            const target = event.target;
-            if (!(target instanceof Node)) return;
-            if (
-                drawerOpen &&
-                sourceDrawerRef.current &&
-                !sourceDrawerRef.current.contains(target) &&
-                !drawerTriggerRef.current?.contains(target)
-            ) {
-                setDrawerOpen(false);
-            }
-        };
-
-        document.addEventListener("keydown", handleKeyDown);
-        document.addEventListener("pointerdown", handlePointerDown);
-        return () => {
-            document.removeEventListener("keydown", handleKeyDown);
-            document.removeEventListener("pointerdown", handlePointerDown);
-        };
-    }, [drawerOpen]);
-
-    useEffect(() => {
-        if (!drawerOpen) return;
-        window.setTimeout(() => {
-            const drawer = sourceDrawerRef.current;
-            const firstFocusable = drawer?.querySelector<HTMLElement>(
-                SOURCE_DRAWER_FOCUSABLE_SELECTOR,
-            );
-            (firstFocusable ?? drawer)?.focus({ preventScroll: true });
-        }, 0);
-    }, [drawerOpen]);
 
     useEffect(() => {
         if (!tagFilterOpen) return;
@@ -2085,96 +2001,6 @@ export function Workstation({
             document.removeEventListener("pointerdown", handlePointerDown);
         };
     }, [tagFilterOpen]);
-
-    useEffect(() => {
-        const media = window.matchMedia(NARROW_WORKSPACE_MEDIA_QUERY);
-        const update = () => setNarrowViewport(media.matches);
-        update();
-        media.addEventListener("change", update);
-        return () => media.removeEventListener("change", update);
-    }, []);
-
-    useEffect(() => {
-        const media = window.matchMedia(MOBILE_DETAIL_MEDIA_QUERY);
-        const updateDetailViewport = () =>
-            setDetailMobileViewport(media.matches);
-
-        updateDetailViewport();
-        media.addEventListener("change", updateDetailViewport);
-        return () => media.removeEventListener("change", updateDetailViewport);
-    }, []);
-
-    useEffect(() => {
-        if (!detailOpen || !detailMobileViewport) return;
-
-        detailWasSheetRef.current = true;
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = "hidden";
-        const focusFrame = window.requestAnimationFrame(() => {
-            (detailBackRef.current ?? detailPanelRef.current)?.focus({
-                preventScroll: true,
-            });
-        });
-
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === "Escape") {
-                // An open popover inside the sheet already consumed this key.
-                if (event.defaultPrevented) return;
-                event.preventDefault();
-                detailBackRef.current?.click();
-                return;
-            }
-            if (event.key !== "Tab") return;
-
-            const panel = detailPanelRef.current;
-            const focusable = Array.from(
-                panel?.querySelectorAll<HTMLElement>(
-                    DETAIL_FOCUSABLE_SELECTOR,
-                ) ?? [],
-            ).filter(
-                (element) =>
-                    !element.hasAttribute("disabled") &&
-                    element.offsetParent !== null,
-            );
-            const first = focusable[0] ?? panel;
-            const last = focusable.at(-1) ?? panel;
-            if (!panel || !first || !last) return;
-
-            if (!panel.contains(document.activeElement)) {
-                event.preventDefault();
-                first.focus({ preventScroll: true });
-            } else if (event.shiftKey && document.activeElement === first) {
-                event.preventDefault();
-                last.focus({ preventScroll: true });
-            } else if (!event.shiftKey && document.activeElement === last) {
-                event.preventDefault();
-                first.focus({ preventScroll: true });
-            }
-        };
-
-        document.addEventListener("keydown", handleKeyDown);
-        return () => {
-            window.cancelAnimationFrame(focusFrame);
-            document.body.style.overflow = previousOverflow;
-            document.removeEventListener("keydown", handleKeyDown);
-        };
-    }, [detailMobileViewport, detailOpen]);
-
-    useEffect(() => {
-        if (detailMobileViewport) return;
-        const wasSheet = detailWasSheetRef.current;
-        detailWasSheetRef.current = false;
-        // Widening the window hides the back button. The browser may already
-        // have dropped its focus to the body by now.
-        if (
-            detailOpen &&
-            wasSheet &&
-            (document.activeElement === detailBackRef.current ||
-                document.activeElement === document.body)
-        ) {
-            detailPanelRef.current?.focus({ preventScroll: true });
-        }
-    }, [detailMobileViewport, detailOpen]);
 
     // Runs on mount and again whenever the settings dialog closes, so a service
     // configured there is usable without a reload.
@@ -2291,13 +2117,7 @@ export function Workstation({
             { detailOpen: false, page: currentListPage, recordingId: null },
             "push",
         );
-        if (restoreFocus && closingId) {
-            window.requestAnimationFrame(() => {
-                recordingRowRefs.current
-                    .get(closingId)
-                    ?.focus({ preventScroll: true });
-            });
-        }
+        if (restoreFocus && closingId) focusRecordingRow(closingId);
     }
 
     function selectListPage(nextPage: number) {
@@ -2831,7 +2651,6 @@ export function Workstation({
             suggestion={aiPreviewTitle}
         />
     ) : null;
-    const sidebarCollapsed = (collapsed || narrowViewport) && !drawerOpen;
     const listMessageAction: Record<RecordingListEmptyKind, () => void> = {
         empty: () => openSettings("data-sources"),
         error: () => setRecordingListRequestVersion((version) => version + 1),
@@ -3173,14 +2992,7 @@ export function Workstation({
                             className="max-[1024px]:hidden"
                             data-control="sidebar-collapse"
                             data-state={collapsed ? "collapsed" : "expanded"}
-                            onClick={() => {
-                                const nextCollapsed = !collapsed;
-                                setCollapsed(nextCollapsed);
-                                writeBrowserStorage(
-                                    DASHBOARD_SIDEBAR_COLLAPSED_STORAGE_KEY,
-                                    String(nextCollapsed),
-                                );
-                            }}
+                            onClick={toggleCollapsed}
                             raised
                             title={t("recordingDetail.shell.toggleSidebar")}
                         >
@@ -3313,18 +3125,7 @@ export function Workstation({
                                         }
                                         groups={recordingListGroups}
                                         language={language}
-                                        onRowRef={(recordingId, node) => {
-                                            if (node) {
-                                                recordingRowRefs.current.set(
-                                                    recordingId,
-                                                    node,
-                                                );
-                                            } else {
-                                                recordingRowRefs.current.delete(
-                                                    recordingId,
-                                                );
-                                            }
-                                        }}
+                                        onRowRef={setRecordingRow}
                                         onSelect={selectRecording}
                                         selectedId={selectedRecordingId}
                                     />
