@@ -2358,15 +2358,25 @@ export function Workstation({
                           ? "completed"
                           : "idle"
                 : "idle";
+    const hasTranscriptNow = Boolean(selectedTranscription?.hasTranscript);
     const dashboardRetxCopy = getRetranscriptionBannerCopy(t, {
         failureReason:
             selectedExplicitRetxState === "submit-failed"
                 ? "not-submitted"
                 : selectedJob?.failureReason,
+        // A first run saves its transcript before it reports success, so a
+        // run goes by what there was when it started. A run first seen just
+        // now is not noted yet; what there is now is what will be noted.
         hasTranscript:
-            dashboardRetxState === "completed" && selectedRecording
-                ? replacesTranscript(selectedRecording.id, selectedJob)
-                : Boolean(selectedTranscription?.hasTranscript),
+            selectedRecording &&
+            (dashboardRetxState === "running" ||
+                dashboardRetxState === "completed")
+                ? replacesTranscript(
+                      selectedRecording.id,
+                      selectedJob,
+                      dashboardRetxState === "running" && hasTranscriptNow,
+                  )
+                : hasTranscriptNow,
         job: selectedJob,
         state: dashboardRetxState,
     });

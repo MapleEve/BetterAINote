@@ -27,17 +27,22 @@ export function noteEarlierTranscripts<Job extends NonNullable<Run>>(
     return next;
 }
 
-/** False when it is not known, for example after the page was opened again. */
+/**
+ * Whether the run replaces a transcript. `unnoted` answers when that was never
+ * noted: a finished run is then not known, for example after the page was
+ * opened again.
+ */
 export function replacedTranscript(
     known: EarlierTranscripts,
     recordingId: string,
     job: Run,
+    unnoted = false,
 ) {
     const key = runKey(recordingId, job);
-    return key !== null && known[key] === true;
+    return (key === null ? undefined : known[key]) ?? unnoted;
 }
 
-/** Tells of a finished run whether it replaced a transcript. */
+/** Tells of a running or finished run whether it replaces a transcript. */
 export function useReplacedTranscript<Job extends NonNullable<Run>>(
     jobs: ReadonlyMap<string, Job>,
     transcripts: ReadonlyMap<string, { hasTranscript?: boolean }>,
@@ -56,8 +61,8 @@ export function useReplacedTranscript<Job extends NonNullable<Run>>(
         );
     }, [isActive, jobs, transcripts]);
     return useCallback(
-        (recordingId: string, job: Run) =>
-            replacedTranscript(knownRef.current, recordingId, job),
+        (recordingId: string, job: Run, unnoted?: boolean) =>
+            replacedTranscript(knownRef.current, recordingId, job, unnoted),
         [],
     );
 }
