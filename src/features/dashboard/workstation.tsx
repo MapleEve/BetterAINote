@@ -90,11 +90,6 @@ import {
     sourceRowDisabled,
 } from "@/features/dashboard/source-filter-state";
 import {
-    buildSourceReportView,
-    type SourceReportData,
-    type SourceReportSnapshot,
-} from "@/features/dashboard/source-report-data";
-import {
     areTranscriptionsEqual,
     localTranscriptCopyStateOf,
     localTranscriptTextOf,
@@ -111,6 +106,7 @@ import { useDetailSheet } from "@/features/dashboard/use-detail-sheet";
 import { useListReload } from "@/features/dashboard/use-list-reload";
 import { useRecordingList } from "@/features/dashboard/use-recording-list";
 import { useSidebarLayout } from "@/features/dashboard/use-sidebar-layout";
+import { useSourceReport } from "@/features/dashboard/use-source-report";
 import { useTranscriptContent } from "@/features/dashboard/use-transcript-content";
 import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
 import {
@@ -128,13 +124,9 @@ import { useDeleteLocalRecording } from "@/features/recordings/use-delete-local-
 import { SettingsDialog } from "@/features/settings/components/settings-dialog";
 import { useDisplaySettingsStore } from "@/features/settings/display-settings-store";
 import { usePlaybackSettingsStore } from "@/features/settings/playback-settings-store";
-import { useSourceRepull } from "@/features/source-report/use-source-repull";
 import { usePlaybackLevels } from "@/hooks/use-recording-playback";
 import { formatRecordingDuration, formatTimeAgo } from "@/lib/format-date";
-import {
-    refreshBrowserRoute,
-    useBrowserRouteController,
-} from "@/lib/platform/browser-router";
+import { useBrowserRouteController } from "@/lib/platform/browser-router";
 import {
     readBrowserStorage,
     writeBrowserStorage,
@@ -232,12 +224,6 @@ export function Workstation({
     );
     const [dismissedTranscriptionRuns, setDismissedTranscriptionRuns] =
         useState<DismissedTranscriptionRuns>({});
-    const [sourceReport, setSourceReport] = useState<SourceReportSnapshot>({
-        recordingId: recordings[0]?.id ?? null,
-        state: "idle",
-        data: null,
-        error: "",
-    });
     const {
         activityOpen,
         setActivityOpen,
@@ -258,12 +244,6 @@ export function Workstation({
     >(() => new Set());
     const renameTriggerRef = useRef<HTMLButtonElement | null>(null);
     const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
-    const sourceReportRequestRef = useRef<{
-        controller: AbortController;
-        id: number;
-        recordingId: string;
-    } | null>(null);
-    const sourceReportRequestIdRef = useRef(0);
     const selectedRecordingIdRef = useRef<string | null>(
         recordings[0]?.id ?? null,
     );
@@ -442,31 +422,6 @@ export function Workstation({
         ? liveJobs.get(selectedRecording.id)
         : undefined;
     const selectedRecordingHasAudio = Boolean(selectedRecording?.audioUrl);
-    const selectedRecordingHasSource = Boolean(
-        selectedRecording?.sourceProvider,
-    );
-    const handleRepulledSourceReport = useCallback(
-        (report: SourceReportData) => {
-            setSourceReport({
-                recordingId: selectedRecordingIdRef.current,
-                state: "loaded",
-                data: report,
-                error: "",
-            });
-            refreshBrowserRoute(router);
-        },
-        [router],
-    );
-    const {
-        state: sourceRepullState,
-        failureReason: sourceRepullFailureReason,
-        failureMessage: sourceRepullFailureMessage,
-        run: runSourceRepull,
-        resume: resumeSourceRepull,
-    } = useSourceRepull<SourceReportData>({
-        recordingId: selectedRecordingHasSource ? selectedRecordingId : null,
-        onReport: handleRepulledSourceReport,
-    });
     const selectedPlayerStatus = selectedRecording
         ? getRecordingListStatus(
               selectedRecording,
@@ -542,21 +497,16 @@ export function Workstation({
         .map(([recordingId]) => recordingId)
         .sort()
         .join("\n");
-    const sourceReportState =
-        sourceReport.recordingId === selectedRecordingId
-            ? sourceReport.state
-            : "idle";
-    const sourceReportData =
-        sourceReport.recordingId === selectedRecordingId
-            ? sourceReport.data
-            : null;
-    const sourceView = buildSourceReportView({
-        state: sourceReportState,
-        data: sourceReportData,
+    const sourceReport = useSourceReport({
         recording: selectedRecording,
+        initialRecordingId: recordings[0]?.id ?? null,
+        active: detailTab === "source",
+        syncBusy: sync.busy,
+        router,
         language,
         t,
     });
+    const sourceView = sourceReport.view;
     const localTranscriptCopyState = localTranscriptCopyStateOf({
         loading: isTranscriptLoading,
         error: transcriptLoadError,
@@ -575,10 +525,6 @@ export function Workstation({
         sourceReportText: sourceView.copyText,
         t,
     });
-    const sourceRepullDisabled =
-        sourceRepullState === "loading" ||
-        sync.busy ||
-        !sourceView.repullAvailable;
     const localDeleteAvailable = Boolean(
         selectedRecording &&
             (!selectedRecording.sourceProvider ||
@@ -701,125 +647,6 @@ export function Workstation({
             ),
         ]);
     }, [sync.lastFinishedAt, restoreDismissedActivity]);
-    const loadSourceReport = useCallback(async () => {
-        if (!selectedRecordingId || !selectedRecordingHasSource) {
-            setSourceReport({
-                recordingId: selectedRecordingId,
-                state: "idle",
-                data: null,
-                error: "",
-            });
-            return;
-        }
-
-        sourceReportRequestRef.current?.controller.abort();
-        const requestId = sourceReportRequestIdRef.current + 1;
-        sourceReportRequestIdRef.current = requestId;
-        const controller = new AbortController();
-        sourceReportRequestRef.current = {
-            controller,
-            id: requestId,
-            recordingId: selectedRecordingId,
-        };
-
-        setSourceReport({
-            recordingId: selectedRecordingId,
-            state: "loading",
-            data: null,
-            error: "",
-        });
-
-        try {
-            const response = await fetch(
-                `/api/recordings/${selectedRecordingId}/source-report`,
-                { cache: "no-store", signal: controller.signal },
-            );
-            const payload = (await response.json().catch(() => ({}))) as
-                | (SourceReportData & { error?: string })
-                | { error?: string };
-
-            if (
-                controller.signal.aborted ||
-                sourceReportRequestRef.current?.id !== requestId ||
-                selectedRecordingIdRef.current !== selectedRecordingId
-            ) {
-                return;
-            }
-
-            if (!response.ok) {
-                setSourceReport({
-                    recordingId: selectedRecordingId,
-                    state: "error",
-                    data: null,
-                    error: payload.error ?? t("sourceReport.failedFetch"),
-                });
-                return;
-            }
-
-            const report = payload as SourceReportData;
-            setSourceReport({
-                recordingId: selectedRecordingId,
-                state: "loaded",
-                data: report,
-                error: "",
-            });
-            resumeSourceRepull(report.repull);
-        } catch (error) {
-            if (
-                controller.signal.aborted ||
-                sourceReportRequestRef.current?.id !== requestId ||
-                selectedRecordingIdRef.current !== selectedRecordingId
-            ) {
-                return;
-            }
-
-            if (error instanceof DOMException && error.name === "AbortError") {
-                return;
-            }
-
-            setSourceReport({
-                recordingId: selectedRecordingId,
-                state: "error",
-                data: null,
-                error: t("sourceReport.failedFetch"),
-            });
-        } finally {
-            if (sourceReportRequestRef.current?.id === requestId) {
-                sourceReportRequestRef.current = null;
-            }
-        }
-    }, [
-        resumeSourceRepull,
-        selectedRecordingHasSource,
-        selectedRecordingId,
-        t,
-    ]);
-
-    const handleOpenSourceRecord = useCallback(() => {
-        if (!sourceView.openUrl) {
-            toast.error(t("sourceReport.openSourceUnavailable"));
-            return;
-        }
-
-        window.open(sourceView.openUrl, "_blank", "noopener,noreferrer");
-    }, [sourceView.openUrl, t]);
-
-    const handleRepullSource = useCallback(async () => {
-        if (!selectedRecordingId || sourceRepullDisabled) {
-            if (!sourceView.repullAvailable) {
-                toast.error(t("sourceReport.repullUnavailable"));
-            }
-            return;
-        }
-
-        await runSourceRepull();
-    }, [
-        runSourceRepull,
-        selectedRecordingId,
-        sourceView.repullAvailable,
-        sourceRepullDisabled,
-        t,
-    ]);
 
     useEffect(() => {
         const activeRecordingIds = activeTranscriptionRecordingIdsKey
@@ -981,15 +808,6 @@ export function Workstation({
         if (!selectedRecording) {
             selectedRecordingIdRef.current = null;
             setRenameError(null);
-            sourceReportRequestRef.current?.controller.abort();
-            sourceReportRequestRef.current = null;
-            sourceReportRequestIdRef.current += 1;
-            setSourceReport({
-                recordingId: null,
-                state: "idle",
-                data: null,
-                error: "",
-            });
             return;
         }
         if (selectedRecordingIdRef.current === selectedRecording.id) {
@@ -998,15 +816,6 @@ export function Workstation({
         selectedRecordingIdRef.current = selectedRecording.id;
         setDraftTitle(selectedRecording.filename);
         setRenameError(null);
-        sourceReportRequestRef.current?.controller.abort();
-        sourceReportRequestRef.current = null;
-        sourceReportRequestIdRef.current += 1;
-        setSourceReport({
-            recordingId: selectedRecording.id,
-            state: "idle",
-            data: null,
-            error: "",
-        });
         aiRequestIdRef.current += 1;
         setAiOpen(false);
         setAiState("loading");
@@ -1014,27 +823,6 @@ export function Workstation({
         setAiError("");
         setAiApplying(false);
     }, [selectedRecording]);
-
-    useEffect(() => {
-        if (
-            detailTab !== "source" ||
-            !selectedRecordingId ||
-            !selectedRecordingHasSource ||
-            (sourceReport.recordingId === selectedRecordingId &&
-                sourceReport.state !== "idle")
-        ) {
-            return;
-        }
-
-        void loadSourceReport();
-    }, [
-        detailTab,
-        loadSourceReport,
-        selectedRecordingId,
-        selectedRecordingHasSource,
-        sourceReport.recordingId,
-        sourceReport.state,
-    ]);
 
     useEffect(() => {
         if (settingsOpen) {
@@ -2360,13 +2148,13 @@ export function Workstation({
                                                     sourceView.metadata.language
                                                 }
                                                 onOpenSource={
-                                                    handleOpenSourceRecord
+                                                    sourceReport.openSource
                                                 }
                                                 onRefresh={() =>
-                                                    void loadSourceReport()
+                                                    void sourceReport.load()
                                                 }
                                                 onRepull={() =>
-                                                    void handleRepullSource()
+                                                    void sourceReport.repull()
                                                 }
                                                 onViewLog={() => {
                                                     closeOverlays();
@@ -2387,19 +2175,7 @@ export function Workstation({
                                                 repull={{
                                                     available:
                                                         sourceView.repullAvailable,
-                                                    disabled:
-                                                        sourceRepullDisabled,
-                                                    failure:
-                                                        sourceRepullFailureMessage
-                                                            ? {
-                                                                  message:
-                                                                      sourceRepullFailureMessage,
-                                                                  reason: sourceRepullFailureReason,
-                                                              }
-                                                            : null,
-                                                    loading:
-                                                        sourceRepullState ===
-                                                        "loading",
+                                                    ...sourceReport.repullState,
                                                 }}
                                                 segmentCount={
                                                     sourceView.segmentCount
