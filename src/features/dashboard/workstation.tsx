@@ -58,38 +58,11 @@ import { SystemBanner } from "@/features/dashboard/components/system-banner";
 import { TranscriptionPanel } from "@/features/dashboard/components/transcription-panel";
 import {
     type DashboardFavoriteFilter,
-    type DashboardTagFilter,
     getFavoriteLabel,
-    resolveSelectedTagFilterAvailability,
 } from "@/features/dashboard/filter-state";
 import {
-    adaptRecordingListFacets,
-    applyRecordingTagAssignmentToFacets,
-    applyRecordingTagCatalogToFacets,
-    buildRecordingListQueryParams,
-    hasRecordingListFilter,
-    type RecordingListFacets,
-    reconcileRecordingSelection,
-} from "@/features/dashboard/recording-list-controller";
-import {
-    isRecordingListUrlCurrent,
-    readRecordingListUrlState,
-    recordingListUrl,
-} from "@/features/dashboard/recording-list-url-state";
-import {
-    buildListEntries,
-    buildListGroups,
-    buildPagedRecordingMaps,
-    buildTagFilterOptions,
-    countSources,
-    countTimeline,
-    filterBySource,
     getRecordingListStatus,
-    libraryTotal,
     type RecordingQueryResponse,
-    resolveListState,
-    uniqueRecordings,
-    withEmptyTagOption,
 } from "@/features/dashboard/recording-list-view";
 import { readResponseError } from "@/features/dashboard/response-error";
 import {
@@ -126,7 +99,6 @@ import {
     localTranscriptCopyStateOf,
     localTranscriptTextOf,
     mergeTranscriptionData,
-    reconcileTranscriptionMaps,
     type TranscriptionData,
     type TranscriptionJobData,
     transcriptTurns,
@@ -135,12 +107,9 @@ import { useActivityDismissals } from "@/features/dashboard/use-activity-dismiss
 import { useActivityFocus } from "@/features/dashboard/use-activity-focus";
 import { useCopyActions } from "@/features/dashboard/use-copy-actions";
 import { useDashboardSync } from "@/features/dashboard/use-dashboard-sync";
-import {
-    MOBILE_DETAIL_MEDIA_QUERY,
-    useDetailSheet,
-} from "@/features/dashboard/use-detail-sheet";
-import { useListFilters } from "@/features/dashboard/use-list-filters";
+import { useDetailSheet } from "@/features/dashboard/use-detail-sheet";
 import { useListReload } from "@/features/dashboard/use-list-reload";
+import { useRecordingList } from "@/features/dashboard/use-recording-list";
 import { useSidebarLayout } from "@/features/dashboard/use-sidebar-layout";
 import { useTranscriptContent } from "@/features/dashboard/use-transcript-content";
 import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
@@ -170,11 +139,7 @@ import {
     readBrowserStorage,
     writeBrowserStorage,
 } from "@/lib/platform/browser-shell";
-import { hasBrowserWindow } from "@/lib/platform/runtime";
-import {
-    applyRecordingTagCatalog,
-    type RecordingTag,
-} from "@/lib/recording-tags";
+import type { RecordingTag } from "@/lib/recording-tags";
 import {
     getRetranscriptionBannerCopy,
     isActiveTranscriptionJob,
@@ -232,44 +197,6 @@ export function Workstation({
         useDisplaySettingsStore();
     const { hasLoaded: playbackSettingsLoaded, settings: playbackSettings } =
         usePlaybackSettingsStore();
-    const itemsPerPage = Math.max(1, displaySettings.itemsPerPage || 50);
-    const [hydrated, setHydrated] = useState(false);
-    const {
-        favorite,
-        listMode,
-        selectedTagFilter,
-        source,
-        timelineFilter,
-        librarySearchFilter,
-        tagFilterOpen,
-        tagFilterRef,
-        selectFavorite,
-        selectSource,
-        selectTagFilter,
-        setTimelineFilter,
-        setLibrarySearchFilter,
-        setTagFilterOpen,
-        updateDashboardFilterState,
-        applyListMode,
-        applyLibrarySearchFilter,
-        widenListFilters,
-        clearRecordingListFilters,
-    } = useListFilters({ hydrated });
-    const [liveRecordings, setLiveRecordings] = useState(recordings);
-    const [liveTranscriptions, setLiveTranscriptions] = useState(
-        () => new Map(transcriptions),
-    );
-    const [liveJobs, setLiveJobs] = useState(transcriptionJobs);
-    const [selectedId, setSelectedId] = useState(recordings[0]?.id ?? "");
-    const selectedIdRef = useRef(selectedId);
-    selectedIdRef.current = selectedId;
-    const firstListedIdRef = useRef("");
-    const [requestedRecordingId, setRequestedRecordingId] = useState<
-        string | null
-    >(null);
-    const [missingRequestedRecordingId, setMissingRequestedRecordingId] =
-        useState<string | null>(null);
-    const [detailOpen, setDetailOpen] = useState(false);
     const {
         collapsed,
         sidebarCollapsed,
@@ -279,32 +206,8 @@ export function Workstation({
         drawerTriggerRef,
         toggleCollapsed,
     } = useSidebarLayout();
-    const {
-        detailPanelRef,
-        detailBackRef,
-        setRecordingRow,
-        focusRecordingRow,
-    } = useDetailSheet(detailOpen);
     const [searchOpen, setSearchOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
-    const [listPage, setListPage] = useState(1);
-    const [recordingPage, setRecordingPage] = useState({
-        page: pagination?.page ?? 1,
-        pageSize: itemsPerPage,
-        total: pagination?.total ?? recordings.length,
-    });
-    const [recordingListLoading, setRecordingListLoading] = useState(false);
-    const [recordingListError, setRecordingListError] = useState(false);
-    const recordingListPendingRef = useRef(false);
-    const loadedRecordingListQueryRef = useRef<string | null>(null);
-    const {
-        requestVersion: recordingListRequestVersion,
-        quietReloadRef: quietRecordingListReloadRef,
-        reload: reloadRecordingList,
-        reloadQuietly: reloadRecordingListQuietly,
-    } = useListReload();
-    const [recordingFacets, setRecordingFacets] =
-        useState<RecordingListFacets | null>(null);
     const [detailTab, setDetailTab] = useState<DetailTab>("transcript");
     const [editingTitle, setEditingTitle] = useState(false);
     const [draftTitle, setDraftTitle] = useState(recordings[0]?.filename ?? "");
@@ -313,10 +216,6 @@ export function Workstation({
     const [moreOpen, setMoreOpen] = useState(false);
     const [tagOpen, setTagOpen] = useState(false);
     const [availableTags, setAvailableTags] = useState<RecordingTag[]>([]);
-    const [tagCatalog, setTagCatalog] = useState<{
-        selectedTagFilter: DashboardTagFilter;
-        tags: RecordingTag[];
-    } | null>(null);
     const [tagLoadError, setTagLoadError] = useState("");
     const [aiOpen, setAiOpen] = useState(false);
     const [aiState, setAiState] = useState<AiRenameState>("loading");
@@ -365,8 +264,6 @@ export function Workstation({
         recordingId: string;
     } | null>(null);
     const sourceReportRequestIdRef = useRef(0);
-    const previousRecordingQueryResetKeyRef = useRef<string | null>(null);
-    const requestedRecordingIdRef = useRef<string | null>(null);
     const selectedRecordingIdRef = useRef<string | null>(
         recordings[0]?.id ?? null,
     );
@@ -412,67 +309,17 @@ export function Workstation({
         [],
     );
 
-    const searchResultRecordingIdRef = useRef<string | null>(null);
-    const updateRequestedRecordingId = useCallback(
-        (recordingId: string | null) => {
-            searchResultRecordingIdRef.current = null;
-            requestedRecordingIdRef.current = recordingId;
-            setRequestedRecordingId(recordingId);
-            setMissingRequestedRecordingId(null);
-        },
-        [],
-    );
-
-    const settleMissingRequestedRecordingId = useCallback(
-        (recordingId: string) => {
-            requestedRecordingIdRef.current = null;
-            setRequestedRecordingId(null);
-            setMissingRequestedRecordingId(recordingId);
-        },
-        [],
-    );
-
     useEffect(() => {
-        const urlState = readRecordingListUrlState(window.location.search);
-        updateRequestedRecordingId(urlState.recordingId);
-        setListPage(urlState.page);
-        setDetailOpen(urlState.detailOpen);
-        if (urlState.recordingId) {
-            setSelectedId(urlState.recordingId);
-        }
-        setHydrated(true);
         setDismissedTranscriptionRuns(
             parseDismissedTranscriptionRuns(
                 readBrowserStorage(DISMISSED_TRANSCRIPTION_RUNS_STORAGE_KEY),
             ),
         );
-    }, [updateRequestedRecordingId]);
+    }, []);
 
-    useEffect(() => {
-        if (!hydrated) return;
-
-        const handlePopState = () => {
-            const urlState = readRecordingListUrlState(window.location.search);
-            updateRequestedRecordingId(urlState.recordingId);
-            setListPage(urlState.page);
-            setDetailOpen(urlState.detailOpen);
-            // Without a recording in the URL the list shows its default
-            // selection; a phone returns to the row it came from.
-            setSelectedId(
-                (currentId) =>
-                    urlState.recordingId ??
-                    (window.matchMedia(MOBILE_DETAIL_MEDIA_QUERY).matches
-                        ? currentId
-                        : firstListedIdRef.current),
-            );
-        };
-
-        window.addEventListener("popstate", handlePopState);
-        return () => window.removeEventListener("popstate", handlePopState);
-    }, [hydrated, updateRequestedRecordingId]);
-
+    const reload = useListReload();
     const sync = useDashboardSync({
-        onListChanged: reloadRecordingListQuietly,
+        onListChanged: reload.reloadQuietly,
         router,
         language,
         t,
@@ -490,354 +337,57 @@ export function Workstation({
         ? t("recordingDetail.dataSourcesLoadFailed")
         : "";
 
-    useEffect(() => {
-        setLiveRecordings(recordings);
-        const requestedId = requestedRecordingIdRef.current;
-        const recordingIds = recordings.map((recording) => recording.id);
-        setSelectedId(
-            (currentId) =>
-                reconcileRecordingSelection({
-                    currentId,
-                    recordingIds,
-                    requestedId,
-                }) ?? "",
-        );
-    }, [recordings]);
-
-    useEffect(() => {
-        setLiveTranscriptions((current) =>
-            reconcileTranscriptionMaps(current, transcriptions),
-        );
-    }, [transcriptions]);
-
-    useEffect(() => {
-        setLiveJobs(transcriptionJobs);
-    }, [transcriptionJobs]);
-
-    const recordingQueryResetKey = useMemo(
-        () =>
-            [
-                favorite,
-                source,
-                librarySearchFilter?.type ?? "",
-                librarySearchFilter?.label ?? "",
-                listMode,
-                selectedTagFilter,
-                timelineFilter,
-                itemsPerPage,
-                displaySettings.recordingListSortOrder,
-            ].join("\u0001"),
-        [
-            favorite,
-            itemsPerPage,
-            librarySearchFilter,
-            listMode,
-            selectedTagFilter,
-            source,
-            timelineFilter,
-            displaySettings.recordingListSortOrder,
-        ],
-    );
-
-    useEffect(() => {
-        if (!hydrated || !displaySettingsLoaded) return;
-        if (previousRecordingQueryResetKeyRef.current === null) {
-            previousRecordingQueryResetKeyRef.current = recordingQueryResetKey;
-            return;
-        }
-        if (
-            previousRecordingQueryResetKeyRef.current === recordingQueryResetKey
-        ) {
-            return;
-        }
-        previousRecordingQueryResetKeyRef.current = recordingQueryResetKey;
-        setListPage(1);
-    }, [displaySettingsLoaded, hydrated, recordingQueryResetKey]);
-
-    useEffect(() => {
-        if (!hydrated || !displaySettingsLoaded) return;
-
-        const controller = new AbortController();
-        const params = buildRecordingListQueryParams({
-            anchorRecordingId: requestedRecordingId,
-            favorite,
-            libraryFilter: librarySearchFilter,
-            listMode,
-            page: listPage,
-            pageSize: itemsPerPage,
-            selectedTagFilter,
-            sort: displaySettings.recordingListSortOrder,
-            source,
-            timeline: timelineFilter,
-        });
-
-        const listQuery = params.toString();
-        const quiet =
-            quietRecordingListReloadRef.current &&
-            !recordingListPendingRef.current &&
-            loadedRecordingListQueryRef.current === listQuery;
-        quietRecordingListReloadRef.current = false;
-        loadedRecordingListQueryRef.current = listQuery;
-        // A quiet reload must not swap the open recording for another one.
-        const heldRecordingId =
-            quiet && !requestedRecordingId ? selectedIdRef.current : "";
-        if (heldRecordingId) params.set("anchorRecordingId", heldRecordingId);
-        if (!quiet) {
-            recordingListPendingRef.current = true;
-            setRecordingListLoading(true);
-            setRecordingListError(false);
-        }
-        void (async () => {
-            try {
-                const response = await fetch(
-                    `/api/recordings/query?${params.toString()}`,
-                    {
-                        signal: controller.signal,
-                        cache:
-                            recordingListRequestVersion > 0
-                                ? "no-store"
-                                : "default",
-                    },
-                );
-                if (!response.ok) {
-                    throw new Error("Failed to load recordings");
-                }
-                const payload =
-                    (await response.json()) as RecordingQueryResponse;
-                if (controller.signal.aborted) return;
-                const openRecordingId = selectedIdRef.current;
-                if (
-                    heldRecordingId &&
-                    typeof payload.anchorPage === "number" &&
-                    (payload.anchorPage !== listPage ||
-                        !payload.recordings.some(
-                            (recording) => recording.id === openRecordingId,
-                        ))
-                ) {
-                    // It moved to another page: keep the rows, refresh totals.
-                    setRecordingListError(false);
-                    setRecordingPage({ ...payload.pagination, page: listPage });
-                    setRecordingFacets(
-                        adaptRecordingListFacets(payload.facets),
-                    );
-                    return;
-                }
-                const {
-                    transcriptions: nextTranscriptions,
-                    transcriptionJobs: nextJobs,
-                } = buildPagedRecordingMaps(payload.recordings);
-                setLiveRecordings(payload.recordings);
-                setLiveTranscriptions((current) =>
-                    reconcileTranscriptionMaps(current, nextTranscriptions),
-                );
-                setLiveJobs(nextJobs);
-                setRecordingListError(false);
-                setRecordingPage(payload.pagination);
-                setRecordingFacets(adaptRecordingListFacets(payload.facets));
-                setListPage(payload.pagination.page);
-                const requestedId = requestedRecordingIdRef.current;
-                const recordingIds = payload.recordings.map(
-                    (recording) => recording.id,
-                );
-                const requestedIdFound = Boolean(
-                    requestedId && recordingIds.includes(requestedId),
-                );
-                if (requestedId && requestedIdFound) {
-                    updateRequestedRecordingId(null);
-                } else if (requestedId && payload.anchorPage === null) {
-                    if (
-                        searchResultRecordingIdRef.current === requestedId &&
-                        hasRecordingListFilter(params)
-                    ) {
-                        // Search covers the whole library, so the filters hide
-                        // this result: drop them and look for it again.
-                        searchResultRecordingIdRef.current = null;
-                        clearRecordingListFilters();
-                    } else {
-                        settleMissingRequestedRecordingId(requestedId);
-                    }
-                }
-                setSelectedId((currentId) =>
-                    requestedId && !requestedIdFound
-                        ? currentId
-                        : (reconcileRecordingSelection({
-                              currentId,
-                              recordingIds,
-                              requestedId,
-                          }) ?? ""),
-                );
-            } catch {
-                if (controller.signal.aborted || quiet) return;
-                setRecordingListError(true);
-            } finally {
-                if (!controller.signal.aborted && !quiet) {
-                    recordingListPendingRef.current = false;
-                    setRecordingListLoading(false);
-                }
-            }
-        })();
-
-        return () => controller.abort();
-    }, [
-        clearRecordingListFilters,
+    const list = useRecordingList({
+        recordings,
+        transcriptions,
+        transcriptionJobs,
+        pagination,
         displaySettingsLoaded,
-        favorite,
+        displaySettings,
+        reload,
+        language,
+        t,
+    });
+    const {
         hydrated,
-        itemsPerPage,
-        librarySearchFilter,
+        detailOpen,
+        selectedRecording,
+        selectedRecordingId,
+        liveRecordings,
+        liveTranscriptions,
+        setLiveTranscriptions,
+        liveJobs,
+        setLiveJobs,
+        filteredRecordings,
+        listEligibleRecordings,
+        sourceCounts,
+    } = list;
+    const {
+        favorite,
         listMode,
-        listPage,
         selectedTagFilter,
         source,
         timelineFilter,
-        recordingListRequestVersion,
-        requestedRecordingId,
-        displaySettings.recordingListSortOrder,
-        settleMissingRequestedRecordingId,
-        updateRequestedRecordingId,
-        quietRecordingListReloadRef,
-    ]);
-
-    const sourceCounts = useMemo(
-        () => countSources(recordingFacets, liveRecordings),
-        [liveRecordings, recordingFacets],
-    );
-    const libraryRecordingTotal = libraryTotal(recordingFacets, liveRecordings);
-    const filteredRecordings = useMemo(
-        () => filterBySource(liveRecordings, source),
-        [liveRecordings, source],
-    );
-    const timelineCounts = useMemo(
-        () => countTimeline(filteredRecordings, recordingFacets),
-        [filteredRecordings, recordingFacets],
-    );
-    const listedTagFilterOptions = useMemo(
-        () =>
-            buildTagFilterOptions({
-                facets: recordingFacets,
-                recordings: filteredRecordings,
-                selectedTagFilter,
-                language,
-                t,
-            }),
-        [filteredRecordings, language, recordingFacets, selectedTagFilter, t],
-    );
-    const selectedTagAvailability = resolveSelectedTagFilterAvailability(
-        selectedTagFilter,
-        listedTagFilterOptions.map((option) => option.value),
-        // Only trust a catalog fetched for the current selection.
-        tagCatalog?.selectedTagFilter === selectedTagFilter
-            ? tagCatalog.tags
-            : null,
-    );
-    const selectedTagEmptyLabel =
-        selectedTagAvailability.kind === "empty"
-            ? selectedTagAvailability.label
-            : null;
-    const tagFilterOptions = useMemo(
-        () =>
-            withEmptyTagOption(
-                listedTagFilterOptions,
-                selectedTagFilter,
-                selectedTagEmptyLabel,
-            ),
-        [listedTagFilterOptions, selectedTagEmptyLabel, selectedTagFilter],
-    );
-    const selectedTagUnlisted = selectedTagAvailability.kind !== "listed";
-
-    // biome-ignore lint/correctness/useExhaustiveDependencies: refresh the tag catalog whenever facets or the selected tag change while it is unlisted.
-    useEffect(() => {
-        if (!selectedTagUnlisted) return;
-        let active = true;
-        fetch("/api/recording-tags")
-            .then((response) => (response.ok ? response.json() : null))
-            .then((data: { tags?: RecordingTag[] } | null) => {
-                if (active) {
-                    setTagCatalog({
-                        selectedTagFilter,
-                        tags: data?.tags ?? [],
-                    });
-                }
-            })
-            .catch(() => {
-                // An unreadable catalog degrades to the "all" fallback.
-                if (active) setTagCatalog({ selectedTagFilter, tags: [] });
-            });
-        return () => {
-            active = false;
-        };
-    }, [recordingFacets, selectedTagFilter, selectedTagUnlisted]);
-    const listEntries = useMemo(
-        () =>
-            buildListEntries(
-                filteredRecordings,
-                listMode,
-                selectedTagFilter,
-                t,
-            ),
-        [filteredRecordings, listMode, selectedTagFilter, t],
-    );
-    const listState = resolveListState({
-        loading: !displaySettingsLoaded || recordingListLoading,
-        failed: recordingListError,
-        entryCount: listEntries.length,
-        hasExternalFilter:
-            source !== "all" ||
-            librarySearchFilter !== null ||
-            favorite === "transcribed",
-        hasSelectedTagFilter:
-            listMode === "tags" && selectedTagFilter !== "all",
-        hasTimelineFilter: listMode === "timeline" && timelineFilter !== "all",
-        hasTagFavorite: favorite === "tags",
-        pageRecordingCount: liveRecordings.length,
-    });
-    const listTotalPages = Math.max(
-        1,
-        Math.ceil(recordingPage.total / recordingPage.pageSize),
-    );
-    const currentListPage = listPage;
-    const pagedListEntries = listState === "ready" ? listEntries : [];
-    const listLoadedCount = Math.min(
-        recordingPage.total,
-        Math.max(0, (currentListPage - 1) * recordingPage.pageSize) +
-            liveRecordings.length,
-    );
-    const recordingListGroups = useMemo(
-        () =>
-            buildListGroups(
-                pagedListEntries,
-                liveTranscriptions,
-                liveJobs,
-                language,
-                t,
-            ),
-        [pagedListEntries, language, liveJobs, liveTranscriptions, t],
-    );
-
-    const listEligibleRecordings = useMemo(
-        () => uniqueRecordings(listEntries),
-        [listEntries],
-    );
-
-    useEffect(() => {
-        if (
-            selectedTagAvailability.kind === "pending" ||
-            tagFilterOptions.some(
-                (option) => option.value === selectedTagFilter,
-            )
-        ) {
-            return;
-        }
-        updateDashboardFilterState({
-            available: tagFilterOptions.map((option) => option.value),
-            type: "reconcile-tags",
-        });
-    }, [
-        selectedTagAvailability.kind,
-        selectedTagFilter,
-        tagFilterOptions,
-        updateDashboardFilterState,
-    ]);
+        librarySearchFilter,
+        tagFilterOpen,
+        tagFilterRef,
+        selectFavorite,
+        selectSource,
+        selectTagFilter,
+        setTimelineFilter,
+        setLibrarySearchFilter,
+        setTagFilterOpen,
+        applyListMode,
+        applyLibrarySearchFilter,
+        widenListFilters,
+        clearRecordingListFilters,
+    } = list.filters;
+    const {
+        detailPanelRef,
+        detailBackRef,
+        setRecordingRow,
+        focusRecordingRow,
+    } = useDetailSheet(detailOpen);
     const hasSourceNarrowingFilter =
         favorite !== "all" ||
         librarySearchFilter !== null ||
@@ -854,7 +404,7 @@ export function Workstation({
                 hasSyncError: sync.hasError,
                 currentResultCount: filteredRecordings.length,
                 hasNarrowingFilter: hasSourceNarrowingFilter,
-                settled: !recordingListLoading && !recordingListError,
+                settled: !list.loading && !list.failed,
                 language,
                 t,
             }),
@@ -866,8 +416,8 @@ export function Workstation({
             hasSourceNarrowingFilter,
             isAutoSyncing,
             language,
-            recordingListError,
-            recordingListLoading,
+            list.failed,
+            list.loading,
             source,
             sourceCounts,
             t,
@@ -880,50 +430,6 @@ export function Workstation({
     const stackState = sourceFilterStackState(source, selectedSourceRow);
     const stackMessage = sourceFilterStackMessage(selectedSourceRow, t);
 
-    firstListedIdRef.current = listEligibleRecordings[0]?.id ?? "";
-    const requestedRecordingMissing = Boolean(
-        detailOpen &&
-            (missingRequestedRecordingId ||
-                (requestedRecordingId &&
-                    (!displaySettingsLoaded ||
-                        recordingListLoading ||
-                        recordingListError ||
-                        !listEligibleRecordings.some(
-                            (recording) =>
-                                recording.id === requestedRecordingId,
-                        )))),
-    );
-    const selectedRecording = requestedRecordingMissing
-        ? null
-        : (listEligibleRecordings.find(
-              (recording) => recording.id === selectedId,
-          ) ??
-          listEligibleRecordings[0] ??
-          null);
-    const selectedRecordingId = selectedRecording?.id ?? null;
-    useEffect(() => {
-        if (!hydrated || !hasBrowserWindow()) return;
-        const nextUrl = recordingListUrl({
-            currentUrl: window.location.href,
-            detailOpen,
-            page: currentListPage,
-            recordingId: detailOpen
-                ? (requestedRecordingId ??
-                  missingRequestedRecordingId ??
-                  selectedRecordingId)
-                : null,
-        });
-        if (!isRecordingListUrlCurrent(window.location.href, nextUrl)) {
-            window.history.replaceState(null, "", nextUrl);
-        }
-    }, [
-        currentListPage,
-        detailOpen,
-        hydrated,
-        missingRequestedRecordingId,
-        requestedRecordingId,
-        selectedRecordingId,
-    ]);
     const replacesTranscript = useReplacedTranscript(
         liveJobs,
         liveTranscriptions,
@@ -1100,50 +606,8 @@ export function Workstation({
               ? t("recordingDetail.ai.serviceUnavailable")
               : ""
         : t("recordingDetail.ai.selectRecording");
-    const liveRecordingsRef = useRef(liveRecordings);
-    liveRecordingsRef.current = liveRecordings;
     const availableTagsRef = useRef(availableTags);
     availableTagsRef.current = availableTags;
-    const applyDashboardRecordingTags = useCallback(
-        (recordingId: string, tags: RecordingTag[]) => {
-            const previousTags =
-                liveRecordingsRef.current.find(
-                    (item) => item.id === recordingId,
-                )?.tags ?? [];
-            liveRecordingsRef.current = liveRecordingsRef.current.map((item) =>
-                item.id === recordingId ? { ...item, tags } : item,
-            );
-            setLiveRecordings((items) =>
-                items.map((item) =>
-                    item.id === recordingId ? { ...item, tags } : item,
-                ),
-            );
-            const membershipChanged =
-                previousTags.length !== tags.length ||
-                previousTags.some(
-                    (tag) => !tags.some((next) => next.id === tag.id),
-                );
-            if (!membershipChanged) return;
-            if (
-                favorite === "tags" ||
-                (listMode === "tags" && selectedTagFilter !== "all")
-            ) {
-                reloadRecordingList();
-                return;
-            }
-            setRecordingFacets((facets) =>
-                applyRecordingTagAssignmentToFacets(facets, previousTags, tags),
-            );
-            reloadRecordingListQuietly();
-        },
-        [
-            favorite,
-            listMode,
-            reloadRecordingList,
-            reloadRecordingListQuietly,
-            selectedTagFilter,
-        ],
-    );
     const applyDashboardTagCatalog = useCallback(
         (catalog: RecordingTag[]) => {
             const removedTag = availableTagsRef.current.some(
@@ -1151,35 +615,16 @@ export function Workstation({
             );
             availableTagsRef.current = catalog;
             setAvailableTags(catalog);
-            setLiveRecordings((items) =>
-                items.map((item) =>
-                    item.tags.length === 0
-                        ? item
-                        : {
-                              ...item,
-                              tags: applyRecordingTagCatalog(
-                                  item.tags,
-                                  catalog,
-                              ),
-                          },
-                ),
-            );
-            if (removedTag) {
-                reloadRecordingList();
-                return;
-            }
-            setRecordingFacets((facets) =>
-                applyRecordingTagCatalogToFacets(facets, catalog),
-            );
+            list.applyTagCatalog(catalog, removedTag);
         },
-        [reloadRecordingList],
+        [list.applyTagCatalog],
     );
     // The notices cover every recording; the list shows its own page.
     const activity = useTranscriptionActivity({
         lastSyncResult,
         liveJobs: liveJobs as ReadonlyMap<string, PublicTranscriptionJob>,
         liveRecordings,
-        onListBehind: reloadRecordingListQuietly,
+        onListBehind: reload.reloadQuietly,
         resolvedRecordingIds: resolvedTranscriptionIds,
         syncFinishedAt: sync.syncFinishedAt,
     });
@@ -1486,7 +931,7 @@ export function Workstation({
                                 : "idle",
                     );
                     if (snapshot.state === "completed") {
-                        reloadRecordingListQuietly();
+                        reload.reloadQuietly();
                     }
                 },
             })
@@ -1515,9 +960,11 @@ export function Workstation({
         }
     }, [
         activeTranscriptionRecordingIdsKey,
-        reloadRecordingListQuietly,
+        reload.reloadQuietly,
         setRecordingRetxState,
         t,
+        setLiveJobs,
+        setLiveTranscriptions,
     ]);
 
     useEffect(() => {
@@ -1549,7 +996,6 @@ export function Workstation({
             return;
         }
         selectedRecordingIdRef.current = selectedRecording.id;
-        setSelectedId(selectedRecording.id);
         setDraftTitle(selectedRecording.filename);
         setRenameError(null);
         sourceReportRequestRef.current?.controller.abort();
@@ -1685,53 +1131,13 @@ export function Workstation({
         setSettingsOpen(true);
     }
 
-    function writeRecordingListHistory(
-        next: { detailOpen: boolean; page: number; recordingId: string | null },
-        mode: "push" | "replace",
-    ) {
-        const nextUrl = recordingListUrl({
-            currentUrl: window.location.href,
-            ...next,
-        });
-        if (isRecordingListUrlCurrent(window.location.href, nextUrl)) return;
-        window.history[mode === "push" ? "pushState" : "replaceState"](
-            null,
-            "",
-            nextUrl,
-        );
-    }
-
     function closeRecordingDetail({ restoreFocus = true } = {}) {
-        const closingId = selectedRecordingId;
-        updateRequestedRecordingId(null);
-        setDetailOpen(false);
-        writeRecordingListHistory(
-            { detailOpen: false, page: currentListPage, recordingId: null },
-            "push",
-        );
+        const closingId = list.hideDetail();
         if (restoreFocus && closingId) focusRecordingRow(closingId);
     }
 
-    function selectListPage(nextPage: number) {
-        const bounded = Math.min(Math.max(1, nextPage), listTotalPages);
-        setListPage(bounded);
-        updateRequestedRecordingId(null);
-        setDetailOpen(false);
-        writeRecordingListHistory(
-            { detailOpen: false, page: bounded, recordingId: null },
-            "push",
-        );
-    }
-
     function selectRecording(recordingId: string) {
-        updateRequestedRecordingId(null);
-        setSelectedId(recordingId);
-        setDetailOpen(true);
-        writeRecordingListHistory(
-            { detailOpen: true, page: currentListPage, recordingId },
-            "push",
-        );
-        if (recordingId === selectedRecordingId) return;
+        if (!list.showRecording(recordingId)) return;
         setRenameError(null);
         setEditingTitle(false);
         setMoreOpen(false);
@@ -1758,8 +1164,7 @@ export function Workstation({
     function openSearchResultRecording(recordingId: string) {
         selectRecording(recordingId);
         // The result can sit on another page: load the page that contains it.
-        updateRequestedRecordingId(recordingId);
-        searchResultRecordingIdRef.current = recordingId;
+        list.locateRecording(recordingId);
     }
 
     function openActivityItem(item: ActivityItem) {
@@ -1854,13 +1259,7 @@ export function Workstation({
                 toast.error(message);
                 return;
             }
-            setLiveRecordings((items) =>
-                items.map((item) =>
-                    item.id === selectedRecording.id
-                        ? { ...item, filename }
-                        : item,
-                ),
-            );
+            list.retitleRecording(selectedRecording.id, filename);
             setDraftTitle(filename);
             setRenameError(null);
             setEditingTitle(false);
@@ -1968,11 +1367,7 @@ export function Workstation({
                 toast.error(error);
                 return;
             }
-            setLiveRecordings((items) =>
-                items.map((item) =>
-                    item.id === recordingId ? { ...item, filename } : item,
-                ),
-            );
+            list.retitleRecording(recordingId, filename);
             toast.success(t("recordingDetail.ai.applied"));
             // The user may have moved on while this was saving.
             if (!isCurrent()) return;
@@ -1997,28 +1392,7 @@ export function Workstation({
         if (!(await deleteLocalRecording(selectedRecording))) return;
         const deletedId = selectedRecording.id;
         activity.forget(deletedId);
-        setLiveRecordings((items) =>
-            items.filter((item) => item.id !== deletedId),
-        );
-        setLiveTranscriptions((items) => {
-            const next = new Map(items);
-            next.delete(deletedId);
-            return next;
-        });
-        setLiveJobs((items) => {
-            const next = new Map(items);
-            next.delete(deletedId);
-            return next;
-        });
-        // Continue with the next recording, or the previous one at the end.
-        const position = listEligibleRecordings.findIndex(
-            (item) => item.id === deletedId,
-        );
-        const neighbour =
-            listEligibleRecordings[position + 1] ??
-            listEligibleRecordings[position - 1];
-        setSelectedId(neighbour?.id ?? "");
-        reloadRecordingListQuietly();
+        list.removeRecording(deletedId);
     }
 
     /** Returns whether a transcription job is now queued or running. */
@@ -2066,7 +1440,7 @@ export function Workstation({
                     next.set(recordingId, merged);
                     return next;
                 });
-                reloadRecordingListQuietly();
+                reload.reloadQuietly();
             }
 
             const nextJob = data.job;
@@ -2199,7 +1573,7 @@ export function Workstation({
     ) : null;
     const listMessageAction: Record<RecordingListEmptyKind, () => void> = {
         empty: () => openSettings("data-sources"),
-        error: () => reloadRecordingList(),
+        error: () => list.reload(),
         "no-match": clearRecordingListFilters,
         "tag-empty": () => {
             selectFavorite("all");
@@ -2400,7 +1774,7 @@ export function Workstation({
                         {FAVORITES.map(({ icon: Icon, value }) => (
                             <FavoriteNavItem
                                 collapsed={sidebarCollapsed}
-                                count={recordingFacets?.favorites?.[value]}
+                                count={list.facets?.favorites?.[value]}
                                 data-control="dashboard-favorite"
                                 data-favorite={value}
                                 icon={<Icon aria-hidden="true" />}
@@ -2560,11 +1934,11 @@ export function Workstation({
                         data-panel="dashboard-workspace"
                     >
                         <Panel
-                            data-current-page={String(currentListPage)}
+                            data-current-page={String(list.currentPage)}
                             data-list-mode={listMode}
-                            data-list-state={listState}
+                            data-list-state={list.state}
                             data-surface="dashboard-recording-list"
-                            data-total-pages={String(listTotalPages)}
+                            data-total-pages={String(list.totalPages)}
                             data-visible-count={String(
                                 filteredRecordings.length,
                             )}
@@ -2604,8 +1978,8 @@ export function Workstation({
                                             label: t(
                                                 "sourceFilterStack.showing",
                                             ),
-                                            total: libraryRecordingTotal,
-                                            visible: recordingPage.total,
+                                            total: list.libraryTotal,
+                                            visible: list.total,
                                         }}
                                         value={{
                                             label: providerLabel(
@@ -2647,22 +2021,22 @@ export function Workstation({
                                     onTimelineFilterChange={setTimelineFilter}
                                     selectedTagFilter={selectedTagFilter}
                                     tagFilterOpen={tagFilterOpen}
-                                    tagFilterOptions={tagFilterOptions}
+                                    tagFilterOptions={list.tagFilterOptions}
                                     tagFilterRef={tagFilterRef}
-                                    timelineCounts={timelineCounts}
+                                    timelineCounts={list.timelineCounts}
                                     timelineFilter={timelineFilter}
                                     visibleCount={filteredRecordings.length}
                                 />
                             </PanelHeader>
                             <PanelScroll data-list="dashboard-recording-list-scroll">
-                                {listState === "loading" ? (
+                                {list.state === "loading" ? (
                                     <RecordingListSkeleton />
-                                ) : listState === "ready" ? (
+                                ) : list.state === "ready" ? (
                                     <RecordingList
                                         dateTimeFormat={
                                             displaySettings.dateTimeFormat
                                         }
-                                        groups={recordingListGroups}
+                                        groups={list.groups}
                                         language={language}
                                         onRowRef={setRecordingRow}
                                         onSelect={selectRecording}
@@ -2670,23 +2044,24 @@ export function Workstation({
                                     />
                                 ) : (
                                     <RecordingListState
-                                        kind={listState}
-                                        onAction={listMessageAction[listState]}
+                                        kind={list.state}
+                                        onAction={listMessageAction[list.state]}
                                     />
                                 )}
-                                {listState === "ready" && listTotalPages > 1 ? (
+                                {list.state === "ready" &&
+                                list.totalPages > 1 ? (
                                     <RecordingListPagination
-                                        currentPage={currentListPage}
+                                        currentPage={list.currentPage}
                                         language={language}
-                                        loaded={listLoadedCount}
+                                        loaded={list.loadedCount}
                                         onNext={() =>
-                                            selectListPage(currentListPage + 1)
+                                            list.showPage(list.currentPage + 1)
                                         }
                                         onPrevious={() =>
-                                            selectListPage(currentListPage - 1)
+                                            list.showPage(list.currentPage - 1)
                                         }
-                                        total={recordingPage.total}
-                                        totalPages={listTotalPages}
+                                        total={list.total}
+                                        totalPages={list.totalPages}
                                     />
                                 ) : null}
                             </PanelScroll>
@@ -2832,7 +2207,7 @@ export function Workstation({
                                                     setTagOpen(false)
                                                 }
                                                 onRecordingTagsChange={
-                                                    applyDashboardRecordingTags
+                                                    list.applyRecordingTags
                                                 }
                                                 recording={selectedRecording}
                                             />
