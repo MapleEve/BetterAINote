@@ -154,6 +154,7 @@ import {
     transcriptTurns,
 } from "@/features/dashboard/transcript-data";
 import { useActivityDismissals } from "@/features/dashboard/use-activity-dismissals";
+import { useCopyActions } from "@/features/dashboard/use-copy-actions";
 import { useDashboardDataSources } from "@/features/dashboard/use-dashboard-data-sources";
 import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
 import {
@@ -183,7 +184,6 @@ import {
     readBrowserStorage,
     writeBrowserStorage,
 } from "@/lib/platform/browser-shell";
-import { writeBrowserClipboardText } from "@/lib/platform/clipboard";
 import { hasBrowserWindow } from "@/lib/platform/runtime";
 import {
     applyRecordingTagCatalog,
@@ -206,16 +206,6 @@ import type { Recording } from "@/types/recording";
 import type { CanonicalSettingsSection } from "@/types/settings";
 
 type DetailTab = "transcript" | "speakers" | "source";
-type DashboardCopyAction =
-    | "local-transcript"
-    | "source-transcript"
-    | "source-report"
-    | null;
-type DashboardCopyFeedback = {
-    action: Exclude<DashboardCopyAction, null>;
-    state: "ok" | "err";
-} | null;
-
 type WorkstationProps = {
     recordings: Recording[];
     transcriptions: Map<string, TranscriptionData>;
@@ -355,10 +345,6 @@ export function Workstation({
     );
     const [dismissedTranscriptionRuns, setDismissedTranscriptionRuns] =
         useState<DismissedTranscriptionRuns>({});
-    const [copyingAction, setCopyingAction] =
-        useState<DashboardCopyAction>(null);
-    const [copyFeedback, setCopyFeedback] =
-        useState<DashboardCopyFeedback>(null);
     const [sourceReport, setSourceReport] = useState<SourceReportSnapshot>({
         recordingId: recordings[0]?.id ?? null,
         state: "idle",
@@ -392,7 +378,6 @@ export function Workstation({
     const recordingRowRefs = useRef(new Map<string, HTMLButtonElement>());
     const restoreActivityFocusRef = useRef(false);
     const activityFocusRestoreTimerRefs = useRef<number[]>([]);
-    const copyFeedbackTimerRef = useRef<number | null>(null);
     const sourceReportRequestRef = useRef<{
         controller: AbortController;
         id: number;
@@ -1290,21 +1275,19 @@ export function Workstation({
         error: transcriptLoadError,
         text: localTranscriptText,
     });
-    const showCopyFeedback = useCallback(
-        (action: Exclude<DashboardCopyAction, null>, state: "ok" | "err") => {
-            if (copyFeedbackTimerRef.current) {
-                window.clearTimeout(copyFeedbackTimerRef.current);
-            }
-            setCopyFeedback({ action, state });
-            copyFeedbackTimerRef.current = window.setTimeout(() => {
-                setCopyFeedback((current) =>
-                    current?.action === action ? null : current,
-                );
-                copyFeedbackTimerRef.current = null;
-            }, 1500);
-        },
-        [],
-    );
+    const {
+        copyFeedbackFor,
+        copyingAction,
+        copyLocalTranscript,
+        copySourceMaterial,
+    } = useCopyActions({
+        recording: selectedRecording,
+        initialRecordingId: recordings[0]?.id ?? null,
+        localTranscriptText,
+        sourceTranscriptText: sourceView.transcriptCopyText,
+        sourceReportText: sourceView.copyText,
+        t,
+    });
     const sourceRepullDisabled =
         sourceRepullState === "loading" ||
         sync.busy ||
@@ -1573,65 +1556,6 @@ export function Workstation({
         selectedRecordingId,
         t,
     ]);
-
-    const handleCopyLocalTranscript = useCallback(async () => {
-        if (!localTranscriptText.trim()) {
-            toast.error(t("transcription.noTranscript"));
-            return;
-        }
-
-        setCopyingAction("local-transcript");
-        try {
-            await writeBrowserClipboardText(localTranscriptText);
-            showCopyFeedback("local-transcript", "ok");
-            toast.success(t("transcription.transcriptCopied"));
-        } catch {
-            showCopyFeedback("local-transcript", "err");
-            toast.error(t("transcription.copyTranscriptFailed"));
-        } finally {
-            setCopyingAction(null);
-        }
-    }, [localTranscriptText, showCopyFeedback, t]);
-
-    const handleCopySourceMaterial = useCallback(
-        async (kind: "source-transcript" | "source-report") => {
-            const copyText =
-                kind === "source-transcript"
-                    ? sourceView.transcriptCopyText
-                    : sourceView.copyText;
-
-            if (!copyText.trim()) {
-                toast.error(
-                    kind === "source-transcript"
-                        ? t("sourceReport.missingSourceTranscript")
-                        : t("sourceReport.missingSourceReport"),
-                );
-                return;
-            }
-
-            setCopyingAction(kind);
-            try {
-                await writeBrowserClipboardText(copyText);
-                showCopyFeedback(kind, "ok");
-                toast.success(
-                    kind === "source-transcript"
-                        ? t("sourceReport.sourceTranscriptCopied")
-                        : t("sourceReport.sourceReportCopied"),
-                );
-            } catch {
-                showCopyFeedback(kind, "err");
-                toast.error(t("sourceReport.copyFailed"));
-            } finally {
-                setCopyingAction(null);
-            }
-        },
-        [
-            showCopyFeedback,
-            sourceView.copyText,
-            sourceView.transcriptCopyText,
-            t,
-        ],
-    );
 
     const handleOpenSourceRecord = useCallback(() => {
         if (!sourceView.openUrl) {
@@ -2001,12 +1925,6 @@ export function Workstation({
             data: null,
             error: "",
         });
-        setCopyingAction(null);
-        setCopyFeedback(null);
-        if (copyFeedbackTimerRef.current) {
-            window.clearTimeout(copyFeedbackTimerRef.current);
-            copyFeedbackTimerRef.current = null;
-        }
         aiRequestIdRef.current += 1;
         setAiOpen(false);
         setAiState("loading");
@@ -2014,14 +1932,6 @@ export function Workstation({
         setAiError("");
         setAiApplying(false);
     }, [selectedRecording]);
-
-    useEffect(() => {
-        return () => {
-            if (copyFeedbackTimerRef.current) {
-                window.clearTimeout(copyFeedbackTimerRef.current);
-            }
-        };
-    }, []);
 
     useEffect(() => {
         if (
@@ -2993,9 +2903,6 @@ export function Workstation({
             <X aria-hidden="true" />
         </IconButton>
     );
-    const copyFeedbackFor = (action: Exclude<DashboardCopyAction, null>) =>
-        copyFeedback?.action === action ? copyFeedback.state : null;
-
     return (
         <div
             className="group/dashboard-workstation isolate flex h-screen min-h-[600px] flex-col max-[861px]:h-auto max-[861px]:min-h-svh max-[861px]:overflow-x-clip"
@@ -3611,7 +3518,7 @@ export function Workstation({
                                             setDetailTab(value);
                                             closeOverlays();
                                         }}
-                                        onCopyLocal={handleCopyLocalTranscript}
+                                        onCopyLocal={copyLocalTranscript}
                                         onRetryTranscript={async () => {
                                             await loadRecordingTranscription(
                                                 selectedRecording.id,
@@ -3679,7 +3586,7 @@ export function Workstation({
                                                             "source-transcript",
                                                         )}
                                                         onClick={() =>
-                                                            void handleCopySourceMaterial(
+                                                            void copySourceMaterial(
                                                                 "source-transcript",
                                                             )
                                                         }
@@ -3710,7 +3617,7 @@ export function Workstation({
                                                             "source-report",
                                                         )}
                                                         onClick={() =>
-                                                            void handleCopySourceMaterial(
+                                                            void copySourceMaterial(
                                                                 "source-report",
                                                             )
                                                         }
