@@ -259,7 +259,9 @@ test("title generation load retry reaches the real settings API", async ({
         const loadAlert = dialog
             .getByRole("alert")
             .filter({ hasText: /^(加载失败|Load failed)/ });
-        await expect(loadAlert).toContainText(FORCED_LOAD_FAILURE);
+        // An unknown English answer is not shown in the Chinese interface.
+        await expect(loadAlert).toContainText("AI 重命名设置加载失败，请重试。");
+        await expect(loadAlert).not.toContainText(FORCED_LOAD_FAILURE);
         const retryButton = loadAlert.getByRole("button", {
             name: /^(重试|Retry)$/,
         });
@@ -351,9 +353,9 @@ test("title save failure preserves the draft before API and SQLite readback", as
         );
         await titleSaveButton(page).click();
         expect((await recoveredSaveResponse).status()).toBe(200);
-        await expect(titleSaveButton(page)).toHaveAccessibleName(
-            /^(已保存|Saved)$/,
-        );
+        await expect(
+            titleGenerationGroup(page).locator('[data-slot="save-status"]'),
+        ).toHaveText(/^(已保存|Saved)$/);
 
         expect((await readTitleGenerationSettings(page)).titleGenerationModel).toBe(
             targetModel,
@@ -460,12 +462,16 @@ test("Data Source and VoScript validation stay local and do not call providers",
 
     await expect(
         voscriptRuntimeGroup(page)
-            .getByRole("group", {
-                name: /^(转录运行参数操作|transcription runtime parameters actions)$/i,
-            })
             .getByRole("alert")
             .filter({ hasText: /只支持 0 或 ≥ 3|Only 0 or ≥ 3 is supported/ }),
     ).toBeVisible();
+    await expect(
+        voscriptRuntimeGroup(page)
+            .getByRole("group", {
+                name: /^(转录运行参数操作|transcription runtime parameters actions)$/i,
+            })
+            .getByRole("alert"),
+    ).toHaveText(/^(还没有保存|Not saved yet)$/);
     expect(voscriptSettingsPutRequests).toBe(0);
     expect(voscriptProviderTestRequests).toBe(0);
 });

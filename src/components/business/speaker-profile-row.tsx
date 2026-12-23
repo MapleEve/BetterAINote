@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { StatusPill } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isFocusLost } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { SettingsButton } from "./settings-actions";
 import { SpeakerAvatar } from "./speaker-avatar";
@@ -67,7 +68,7 @@ export function SpeakerProfileRow({
         if (isEditing && !wasEditingRef.current) {
             inputRef.current?.focus();
             inputRef.current?.select();
-        } else if (!isEditing && wasEditingRef.current) {
+        } else if (!isEditing && wasEditingRef.current && isFocusLost()) {
             renameRef.current?.focus();
         }
         wasEditingRef.current = isEditing;
@@ -155,9 +156,11 @@ export function SpeakerProfileRow({
                 </StatusPill>
             </span>
             <div className={styles.actions}>
+                {/* Keyed, so that no button turns into another under the focus. */}
                 {isEditing ? (
                     <>
                         <SettingsButton
+                            key="save"
                             busy={busy}
                             disabled={disabled || busy || !draft.trim()}
                             onClick={() => void save()}
@@ -166,6 +169,7 @@ export function SpeakerProfileRow({
                             {labels.save}
                         </SettingsButton>
                         <SettingsButton
+                            key="cancel"
                             disabled={busy}
                             onClick={() => setDraft(null)}
                         >
@@ -175,6 +179,7 @@ export function SpeakerProfileRow({
                 ) : (
                     <>
                         <SettingsButton
+                            key="rename"
                             ref={renameRef}
                             id={getSpeakerRenameId(inputId)}
                             aria-label={labels.renameName}
@@ -184,6 +189,7 @@ export function SpeakerProfileRow({
                             {labels.rename}
                         </SettingsButton>
                         <SettingsButton
+                            key="delete"
                             aria-label={labels.deleteName}
                             disabled={disabled || busy}
                             onClick={onDelete}
@@ -215,7 +221,9 @@ const SKELETON_WIDTHS = ["w-1/2", "w-2/5", "w-3/5"];
 export function SpeakerProfileListSkeleton({ label }: { label: string }) {
     return (
         <div className={styles.list} data-slot="speaker-profile-list">
-            <output className="sr-only">{label}</output>
+            <output aria-label={label} className="sr-only">
+                {label}
+            </output>
             {SKELETON_WIDTHS.map((width) => (
                 <div aria-hidden="true" className={styles.row} key={width}>
                     <Skeleton className="size-[30px]" shape="round" />

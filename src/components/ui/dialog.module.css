@@ -93,9 +93,4 @@
         border-top: 1px solid var(--line-hairline);
         background: var(--bg-recessed);
     }
-
-    /* Menus opened from a dialog live in their own portal, above it. */
-    :global(:root):has(.dialog) {
-        --z-dropdown: 620;
-    }
 }

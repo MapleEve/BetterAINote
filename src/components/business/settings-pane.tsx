@@ -101,7 +101,7 @@ export function SettingsPaneSkeleton({
             className={cn(styles.pane, className)}
             {...props}
         >
-            <output aria-live="polite" className="sr-only">
+            <output aria-label={label} aria-live="polite" className="sr-only">
                 {label}
             </output>
             <Skeleton className="mb-6 h-[18px] w-32" />

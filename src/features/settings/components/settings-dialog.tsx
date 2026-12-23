@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { Select } from "@/components/ui/select";
+import { isFocusLost } from "@/lib/focus";
 import {
     addBrowserWindowEventListener,
     readBrowserHash,
@@ -340,9 +341,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
             return;
         }
 
-        // What was saved may already have placed the focus itself.
-        const focused = document.activeElement;
-        if (focused && scrollBodyRef.current?.contains(focused)) {
+        // What was saved, or the user, may already have placed the focus.
+        if (
+            !isFocusLost() &&
+            scrollBodyRef.current?.contains(document.activeElement)
+        ) {
             busyFocusRef.current = null;
             shouldFocusNavOnOpenRef.current = false;
             return;

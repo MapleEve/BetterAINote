@@ -941,3 +941,87 @@ test("renaming and deleting a voiceprint leaves the focus in the list", async ({
         await expectSettledFocus(page, target);
     }
 });
+
+test("a save leaves the focus where the user has moved it", async ({
+    page,
+}) => {
+    await ensureSignedIn(page);
+    for (const profile of await getSpeakerProfiles(page)) {
+        await page.request.delete(`${SPEAKER_PROFILES_ENDPOINT}/${profile.id}`);
+    }
+    for (const displayName of ["E2E Move A", "E2E Move B", "E2E Move C"]) {
+        const created = await page.request.post(SPEAKER_PROFILES_ENDPOINT, {
+            data: { displayName },
+        });
+        expect(created.ok()).toBe(true);
+    }
+    // Long enough to move on before the answer arrives.
+    await page.route("**/api/speakers/profiles**", async (route) => {
+        if (route.request().method() !== "GET") {
+            await new Promise((resolve) => setTimeout(resolve, 900));
+        }
+        await route.continue();
+    });
+
+    try {
+        await page.goto("/settings#voscript", {
+            waitUntil: "domcontentloaded",
+        });
+        const panel = speakerSettings(page);
+        const newName = panel.getByRole("textbox", {
+            name: SPEAKER_NAME_LABEL,
+            exact: true,
+        });
+        const items = savedSpeakersList(page).getByRole("listitem");
+        await expect(items).toHaveCount(3);
+        const [first, second, third] = (await items.allTextContents()).map(
+            (text) => text.match(/E2E Move [ABC]/)?.[0] ?? "",
+        ) as [string, string, string];
+        const rename = (name: string) =>
+            speakerProfileRow(page, name).getByRole("button", {
+                name: RENAME_LABEL,
+            });
+
+        // Adding, with another row open.
+        await rename(third).click();
+        const draft = speakerProfileNameInput(page, third);
+        await newName.fill("E2E Move D");
+        await panel
+            .getByRole("button", { name: ADD_SPEAKER_LABEL, exact: true })
+            .click();
+        await draft.focus();
+        // Collapses the selection that opening the row has made.
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.type(" typed");
+        await expect(speakerProfileRow(page, "E2E Move D")).toBeVisible();
+        await expectSettledFocus(page, draft);
+        await expect(draft).toHaveValue(`${third} typed`);
+
+        // Renaming, then going back to the open row.
+        await rename(first).click();
+        const firstInput = speakerProfileNameInput(page, first);
+        await firstInput.fill(`${first} new`);
+        await firstInput.press("Enter");
+        await draft.focus();
+        await expect(speakerProfileRow(page, `${first} new`)).toBeVisible();
+        await expectSettledFocus(page, draft);
+
+        // Deleting the row above the open one goes to its field.
+        const above = speakerProfileRow(page, second);
+        await above.getByRole("button", { name: DELETE_LABEL }).click();
+        await page
+            .getByRole("dialog", { name: CONFIRM_ACTION_LABEL, exact: true })
+            .getByRole("button", { name: CONFIRM_LABEL, exact: true })
+            .click();
+        await expect(above).toHaveCount(0);
+        await expectSettledFocus(page, draft);
+        await expect(draft).toHaveValue(`${third} typed`);
+    } finally {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        for (const profile of await getSpeakerProfiles(page)) {
+            await page.request.delete(
+                `${SPEAKER_PROFILES_ENDPOINT}/${profile.id}`,
+            );
+        }
+    }
+});

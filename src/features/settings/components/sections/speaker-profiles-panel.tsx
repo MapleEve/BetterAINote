@@ -14,7 +14,7 @@ import { FieldRow } from "@/components/ui/field-row";
 import { Input } from "@/components/ui/input";
 import { useSettingsSectionBusy } from "@/features/settings/components/settings-busy-context";
 import {
-    getFocusAfterRemoval,
+    getNextId,
     useFocusAfterSave,
 } from "@/features/settings/use-focus-after-save";
 import {
@@ -118,27 +118,32 @@ export function SpeakerProfilesPanel({
     useSettingsSectionBusy("speaker-profiles", isSaving);
 
     const addSpeaker = async () => {
-        if (await speakers.createProfile()) focusAfterSave(NEW_NAME_ID);
+        if (await speakers.createProfile()) focusAfterSave([NEW_NAME_ID]);
     };
 
+    // The next row may be open for renaming, with its field instead of the
+    // button.
+    const getRowTargets = (inputId: string) => [
+        getSpeakerRenameId(inputId),
+        inputId,
+    ];
+
     const deleteSpeaker = async (profile: SpeakerProfile) => {
-        const target = getFocusAfterRemoval(
-            speakers.profiles.map(({ id }) => id),
-            profile.id,
-            (id) => getSpeakerRenameId(getProfileInputId(id)),
+        const next = getNextId(speakers.profiles, profile.id);
+        if (!(await speakers.deleteProfile(profile))) return;
+        focusAfterSave([
+            ...(next ? getRowTargets(getProfileInputId(next)) : []),
             SPEAKERS_HEADING_ID,
-        );
-        if (await speakers.deleteProfile(profile)) focusAfterSave(target);
+        ]);
     };
 
     const deleteVoiceprint = async (voiceprint: RemoteVoiceprint) => {
-        const target = getFocusAfterRemoval(
-            library.voiceprints.map(({ id }) => id),
-            voiceprint.id,
-            (id) => getSpeakerRenameId(getVoiceprintInputId(id)),
+        const next = getNextId(library.voiceprints, voiceprint.id);
+        if (!(await library.deleteVoiceprint(voiceprint))) return;
+        focusAfterSave([
+            ...(next ? getRowTargets(getVoiceprintInputId(next)) : []),
             VOICEPRINTS_HEADING_ID,
-        );
-        if (await library.deleteVoiceprint(voiceprint)) focusAfterSave(target);
+        ]);
     };
 
     const retryLabel = isZh ? "重试" : "Retry";

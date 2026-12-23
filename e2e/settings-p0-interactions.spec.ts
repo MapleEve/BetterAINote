@@ -134,6 +134,10 @@ function saveButton(scope: Locator) {
     return scope.getByRole("button", { name: SAVE_BUTTON_NAME });
 }
 
+function saveStatus(scope: Locator) {
+    return scope.locator('[data-slot="save-status"]');
+}
+
 function control(scope: Locator, id: string) {
     return scope.locator("#" + id);
 }
@@ -217,7 +221,9 @@ async function expectVisibleSectionLoading(dialog: Locator) {
     });
     await expect(loadingStatus).toBeVisible();
     await expect(loadingStatus).toHaveAttribute("aria-live", "polite");
-    await expect(loadingStatus.locator('[data-slot="spinner"]')).toBeVisible();
+    await expect(
+        loadingSection.locator('[data-slot="skeleton"]').first(),
+    ).toBeVisible();
 }
 
 async function dismissByBackdrop(dialog: Locator) {
@@ -303,7 +309,7 @@ test("title generation settings save model provider fields", async ({
     await expectSectionBusy(page, "title-generation");
     await expect(save).toBeDisabled();
     await expect(save).toHaveAttribute("aria-busy", "true");
-    await expect(save).toHaveAccessibleName("保存中");
+    await expect(saveStatus(titleGenerationGroup)).toHaveText("保存中");
 
     releaseTitleGenerationSave?.();
     await saveResponse;
@@ -315,7 +321,7 @@ test("title generation settings save model provider fields", async ({
     });
     await expectSectionReady(page, "title-generation");
     await expect(save).toBeEnabled();
-    await expect(save).toHaveAccessibleName("已保存");
+    await expect(saveStatus(titleGenerationGroup)).toHaveText("已保存");
     await expect(apiKeyInput).toHaveValue("");
     await expect(
         titleGenerationGroup.getByText("已存储", { exact: true }),
@@ -382,15 +388,13 @@ test("title generation settings show real backend save error", async ({
         expect(rejectedSaveBody).toEqual({
             error: "titleGenerationBaseUrl must not include query parameters or fragments",
         });
-        if (typeof rejectedSaveBody.error !== "string") {
-            throw new Error("Expected title generation save error response");
-        }
-
-        const saveError = rejectedSaveBody.error;
         await expect(settingsDialog(page)).toHaveAttribute("aria-busy", "false");
         await expect(save).toBeEnabled();
         await expect(save).toHaveAttribute("aria-busy", "false");
-        await expect(section.getByText(saveError, { exact: true })).toBeVisible();
+        await expect(
+            saveStatus(settingsGroup(section, "标题生成服务")),
+        ).toHaveText("地址不能带查询参数或 #");
+        await expect(baseUrlInput).toHaveValue(invalidBaseUrl);
 
         await baseUrlInput.fill(restoredBaseUrl);
 
@@ -410,7 +414,9 @@ test("title generation settings show real backend save error", async ({
 
         const restoredSaveResponse = await restoredSaveResponsePromise;
         expect(restoredSaveResponse.status()).toBe(200);
-        await expect(save).toHaveAccessibleName("已保存");
+        await expect(
+            saveStatus(settingsGroup(section, "标题生成服务")),
+        ).toHaveText("已保存");
     } finally {
         await resetTitleGeneration(page);
     }
@@ -464,10 +470,10 @@ test("title generation settings load failure exposes retry-only state", async ({
     releaseInitialLoad?.();
     const loadError = dialog
         .getByRole("alert")
-        .filter({ hasText: "Title generation unavailable" });
+        .filter({ hasText: "AI 重命名设置加载失败，请重试。" });
     await expect(loadError).toBeVisible();
     await expect(loadError).toContainText("加载失败");
-    await expect(loadError).toContainText("Title generation unavailable");
+    await expect(loadError).not.toContainText("Title generation unavailable");
     await expect(control(dialog, "title-generation-enabled")).toHaveCount(0);
     await expect(control(dialog, "title-generation-model")).toHaveCount(0);
     const retry = loadError.getByRole("button", {
@@ -1022,7 +1028,7 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
     await expect(profilesRefresh).toHaveAttribute("aria-busy", "true");
     await expect(
         section
-            .getByRole("alert")
+            .getByRole("status")
             .filter({ hasText: "请先在 VoScript 保存可用的服务连接。" }),
     ).toBeVisible();
 
@@ -1097,7 +1103,7 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
     });
     await expect(speakerSaveButton).toBeEnabled();
     await speakerSaveButton.click();
-    await expect(speakerNameInput).toBeDisabled();
+    await expect(speakerNameInput).not.toBeEditable();
     await expect(speakerSaveButton).toBeDisabled();
     await expect(speakerSaveButton).toHaveAttribute("aria-busy", "true");
     profilePatchRelease?.();
@@ -1198,7 +1204,7 @@ test("VoScript speaker profiles restore backend actions and accessible states", 
         exact: true,
     });
     await voiceprintSaveButton.click();
-    await expect(voiceprintNameInput).toBeDisabled();
+    await expect(voiceprintNameInput).not.toBeEditable();
     await expect(voiceprintSaveButton).toBeDisabled();
     await expect(voiceprintSaveButton).toHaveAttribute("aria-busy", "true");
     voiceprintPatchRelease?.();

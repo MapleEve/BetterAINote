@@ -2832,6 +2832,7 @@ test("SOT onboarding finish/save surfaces a real backend data-source failure thr
 
     expect(dataSourceResponse.status()).toBe(400);
     await expect(dataSourceResponse.json()).resolves.toEqual({
+        code: "invalid-base-url",
         error: "Please enter a valid Plaud service address.",
     });
     await expect(page).toHaveURL(/\/onboarding/);

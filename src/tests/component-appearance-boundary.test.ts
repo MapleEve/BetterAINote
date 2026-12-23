@@ -199,8 +199,12 @@ describe("stacking order", () => {
         return Number(value);
     };
 
-    it("opens a select list above the dialog it sits in", () => {
-        expect(layer("components/ui/select.module.css")).toBeGreaterThan(
+    it.each([
+        "dropdown-menu",
+        "popover",
+        "select",
+    ])("opens a %s above the dialog it sits in", (menu) => {
+        expect(layer(`components/ui/${menu}.module.css`)).toBeGreaterThan(
             layer("components/ui/dialog.module.css"),
         );
     });

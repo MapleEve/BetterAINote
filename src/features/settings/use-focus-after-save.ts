@@ -1,30 +1,32 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isFocusLost } from "@/lib/focus";
 
 /**
- * Moves the focus once a save is over and its controls work again. For
- * changes that remove or clear the control the focus was in.
+ * Once a save is over, moves a lost focus to the first of the given elements
+ * that is on the page. For changes that remove or clear the control the focus
+ * was in; a focus the user has moved meanwhile stays where it is.
  */
 export function useFocusAfterSave(isSaving: boolean) {
-    const [targetId, setTargetId] = useState<string | null>(null);
+    const [targetIds, setTargetIds] = useState<string[] | null>(null);
 
     useEffect(() => {
-        if (isSaving || targetId === null) return;
-        document.getElementById(targetId)?.focus();
-        setTargetId(null);
-    }, [isSaving, targetId]);
+        if (isSaving || targetIds === null) return;
+        setTargetIds(null);
+        if (!isFocusLost()) return;
+        for (const id of targetIds) {
+            const target = document.getElementById(id);
+            if (!target) continue;
+            target.focus();
+            return;
+        }
+    }, [isSaving, targetIds]);
 
-    return setTargetId;
+    return setTargetIds;
 }
 
-/** The control to go to when `id` leaves the list: its next row, or `fallback`. */
-export function getFocusAfterRemoval(
-    ids: string[],
-    id: string,
-    getRowTarget: (id: string) => string,
-    fallback: string,
-) {
-    const next = ids[ids.indexOf(id) + 1];
-    return next === undefined ? fallback : getRowTarget(next);
+/** The item after `id`, which takes its place once it is gone. */
+export function getNextId(items: { id: string }[], id: string) {
+    return items[items.findIndex((item) => item.id === id) + 1]?.id;
 }

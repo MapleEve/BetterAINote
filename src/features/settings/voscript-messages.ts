@@ -1,3 +1,4 @@
+import { localizeServiceUrlProblem } from "@/features/settings/localized-message";
 import {
     PUBLIC_VOICEPRINT_AUTH_ERROR,
     PUBLIC_VOICEPRINT_NOT_FOUND_ERROR,
@@ -44,6 +45,10 @@ const VOSCRIPT_MESSAGES: Record<string, { en: string; zh: string }> = {
         en: "This speaker no longer exists. Refresh and try again.",
         zh: "这个说话人已不存在，请刷新后重试。",
     },
+    "Invalid speaker profile retry operation": {
+        en: "This retry is no longer valid. Refresh to see the current speakers.",
+        zh: "这次重试已失效，请刷新后查看当前的说话人。",
+    },
     "displayName is required": {
         en: "Speaker name is required",
         zh: "必须填写说话人名称",
@@ -83,6 +88,6 @@ export function localizeVoScriptMessage(message: string, isZh: boolean) {
     const known = Object.hasOwn(VOSCRIPT_MESSAGES, message)
         ? VOSCRIPT_MESSAGES[message]
         : null;
-    if (!known) return message;
+    if (!known) return localizeServiceUrlProblem(message, isZh) ?? message;
     return isZh ? known.zh : known.en;
 }
