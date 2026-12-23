@@ -28,9 +28,6 @@
         pointer-events: none;
         animation: global(dialog-out) 220ms var(--ease-out) forwards;
     }
-    .overlay {
-        z-index: var(--z-modal);
-    }
     .head {
         flex: none;
         padding: 16px 20px 4px;

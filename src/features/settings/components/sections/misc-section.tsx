@@ -1,13 +1,11 @@
 "use client";
 
 import type { Ref } from "react";
+import { SettingsPane } from "@/components/business/settings-pane";
 import { useLanguage } from "@/components/language-provider";
 import { useSettingsSectionBusy } from "@/features/settings/components/settings-busy-context";
-import {
-    SettingsLoadError,
-    SettingsPanel,
-} from "@/features/settings/components/settings-section-primitives";
-import { SettingsSectionSkeleton } from "@/features/settings/components/settings-skeletons";
+import { SettingsLoadError } from "@/features/settings/components/settings-load-error";
+import { SettingsSectionSkeleton } from "@/features/settings/components/settings-section-skeleton";
 import { usePlaybackSettingsStore } from "@/features/settings/playback-settings-store";
 import { useSyncSettingsStore } from "@/features/settings/sync-settings-store";
 import { PlaybackSection } from "./playback-section";
@@ -35,9 +33,7 @@ export function MiscSection({
         (sync.isLoading && !sync.hasLoaded) ||
         (playback.isLoading && !playback.hasLoaded)
     ) {
-        return (
-            <SettingsSectionSkeleton fieldsPerCard={2} scrollRef={scrollRef} />
-        );
+        return <SettingsSectionSkeleton scrollRef={scrollRef} />;
     }
 
     if (
@@ -65,18 +61,19 @@ export function MiscSection({
     }
 
     return (
-        <SettingsPanel
-            busy={busy}
+        <SettingsPane
+            ref={scrollRef}
+            aria-busy={busy}
+            aria-label={title}
             description={
                 isZh
                     ? "同步、播放和其它非 provider 设置统一收敛在这里，避免继续新增平行设置页。"
                     : "Sync, playback, and other non-provider settings are collected here."
             }
-            scrollRef={scrollRef}
             title={title}
         >
             <SyncSection />
             <PlaybackSection />
-        </SettingsPanel>
+        </SettingsPane>
     );
 }

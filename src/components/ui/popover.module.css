@@ -18,7 +18,7 @@
         overflow: hidden;
     }
     .content {
-        z-index: var(--z-dropdown);
+        z-index: var(--z-modal-menu);
         transform-origin: var(--radix-popover-content-transform-origin);
     }
     .content[data-state="open"] {

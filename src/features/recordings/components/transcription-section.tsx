@@ -252,7 +252,7 @@ export function TranscriptionSection({
                         remoteStatus: jobRemoteStatus,
                     }) && (
                         <Alert
-                            variant="statusError"
+                            variant="destructive"
                             className="mb-3"
                             data-state="failed"
                         >

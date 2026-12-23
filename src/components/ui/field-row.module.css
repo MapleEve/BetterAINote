@@ -24,6 +24,43 @@
     .control {
         min-width: 240px;
     }
+    .setting {
+        gap: 0 16px;
+    }
+    .setting .name {
+        margin-bottom: 2px;
+        font: 600 13px var(--font-sans);
+        letter-spacing: normal;
+    }
+    .setting .description {
+        margin-top: 0;
+    }
+    .setting .control {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        min-width: 0;
+    }
+    .error {
+        grid-column: 1 / -1;
+        margin-top: 4px;
+        color: var(--signal-danger);
+        font: 500 11.5px var(--font-sans);
+        text-align: right;
+    }
+    .value {
+        color: var(--fg-secondary);
+        font: 500 12.5px / 1.5 var(--font-sans);
+        text-align: right;
+        overflow-wrap: anywhere;
+    }
+    .note {
+        color: var(--fg-tertiary);
+        font: 500 11.5px var(--font-sans);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
     :global([data-theme="dark"]) .row {
         border-bottom-color: var(--glass-border-soft);
     }

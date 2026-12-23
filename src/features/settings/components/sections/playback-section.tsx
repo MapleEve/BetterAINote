@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SettingsSection } from "@/components/business/settings-pane";
+import { ShortcutList } from "@/components/business/shortcut-list";
 import { useLanguage } from "@/components/language-provider";
+import { FieldNote, FieldRow } from "@/components/ui/field-row";
 import { Select } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import {
-    SettingsGroup,
-    SettingsRow,
-    useSettingsSave,
-} from "@/features/settings/components/settings-section-primitives";
+import { SettingsSaveStatus } from "@/features/settings/components/settings-save";
 import { usePlaybackSettingsStore } from "@/features/settings/playback-settings-store";
+import { useSettingsSave } from "@/features/settings/use-settings-save";
 import {
     PLAYBACK_SPEED_OPTIONS,
     type PlaybackSpeed,
@@ -38,29 +38,30 @@ export function PlaybackSection() {
     }, [settings.defaultVolume]);
 
     return (
-        <SettingsGroup
+        <SettingsSection
             description={
                 isZh
                     ? "控制录音播放默认行为和常用快捷键。"
                     : "Control default recording playback and common shortcuts."
             }
             headingId="misc-playback-settings-heading"
-            saveState={saveState}
+            trailing={<SettingsSaveStatus state={saveState} />}
             title={isZh ? "播放设置" : "Playback Settings"}
         >
-            <SettingsRow
-                controlId="playback-speed"
+            <FieldRow
+                variant="setting"
+                htmlFor="playback-speed"
                 description={
                     isZh
                         ? "新录音默认使用的播放速度"
                         : "Default speed used for newly opened recordings"
                 }
-                label={isZh ? "默认播放速度" : "Default playback speed"}
+                name={isZh ? "默认播放速度" : "Default playback speed"}
             >
                 <Select
                     id="playback-speed"
                     aria-label={isZh ? "默认速度" : "Default speed"}
-                    className="h-[30px] px-2.5 text-xs"
+                    className="w-[72px]"
                     disabled={busy}
                     onValueChange={(value) =>
                         trackSave(
@@ -77,17 +78,18 @@ export function PlaybackSection() {
                     }))}
                     value={String(settings.defaultPlaybackSpeed)}
                 />
-            </SettingsRow>
-            <SettingsRow
-                controlId="playback-volume"
+            </FieldRow>
+            <FieldRow
+                variant="setting"
+                htmlFor="playback-volume"
                 description={
                     isZh ? "音频播放默认音量" : "Default audio playback volume"
                 }
-                label={isZh ? "默认音量" : "Default volume"}
-                wide
+                name={isZh ? "默认音量" : "Default volume"}
             >
                 <Slider
-                    className="min-w-40 flex-1 sm:w-60"
+                    aria-label={isZh ? "默认音量" : "Default volume"}
+                    className="w-[200px]"
                     disabled={busy}
                     id="playback-volume"
                     max={100}
@@ -103,18 +105,17 @@ export function PlaybackSection() {
                     }}
                     value={[volume]}
                 />
-                <span className="w-9 text-right text-xs text-muted-foreground tabular-nums">
-                    {volume}%
-                </span>
-            </SettingsRow>
-            <SettingsRow
-                controlId="playback-auto-next"
+                <FieldNote className="w-9 text-right">{volume}%</FieldNote>
+            </FieldRow>
+            <FieldRow
+                variant="setting"
+                htmlFor="playback-auto-next"
                 description={
                     isZh
                         ? "当前录音结束后自动播放下一条"
                         : "Play the next recording after the current one ends."
                 }
-                label={isZh ? "自动播放下一条录音" : "Auto-play next recording"}
+                name={isZh ? "自动播放下一条录音" : "Auto-play next recording"}
             >
                 <Switch
                     id="playback-auto-next"
@@ -124,30 +125,23 @@ export function PlaybackSection() {
                         trackSave(updatePlaybackSettings({ autoPlayNext }))
                     }
                 />
-            </SettingsRow>
-            <SettingsRow
+            </FieldRow>
+            <FieldRow
+                variant="setting"
                 description={
                     isZh
                         ? "播放器在聚焦时支持以下按键"
                         : "Supported while the player is focused"
                 }
-                label={isZh ? "键盘快捷键" : "Keyboard shortcuts"}
-                wide
+                name={isZh ? "键盘快捷键" : "Keyboard shortcuts"}
             >
-                <div className="grid grid-cols-2 gap-x-3.5 gap-y-1">
-                    {PLAYBACK_SHORTCUTS.map((shortcut) => (
-                        <div
-                            key={shortcut.key}
-                            className="flex items-center gap-2 py-1 text-xs font-medium text-foreground"
-                        >
-                            <kbd className="rounded-md border border-border bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold text-muted-foreground">
-                                {shortcut.key}
-                            </kbd>
-                            <span>{isZh ? shortcut.zh : shortcut.en}</span>
-                        </div>
-                    ))}
-                </div>
-            </SettingsRow>
-        </SettingsGroup>
+                <ShortcutList
+                    items={PLAYBACK_SHORTCUTS.map((shortcut) => ({
+                        keys: shortcut.key,
+                        label: isZh ? shortcut.zh : shortcut.en,
+                    }))}
+                />
+            </FieldRow>
+        </SettingsSection>
     );
 }

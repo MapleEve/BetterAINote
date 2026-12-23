@@ -1,0 +1,41 @@
+@layer components {
+    .group {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        width: 100%;
+    }
+    .field {
+        display: flex;
+        gap: 8px;
+        width: 100%;
+    }
+    .field[data-invalid="true"] {
+        color: var(--signal-danger);
+    }
+    .vertical {
+        flex-direction: column;
+    }
+    .horizontal {
+        align-items: center;
+        gap: 12px;
+    }
+    .content {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+    .label {
+        width: fit-content;
+    }
+    .title {
+        color: var(--fg-primary);
+        font: 600 13px var(--font-sans);
+    }
+    .description {
+        color: var(--fg-tertiary);
+        font: 12px / 1.5 var(--font-sans);
+    }
+}

@@ -54,7 +54,7 @@ export function TagEditView({
                             onClick={onDelete}
                             size="sm"
                             type="button"
-                            variant="ghost"
+                            variant="ghost-danger"
                         >
                             <Trash2 aria-hidden="true" />
                             {labels.deleteTag}

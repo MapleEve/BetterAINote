@@ -12,8 +12,12 @@ export type EmptyStateProps = Omit<
     icon?: React.ReactNode;
     title: React.ReactNode;
     tone?: "neutral" | "danger" | "success";
-    /** `plain` sits in a pane, `inset` is a dashed well, `panel` replaces a whole panel, `popover` fills a small overlay. */
-    variant?: "plain" | "inset" | "panel" | "popover";
+    /**
+     * `plain` sits in a pane, `inset` is a dashed well in place of a
+     * list, `panel` replaces a whole panel, `popover` fills a small overlay,
+     * `hint` is a closing remark without an icon.
+     */
+    variant?: "plain" | "inset" | "panel" | "popover" | "hint";
 };
 
 export function EmptyState({

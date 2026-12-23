@@ -9,12 +9,7 @@ import RecordingLoading from "@/app/(app)/recordings/[id]/loading";
 import RecordingNotFound from "@/app/(app)/recordings/[id]/not-found";
 import { LanguageProvider } from "@/components/language-provider";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
-import {
-    Empty,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyTitle,
-} from "@/components/ui/empty";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
     getSegmentedTabsKeyboardActivationValue,
     SegmentedTabs,
@@ -441,26 +436,16 @@ describe("full UI replacement regression coverage", () => {
             }),
         );
         const empty = renderToStaticMarkup(
-            React.createElement(
-                Empty,
-                null,
-                React.createElement(
-                    EmptyHeader,
-                    null,
-                    React.createElement(EmptyTitle, null, "Nothing here"),
-                    React.createElement(
-                        EmptyDescription,
-                        null,
-                        "Choose another source.",
-                    ),
-                ),
-            ),
+            React.createElement(EmptyState, {
+                description: "Choose another source.",
+                title: "Nothing here",
+            }),
         );
 
         expect(settings).toContain('aria-label="Data source list"');
         expect(settings).toContain('aria-live="polite"');
         expect(settings).toContain('id="data-source-provider-detail"');
-        expect(empty).toContain('data-slot="empty"');
+        expect(empty).toContain('data-slot="empty-state"');
         expect(empty).toContain("Nothing here");
         expect(normalizeSettingsSection("appearance")).toBe("appearance");
         expect(normalizeSettingsSection("not-a-section")).toBeNull();
@@ -876,18 +861,15 @@ describe("full UI replacement regression coverage", () => {
         expectNoTestOnlyContract(html);
     });
 
-    it("keeps onboarding on shadcn semantics", () => {
+    it("keeps onboarding on one card with named steps", () => {
         const html = renderToStaticMarkup(React.createElement(OnboardingForm));
 
         expect(html).toContain("<main");
-        expect(html).toContain('aria-labelledby="onboarding-title"');
+        expect(html).toContain('aria-labelledby="onboarding-step-title"');
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain('aria-label="上手步骤"');
         expect(html).toContain('aria-current="step"');
-        expect(html).toContain("<fieldset");
-        expect(html).toContain('aria-label="来源选项"');
-        expect(html).toContain("Plaud");
-        expect(html).toContain("TicNote");
+        expect(html).toContain("正在读取现有配置");
         expectNoTestOnlyContract(html);
         expectProductFilesToExclude(
             ["features/onboarding/components/onboarding-form.tsx"],

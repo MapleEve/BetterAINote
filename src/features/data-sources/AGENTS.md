@@ -4,9 +4,11 @@
 数据源设置表单和 onboarding 数据源 hook。
 
 ## 真实文件
+- `data-source-copy.ts`
 - `data-source-field-control.tsx`
 - `data-source-status.ts`
 - `data-sources-settings-store.ts`
+- `source-auth-mode-picker.tsx`
 - `use-data-sources-settings.ts`
 - `use-onboarding-data-source.ts`
 

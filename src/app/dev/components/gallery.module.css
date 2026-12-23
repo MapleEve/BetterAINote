@@ -69,10 +69,6 @@
     color: var(--fg-tertiary);
     font-size: 12px;
 }
-.pending {
-    color: var(--fg-tertiary);
-    font-size: 13px;
-}
 .grid {
     display: grid;
     gap: 14px;

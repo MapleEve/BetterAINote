@@ -1,0 +1,33 @@
+@layer components {
+    .textarea {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        min-height: 64px;
+        padding: 7px 10px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 7px;
+        background: var(--bg-recessed);
+        color: var(--fg-primary);
+        font: 500 12px / 1.5 var(--font-mono);
+        resize: vertical;
+        outline: none;
+        transition:
+            border-color var(--duration-fast) var(--ease-out),
+            box-shadow var(--duration-fast) var(--ease-out);
+    }
+    .textarea:is(:focus, [data-pin="focus"]) {
+        border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+    .textarea[aria-invalid="true"] {
+        border-color: color-mix(in srgb, var(--signal-danger) 55%, transparent);
+        box-shadow: 0 0 0 3px
+            color-mix(in srgb, var(--signal-danger) 16%, transparent);
+    }
+    .textarea:disabled {
+        background: var(--bg-canvas);
+        color: var(--fg-disabled);
+        cursor: not-allowed;
+    }
+}

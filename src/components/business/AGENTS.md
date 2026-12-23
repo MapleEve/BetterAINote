@@ -19,6 +19,8 @@
 - `nav-item.tsx`
 - `player-controls.tsx`
 - `player-panel.tsx`
+- `provider-card.tsx`
+- `provider-detail.tsx`
 - `recording-list-item.tsx`
 - `recording-list-skeleton.tsx`
 - `rename-editor.tsx`
@@ -27,6 +29,12 @@
 - `search-panel.tsx`
 - `search-popover.tsx`
 - `search-result-row.tsx`
+- `settings-actions.tsx`
+- `settings-frame.tsx`
+- `settings-pane.tsx`
+- `settings-rail.tsx`
+- `setup-card.tsx`
+- `shortcut-list.tsx`
 - `sidebar.tsx`
 - `source-mark.tsx`
 - `source-providers.ts`
@@ -38,6 +46,7 @@
 - `speaker-create-form.tsx`
 - `speaker-merge-popover.tsx`
 - `speaker-panel-header.tsx`
+- `speaker-profile-row.tsx`
 - `speaker-row.tsx`
 - `sync-pill.tsx`
 - `system-banner.tsx`

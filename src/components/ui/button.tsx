@@ -11,6 +11,7 @@ export type ButtonVariant =
     | "glass"
     | "ghost"
     | "danger"
+    | "ghost-danger"
     | "link";
 /** `field` lines up with a compact input next to it. */
 export type ButtonSize = "md" | "sm" | "field";

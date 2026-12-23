@@ -5,18 +5,17 @@
 
 ## 真实文件
 - `alert.tsx`
-- `avatar.tsx`
 - `badge.tsx`
 - `banner.tsx`
 - `button.tsx`
 - `card.tsx`
+- `choice-card.tsx`
 - `confirm-dialog-panel.tsx`
 - `confirm-dialog.tsx`
 - `count-badge.tsx`
 - `dialog.tsx`
 - `dropdown-menu.tsx`
 - `empty-state.tsx`
-- `empty.tsx`
 - `field-row.tsx`
 - `field.tsx`
 - `filter-chip.tsx`
@@ -24,6 +23,7 @@
 - `input.tsx`
 - `kbd.tsx`
 - `label.tsx`
+- `option-row.tsx`
 - `panel.tsx`
 - `picker-group.tsx`
 - `popover-dismissal.ts`
@@ -33,6 +33,7 @@
 - `progress.tsx`
 - `round-button.tsx`
 - `scrim.tsx`
+- `segmented-control.tsx`
 - `segmented-tabs.tsx`
 - `select.tsx`
 - `separator.tsx`
@@ -40,9 +41,9 @@
 - `slider.tsx`
 - `sonner.tsx`
 - `spinner.tsx`
+- `step-progress.tsx`
 - `switch.tsx`
 - `textarea.tsx`
-- `toggle-group.tsx`
 - `use-held-value.ts`
 
 ## 下级入口

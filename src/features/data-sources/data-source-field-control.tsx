@@ -1,20 +1,11 @@
 import type React from "react";
 
-import {
-    Field,
-    FieldContent,
-    FieldControl,
-    FieldDescription,
-    FieldGroup,
-    FieldLabel,
-} from "@/components/ui/field";
+import { FieldRow } from "@/components/ui/field-row";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { SettingFieldControl } from "@/features/settings/components/setting-field-control";
 import type { DataSourceFormField } from "@/lib/data-sources/presentation";
-import { cn } from "@/lib/utils";
 
 const SENSITIVE_FIELD_PATTERN =
     /sensitive|secret|token|cookie|header|payload|password|credential|authorization/i;
@@ -36,50 +27,23 @@ interface DataSourceFieldControlProps {
         field: DataSourceFormField,
         value: string | boolean,
     ) => void;
-    variant?: "default" | "onboarding" | "settings" | "sourceProviderDetail";
 }
 
+/** One sign-in or service field of a source, named as the provider names it. */
 export function DataSourceFieldControl({
     disabled = false,
     field,
     fieldId,
     onValueChange,
-    variant = "default",
 }: DataSourceFieldControlProps) {
-    const readOnlyMaskedDisplay =
-        field.readOnly &&
-        typeof field.value === "string" &&
-        field.value.includes("•");
-    const sensitiveTextField =
-        !field.readOnly && isSensitiveProviderField(field);
-    const renderedField = {
-        ...field,
-        masked: readOnlyMaskedDisplay,
-        sensitive: sensitiveTextField,
-    };
-    const controlInputClassName = cn(
-        renderedField.masked && "tracking-[0.15em]",
-        renderedField.className,
-    );
-    const fieldDescriptionId = field.description
+    const sensitive = !field.readOnly && isSensitiveProviderField(field);
+    const value = String(field.value);
+    const masked = sensitive
+        ? value !== ""
+        : Boolean(field.readOnly) && value.includes("•");
+    const descriptionId = field.description
         ? `${fieldId}-description`
         : undefined;
-    const isOnboardingVariant = variant === "onboarding";
-
-    if (variant === "settings" || variant === "sourceProviderDetail") {
-        return (
-            <SettingFieldControl
-                disabled={disabled}
-                field={renderedField}
-                fieldId={fieldId}
-                onValueChange={(_nextField, value) =>
-                    onValueChange(field, value)
-                }
-                variant={variant}
-            />
-        );
-    }
-
     const handleTextValueChange = (
         event:
             | React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -88,109 +52,74 @@ export function DataSourceFieldControl({
         onValueChange(field, event.currentTarget.value);
     };
 
-    const control = (
-        <Field
+    return (
+        <FieldRow
             data-disabled={disabled ? "true" : undefined}
             data-field-id={field.id}
-            orientation={isOnboardingVariant ? "responsive" : "horizontal"}
-            className={
-                isOnboardingVariant
-                    ? "border-b border-border py-3 last:border-b-0 @md/field-group:gap-4"
-                    : undefined
-            }
+            description={field.description}
+            descriptionId={descriptionId}
+            htmlFor={fieldId}
+            name={field.label}
         >
-            <FieldContent
-                className={
-                    isOnboardingVariant
-                        ? "min-w-0 gap-1 @md/field-group:flex-auto"
-                        : undefined
-                }
-            >
-                <FieldLabel htmlFor={fieldId}>{field.label}</FieldLabel>
-                {field.description ? (
-                    <FieldDescription id={fieldDescriptionId}>
-                        {field.description}
-                    </FieldDescription>
-                ) : null}
-            </FieldContent>
-            <FieldControl
-                className={
-                    isOnboardingVariant
-                        ? "min-w-0 @md/field-group:justify-end"
-                        : undefined
-                }
-            >
-                {field.kind === "switch" ? (
-                    <Switch
-                        id={fieldId}
-                        aria-describedby={fieldDescriptionId}
-                        checked={Boolean(field.value)}
-                        onCheckedChange={(checked) =>
-                            onValueChange(field, checked)
-                        }
-                        disabled={disabled}
-                    />
-                ) : field.kind === "select" ? (
-                    <Select
-                        id={fieldId}
-                        aria-label={field.label}
-                        aria-describedby={fieldDescriptionId}
-                        value={String(field.value)}
-                        onValueChange={(value) => onValueChange(field, value)}
-                        disabled={disabled}
-                        className={controlInputClassName}
-                        options={field.options ?? []}
-                    />
-                ) : field.kind === "textarea" && !renderedField.sensitive ? (
-                    <Textarea
-                        id={fieldId}
-                        aria-describedby={fieldDescriptionId}
-                        rows={field.rows ?? 3}
-                        spellCheck={field.spellCheck}
-                        className={controlInputClassName}
-                        value={String(field.value)}
-                        onChange={handleTextValueChange}
-                        placeholder={field.placeholder}
-                        disabled={disabled}
-                        readOnly={field.readOnly}
-                    />
-                ) : (
-                    <Input
-                        id={fieldId}
-                        aria-describedby={fieldDescriptionId}
-                        type={renderedField.sensitive ? "password" : "text"}
-                        value={String(field.value)}
-                        onChange={handleTextValueChange}
-                        onInput={handleTextValueChange}
-                        onPaste={
-                            renderedField.sensitive
-                                ? (event) => {
-                                      const clipboardText =
-                                          event.clipboardData.getData("text");
-
-                                      if (!clipboardText) {
-                                          return;
-                                      }
-
-                                      event.preventDefault();
-                                      onValueChange(field, clipboardText);
-                                  }
-                                : undefined
-                        }
-                        placeholder={field.placeholder}
-                        disabled={disabled}
-                        readOnly={field.readOnly}
-                        spellCheck={field.spellCheck}
-                        className={controlInputClassName}
-                    />
-                )}
-            </FieldControl>
-        </Field>
+            {field.kind === "switch" ? (
+                <Switch
+                    id={fieldId}
+                    aria-describedby={descriptionId}
+                    checked={Boolean(field.value)}
+                    onCheckedChange={(checked) => onValueChange(field, checked)}
+                    disabled={disabled}
+                />
+            ) : field.kind === "select" ? (
+                <Select
+                    id={fieldId}
+                    aria-describedby={descriptionId}
+                    aria-label={field.label}
+                    className="w-60"
+                    disabled={disabled}
+                    onValueChange={(value) => onValueChange(field, value)}
+                    options={field.options ?? []}
+                    value={value}
+                />
+            ) : field.kind === "textarea" && !sensitive ? (
+                <Textarea
+                    id={fieldId}
+                    aria-describedby={descriptionId}
+                    className="w-60"
+                    disabled={disabled}
+                    onChange={handleTextValueChange}
+                    placeholder={field.placeholder}
+                    readOnly={field.readOnly}
+                    rows={field.rows ?? 3}
+                    spellCheck={field.spellCheck}
+                    value={value}
+                />
+            ) : (
+                <Input
+                    id={fieldId}
+                    aria-describedby={descriptionId}
+                    className="w-60"
+                    disabled={disabled}
+                    masked={masked}
+                    onChange={handleTextValueChange}
+                    onInput={handleTextValueChange}
+                    onPaste={
+                        sensitive
+                            ? (event) => {
+                                  const clipboardText =
+                                      event.clipboardData.getData("text");
+                                  if (!clipboardText) return;
+                                  event.preventDefault();
+                                  onValueChange(field, clipboardText);
+                              }
+                            : undefined
+                    }
+                    placeholder={field.placeholder}
+                    readOnly={field.readOnly}
+                    spellCheck={field.spellCheck}
+                    type={sensitive ? "password" : "text"}
+                    value={value}
+                />
+            )}
+        </FieldRow>
     );
-
-    if (isOnboardingVariant) {
-        return <FieldGroup className="gap-0">{control}</FieldGroup>;
-    }
-
-    return control;
 }

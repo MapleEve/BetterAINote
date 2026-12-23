@@ -15,8 +15,9 @@ export type BannerProps = Omit<React.ComponentProps<"div">, "title"> & {
     tone?: BannerTone;
     /**
      * `card` floats in a pane, `strip` spans a panel, `note` only explains,
-     * `system` speaks for the whole app. Two are small: `compact` is one line in
-     * a filter strip, `inline` is a failure inside a popover or dialog, with room
+     * `system` speaks for the whole app, `notice` and `detail` open a settings
+     * pane and a provider detail. Two are small: `compact` is one line in a
+     * filter strip, `inline` is a failure inside a popover or dialog, with room
      * for longer text. `confirm` explains what will be lost.
      */
     variant?:
@@ -26,7 +27,9 @@ export type BannerProps = Omit<React.ComponentProps<"div">, "title"> & {
         | "inline"
         | "confirm"
         | "note"
-        | "system";
+        | "system"
+        | "notice"
+        | "detail";
 };
 
 export function Banner({

@@ -4430,7 +4430,6 @@ export function Workstation({
                             ref={settingsTriggerRef}
                         />
                     }
-                    user={user}
                 />
             </WindowTitlebar>
 

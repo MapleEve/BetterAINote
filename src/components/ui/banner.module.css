@@ -87,6 +87,41 @@
         color: inherit;
         font: inherit;
     }
+    /* First thing in a settings section. */
+    .notice {
+        align-items: flex-start;
+        background: var(--bg-recessed);
+    }
+    .notice .icon {
+        width: 22px;
+        height: 22px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 6px;
+        background: var(--bg-elevated);
+    }
+    .notice .icon svg {
+        width: 12px;
+        height: 12px;
+    }
+    .notice .description {
+        color: var(--fg-secondary);
+        line-height: 1.55;
+    }
+    /* State of the open provider. */
+    .detail {
+        gap: 12px;
+        padding: 12px 14px;
+        background: var(--bg-recessed);
+    }
+    .detail .icon {
+        border-radius: 7px;
+    }
+    .detail .title {
+        font-size: 13px;
+    }
+    .detail .description {
+        font: 500 12px var(--font-sans);
+    }
 
     .note .description {
         color: var(--fg-secondary);
@@ -156,7 +191,9 @@
         color: var(--tone);
     }
     .strip.toned,
-    .compact.toned {
+    .compact.toned,
+    .notice.toned,
+    .detail.toned {
         background: color-mix(in srgb, var(--tone) var(--tint), transparent);
     }
     .strip.toned .icon {
@@ -175,6 +212,25 @@
     }
     .compact.warn {
         --tint: 10%;
+        color: var(--signal-warning-strong);
+    }
+    .detail.warn,
+    .notice.warn {
+        --tint: 10%;
+    }
+    .detail.warn {
+        --edge: 30%;
+    }
+    .detail.ok {
+        --edge: 26%;
+    }
+    .notice.toned .icon {
+        border-color: color-mix(in srgb, var(--tone) 30%, transparent);
+        background: color-mix(in srgb, var(--tone) 14%, transparent);
+    }
+    .detail.warn .icon,
+    .notice.warn .icon {
+        background: color-mix(in srgb, var(--tone) 18%, transparent);
         color: var(--signal-warning-strong);
     }
     .compact.toned .icon {

@@ -151,7 +151,7 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
                 }}
             >
                 <DialogPrimitive.Portal>
-                    <DialogOverlay className={styles.overlay} />
+                    <DialogOverlay />
                     <DialogPrimitive.Content
                         className={styles.floating}
                         data-slot="confirm-dialog"

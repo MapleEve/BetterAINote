@@ -1716,9 +1716,8 @@ export function RecordingWorkstation({
                         {renameError ? (
                             <Alert
                                 data-part="detail-header-rename-error"
-                                density="comfortable"
                                 layout="inline"
-                                variant="destructiveSoft"
+                                variant="destructive"
                             >
                                 <AlertTitle className="min-h-0 flex-1 line-clamp-none">
                                     {renameError}

@@ -305,10 +305,7 @@ function RecordingSourceReportMissingNotice({
             layout="inline"
             variant="warningSoft"
         >
-            <AlertDescription
-                className="text-[0.78125rem] leading-[1.55]"
-                density="compact"
-            >
+            <AlertDescription className="text-[0.78125rem] leading-[1.55]">
                 {children}
             </AlertDescription>
         </Alert>

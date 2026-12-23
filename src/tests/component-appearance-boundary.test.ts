@@ -17,23 +17,10 @@ const SHELL = "src/components";
 const PENDING = [
     "src/components/app-route-shell.tsx",
     "src/features/auth/components/login-form.tsx",
-    "src/features/data-sources/data-source-field-control.tsx",
-    "src/features/onboarding/components/onboarding-form.tsx",
     "src/features/recordings/components/source-report-panel.tsx",
     "src/features/recordings/components/transcription-section.tsx",
     "src/features/recordings/components/transcription-skeletons.tsx",
     "src/features/recordings/workstation.tsx",
-    "src/features/settings/components/sections/data-sources-section.tsx",
-    "src/features/settings/components/sections/playback-section.tsx",
-    "src/features/settings/components/sections/speaker-profiles-panel.tsx",
-    "src/features/settings/components/sections/sync-section.tsx",
-    "src/features/settings/components/sections/transcription-section.tsx",
-    "src/features/settings/components/sections/voscript-section.tsx",
-    "src/features/settings/components/setting-field-control.tsx",
-    "src/features/settings/components/settings-content.tsx",
-    "src/features/settings/components/settings-dialog.tsx",
-    "src/features/settings/components/settings-section-primitives.tsx",
-    "src/features/settings/components/settings-skeletons.tsx",
 ];
 
 const COLOR_OR_SIZE =
@@ -255,6 +242,28 @@ describe("appearance stays inside components", () => {
         '<X data-kind="text-only" />',
     ])("allows layout in %s", (code) => {
         expect(findAppearance("x.tsx", code)).toEqual([]);
+    });
+});
+
+describe("stacking order", () => {
+    const read = (file: string) =>
+        readFileSync(path.join(process.cwd(), "src", file), "utf8");
+    const layer = (file: string) => {
+        const token = read(file).match(/z-index: var\((--z-[\w-]+)\)/)?.[1];
+        const value = read("app/globals.css").match(
+            new RegExp(`${token}: (\\d+);`),
+        )?.[1];
+        return Number(value);
+    };
+
+    it.each([
+        "dropdown-menu",
+        "popover",
+        "select",
+    ])("opens a %s above the dialog it sits in", (menu) => {
+        expect(layer(`components/ui/${menu}.module.css`)).toBeGreaterThan(
+            layer("components/ui/dialog.module.css"),
+        );
     });
 });
 

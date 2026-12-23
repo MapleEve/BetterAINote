@@ -30,6 +30,23 @@
         padding: 0 10px;
         gap: 6px;
     }
+    .xs,
+    .sm {
+        gap: 4px;
+        font-size: 10.5px;
+        letter-spacing: normal;
+    }
+    .xs {
+        height: 18px;
+        padding: 0 7px;
+    }
+    .detail {
+        height: 24px;
+        padding: 0 10px;
+        gap: 6px;
+        font-size: 11.5px;
+        letter-spacing: normal;
+    }
     .dot {
         margin-right: 4px;
         width: 5px;
@@ -68,6 +85,17 @@
         border-color: color-mix(in srgb, var(--signal-info) 30%, transparent);
         background: color-mix(in srgb, var(--signal-info) 14%, transparent);
         color: var(--signal-info);
+    }
+    .xs .dot {
+        width: 4px;
+        height: 4px;
+    }
+    .xs.neu {
+        color: var(--fg-tertiary);
+    }
+    .detail.neu .dot,
+    .xs.neu .dot {
+        background: currentColor;
     }
     .pulse .dot {
         animation: global(bpulse) 1.4s ease-in-out infinite;

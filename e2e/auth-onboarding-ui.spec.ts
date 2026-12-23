@@ -562,7 +562,7 @@ async function countAnonymousUsers() {
 }
 
 function currentOnboardingPanel(page: Page) {
-    return page.getByRole("main", { name: "上手 / Onboarding · 4 步" });
+    return page.getByRole("main", { name: /^第 \d 步 · / });
 }
 
 function sotControl(page: Page, control: string) {
@@ -589,7 +589,7 @@ function sotControl(page: Page, control: string) {
 }
 
 function onboardingProvider(page: Page, name: string | RegExp) {
-    return sotList(page, "provider-cards").getByRole("button", { name });
+    return sotList(page, "provider-cards").getByRole("radio", { name });
 }
 
 function onboardingDefaultSource(page: Page, name: string | RegExp) {
@@ -598,20 +598,14 @@ function onboardingDefaultSource(page: Page, name: string | RegExp) {
     });
 }
 
-function onboardingMatrixRow(page: Page, label: string) {
-    return page.locator("dl").filter({
-        has: page.getByText(label, { exact: true }),
-    });
-}
-
 function sotList(page: Page, list: string) {
     switch (list) {
         case "onboarding-default-sources":
-            return page.getByRole("group", { name: "默认转写来源" });
+            return page.getByRole("radiogroup", { name: "默认转写来源" });
         case "finish-summary":
             return page.getByRole("region", { name: "配置摘要" });
         case "provider-cards":
-            return page.getByRole("group", { name: "来源选项" });
+            return page.getByRole("radiogroup", { name: "来源选项" });
         default:
             throw new Error(`No semantic locator is defined for ${list}`);
     }
@@ -619,8 +613,6 @@ function sotList(page: Page, list: string) {
 
 function sotPanel(page: Page, panel: string) {
     switch (panel) {
-        case "onboarding-default-source-step":
-            return page.getByRole("region", { name: "默认转写配置" });
         case "onboarding-steps":
             return page.getByRole("navigation", { name: "上手步骤" });
         default:
@@ -650,7 +642,7 @@ async function expectOnboardingState(
     const step = ONBOARDING_STEPS[state];
     const heading = page.getByRole("heading", {
         exact: true,
-        level: 2,
+        level: 1,
         name: `第 ${step.index} 步 · ${step.title}`,
     });
     await expect(heading).toBeVisible();
@@ -701,7 +693,7 @@ async function gotoAuthPage(page: Page, path: "/login" | "/register") {
 async function gotoOnboardingPage(page: Page) {
     await page.goto("/onboarding", { waitUntil: "domcontentloaded" });
     await expect(
-        page.getByRole("main", { name: "上手 / Onboarding · 4 步" }),
+        page.getByRole("main", { name: /^第 \d 步 · / }),
     ).toBeVisible();
 }
 
@@ -840,7 +832,10 @@ async function readOnboardingDefaultSourceSotEquivalentHtml(
             normalizeText(element.querySelector(selector)?.textContent);
         const steps = Array.from(
             element.querySelectorAll<HTMLElement>('[aria-label^="第 "]'),
-        ).map((step) => (step.getAttribute("aria-current") === "step" ? "selected" : "idle"));
+        );
+        const currentStep = steps.findIndex(
+            (step) => step.getAttribute("aria-current") === "step",
+        );
         const sources = Array.from(
             element.querySelectorAll<HTMLElement>(
                 '[aria-label="默认转写来源"] [role="radio"]',
@@ -848,8 +843,7 @@ async function readOnboardingDefaultSourceSotEquivalentHtml(
         ).map((source) => ({
             label: normalizeText(source.textContent),
             state:
-                (source.getAttribute("aria-pressed") ??
-                    source.getAttribute("aria-checked")) === "true"
+                source.getAttribute("aria-checked") === "true"
                     ? "selected"
                     : source.getAttribute("disabled") !== null
                       ? "disabled"
@@ -868,16 +862,23 @@ async function readOnboardingDefaultSourceSotEquivalentHtml(
         }
 
         return {
-            cardHeading: readText("#onboarding-title"),
-            cardSub: normalizeText(element.querySelector("#onboarding-title")?.parentElement?.textContent),
             nextButton: readText('[aria-label="默认转写操作"] button:last-child'),
-            skipButton: readText('[aria-label="默认转写操作"] button:first-child'),
+            skipButton: readText(
+                '[aria-label="默认转写操作"] button:nth-last-child(2)',
+            ),
             sources,
             stepDescription: readText("#onboarding-step-description"),
-            steps,
+            steps: steps.map((_, index) =>
+                index <= currentStep ? "done" : "idle",
+            ),
             stepTitle: readText("#onboarding-step-title"),
         };
     });
+
+    // Agreed wording: the preference decides nothing about new recordings.
+    expect(fixture.stepDescription).toBe(
+        "只记录你的偏好。所有已连接的来源都会照常同步。",
+    );
 
     const stepHtml = fixture.steps
         .map((state) => {
@@ -915,15 +916,16 @@ async function readOnboardingDefaultSourceSotEquivalentHtml(
         .join("\n");
 
     return [
-        '<div class="card" style="padding-bottom:0" data-e2e-fixture="onboarding-default-source">',
-        `  <div class="card-h">${escapeHtml(fixture.cardHeading)}</div>`,
-        `  <div class="card-sub">${escapeHtml(fixture.cardSub)}</div>`,
+        '<div class="card" data-e2e-fixture="onboarding-default-source">',
+        // The sketch's own caption and hint, which are not part of the page.
+        '  <div class="card-h">上手 / Onboarding · 4 步</div>',
+        '  <div class="card-sub">连接来源 → 选默认转写 → 设置说话人档案 → 完成</div>',
         '  <div class="frame" style="padding: 18px">',
         '        <div style="display: flex; gap: 6px; margin-bottom: 14px">',
         stepHtml,
         "        </div>",
         `        <div style="font: 600 14px var(--font-display)">${escapeHtml(fixture.stepTitle)}</div>`,
-        `        <div style="font: 12px var(--font-sans); color: var(--fg-tertiary); margin-bottom: 14px">${escapeHtml(fixture.stepDescription)}</div>`,
+        `        <div style="font: 12px var(--font-sans); color: var(--fg-tertiary); margin-bottom: 14px">未指定来源时，新录音从这里读取</div>`,
         '        <div style="display: flex; flex-direction: column; gap: 6px">',
         sourceHtml,
         "        </div>",
@@ -1825,9 +1827,6 @@ test("row 119 auth/onboarding visual matrix evidence", async ({
         await expect(
             sotList(page, "onboarding-default-sources"),
         ).toBeVisible();
-        await expect(
-            sotPanel(page, "onboarding-default-source-step"),
-        ).toBeVisible();
         frames.push({
             id: "onboarding-default-source-desktop-responsive",
             label: "Onboarding default-source runtime responsive frame, desktop",
@@ -1867,9 +1866,6 @@ test("row 119 auth/onboarding visual matrix evidence", async ({
         await expectOnboardingState(page, "transcription");
         await expect(
             sotList(page, "onboarding-default-sources"),
-        ).toBeVisible();
-        await expect(
-            sotPanel(page, "onboarding-default-source-step"),
         ).toBeVisible();
         frames.push({
             id: "onboarding-default-source-mobile-responsive",
@@ -2093,7 +2089,7 @@ test("row 119 auth/onboarding visual matrix evidence", async ({
     );
 });
 
-test("SOT onboarding remains usable across desktop and mobile light and dark quadrants", async ({
+test("SOT onboarding fits the usual and the smallest window in both themes", async ({
     page,
 }, testInfo) => {
     await ensureSignedIn(page);
@@ -2113,14 +2109,14 @@ test("SOT onboarding remains usable across desktop and mobile light and dark qua
             viewport: { width: 1280, height: 900 },
         },
         {
-            id: "mobile-dark",
+            id: "smallest-dark",
             theme: "dark",
-            viewport: { width: 390, height: 780 },
+            viewport: { width: 1024, height: 760 },
         },
         {
-            id: "mobile-light",
+            id: "smallest-light",
             theme: "light",
-            viewport: { width: 390, height: 780 },
+            viewport: { width: 1024, height: 760 },
         },
     ] as const) {
         await page.setViewportSize(quadrant.viewport);
@@ -2326,7 +2322,6 @@ test("SOT register route reuses the email-link setup surface without legacy acco
 test("SOT onboarding exposes source, default transcription, speaker, and finish states", async ({
     page,
 }) => {
-    await page.setViewportSize({ width: 390, height: 780 });
     await ensureSignedIn(page);
     const userId = await getPlaywrightUserId();
     await resetOnboardingBackendPersistenceState(userId);
@@ -2336,7 +2331,7 @@ test("SOT onboarding exposes source, default transcription, speaker, and finish 
 
     const panel = currentOnboardingPanel(page);
     await expect(
-        page.getByRole("main", { name: "上手 / Onboarding · 4 步" }),
+        page.getByRole("main", { name: /^第 \d 步 · / }),
     ).toBeVisible();
     await expect(panel).toBeVisible();
     await expect(page.locator(".sidebar, .panel")).toHaveCount(0);
@@ -2346,27 +2341,20 @@ test("SOT onboarding exposes source, default transcription, speaker, and finish 
     await expect(sotList(page, "provider-cards")).toBeVisible();
     await expect(
         onboardingProvider(page, "Plaud"),
-    ).toHaveAttribute("aria-pressed", "true");
-    await expect(
-        onboardingMatrixRow(page, "当前来源"),
-    ).toContainText("Plaud");
+    ).toHaveAttribute("aria-checked", "true");
 
     const feishuProvider = onboardingProvider(page, "飞书妙记");
     await feishuProvider.click();
 
-    await expect(feishuProvider).toHaveAttribute("aria-pressed", "true");
-    await expect(onboardingMatrixRow(page, "当前来源")).toContainText("飞书妙记");
+    await expect(feishuProvider).toHaveAttribute("aria-checked", "true");
 
     const ticnoteProvider = onboardingProvider(page, "TicNote");
     await ticnoteProvider.click();
-    await expect(ticnoteProvider).toHaveAttribute("aria-pressed", "true");
+    await expect(ticnoteProvider).toHaveAttribute("aria-checked", "true");
     await page.locator("#source-secret").fill(ONBOARDING_BACKEND_TICNOTE_TOKEN);
 
     await goToOnboardingState(page, "transcription");
     await expect(sotList(page, "onboarding-default-sources")).toBeVisible();
-    await expect(
-        sotPanel(page, "onboarding-default-source-step"),
-    ).toBeVisible();
     const ticnoteDefaultSource = onboardingDefaultSource(page, /TicNote/);
     const feishuDefaultSource = onboardingDefaultSource(page, /飞书妙记/);
     await expect(ticnoteDefaultSource).toBeFocused();
@@ -2386,8 +2374,7 @@ test("SOT onboarding exposes source, default transcription, speaker, and finish 
     await expect(transcriptionBack).toBeFocused();
     await page.keyboard.press("Enter");
     await expectOnboardingState(page, "source");
-    await expect(ticnoteProvider).toHaveAttribute("aria-pressed", "true");
-    await expect(onboardingMatrixRow(page, "当前来源")).toContainText("TicNote");
+    await expect(ticnoteProvider).toHaveAttribute("aria-checked", "true");
 
     await goToOnboardingState(page, "transcription");
     await expect(
@@ -2395,9 +2382,6 @@ test("SOT onboarding exposes source, default transcription, speaker, and finish 
     ).toHaveAttribute("aria-checked", "true");
 
     await goToOnboardingState(page, "speakers");
-    await expect(
-        page.getByRole("heading", { name: "第一个说话人" }),
-    ).toBeVisible();
     await expect(sotControl(page, "speaker-name")).toBeEditable();
     await sotControl(page, "speaker-name").fill("林梅");
     await sotControl(page, "speaker-voiceprint").fill("voiceprint-playwright");
@@ -2568,7 +2552,6 @@ test("SOT onboarding first connection saves a current-draft default through API,
     await gotoOnboardingPage(page);
 
     await onboardingProvider(page, /TicNote/).click();
-    await expect(onboardingMatrixRow(page, "当前来源")).toContainText("TicNote");
     const authorizationInput = page.locator("#source-secret");
     await expect(authorizationInput).toBeEditable();
     await authorizationInput.fill(ONBOARDING_BACKEND_TICNOTE_TOKEN);
@@ -2589,10 +2572,7 @@ test("SOT onboarding first connection saves a current-draft default through API,
         },
     });
     const ticnoteDefaultSource = onboardingDefaultSource(page, /TicNote/);
-    await expect(ticnoteDefaultSource).toHaveAttribute(
-        "aria-label",
-        "TicNote · 已连接",
-    );
+    await expect(ticnoteDefaultSource).toContainText("TicNote · 已连接");
     await expect(ticnoteDefaultSource).toHaveAttribute("aria-checked", "false");
     await expect(onboardingDefaultSource(page, /钉钉 闪记/)).toBeDisabled();
     await expect(onboardingDefaultSource(page, /飞书妙记/)).toBeDisabled();
@@ -2852,6 +2832,7 @@ test("SOT onboarding finish/save surfaces a real backend data-source failure thr
 
     expect(dataSourceResponse.status()).toBe(400);
     await expect(dataSourceResponse.json()).resolves.toEqual({
+        code: "invalid-base-url",
         error: "Please enter a valid Plaud service address.",
     });
     await expect(page).toHaveURL(/\/onboarding/);
@@ -2935,7 +2916,7 @@ test("auth and onboarding follow the saved English language on first paint", asy
         { name: "betterainote-ui-language", value: "en", url: baseUrl },
     ]);
     const onboarding = await (await page.request.get("/onboarding")).text();
-    expect(onboarding).toContain("Onboarding · 4 steps");
+    expect(onboarding).toContain("Step 1 · Connect a source");
     expect(onboarding).not.toContain("上手步骤");
 
     await context.clearCookies({ name: /session/ });
@@ -2959,10 +2940,10 @@ test("onboarding never offers an unconnected draft and saves newly typed credent
     await onboardingStep(page, "transcription").click();
     await expectOnboardingState(page, "transcription");
     const ticnote = onboardingDefaultSource(page, /TicNote/);
-    await expect(ticnote).toHaveAttribute("aria-label", "TicNote · 未连接");
+    await expect(ticnote).toContainText("TicNote · 未连接");
     await expect(ticnote).toBeDisabled();
     await expect(
-        page.getByText("未连接的来源不能选", { exact: false }),
+        page.getByText("还没有连接任何来源。可以先继续，之后在设置里连接。"),
     ).toBeVisible();
 
     // With one source connected, credentials for another one are saved too.
@@ -3238,7 +3219,7 @@ test("onboarding finish saves every typed source once and returns to the one tha
 
     await expectOnboardingState(page, "source");
     await expect(onboardingProvider(page, /钉钉/)).toHaveAttribute(
-        "aria-pressed",
+        "aria-checked",
         "true",
     );
     await expect(page.locator("#onboarding-finish-error")).toContainText(

@@ -2,14 +2,7 @@ import { SettingsPageContent } from "@/features/settings/components/settings-pag
 import { requireAuth } from "@/lib/auth-server";
 
 export default async function SettingsPage() {
-    const session = await requireAuth();
+    await requireAuth();
 
-    return (
-        <SettingsPageContent
-            user={{
-                email: session.user.email,
-                name: session.user.name,
-            }}
-        />
-    );
+    return <SettingsPageContent />;
 }

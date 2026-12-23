@@ -7,14 +7,7 @@ import {
 } from "@/lib/platform/browser-router";
 import { SettingsDialog } from "./settings-dialog";
 
-interface SettingsPageContentProps {
-    user?: {
-        email?: string | null;
-        name?: string | null;
-    };
-}
-
-export function SettingsPageContent({ user }: SettingsPageContentProps) {
+export function SettingsPageContent() {
     const router = useBrowserRouteController();
     const [open, setOpen] = useState(true);
 
@@ -25,11 +18,5 @@ export function SettingsPageContent({ user }: SettingsPageContentProps) {
         }
     };
 
-    return (
-        <SettingsDialog
-            open={open}
-            onOpenChange={handleOpenChange}
-            user={user}
-        />
-    );
+    return <SettingsDialog open={open} onOpenChange={handleOpenChange} />;
 }

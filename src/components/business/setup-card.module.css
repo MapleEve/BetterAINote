@@ -1,0 +1,40 @@
+@layer components {
+    .column {
+        display: flex;
+        flex: none;
+        flex-direction: column;
+        align-items: center;
+        width: 520px;
+        max-width: 100%;
+    }
+    .mark {
+        width: 36px;
+        height: 36px;
+        margin-bottom: 18px;
+    }
+    .card {
+        width: 100%;
+        padding: 18px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 14px;
+        background: var(--bg-elevated);
+        box-shadow: var(--shadow-xs);
+        color: var(--fg-primary);
+    }
+    .title {
+        margin: 14px 0 0;
+        color: var(--fg-primary);
+        font: 600 14px var(--font-display);
+        letter-spacing: normal;
+    }
+    .description {
+        margin: 0 0 14px;
+        color: var(--fg-tertiary);
+        font: 12px var(--font-sans);
+    }
+    .note {
+        margin-top: 8px;
+        color: var(--fg-tertiary);
+        font: 12px / 1.5 var(--font-sans);
+    }
+}

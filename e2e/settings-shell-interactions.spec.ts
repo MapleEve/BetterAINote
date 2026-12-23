@@ -875,9 +875,9 @@ const row117PixelFrames = [
         viewport: { height: 720, width: 1280 },
     },
     {
-        frame: "mobile-data-sources-rail",
+        frame: "smallest-data-sources-rail",
         section: "data-sources",
-        viewport: { height: 844, width: 390 },
+        viewport: { height: 760, width: 1024 },
     },
     {
         frame: "desktop-appearance-immediate-save-pending",
@@ -1164,21 +1164,12 @@ async function captureShellFrame(
 
 type Row117ShellCapture = Awaited<ReturnType<typeof captureShellFrame>>;
 
-function expectShadcnDialogBaseShadow(
+function expectDesignShadow(
     productCapture: Row117ShellCapture,
     sotCapture: Row117ShellCapture,
 ) {
-    expect(productCapture.metrics.className).toContain("shadow-lg");
-    expect(productCapture.metrics.className).not.toContain("[box-shadow");
-    expect(productCapture.metrics.boxShadow).toContain(
-        "rgba(0, 0, 0, 0.1) 0px 10px 15px -3px",
-    );
-    expect(productCapture.metrics.boxShadow).toContain(
-        "rgba(0, 0, 0, 0.1) 0px 4px 6px -4px",
-    );
-    expect(productCapture.metrics.boxShadow).not.toBe(
-        sotCapture.metrics.boxShadow,
-    );
+    expect(productCapture.metrics.boxShadow).not.toBe("none");
+    expect(productCapture.metrics.boxShadow).toBe(sotCapture.metrics.boxShadow);
 }
 
 async function readDataSourcesStructuralEvidence(locator: Locator) {
@@ -2110,22 +2101,6 @@ async function expectRow117DataSourcesReadyState(page: Page) {
 }
 
 /** Phones pick the provider from a select instead of the desktop rail. */
-async function expectRow117MobileDataSourcesReadyState(page: Page) {
-    const section = settingsSectionSurface(page, "data-sources");
-    const [provider] = row117ProductDataSourceProviders;
-    await expect(
-        section.getByRole("combobox", { exact: true, name: "选择数据源" }),
-    ).toContainText(provider.displayName);
-    await expect(
-        section
-            .getByRole("region", { exact: true, name: provider.displayName })
-            .getByRole("status", {
-                exact: true,
-                name: `${provider.displayName}: ${provider.statusLabel}`,
-            }),
-    ).toBeVisible();
-}
-
 async function expectRow117SotDataSourcesReadyState(page: Page) {
     const section = page.locator(
         '#settings-scrim > .settings .settings-main[data-section="data-sources"]',
@@ -2890,6 +2865,8 @@ test("Title Generation saves a semantic form payload while controls stay busy", 
             name: /^(保存|Save|保存中|Saving|已保存|Saved)$/,
         });
 
+        const saveStatus = titleSection.locator('[data-slot="save-status"]');
+
         const autoRenameWasEnabled =
             (await automaticRename.getAttribute("aria-checked")) === "true";
         await automaticRename.click();
@@ -2931,7 +2908,7 @@ test("Title Generation saves a semantic form payload while controls stay busy", 
         await expect(settingsNav(page, "voscript")).toBeDisabled();
         await expect(saveAction).toBeDisabled();
         await expect(saveAction).toHaveAttribute("aria-busy", "true");
-        await expect(saveAction).toHaveAccessibleName(/^(保存中|Saving)$/);
+        await expect(saveStatus).toHaveText(/^(保存中|Saving)$/);
 
         releaseSave();
         expect((await saveResponse).ok()).toBe(true);
@@ -2941,7 +2918,7 @@ test("Title Generation saves a semantic form payload while controls stay busy", 
         await expect(model).toBeEnabled();
         await expect(apiKey).toBeEnabled();
         await expect(apiKey).toHaveValue("");
-        await expect(saveAction).toHaveAccessibleName(/^(已保存|Saved)$/);
+        await expect(saveStatus).toHaveText(/^(已保存|Saved)$/);
         const storedKeyStatus = apiKey
             .locator("xpath=..")
             .getByRole("status")
@@ -2999,10 +2976,10 @@ test("settings shell keeps every desktop section fixed while wheel scrolling", a
     await expectShellHeightStable(page, baselineHeight);
 });
 
-test("settings shell keeps six sections coherent in light and dark desktop tablet mobile frames", async ({
+test("settings shell keeps six sections coherent in both themes, in the usual and the smallest window", async ({
     page,
 }) => {
-    // 36 full section loads: two themes, three frames, six sections.
+    // 24 full section loads: two themes, two frames, six sections.
     test.setTimeout(180_000);
     await ensureSignedIn(page);
     await clearSettingsPersistence(page);
@@ -3013,12 +2990,8 @@ test("settings shell keeps six sections coherent in light and dark desktop table
             viewport: { width: 1280, height: 720 },
         },
         {
-            mode: "tablet",
-            viewport: { width: 768, height: 900 },
-        },
-        {
-            mode: "mobile",
-            viewport: { width: 390, height: 844 },
+            mode: "smallest",
+            viewport: { width: 1024, height: 760 },
         },
     ] as const;
 
@@ -3057,15 +3030,11 @@ test("settings shell keeps six sections coherent in light and dark desktop table
 
                     const shell = settingsShell(page);
                     await expect(shell).toBeVisible();
-                    // Phones get the full screen instead of a floating dialog.
-                    const expectedHeight =
-                        frame.viewport.width < 640
-                            ? frame.viewport.height
-                            : Math.min(
-                                  frame.viewport.height * 0.94,
-                                  980,
-                                  frame.viewport.height - 16,
-                              );
+                    const expectedHeight = Math.min(
+                        frame.viewport.height * 0.94,
+                        980,
+                        frame.viewport.height - 16,
+                    );
                     await expect
                         .poll(() => settingsShellHeight(page))
                         .toBeCloseTo(expectedHeight, 0);
@@ -3152,10 +3121,10 @@ test("settings shell keeps six sections coherent in light and dark desktop table
     }
 });
 
-test("settings canonical route and mobile section selector keep the shell fixed", async ({
+test("settings canonical route keeps the shell fixed in the smallest window", async ({
     page,
 }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 1024, height: 760 });
     await ensureSignedIn(page);
     await resetDisplayToChinese(page);
     await page.goto("/settings#misc", { waitUntil: "domcontentloaded" });
@@ -3166,13 +3135,12 @@ test("settings canonical route and mobile section selector keep the shell fixed"
     await expect(page).toHaveURL(/\/settings#misc$/);
 
     const baselineHeight = await settingsShellHeight(page);
-    expect(baselineHeight).toBeGreaterThan(760);
-    expect(baselineHeight).toBeLessThanOrEqual(844);
+    expect(baselineHeight).toBeCloseTo(760 * 0.94, 0);
     await expectShellFitsViewport(page);
 
     await expect(
         shell.getByRole("navigation", { name: /^(设置|Settings)$/ }),
-    ).toBeHidden();
+    ).toBeVisible();
 
     await selectDesktopSettingsSection(page, "voscript");
     await expectActiveSettingsSectionReady(page, "voscript");
@@ -3532,7 +3500,7 @@ test("settings shell row 117 captures responsive visual matrix", async ({
             desktop.viewport,
         );
         let sotCapture = await captureShellFrame(sotShell, sotPath);
-        expectShadcnDialogBaseShadow(productCapture, sotCapture);
+        expectDesignShadow(productCapture, sotCapture);
         let diff = await comparePngPixels(
             page,
             sotCapture.screenshot,
@@ -3543,7 +3511,7 @@ test("settings shell row 117 captures responsive visual matrix", async ({
                 "desktop shell visible and viewport-bound",
                 "same-page hash switch activates appearance",
                 "desktop rail active state follows selected section",
-                "computed shell box-shadow uses the shadcn DialogContent base shadow",
+                "computed shell box-shadow is the one of the design",
             ],
             blockerReason: diff.blockerReason,
             diff,
@@ -3551,7 +3519,6 @@ test("settings shell row 117 captures responsive visual matrix", async ({
             notes: [
                 "product runtime compared against handoff SOT Web/index shell",
                 "hash transition focus is cleared before screenshot capture",
-                "handoff SOT retains the pre-shadcn custom shell shadow and is recorded as reference, not as the product compliance target",
                 "product header uses SOT local deployment copy and omits test account email",
             ],
             parityType: "pixel",
@@ -3567,30 +3534,30 @@ test("settings shell row 117 captures responsive visual matrix", async ({
             viewport: desktop.viewport,
         });
 
-        const mobile = row117PixelFrames[1];
-        const mobileShell = await openProductSettingsSection(
+        const smallest = row117PixelFrames[1];
+        const smallestShell = await openProductSettingsSection(
             page,
             "misc",
-            mobile.viewport,
+            smallest.viewport,
         );
-        await expectSettingsHeaderSotCopy(mobileShell);
-        await selectDesktopSettingsSection(page, mobile.section);
+        await expectSettingsHeaderSotCopy(smallestShell);
+        await selectDesktopSettingsSection(page, smallest.section);
         await expect(
-            settingsSectionSurface(page, mobile.section),
+            settingsSectionSurface(page, smallest.section),
         ).toBeVisible();
         await expectShellFitsViewport(page);
 
-        frameName = sanitizeEvidenceName(mobile.frame);
+        frameName = sanitizeEvidenceName(smallest.frame);
         productPath = path.join(
             ROW_117_EVIDENCE_DIR,
             `${frameName}-product.png`,
         );
         sotPath = path.join(ROW_117_EVIDENCE_DIR, `${frameName}-sot.png`);
-        productCapture = await captureShellFrame(mobileShell, productPath);
+        productCapture = await captureShellFrame(smallestShell, productPath);
         sotShell = await openSotSettingsFrame(
             sotPage,
-            mobile.section,
-            mobile.viewport,
+            smallest.section,
+            smallest.viewport,
         );
         sotCapture = await captureShellFrame(sotShell, sotPath);
         diff = await comparePngPixels(
@@ -3600,26 +3567,26 @@ test("settings shell row 117 captures responsive visual matrix", async ({
         );
         frames.push({
             assertions: [
-                "mobile shell visible and viewport-bound",
-                "settings rail remains visible on mobile",
-                "mobile rail item switches to data-sources without leaving /settings",
-                "non-SOT mobile section selector is absent",
+                "smallest shell visible and viewport-bound",
+                "settings rail remains visible in the smallest window",
+                "rail item switches to data-sources without leaving /settings",
+                "section selector is absent",
             ],
             blockerReason: diff.blockerReason,
             diff,
-            frame: mobile.frame,
+            frame: smallest.frame,
             notes: [
-                "product runtime keeps the handoff SOT mobile rail structure",
+                "product runtime keeps the handoff SOT rail structure",
                 "product header uses SOT local deployment copy and omits test account email",
             ],
             parityType: "pixel",
             productMetrics: productCapture.metrics,
             productScreenshot: path.relative(process.cwd(), productPath),
-            section: mobile.section,
+            section: smallest.section,
             sotMetrics: sotCapture.metrics,
             sotScreenshot: path.relative(process.cwd(), sotPath),
             stage: "ready",
-            viewport: mobile.viewport,
+            viewport: smallest.viewport,
         });
 
         let releaseSave = () => {};
@@ -3802,8 +3769,8 @@ test("settings shell row 117 captures responsive visual matrix", async ({
                 viewport: { height: 720, width: 1280 },
             },
             {
-                mode: "mobile",
-                viewport: { height: 844, width: 390 },
+                mode: "smallest",
+                viewport: { height: 760, width: 1024 },
             },
         ] as const;
 
@@ -3825,7 +3792,7 @@ test("settings shell row 117 captures responsive visual matrix", async ({
                 await expectSettingsHeaderSotCopy(productShell);
                 await expectActiveSettingsSectionReady(page, section);
 
-                if (readyFrameViewport.mode === "mobile") {
+                if (readyFrameViewport.mode === "smallest") {
                     await expectCurrentSettingsSection(page, section);
                 }
 
@@ -3847,12 +3814,6 @@ test("settings shell row 117 captures responsive visual matrix", async ({
                     captureDesktopReadyDetails && section === "data-sources"
                         ? await expectRow117DataSourcesReadyState(page)
                         : null;
-                if (
-                    readyFrameViewport.mode === "mobile" &&
-                    section === "data-sources"
-                ) {
-                    await expectRow117MobileDataSourcesReadyState(page);
-                }
                 const voScriptReadyStateEvidence =
                     section === "voscript"
                         ? await expectRow117VoScriptReadyState(page)
@@ -3900,8 +3861,8 @@ test("settings shell row 117 captures responsive visual matrix", async ({
                 frames.push({
                     assertions: [
                         "product section reaches ready state",
-                        readyFrameViewport.mode === "mobile"
-                            ? "mobile rail remains visible and selector is absent"
+                        readyFrameViewport.mode === "smallest"
+                            ? "smallest-window rail remains visible and selector is absent"
                             : "desktop rail active state follows selected section",
                         `settings shell stays inside the ${readyFrameViewport.mode} viewport`,
                         ...(appearanceReadyStateEvidence

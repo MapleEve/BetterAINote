@@ -1,6 +1,6 @@
 @layer components {
     .content {
-        z-index: var(--z-dropdown);
+        z-index: var(--z-modal-menu);
         width: 296px;
         max-width: calc(100vw - 24px);
         max-height: var(--radix-dropdown-menu-content-available-height);

@@ -4,12 +4,16 @@
 设置页面共享组件和容器。
 
 ## 真实文件
-- `setting-field-control.tsx`
+- `app-theme-toggle.tsx`
+- `display-preferences-provider.tsx`
+- `settings-busy-context.tsx`
 - `settings-content.tsx`
 - `settings-dialog.tsx`
+- `settings-load-error.tsx`
+- `settings-number-input.tsx`
 - `settings-page-content.tsx`
-- `settings-section-primitives.tsx`
-- `settings-skeletons.tsx`
+- `settings-save.tsx`
+- `settings-section-skeleton.tsx`
 
 ## 下级入口
 - `src/features/settings/components/sections/`
