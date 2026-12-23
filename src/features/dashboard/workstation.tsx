@@ -154,6 +154,7 @@ import {
     transcriptTurns,
 } from "@/features/dashboard/transcript-data";
 import { useActivityDismissals } from "@/features/dashboard/use-activity-dismissals";
+import { useActivityFocus } from "@/features/dashboard/use-activity-focus";
 import { useCopyActions } from "@/features/dashboard/use-copy-actions";
 import { useDashboardDataSources } from "@/features/dashboard/use-dashboard-data-sources";
 import {
@@ -356,7 +357,16 @@ export function Workstation({
         data: null,
         error: "",
     });
-    const [activityOpen, setActivityOpen] = useState(false);
+    const {
+        activityOpen,
+        setActivityOpen,
+        toggleActivity,
+        closeActivityOverlay,
+        activityTriggerRef,
+        settingsTriggerRef,
+        activityOverlayRef,
+        activityPanelRef,
+    } = useActivityFocus();
     const [activityItemActionStates, setActivityItemActionStates] = useState<
         ReadonlyMap<string, ActivityActionState>
     >(() => new Map());
@@ -368,15 +378,9 @@ export function Workstation({
     const [activitySyncActionState, setActivitySyncActionState] = useState<
         "idle" | "busy" | "done" | "error"
     >("idle");
-    const activityTriggerRef = useRef<HTMLButtonElement | null>(null);
-    const settingsTriggerRef = useRef<HTMLButtonElement | null>(null);
     const renameTriggerRef = useRef<HTMLButtonElement | null>(null);
     const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
-    const activityOverlayRef = useRef<HTMLDivElement | null>(null);
-    const activityPanelRef = useRef<HTMLDivElement | null>(null);
     const tagFilterRef = useRef<HTMLDivElement | null>(null);
-    const restoreActivityFocusRef = useRef(false);
-    const activityFocusRestoreTimerRefs = useRef<number[]>([]);
     const sourceReportRequestRef = useRef<{
         controller: AbortController;
         id: number;
@@ -448,62 +452,6 @@ export function Workstation({
             setMissingRequestedRecordingId(recordingId);
         },
         [],
-    );
-
-    const clearActivityFocusRestoreTimers = useCallback(() => {
-        for (const timer of activityFocusRestoreTimerRefs.current) {
-            window.clearTimeout(timer);
-        }
-        activityFocusRestoreTimerRefs.current = [];
-    }, []);
-
-    const restoreActivityTriggerFocus = useCallback(() => {
-        clearActivityFocusRestoreTimers();
-        restoreActivityFocusRef.current = true;
-
-        const focusTrigger = () => {
-            if (!restoreActivityFocusRef.current) return;
-            const activeElement = document.activeElement;
-            const activeHTMLElement =
-                activeElement instanceof HTMLElement ? activeElement : null;
-            const shouldRestoreFocus =
-                !activeHTMLElement ||
-                activeElement === document.body ||
-                activeElement === document.documentElement ||
-                activityPanelRef.current?.contains(activeElement) ||
-                activeElement === activityTriggerRef.current ||
-                activeElement === settingsTriggerRef.current;
-
-            if (shouldRestoreFocus) {
-                activityTriggerRef.current?.focus({ preventScroll: true });
-            }
-        };
-
-        focusTrigger();
-        const restoreDelays = [0, 50, 250, 750, 1250, 2000, 2100];
-        activityFocusRestoreTimerRefs.current = restoreDelays.map(
-            (delay, index) =>
-                window.setTimeout(() => {
-                    focusTrigger();
-                    if (index === restoreDelays.length - 1) {
-                        restoreActivityFocusRef.current = false;
-                        activityFocusRestoreTimerRefs.current = [];
-                    }
-                }, delay),
-        );
-    }, [clearActivityFocusRestoreTimers]);
-
-    const closeActivityOverlay = useCallback(
-        (options: { restoreFocus?: boolean } = {}) => {
-            if (options.restoreFocus) {
-                restoreActivityTriggerFocus();
-            } else {
-                clearActivityFocusRestoreTimers();
-                restoreActivityFocusRef.current = false;
-            }
-            setActivityOpen(false);
-        },
-        [clearActivityFocusRestoreTimers, restoreActivityTriggerFocus],
     );
 
     const selectSource = useCallback((nextSource: DashboardSourceFilter) => {
@@ -618,13 +566,6 @@ export function Workstation({
             window.history.replaceState(null, "", nextUrl);
         }
     }, [dashboardFilterState, hydrated]);
-
-    useEffect(
-        () => () => {
-            clearActivityFocusRestoreTimers();
-        },
-        [clearActivityFocusRestoreTimers],
-    );
 
     const {
         autoSyncEnabled,
@@ -1961,23 +1902,6 @@ export function Workstation({
     }, [closeActivityOverlay, setDrawerOpen, settingsOpen]);
 
     useEffect(() => {
-        if (activityOpen || !restoreActivityFocusRef.current) return;
-        const frame = window.requestAnimationFrame(() => {
-            const activeElement = document.activeElement;
-            if (
-                activeElement === document.body ||
-                activeElement === document.documentElement ||
-                activityPanelRef.current?.contains(activeElement) ||
-                activeElement === activityTriggerRef.current ||
-                activeElement === settingsTriggerRef.current
-            ) {
-                activityTriggerRef.current?.focus({ preventScroll: true });
-            }
-        });
-        return () => window.cancelAnimationFrame(frame);
-    }, [activityOpen]);
-
-    useEffect(() => {
         if (!tagFilterOpen) return;
 
         const handleKeyDown = (event: KeyboardEvent) => {
@@ -2775,13 +2699,11 @@ export function Workstation({
                     onOpenItem={openActivityItem}
                     onSync={() => void runManualSync()}
                     onToggle={() => {
-                        clearActivityFocusRestoreTimers();
-                        restoreActivityFocusRef.current = false;
                         setSearchOpen(false);
                         setMoreOpen(false);
                         setTagOpen(false);
                         setAiOpen(false);
-                        setActivityOpen((open) => !open);
+                        toggleActivity();
                     }}
                     open={activityOpen}
                     panelRef={activityPanelRef}
