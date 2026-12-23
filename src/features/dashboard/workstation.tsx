@@ -43,10 +43,7 @@ import {
     sourceSyncFailedActivityId,
 } from "@/features/dashboard/components/activity-items";
 import { DetailActions } from "@/features/dashboard/components/detail-actions";
-import {
-    LibrarySearch,
-    type LibrarySearchFilter,
-} from "@/features/dashboard/components/library-search";
+import { LibrarySearch } from "@/features/dashboard/components/library-search";
 import {
     RecordingList,
     RecordingListControls,
@@ -60,18 +57,10 @@ import { SourceReportView } from "@/features/dashboard/components/source-report-
 import { SystemBanner } from "@/features/dashboard/components/system-banner";
 import { TranscriptionPanel } from "@/features/dashboard/components/transcription-panel";
 import {
-    DASHBOARD_FILTER_STATE_STORAGE_KEY,
     type DashboardFavoriteFilter,
-    type DashboardFilterAction,
-    type DashboardListMode,
     type DashboardTagFilter,
-    DEFAULT_DASHBOARD_FILTER_STATE,
-    dashboardFilterStateUrl,
     getFavoriteLabel,
-    reduceDashboardFilterState,
     resolveSelectedTagFilterAvailability,
-    restoreDashboardFilterState,
-    serializeDashboardFilterState,
 } from "@/features/dashboard/filter-state";
 import {
     adaptRecordingListFacets,
@@ -80,9 +69,7 @@ import {
     buildRecordingListQueryParams,
     hasRecordingListFilter,
     type RecordingListFacets,
-    type RecordingListTimelineFilter,
     reconcileRecordingSelection,
-    WIDEST_LIST_FILTER,
 } from "@/features/dashboard/recording-list-controller";
 import {
     isRecordingListUrlCurrent,
@@ -121,10 +108,7 @@ import {
 } from "@/features/dashboard/retranscription-state";
 import {
     buildSourceRows,
-    DASHBOARD_SOURCE_FILTER_STORAGE_KEY,
-    type DashboardSourceFilter,
     getSourceRowState,
-    parseDashboardSourceFilter,
     providerLabel,
     sourceActionKind,
     sourceFilterStackMessage,
@@ -161,6 +145,7 @@ import {
     MOBILE_DETAIL_MEDIA_QUERY,
     useDetailSheet,
 } from "@/features/dashboard/use-detail-sheet";
+import { useListFilters } from "@/features/dashboard/use-list-filters";
 import { useSidebarLayout } from "@/features/dashboard/use-sidebar-layout";
 import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
 import {
@@ -254,6 +239,27 @@ export function Workstation({
         usePlaybackSettingsStore();
     const itemsPerPage = Math.max(1, displaySettings.itemsPerPage || 50);
     const [hydrated, setHydrated] = useState(false);
+    const {
+        favorite,
+        listMode,
+        selectedTagFilter,
+        source,
+        timelineFilter,
+        librarySearchFilter,
+        tagFilterOpen,
+        tagFilterRef,
+        selectFavorite,
+        selectSource,
+        selectTagFilter,
+        setTimelineFilter,
+        setLibrarySearchFilter,
+        setTagFilterOpen,
+        updateDashboardFilterState,
+        applyListMode,
+        applyLibrarySearchFilter,
+        widenListFilters,
+        clearRecordingListFilters,
+    } = useListFilters({ hydrated });
     const [liveRecordings, setLiveRecordings] = useState(recordings);
     const [liveTranscriptions, setLiveTranscriptions] = useState(
         () => new Map(transcriptions),
@@ -266,11 +272,6 @@ export function Workstation({
         Map<string, string>
     >(() => new Map());
     const [liveJobs, setLiveJobs] = useState(transcriptionJobs);
-    const [dashboardFilterState, setDashboardFilterState] = useState(
-        DEFAULT_DASHBOARD_FILTER_STATE,
-    );
-    const { favorite, listMode, selectedTagFilter } = dashboardFilterState;
-    const [source, setSource] = useState<DashboardSourceFilter>("all");
     const [selectedId, setSelectedId] = useState(recordings[0]?.id ?? "");
     const selectedIdRef = useRef(selectedId);
     selectedIdRef.current = selectedId;
@@ -298,9 +299,6 @@ export function Workstation({
     } = useDetailSheet(detailOpen);
     const [searchOpen, setSearchOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
-    const [timelineFilter, setTimelineFilter] =
-        useState<RecordingListTimelineFilter>("all");
-    const [tagFilterOpen, setTagFilterOpen] = useState(false);
     const [listPage, setListPage] = useState(1);
     const [recordingPage, setRecordingPage] = useState({
         page: pagination?.page ?? 1,
@@ -322,8 +320,6 @@ export function Workstation({
     const [recordingFacets, setRecordingFacets] =
         useState<RecordingListFacets | null>(null);
     const [detailTab, setDetailTab] = useState<DetailTab>("transcript");
-    const [librarySearchFilter, setLibrarySearchFilter] =
-        useState<LibrarySearchFilter | null>(null);
     const [editingTitle, setEditingTitle] = useState(false);
     const [draftTitle, setDraftTitle] = useState(recordings[0]?.filename ?? "");
     const [renaming, setRenaming] = useState(false);
@@ -380,7 +376,6 @@ export function Workstation({
     >("idle");
     const renameTriggerRef = useRef<HTMLButtonElement | null>(null);
     const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
-    const tagFilterRef = useRef<HTMLDivElement | null>(null);
     const sourceReportRequestRef = useRef<{
         controller: AbortController;
         id: number;
@@ -454,48 +449,6 @@ export function Workstation({
         [],
     );
 
-    const selectSource = useCallback((nextSource: DashboardSourceFilter) => {
-        setSource(nextSource);
-        writeBrowserStorage(DASHBOARD_SOURCE_FILTER_STORAGE_KEY, nextSource);
-    }, []);
-
-    const updateDashboardFilterState = useCallback(
-        (action: DashboardFilterAction) => {
-            setDashboardFilterState((current) =>
-                reduceDashboardFilterState(current, action),
-            );
-        },
-        [],
-    );
-
-    const selectFavorite = useCallback(
-        (nextFavorite: DashboardFavoriteFilter) => {
-            updateDashboardFilterState({
-                type: "favorite",
-                value: nextFavorite,
-            });
-        },
-        [updateDashboardFilterState],
-    );
-
-    const selectTagFilter = useCallback(
-        (nextTagFilter: DashboardTagFilter) => {
-            updateDashboardFilterState({
-                type: "tag-filter",
-                value: nextTagFilter,
-            });
-        },
-        [updateDashboardFilterState],
-    );
-
-    const clearRecordingListFilters = useCallback(() => {
-        selectFavorite("all");
-        selectSource("all");
-        setLibrarySearchFilter(null);
-        setTimelineFilter("all");
-        selectTagFilter("all");
-    }, [selectFavorite, selectSource, selectTagFilter]);
-
     useEffect(() => {
         const urlState = readRecordingListUrlState(window.location.search);
         updateRequestedRecordingId(urlState.recordingId);
@@ -509,19 +462,6 @@ export function Workstation({
             parseDismissedTranscriptionRuns(
                 readBrowserStorage(DISMISSED_TRANSCRIPTION_RUNS_STORAGE_KEY),
             ),
-        );
-        setSource(
-            parseDashboardSourceFilter(
-                readBrowserStorage(DASHBOARD_SOURCE_FILTER_STORAGE_KEY),
-            ),
-        );
-        setDashboardFilterState(
-            restoreDashboardFilterState({
-                search: window.location.search,
-                storedValue: readBrowserStorage(
-                    DASHBOARD_FILTER_STATE_STORAGE_KEY,
-                ),
-            }),
         );
     }, [updateRequestedRecordingId]);
 
@@ -547,25 +487,6 @@ export function Workstation({
         window.addEventListener("popstate", handlePopState);
         return () => window.removeEventListener("popstate", handlePopState);
     }, [hydrated, updateRequestedRecordingId]);
-
-    useEffect(() => {
-        if (!hydrated || !hasBrowserWindow()) {
-            return;
-        }
-
-        writeBrowserStorage(
-            DASHBOARD_FILTER_STATE_STORAGE_KEY,
-            serializeDashboardFilterState(dashboardFilterState),
-        );
-        const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-        const nextUrl = dashboardFilterStateUrl(
-            window.location.href,
-            dashboardFilterState,
-        );
-        if (nextUrl !== currentUrl) {
-            window.history.replaceState(null, "", nextUrl);
-        }
-    }, [dashboardFilterState, hydrated]);
 
     const {
         autoSyncEnabled,
@@ -1899,32 +1820,7 @@ export function Workstation({
             setTagOpen(false);
             setTagFilterOpen(false);
         }
-    }, [closeActivityOverlay, setDrawerOpen, settingsOpen]);
-
-    useEffect(() => {
-        if (!tagFilterOpen) return;
-
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== "Escape") return;
-            event.preventDefault();
-            setTagFilterOpen(false);
-        };
-
-        const handlePointerDown = (event: PointerEvent) => {
-            const target = event.target;
-            if (!(target instanceof Node)) return;
-            if (!tagFilterRef.current?.contains(target)) {
-                setTagFilterOpen(false);
-            }
-        };
-
-        document.addEventListener("keydown", handleKeyDown);
-        document.addEventListener("pointerdown", handlePointerDown);
-        return () => {
-            document.removeEventListener("keydown", handleKeyDown);
-            document.removeEventListener("pointerdown", handlePointerDown);
-        };
-    }, [tagFilterOpen]);
+    }, [closeActivityOverlay, setDrawerOpen, settingsOpen, setTagFilterOpen]);
 
     // Runs on mount and again whenever the settings dialog closes, so a service
     // configured there is usable without a reload.
@@ -2008,13 +1904,6 @@ export function Workstation({
         setAiApplying(false);
         window.history.replaceState(null, "", `/dashboard#${section}`);
         setSettingsOpen(true);
-    }
-
-    function applyListMode(mode: DashboardListMode) {
-        if (listMode !== mode) {
-            updateDashboardFilterState({ type: "list-mode", value: mode });
-        }
-        setTagFilterOpen(false);
     }
 
     function writeRecordingListHistory(
@@ -2125,12 +2014,6 @@ export function Workstation({
             setDrawerOpen(false);
         }
         setSearchOpen(open);
-    }
-
-    function applyLibrarySearchFilter(filter: LibrarySearchFilter) {
-        setLibrarySearchFilter(filter);
-        selectFavorite("all");
-        applyListMode("timeline");
     }
 
     function openSearchResultRecording(recordingId: string) {
@@ -2608,12 +2491,7 @@ export function Workstation({
                   control: "source-filter-widen",
                   kind: "no-results",
                   message: stackMessage,
-                  onAction: () => {
-                      selectFavorite(WIDEST_LIST_FILTER.favorite);
-                      applyListMode(WIDEST_LIST_FILTER.listMode);
-                      setLibrarySearchFilter(WIDEST_LIST_FILTER.libraryFilter);
-                      setTimelineFilter(WIDEST_LIST_FILTER.timeline);
-                  },
+                  onAction: widenListFilters,
               }
             : {
                   ...(selectedSourceRow &&
