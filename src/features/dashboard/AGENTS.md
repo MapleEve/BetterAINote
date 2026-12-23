@@ -11,7 +11,10 @@
 - `retranscription-dismissals.ts`
 - `retranscription-runs.ts`
 - `source-filter-state.ts`
+- `transcription-activity.ts`
+- `use-activity-dismissals.ts`
 - `use-dashboard-data-sources.ts`
+- `use-transcription-activity.ts`
 - `workstation.tsx`
 
 ## 下级入口

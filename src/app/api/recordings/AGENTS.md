@@ -8,6 +8,7 @@
 
 ## 下级入口
 - `src/app/api/recordings/[id]/`
+- `src/app/api/recordings/activity/`
 - `src/app/api/recordings/query/`
 
 ## 可改范围

@@ -37,6 +37,7 @@ export {
     getRecordingRawTranscriptReadResponse,
     getRecordingSpeakerTranscriptReadResponse,
 } from "./transcript-read";
+export { listTranscriptionActivityForUser } from "./transcription-activity";
 export {
     getRecordingTranscriptionState,
     queueRecordingTranscription,

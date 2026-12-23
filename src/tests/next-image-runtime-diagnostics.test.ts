@@ -166,22 +166,42 @@ async function startNextServer(databasePath: string, appDir: string) {
     return server;
 }
 
+/** False when the process group has no process left. */
+function signalProcessGroup(pid: number, signal: NodeJS.Signals | 0) {
+    try {
+        process.kill(-pid, signal);
+        return true;
+    } catch (error) {
+        const { code } = error as NodeJS.ErrnoException;
+        if (code === "ESRCH") return false;
+        // macOS answers EPERM while the group has only unreaped zombies left.
+        if (code === "EPERM") return true;
+        throw error;
+    }
+}
+
+async function waitForProcessGroupExit(pid: number, timeoutMs: number) {
+    const deadline = Date.now() + timeoutMs;
+    while (signalProcessGroup(pid, 0)) {
+        if (Date.now() >= deadline) return false;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return true;
+}
+
+// The server is started detached, so it leads its own process group. The Next
+// processes below `bunx` can outlive it and still write into the app folder,
+// so the whole group has to be gone before that folder is removed.
 async function stopNextServer(server: NextServer) {
     const index = runningServers.indexOf(server);
     if (index >= 0) runningServers.splice(index, 1);
-    if (server.child.exitCode !== null || server.child.signalCode !== null)
-        return;
-    server.child.kill("SIGTERM");
-    await new Promise<void>((resolve) => {
-        const timeout = setTimeout(() => {
-            server.child.kill("SIGKILL");
-            resolve();
-        }, 5_000);
-        server.child.once("exit", () => {
-            clearTimeout(timeout);
-            resolve();
-        });
-    });
+    const { pid } = server.child;
+    if (pid === undefined || !signalProcessGroup(pid, "SIGTERM")) return;
+    if (await waitForProcessGroupExit(pid, 5_000)) return;
+    signalProcessGroup(pid, "SIGKILL");
+    if (!(await waitForProcessGroupExit(pid, 5_000))) {
+        throw new Error(`Next server processes are still alive (group ${pid})`);
+    }
 }
 
 async function seedTicNoteRecording(databasePath: string, storageDir: string) {

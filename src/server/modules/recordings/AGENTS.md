@@ -19,6 +19,7 @@
 - `speaker-map.ts`
 - `speakers-review.ts`
 - `transcript-read.ts`
+- `transcription-activity.ts`
 - `transcription-state.ts`
 
 ## 下级入口

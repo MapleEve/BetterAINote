@@ -43,7 +43,6 @@ import {
     countPendingActivityItems,
     failedActivitySources,
     getActivityPanelState,
-    getExpiredActivityDismissals,
     hasActivityProblem,
     isActivityWorkerDown,
     sourceSyncFailedActivityId,
@@ -113,7 +112,9 @@ import {
     parseDashboardSourceFilter,
     resolveConnectedSourceStatus,
 } from "@/features/dashboard/source-filter-state";
+import { useActivityDismissals } from "@/features/dashboard/use-activity-dismissals";
 import { useDashboardDataSources } from "@/features/dashboard/use-dashboard-data-sources";
+import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
 import {
     type AiRenameState,
     aiRenameApplyStep,
@@ -239,6 +240,14 @@ type WorkstationProps = {
         name?: string | null;
     };
 };
+
+function dropRetxProgress(states: Map<string, RetxState>, recordingId: string) {
+    const state = states.get(recordingId);
+    if (state !== "queued" && state !== "running") return states;
+    const next = new Map(states);
+    next.delete(recordingId);
+    return next;
+}
 
 function buildPagedRecordingMaps(recordings: QueriedRecording[]) {
     const transcriptions = new Map<string, TranscriptionData>();
@@ -1110,9 +1119,6 @@ export function Workstation({
         error: "",
     });
     const [activityOpen, setActivityOpen] = useState(false);
-    const [dismissedActivityIds, setDismissedActivityIds] = useState<
-        Set<string>
-    >(() => new Set());
     const [activityItemActionStates, setActivityItemActionStates] = useState<
         ReadonlyMap<string, ActivityActionState>
     >(() => new Map());
@@ -2711,16 +2717,15 @@ export function Workstation({
             applyRecordingTagCatalogToFacets(facets, catalog),
         );
     }, []);
-    const recordingNameById = useMemo(
-        () =>
-            new Map(
-                liveRecordings.map((recording) => [
-                    recording.id,
-                    recording.filename,
-                ]),
-            ),
-        [liveRecordings],
-    );
+    // The notices cover every recording; the list shows its own page.
+    const activity = useTranscriptionActivity({
+        lastSyncResult,
+        liveJobs: liveJobs as ReadonlyMap<string, PublicTranscriptionJob>,
+        liveRecordings,
+        onListBehind: reloadRecordingListQuietly,
+        resolvedRecordingIds: resolvedTranscriptionIds,
+        syncFinishedAt: workerStatus ? syncFinishedAt : undefined,
+    });
     const activityItems = useMemo(
         () =>
             buildActivityItems({
@@ -2728,12 +2733,9 @@ export function Workstation({
                 isAutoSyncing,
                 lastSyncResult,
                 workerStatus,
-                liveJobs: liveJobs as ReadonlyMap<
-                    string,
-                    PublicTranscriptionJob
-                >,
-                resolvedRecordingIds: resolvedTranscriptionIds,
-                recordingNameById,
+                liveJobs: activity.jobs,
+                resolvedRecordingIds: activity.resolvedRecordingIds,
+                recordingNameById: activity.recordingNameById,
                 t,
             }),
         [
@@ -2741,13 +2743,27 @@ export function Workstation({
             isAutoSyncing,
             language,
             lastSyncResult,
-            liveJobs,
-            recordingNameById,
-            resolvedTranscriptionIds,
+            activity.jobs,
+            activity.recordingNameById,
+            activity.resolvedRecordingIds,
             t,
             workerStatus,
         ],
     );
+    const activityIsSyncing = Boolean(
+        isAutoSyncing ||
+            workerStatus?.isRunning ||
+            workerStatus?.manualTriggerRequestedAt,
+    );
+    const {
+        dismissActivityItem,
+        dismissedActivityIds,
+        restoreDismissedActivity,
+    } = useActivityDismissals({
+        isSyncing: activityIsSyncing,
+        jobs: activity.jobs,
+        workerHealthy: workerStatus?.healthy === true,
+    });
     const visibleActivityItems = activityItems.filter(
         (item) => !dismissedActivityIds.has(item.id),
     );
@@ -2767,39 +2783,6 @@ export function Workstation({
             return next;
         });
     }, [activityItemIdsKey]);
-    const activityIsSyncing = Boolean(
-        isAutoSyncing ||
-            workerStatus?.isRunning ||
-            workerStatus?.manualTriggerRequestedAt,
-    );
-    // A key instead of `liveJobs`: that map can be rebuilt on every render, and
-    // an effect that sets state on each new one would never settle.
-    const expiredActivityDismissalsKey = getExpiredActivityDismissals(
-        dismissedActivityIds,
-        {
-            isSyncing: activityIsSyncing,
-            workerHealthy: workerStatus?.healthy === true,
-            liveJobs: liveJobs as ReadonlyMap<string, PublicTranscriptionJob>,
-        },
-    ).join("\n");
-    useEffect(() => {
-        if (!expiredActivityDismissalsKey) return;
-        setDismissedActivityIds((current) => {
-            const next = new Set(current);
-            for (const id of expiredActivityDismissalsKey.split("\n")) {
-                next.delete(id);
-            }
-            return next;
-        });
-    }, [expiredActivityDismissalsKey]);
-    const restoreDismissedActivity = useCallback((ids: readonly string[]) => {
-        setDismissedActivityIds((current) => {
-            if (!ids.some((id) => current.has(id))) return current;
-            const next = new Set(current);
-            for (const id of ids) next.delete(id);
-            return next;
-        });
-    }, []);
     // Dismissing a sync outcome covers that outcome only, so each new result
     // notifies again. Results are compared by identity and finish time because
     // a short background sync can fall between two status polls.
@@ -3132,6 +3115,11 @@ export function Workstation({
             if (!activeRecordingIdSet.has(recordingId)) {
                 poll.controller.abort();
                 transcriptionPollsRef.current.delete(recordingId);
+                // Nothing follows the run any more, for example after the list
+                // moved on: its last progress must not stay on the recording.
+                setRetxStates((current) =>
+                    dropRetxProgress(current, recordingId),
+                );
             }
         }
 
@@ -3812,21 +3800,17 @@ export function Workstation({
         searchResultRecordingIdRef.current = recordingId;
     }
 
-    function dismissActivityItem(item: ActivityItem) {
-        setDismissedActivityIds((current) => {
-            if (current.has(item.id)) return current;
-            const next = new Set(current);
-            next.add(item.id);
-            return next;
-        });
-    }
-
     function openActivityItem(item: ActivityItem) {
         if (!item.recordingId) return;
         if (item.dismissOnOpen) {
             dismissActivityItem(item);
         }
-        selectRecording(item.recordingId);
+        const listed = listEligibleRecordings.some(
+            (recording) => recording.id === item.recordingId,
+        );
+        // One on another page is located the way a search result is.
+        if (listed) selectRecording(item.recordingId);
+        else openSearchResultRecording(item.recordingId);
         setActivityOpen(false);
     }
 
@@ -3834,10 +3818,7 @@ export function Workstation({
         item: ActivityItem,
         recordingId: string,
     ) {
-        const recording = liveRecordings.find(
-            (candidate) => candidate.id === recordingId,
-        );
-        if (!recording?.audioUrl) {
+        if (!activity.canRetranscribe(recordingId)) {
             setRecordingRetxState(recordingId, "unavailable");
             toast.error(t("recordingDetail.retx.noAudio"));
             return;
@@ -4053,6 +4034,7 @@ export function Workstation({
         setAiOpen(false);
         if (!(await deleteLocalRecording(selectedRecording))) return;
         const deletedId = selectedRecording.id;
+        activity.forget(deletedId);
         setLiveRecordings((items) =>
             items.filter((item) => item.id !== deletedId),
         );

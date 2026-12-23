@@ -4,6 +4,8 @@ import {
     type PublicTranscriptionTranscript,
     type ResolvedTranscriptionState,
     resolveTranscriptionState,
+    type TranscriptionActivityEntry,
+    type TranscriptionActivityResponse,
     type TranscriptionStateResponse,
 } from "@/lib/transcription/job-state";
 
@@ -160,6 +162,60 @@ export async function queueRecordingTranscription(
     return {
         ...normalized,
         queued: data.queued === true,
+    };
+}
+
+function normalizeActivityEntry(value: unknown): TranscriptionActivityEntry[] {
+    if (!value || typeof value !== "object") return [];
+    const entry = value as Record<string, unknown>;
+    const job = normalizePublicTranscriptionJob(entry.job);
+    if (
+        !job ||
+        typeof entry.recordingId !== "string" ||
+        typeof entry.title !== "string"
+    ) {
+        return [];
+    }
+
+    return [
+        {
+            recordingId: entry.recordingId,
+            title: entry.title,
+            canRetranscribe: entry.canRetranscribe === true,
+            job,
+        },
+    ];
+}
+
+/** Throws unless the answer is complete, so a caller keeps what it has. */
+export async function getTranscriptionActivity(
+    completedSince: string | null,
+    signal?: AbortSignal,
+): Promise<TranscriptionActivityResponse> {
+    const query = completedSince
+        ? `?completedSince=${encodeURIComponent(completedSince)}`
+        : "";
+    const response = await fetch(`/api/recordings/activity${query}`, {
+        cache: "no-store",
+        signal,
+    });
+    if (!response.ok) {
+        throw new TranscriptionServiceError(categoryForStatus(response.status));
+    }
+
+    const data = await readJson(response);
+    const checkedAt = data.checkedAt;
+    if (
+        typeof checkedAt !== "string" ||
+        Number.isNaN(Date.parse(checkedAt)) ||
+        !Array.isArray(data.entries)
+    ) {
+        throw new TranscriptionServiceError("unknown");
+    }
+
+    return {
+        checkedAt,
+        entries: data.entries.flatMap(normalizeActivityEntry),
     };
 }
 
