@@ -42,17 +42,17 @@
         border-color: var(--glass-border);
     }
     .scrim[data-state="open"] {
-        animation: scrim-in 220ms var(--ease-out);
+        animation: global(scrim-in) 220ms var(--ease-out);
     }
     .scrim[data-state="closed"] {
-        animation: scrim-out 220ms var(--ease-out) forwards;
+        animation: global(scrim-out) 220ms var(--ease-out) forwards;
     }
     .dialog[data-state="open"] {
-        animation: dialog-in 280ms var(--ease-out);
+        animation: global(dialog-in) 280ms var(--ease-out);
     }
     .dialog[data-state="closed"] {
         pointer-events: none;
-        animation: dialog-out 220ms var(--ease-out) forwards;
+        animation: global(dialog-out) 220ms var(--ease-out) forwards;
     }
     @media (prefers-reduced-motion: reduce) {
         .scrim[data-state],
@@ -97,28 +97,5 @@
     /* Menus opened from a dialog live in their own portal, above it. */
     :global(:root):has(.dialog) {
         --z-dropdown: 620;
-    }
-}
-@keyframes scrim-in {
-    from {
-        opacity: 0;
-    }
-}
-@keyframes dialog-in {
-    from {
-        opacity: 0;
-        transform: translateY(8px) scale(0.985);
-    }
-}
-/* Radix waits for the closing animation only when its name differs. */
-@keyframes scrim-out {
-    to {
-        opacity: 0;
-    }
-}
-@keyframes dialog-out {
-    to {
-        opacity: 0;
-        transform: translateY(8px) scale(0.985);
     }
 }

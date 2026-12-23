@@ -1,0 +1,176 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+/**
+ * Pages arrange components; how a control looks is decided inside
+ * src/components. This finds appearance that leaked into the page layer.
+ */
+const ROOTS = ["src/app", "src/features"];
+
+/**
+ * Not rebuilt on the shared components yet. Remove an entry once its file is
+ * clean: the test fails when an entry is no longer needed.
+ */
+const PENDING = [];
+
+const COLOR_OR_SIZE =
+    /^(?:text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)|(?:bg|font|leading|tracking|ring|fill|stroke|from|via|to|decoration|caret|accent|backdrop|drop-shadow|blur)-|(?:border|rounded|shadow|outline|ring|italic|uppercase|lowercase|capitalize|underline)(?:-|$))/;
+const PADDING = /^p[xytrbse]?-/;
+const STYLE_KEYS =
+    /^(?:background|color|border(?!Spacing)|boxShadow|font|letterSpacing|lineHeight|outline|padding|fill|stroke)/;
+const NATIVE_CONTROLS = new Set(["a", "button", "input", "select", "textarea"]);
+
+/** Drops variants such as `hover:` or `[&>svg]:`, keeping colons in brackets. */
+function utilityOf(token: string) {
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index < token.length; index += 1) {
+        const char = token[index];
+        if (char === "[" || char === "(") depth += 1;
+        else if (char === "]" || char === ")") depth -= 1;
+        else if (char === ":" && depth === 0) start = index + 1;
+    }
+    return token.slice(start).replace(/^[!-]+/, "");
+}
+
+export function findAppearance(fileName: string, code: string) {
+    const source = ts.createSourceFile(
+        fileName,
+        code,
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TSX,
+    );
+    const found: string[] = [];
+    const report = (node: ts.Node, what: string) => {
+        const { line } = source.getLineAndCharacterOfPosition(node.getStart());
+        found.push(`${fileName}:${line + 1} ${what}`);
+    };
+    const checkClasses = (node: ts.Node, isControl: boolean) => {
+        if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
+            for (const token of node.text.split(/\s+/)) {
+                const utility = utilityOf(token);
+                if (
+                    COLOR_OR_SIZE.test(utility) ||
+                    (isControl && PADDING.test(utility))
+                ) {
+                    report(node, token);
+                }
+            }
+            return;
+        }
+        // `a === "x" && "class"`: the compared text is not a class.
+        if (
+            ts.isBinaryExpression(node) &&
+            /^[!=]==?$/.test(node.operatorToken.getText())
+        ) {
+            return;
+        }
+        ts.forEachChild(node, (child) => checkClasses(child, isControl));
+    };
+    const visit = (node: ts.Node) => {
+        if (
+            ts.isImportDeclaration(node) &&
+            ts.isStringLiteral(node.moduleSpecifier) &&
+            node.moduleSpecifier.text.startsWith("@radix-ui/")
+        ) {
+            report(node, node.moduleSpecifier.text);
+        }
+        if (ts.isJsxAttribute(node) && node.initializer) {
+            const name = node.name.getText();
+            const tag = node.parent.parent.tagName.getText();
+            if (/className$/i.test(name)) {
+                checkClasses(
+                    node.initializer,
+                    /^[A-Z]/.test(tag) || NATIVE_CONTROLS.has(tag),
+                );
+            }
+            if (
+                name === "style" &&
+                ts.isJsxExpression(node.initializer) &&
+                node.initializer.expression &&
+                ts.isObjectLiteralExpression(node.initializer.expression)
+            ) {
+                for (const property of node.initializer.expression.properties) {
+                    const key = property.name?.getText() ?? "";
+                    if (STYLE_KEYS.test(key)) report(property, `style.${key}`);
+                }
+            }
+        }
+        // Class lists kept in constants, e.g. `ROW_CLASS_NAME`.
+        if (
+            ts.isVariableDeclaration(node) &&
+            node.initializer &&
+            /class(?:_?names?|es)?$/i.test(node.name.getText())
+        ) {
+            checkClasses(node.initializer, false);
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return found;
+}
+
+function pageFiles() {
+    return ROOTS.flatMap((root) =>
+        readdirSync(root, { recursive: true, encoding: "utf8" })
+            .filter((file) => file.endsWith(".tsx"))
+            .map((file) => path.posix.join(root, file)),
+    ).filter((file) => !file.startsWith("src/app/dev/"));
+}
+
+describe("appearance stays inside components", () => {
+    const results = new Map(
+        pageFiles().map((file) => [
+            file,
+            findAppearance(file, readFileSync(file, "utf8")),
+        ]),
+    );
+
+    it("keeps rebuilt pages free of control styling and Radix imports", () => {
+        const leaks = [...results]
+            .filter(([file]) => !PENDING.includes(file))
+            .flatMap(([, found]) => found);
+        expect(leaks).toEqual([]);
+    });
+
+    it("drops files from the pending list once they are clean", () => {
+        expect(
+            PENDING.filter(
+                (file) => !existsSync(file) || !results.get(file)?.length,
+            ),
+        ).toEqual([]);
+    });
+
+    it.each([
+        ['<Button className="mt-2 px-4" />', ["px-4"]],
+        [
+            '<div className="hover:bg-[var(--x)] flex" />',
+            ["hover:bg-[var(--x)]"],
+        ],
+        ['<b className={cn("w-4", on && "text-red-500")} />', ["text-red-500"]],
+        ['const ROW_CLASS_NAME = "grid rounded-lg";', ["rounded-lg"]],
+        ['<div style={{ color: "red", width: 4 }} />', ["style.color"]],
+        [
+            'import * as P from "@radix-ui/react-popover";',
+            ["@radix-ui/react-popover"],
+        ],
+    ])("reports %s", (code, expected) => {
+        expect(
+            findAppearance("x.tsx", code).map((line) =>
+                line.slice(line.indexOf(" ") + 1),
+            ),
+        ).toEqual(expected);
+    });
+
+    it.each([
+        '<div className="flex gap-2 px-4 text-left truncate" />',
+        '<Panel className="flex-1 mt-3 max-[861px]:hidden" />',
+        '<i className={state === "text-only" ? "w-4" : undefined} />',
+        "<div style={{ width: size }} />",
+    ])("allows layout in %s", (code) => {
+        expect(findAppearance("x.tsx", code)).toEqual([]);
+    });
+});

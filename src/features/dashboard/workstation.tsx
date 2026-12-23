@@ -30,7 +30,6 @@ import {
 import { RefreshGlyph, TagGlyph } from "@/components/icons/glyphs";
 import { useLanguage } from "@/components/language-provider";
 import type { BadgeTone } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
@@ -104,6 +103,7 @@ import {
 import {
     DASHBOARD_SOURCE_FILTER_STORAGE_KEY,
     type DashboardSourceFilter,
+    hasSourceSyncFailed,
     parseDashboardSourceFilter,
     resolveConnectedSourceStatus,
 } from "@/features/dashboard/source-filter-state";
@@ -2116,9 +2116,6 @@ export function Workstation({
             workerStatus?.lastError ||
             (workerStatus?.lastSummary?.errorCount ?? 0) > 0,
     );
-    const failedSourcesKnown = dataSources.some(
-        (dataSource) => dataSource.lastSyncError,
-    );
     const hasSourceNarrowingFilter =
         favorite !== "all" ||
         query.trim().length > 0 ||
@@ -2153,10 +2150,10 @@ export function Workstation({
                                 ? "expired"
                                 : isAutoSyncing
                                   ? "syncing"
-                                  : (
-                                          failedSourcesKnown
-                                              ? dataSource?.lastSyncError
-                                              : hasSyncError
+                                  : hasSourceSyncFailed(
+                                          dataSource,
+                                          dataSources,
+                                          hasSyncError,
                                       )
                                     ? "sync-error"
                                     : resolveConnectedSourceStatus({
@@ -2184,7 +2181,7 @@ export function Workstation({
         [
             dataSourceByProvider,
             dataSourcesLoading,
-            failedSourcesKnown,
+            dataSources,
             filteredRecordings.length,
             hasSyncError,
             hasSourceNarrowingFilter,
@@ -2455,7 +2452,11 @@ export function Workstation({
         dashboardRetxState === "completed"
             ? t("recordingDetail.retx.completedTitle")
             : dashboardRetxState === "failed"
-              ? t("recordingDetail.retx.failedTitle")
+              ? t(
+                    selectedTranscription?.hasTranscript
+                        ? "recordingDetail.retx.failedTitle"
+                        : "recordingDetail.retx.firstFailedTitle",
+                )
               : dashboardRetxState === "running"
                 ? t("recordingDetail.retx.runningTitle")
                 : dashboardRetxState === "queued"
@@ -4766,7 +4767,7 @@ export function Workstation({
                                 t("recordingDetail.shell.noSelection")
                             }
                             data-part="dashboard-crumbs"
-                            label={t("recordingDetail.shell.recordingFilters")}
+                            label={t("recordingDetail.shell.breadcrumbs")}
                             trail={[
                                 getFavoriteLabel(favorite, t),
                                 ...(source === "all"
@@ -4793,7 +4794,7 @@ export function Workstation({
                             )}
                             variant="list"
                         >
-                            <PanelHeader className="px-3 pt-3 pb-2.5">
+                            <PanelHeader>
                                 <ListTitle
                                     count={
                                         <>
@@ -4877,10 +4878,7 @@ export function Workstation({
                                     visibleCount={filteredRecordings.length}
                                 />
                             </PanelHeader>
-                            <PanelScroll
-                                className="p-1"
-                                data-list="dashboard-recording-list-scroll"
-                            >
+                            <PanelScroll data-list="dashboard-recording-list-scroll">
                                 {listState === "loading" ? (
                                     <RecordingListSkeleton />
                                 ) : listState === "ready" ? (
@@ -4938,7 +4936,7 @@ export function Workstation({
                             type="button"
                         />
                         <section
-                            className="flex min-h-0 min-w-0 flex-col gap-(--workspace-gap) outline-none max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-[330] max-[861px]:hidden max-[861px]:overflow-y-auto max-[861px]:bg-(--bg-canvas) max-[861px]:p-4 max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex"
+                            className="flex min-h-0 min-w-0 flex-col gap-(--workspace-gap) max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-[330] max-[861px]:hidden max-[861px]:overflow-y-auto max-[861px]:p-4 max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex"
                             data-empty={selectedRecording ? "false" : "true"}
                             data-panel="dashboard-detail"
                             ref={detailPanelRef}

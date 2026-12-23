@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { CopyButton } from "@/components/business/copy-button";
 import {
-    DashboardSourceReportState,
-    SourceReportCopyButton,
     SourceReportPane,
     SourceReportSection,
+    SourceReportState,
 } from "@/components/business/source-report";
 import { LanguageProvider } from "@/components/language-provider";
 import {
@@ -83,62 +83,39 @@ function renderDashboardSourceTab(
     onActiveTabChange: (tab: TranscriptionPanelTab) => void,
 ) {
     segmentedTabsCapture.props = null;
-    const sourceActions = React.createElement(
-        React.Fragment,
-        null,
-        React.createElement(
-            SourceReportCopyButton,
-            {
-                "aria-busy": false,
-                "aria-disabled": "false",
-                copy: "source-transcript",
-                copyState: "ready",
-                disabled: false,
-                hidden: activeTab !== "source",
-                onClick: vi.fn(),
-                type: "button",
-            } as unknown as React.ComponentProps<typeof SourceReportCopyButton>,
-            "复制来源转写",
-        ),
-        React.createElement(
-            SourceReportCopyButton,
-            {
-                "aria-busy": false,
-                "aria-disabled": "false",
-                copy: "source-report",
-                copyState: "ready",
-                disabled: false,
-                hidden: activeTab !== "source",
-                onClick: vi.fn(),
-                type: "button",
-            } as unknown as React.ComponentProps<typeof SourceReportCopyButton>,
-            "复制来源报告",
-        ),
-    );
-    const sourceReportSection = React.createElement(
-        SourceReportSection,
-        {
-            description: "来自 TicNote · 1 段",
-            section: "transcript",
-            title: "来源转写",
-        } as React.ComponentProps<typeof SourceReportSection>,
-        React.createElement("p", null, "来源逐字稿"),
-    );
-    const sourceReportState = React.createElement(
-        DashboardSourceReportState,
-        {
-            state: "loaded",
-        } as React.ComponentProps<typeof DashboardSourceReportState>,
-        sourceReportSection,
-    );
+    const sourceActions =
+        activeTab === "source"
+            ? React.createElement(
+                  CopyButton,
+                  {
+                      "data-testid": "source-report-copy-source-transcript",
+                      failedLabel: "复制失败",
+                      feedback: null,
+                      onClick: vi.fn(),
+                      successLabel: "已复制",
+                  } as unknown as React.ComponentProps<typeof CopyButton>,
+                  "复制来源转写",
+              )
+            : null;
     const sourcePane = React.createElement(
         SourceReportPane,
-        {
-            state: "loaded",
-            surface: "dashboard",
-            variant: "embedded",
-        } as React.ComponentProps<typeof SourceReportPane>,
-        sourceReportState,
+        { state: "loaded", surface: "dashboard" },
+        React.createElement(
+            SourceReportState,
+            {
+                state: "loaded",
+                surface: "dashboard",
+            } as React.ComponentProps<typeof SourceReportState>,
+            React.createElement(
+                SourceReportSection,
+                {
+                    description: "来自 TicNote · 1 段",
+                    section: "transcript",
+                    title: "来源转写",
+                } as React.ComponentProps<typeof SourceReportSection>,
+                React.createElement("p", null, "来源逐字稿"),
+            ),
+        ),
     );
 
     const panel = React.createElement(TranscriptionPanel, {
@@ -427,14 +404,13 @@ describe("frontend data-source routing regression", () => {
         );
         expect(inactiveSourceTab).toContain('aria-selected="false"');
         expect(inactiveSourceTab).toContain('data-tab-key="source-report"');
-        expect(inactiveSourceTab).toContain('data-state="idle"');
         expect(hiddenSourcePane).toContain('role="tabpanel"');
         expect(hiddenSourcePane).toContain(
             'aria-labelledby="dashboard-transcription-tab-source"',
         );
         expect(hiddenSourcePane).toContain(' hidden=""');
-        expect(transcriptHtml).toMatch(
-            /<button(?=[^>]*data-testid="source-report-copy-source-transcript")(?=[^>]*hidden)[^>]*>/,
+        expect(transcriptHtml).not.toContain(
+            'data-testid="source-report-copy-source-transcript"',
         );
         expect(segmentedTabsCapture.props).toMatchObject({
             value: "transcript",
@@ -471,7 +447,6 @@ describe("frontend data-source routing regression", () => {
             )?.[0] ?? "";
 
         expect(activeSourceTab).toContain('aria-selected="true"');
-        expect(activeSourceTab).toContain('data-state="active"');
         expect(visibleSourcePane).not.toContain(' hidden=""');
         expect(sourceHtml).toContain('data-testid="dashboard-source-report"');
         expect(sourceHtml).toContain(
@@ -481,8 +456,6 @@ describe("frontend data-source routing regression", () => {
         expect(sourceHtml).toContain("来源转写");
         expect(sourceHtml).toContain("来自 TicNote · 1 段");
         expect(sourceTranscriptCopy).toContain('aria-busy="false"');
-        expect(sourceTranscriptCopy).toContain('aria-disabled="false"');
-        expect(sourceTranscriptCopy).toContain('data-state="ready"');
         expect(sourceTranscriptCopy).not.toContain(' hidden=""');
         expect(sourceTranscriptCopy).not.toMatch(/\sdisabled(?:=""|(?=[\s>]))/);
         expect(segmentedTabsCapture.props).toMatchObject({ value: "source" });
@@ -504,8 +477,11 @@ describe("frontend data-source routing regression", () => {
             path.join(ROOT, "features/dashboard/workstation.tsx"),
             "utf8",
         );
-        const sourceReportPrimitives = readFileSync(
-            path.join(ROOT, "features/source-report/primitives.tsx"),
+        const sourceReportView = readFileSync(
+            path.join(
+                ROOT,
+                "features/dashboard/components/source-report-view.tsx",
+            ),
             "utf8",
         );
         const sourceReportPanel = readFileSync(
@@ -515,20 +491,6 @@ describe("frontend data-source routing regression", () => {
             ),
             "utf8",
         );
-        const sourceReportPrimitiveForbiddenShadcnResiduals = [
-            "[[data-theme=dark]_&]",
-            "[.dark_&]",
-            "dark:",
-            "text-[var(",
-            "bg-[var(",
-            "border-[var(",
-            "![font-size:",
-            "![line-height:",
-            "![letter-spacing:",
-            "!tracking-normal",
-            "!text-foreground",
-        ] as const;
-
         expect(recordingWorkstation).not.toContain(
             'sourceProvider === "plaud"',
         );
@@ -542,22 +504,7 @@ describe("frontend data-source routing regression", () => {
         expect(dashboardWorkstation).not.toContain(
             'sourceProvider === "plaud"',
         );
-        expect(sourceReportPrimitives).not.toContain(
-            'sourceProvider === "plaud"',
-        );
-        for (const residual of sourceReportPrimitiveForbiddenShadcnResiduals) {
-            expect(sourceReportPrimitives).not.toContain(residual);
-        }
-        expect(dashboardWorkstation).not.toContain("SotSourceReport");
-        expect(
-            existsSync(path.join(ROOT, "features/source-report/styles.ts")),
-        ).toBe(false);
-        expect(sourceReportPrimitives).not.toContain(
-            "sourceReportCopyButtonStyles",
-        );
-        expect(sourceReportPrimitives).not.toContain(
-            "sourceReportActionButtonStyles",
-        );
+        expect(sourceReportView).not.toContain("plaud");
 
         expect(sourceReportPanel).not.toContain('sourceProvider === "plaud"');
         expect(sourceReportPanel).not.toContain(

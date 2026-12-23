@@ -25,7 +25,7 @@
     }
     .saving::before {
         background: var(--signal-info);
-        animation: bpulse 1.2s ease-in-out infinite;
+        animation: global(bpulse) 1.2s ease-in-out infinite;
     }
     .saved {
         color: var(--signal-success);

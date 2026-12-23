@@ -15,7 +15,11 @@
     }
     .header {
         flex: none;
+        padding: 12px 14px;
         border-bottom: 1px solid var(--line-hairline);
+    }
+    .list > .header {
+        padding: 12px 12px 10px;
     }
     .scroll {
         flex: 1;
@@ -24,6 +28,9 @@
         scrollbar-width: thin;
         scrollbar-color: color-mix(in srgb, var(--fg-tertiary) 40%, transparent)
             transparent;
+    }
+    .list > .scroll {
+        padding: 4px;
     }
     :global([data-theme="dark"]) .list {
         border-color: var(--glass-border);

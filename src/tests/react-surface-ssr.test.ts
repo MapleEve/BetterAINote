@@ -5,6 +5,7 @@ import DashboardLoading from "@/app/(app)/dashboard/loading";
 import RecordingError from "@/app/(app)/recordings/[id]/error";
 import RecordingLoading from "@/app/(app)/recordings/[id]/loading";
 import RecordingNotFound from "@/app/(app)/recordings/[id]/not-found";
+import { UserTagIcon } from "@/components/business/user-tag-icon";
 import { LanguageProvider } from "@/components/language-provider";
 import { Panel } from "@/components/panel";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Workstation } from "@/features/dashboard/workstation";
 import { DataSourceFieldControl } from "@/features/data-sources/data-source-field-control";
 import { AiRenamePreviewCard } from "@/features/recordings/components/ai-rename-preview-card";
-import { RecordingTagIconGlyph } from "@/features/recordings/components/recording-tag-visuals";
 import { SourceReportPanel } from "@/features/recordings/components/source-report-panel";
 import { TranscriptionSection } from "@/features/recordings/components/transcription-section";
 import {
@@ -172,14 +172,14 @@ describe("React surface SSR coverage", () => {
         expect(html).not.toContain("border-[var(--line-hairline)]");
     });
 
-    it("renders current SOT primitives without card compatibility", () => {
+    it("renders the shared primitives with their roles and states", () => {
         const html = render(
             React.createElement(
                 "main",
                 null,
                 React.createElement(Panel, null, "Panel"),
-                React.createElement(Button, { variant: "default" }, "Sync"),
-                React.createElement(Button, { variant: "outline" }, "Preview"),
+                React.createElement(Button, { variant: "primary" }, "Sync"),
+                React.createElement(Button, { variant: "glass" }, "Preview"),
                 React.createElement(Input, { defaultValue: "input" }),
                 React.createElement(Label, null, "Label"),
                 React.createElement(Textarea, { defaultValue: "note" }),
@@ -195,44 +195,29 @@ describe("React surface SSR coverage", () => {
                 }),
 
                 React.createElement(SettingsSectionSkeleton, {
-                    cards: 2,
-                    fieldsPerCard: 2,
+                    rows: 2,
+                    sections: 2,
                 }),
             ),
         );
 
         expect(html).toContain('data-slot="card"');
-        expect(html).toContain('data-variant="default"');
-        expect(html).not.toContain('class="panel');
-        expect(html).toContain('data-slot="button"');
-        expect(html).toContain('data-variant="default"');
-        expect(html).toMatch(/data-slot="button"[^>]*data-variant="outline"/);
+        expect(html).toMatch(/<button[^>]*data-variant="primary"[^>]*>Sync</);
+        expect(html).toMatch(/<button[^>]*data-variant="glass"[^>]*>Preview</);
         expect(html).toContain('data-slot="input"');
         expect(html).toContain('data-slot="label"');
         expect(html).toContain('data-slot="textarea"');
         expect(html).toContain('data-slot="switch"');
-        expect(html).toContain('data-slot="toggle-group"');
         expect(html).toMatch(
-            /data-slot="toggle-group"[^>]*data-variant="segmented"[^>]*data-size="segmentedSm"/,
+            /<button[^>]*role="switch"[^>]*aria-checked="true"/,
         );
-        expect(html).not.toMatch(
-            /data-slot="toggle-group"[^>]*data-variant="outline"/,
+        expect(html).toContain('role="tablist"');
+        expect(html).toMatch(
+            /<button(?=[^>]*role="tab")(?=[^>]*aria-selected="true")[^>]*>One</,
         );
-        expect(html).toContain('data-tabs="2"');
-        expect(html).toContain('data-active="0"');
-        expect(html).toContain('data-slot="toggle-group-item"');
-        expect(html).toContain('data-state="on"');
-        expect(html).not.toContain('data-control="segmented-tabs"');
-        expect(html).not.toContain('data-size="sm"');
-        expect(html).not.toContain('data-control="segmented-tab"');
-        expect(html).not.toContain('data-state="active"');
-        expect(html).not.toContain('data-slot="segmented-tabs"');
-        expect(html).not.toContain('data-slot="toggle-group-indicator"');
-        expect(html).not.toContain('data-control="liquid-tabs"');
-        expect(html).not.toContain('data-control="liquid-tab"');
-        expect(html).not.toContain('data-part="liquid-tabs-indicator"');
-        expect(html).not.toContain('class="liquid-tabs');
-        expect(html).not.toContain('class="lt-tab');
+        expect(html).toMatch(
+            /<button(?=[^>]*role="tab")(?=[^>]*aria-selected="false")[^>]*>Two</,
+        );
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain("<output");
         expect(html).toContain('aria-label="正在加载设置"');
@@ -538,7 +523,7 @@ describe("React surface SSR coverage", () => {
                     fieldId: "field-login-material",
                     onValueChange: vi.fn(),
                 }),
-                React.createElement(RecordingTagIconGlyph, {
+                React.createElement(UserTagIcon, {
                     icon: "grid",
                 }),
                 React.createElement(SourceReportPanel, {

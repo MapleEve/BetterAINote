@@ -3,8 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@/components/language-provider";
 import { RecordingList } from "@/features/dashboard/components/recording-list";
-import { PlayerTagChip } from "@/features/recordings/components/player-primitives";
+import { RecordingPlayer } from "@/features/recordings/components/recording-player";
 import type { RecordingTag } from "@/lib/recording-tags";
+import type { Recording } from "@/types/recording";
 
 const weekly: RecordingTag = {
     color: "purple",
@@ -13,35 +14,54 @@ const weekly: RecordingTag = {
     name: "Weekly",
 };
 
-function renderChip(props: Parameters<typeof PlayerTagChip>[0]) {
+const recording: Recording = {
+    audioUrl: "/api/recordings/rec-a/audio",
+    duration: 60_000,
+    filename: "Fixture review",
+    filesize: 1,
+    hasAudio: true,
+    id: "rec-a",
+    providerDeviceId: "device",
+    sourceProvider: "ticnote",
+    sourceRecordingId: "source-a",
+    startTime: "2026-08-14T08:00:00.000Z",
+    tags: [],
+    upstreamDeleted: false,
+};
+
+function renderPlayer(tags: RecordingTag[], isTagManagerOpen = false) {
     return renderToStaticMarkup(
         React.createElement(
             LanguageProvider,
             { language: "en" } as Parameters<typeof LanguageProvider>[0],
-            React.createElement(PlayerTagChip, props),
+            React.createElement(RecordingPlayer, {
+                isTagManagerOpen,
+                onToggleTagManager: vi.fn(),
+                recording,
+                tags,
+            }),
         ),
     );
 }
 
 describe("player tag chip", () => {
-    it("tints a purple tag with the violet tag token instead of a chart color", () => {
-        const html = renderChip({ tag: weekly });
+    it("shows a single tag with its color and no counter", () => {
+        const html = renderPlayer([weekly]);
 
         expect(html).toContain('data-tag-color="purple"');
-        expect(html).toContain("[--tag-c:var(--tag-violet)]");
-        expect(html).not.toContain("text-chart-5");
-        expect(html).not.toContain("data-recording-tag-overflow");
+        expect(html).toContain("Weekly");
+        expect(html).not.toContain("recording-tag-overflow");
     });
 
-    it("renders the SOT +N counter for extra tags beside the open manager trigger", () => {
-        const onClick = vi.fn();
-        const html = renderChip({
-            count: 3,
-            onClick,
-            state: "open",
-            tag: weekly,
-            trigger: true,
-        });
+    it("renders the +N counter for extra tags beside the open manager trigger", () => {
+        const html = renderPlayer(
+            [
+                weekly,
+                { ...weekly, id: "tag-b", name: "B" },
+                { ...weekly, id: "tag-c", name: "C" },
+            ],
+            true,
+        );
 
         expect(html).toMatch(
             /<button(?=[^>]*data-control="recording-tag-manager")(?=[^>]*aria-expanded="true")[^>]*>/,
@@ -52,9 +72,9 @@ describe("player tag chip", () => {
     });
 
     it("offers an add-tag trigger when the recording has no tags", () => {
-        const html = renderChip({ tag: null, trigger: true });
-        expect(html).toContain('data-part="recording-tag-add"');
-        expect(renderChip({ tag: null })).toBe("");
+        expect(renderPlayer([])).toMatch(
+            /<button(?=[^>]*data-control="recording-tag-manager")[^>]*>[\s\S]*?Tags[\s\S]*?<\/button>/,
+        );
     });
 });
 
@@ -71,10 +91,8 @@ describe("recording list row tags", () => {
                                 filename: "Fixture review",
                                 id: "rec-a",
                                 source: {
-                                    cover: false,
-                                    icon: null,
                                     label: "TicNote",
-                                    letter: "T",
+                                    provider: "ticnote",
                                 },
                                 startTime: "2026-08-14T08:00:00.000Z",
                                 status: { label: "Updated", tone: "ok" },

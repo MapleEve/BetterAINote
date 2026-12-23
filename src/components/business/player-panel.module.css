@@ -10,4 +10,13 @@
         font: 500 11.5px var(--font-mono);
         letter-spacing: 0.02em;
     }
+    .status {
+        margin-left: auto;
+    }
+    /* Here the row wraps, and a pill alone at the far right looks lost. */
+    @container (width < 480px) {
+        .status {
+            margin-left: 0;
+        }
+    }
 }

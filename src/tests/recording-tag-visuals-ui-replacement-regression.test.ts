@@ -1,15 +1,15 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { UserTag } from "@/components/business/user-tag";
+import { UserTagIcon } from "@/components/business/user-tag-icon";
+import { translate } from "@/lib/i18n";
 import {
-    RecordingTagChip,
-    RecordingTagIconGlyph,
-    recordingTagColorLabel,
-    recordingTagIconComponentFor,
-    recordingTagSwatchColorClassName,
-    recordingTagTextColorClassName,
-} from "@/features/recordings/components/recording-tag-visuals";
-import type { RecordingTag, RecordingTagIcon } from "@/lib/recording-tags";
+    RECORDING_TAG_COLORS,
+    RECORDING_TAG_ICONS,
+    type RecordingTag,
+    type RecordingTagIcon,
+} from "@/lib/recording-tags";
 
 const tag = (overrides: Partial<RecordingTag> = {}): RecordingTag => ({
     color: "blue",
@@ -19,68 +19,48 @@ const tag = (overrides: Partial<RecordingTag> = {}): RecordingTag => ({
     ...overrides,
 });
 
+const renderIcon = (icon: RecordingTagIcon) =>
+    renderToStaticMarkup(React.createElement(UserTagIcon, { icon }));
+
 describe("recording tag visual semantics", () => {
-    it("keeps the exported color labels and semantic color classes aligned", () => {
-        expect(recordingTagColorLabel).toEqual({
-            blue: "蓝",
-            green: "翠",
-            orange: "琥",
-            purple: "紫",
-            red: "玫",
-            slate: "石",
-        });
-        expect(recordingTagTextColorClassName).toEqual({
-            blue: "text-chart-1",
-            green: "text-chart-3",
-            orange: "text-chart-4",
-            purple: "text-chart-5",
-            red: "text-destructive",
-            slate: "text-muted-foreground",
-        });
-        expect(recordingTagSwatchColorClassName).toEqual({
-            blue: "[background-color:var(--tag-blue)]! data-[state=on]:[background-color:var(--tag-blue)]!",
-            green: "[background-color:var(--tag-green)]! data-[state=on]:[background-color:var(--tag-green)]!",
-            orange: "[background-color:var(--tag-amber)]! data-[state=on]:[background-color:var(--tag-amber)]!",
-            purple: "[background-color:var(--tag-violet)]! data-[state=on]:[background-color:var(--tag-violet)]!",
-            red: "[background-color:var(--tag-rose)]! data-[state=on]:[background-color:var(--tag-rose)]!",
-            slate: "[background-color:var(--tag-slate)]! data-[state=on]:[background-color:var(--tag-slate)]!",
-        });
-    });
-
-    it("renders the selected icon with hidden decorative semantics", () => {
-        const html = renderToStaticMarkup(
-            React.createElement(RecordingTagIconGlyph, { icon: "heart" }),
+    it("names every tag color in both languages", () => {
+        const names = (language: "zh-CN" | "en") =>
+            RECORDING_TAG_COLORS.map((color) =>
+                translate(language, `recordingTagManager.colors.${color}`),
+            );
+        expect(new Set(names("zh-CN")).size).toBe(RECORDING_TAG_COLORS.length);
+        expect(new Set(names("en")).size).toBe(RECORDING_TAG_COLORS.length);
+        expect(translate("zh-CN", "recordingTagManager.colors.purple")).toBe(
+            "紫",
         );
-
-        expect(html).toContain('class="lucide lucide-heart"');
-        expect(html).toContain('aria-hidden="true"');
-        expect(html).toContain('focusable="false"');
     });
 
-    it("preserves the tag fallback icon through a single icon mapping", () => {
-        const fallbackHtml = renderToStaticMarkup(
-            React.createElement(RecordingTagIconGlyph, {
-                icon: "unknown" as RecordingTagIcon,
-            }),
+    it("draws a different decorative icon for every tag icon", () => {
+        const icons = RECORDING_TAG_ICONS.map(renderIcon);
+
+        expect(new Set(icons).size).toBe(RECORDING_TAG_ICONS.length);
+        for (const html of icons) {
+            expect(html).toContain('aria-hidden="true"');
+            expect(html).toContain('focusable="false"');
+        }
+    });
+
+    it("falls back to the tag icon for an icon it does not know", () => {
+        expect(renderIcon("unknown" as RecordingTagIcon)).toBe(
+            renderIcon("tag"),
         );
-
-        expect(fallbackHtml).toContain('class="lucide lucide-tag"');
-        expect(recordingTagIconComponentFor).toHaveLength(1);
     });
 
-    it("keeps chip color, readable content, and overflow-safe layout semantics", () => {
+    it("keeps a long name readable and exposes the tag color", () => {
         const longName = "Weekly review follow-up";
         const html = renderToStaticMarkup(
-            React.createElement(RecordingTagChip, {
+            React.createElement(UserTag, {
                 tag: tag({ color: "purple", icon: "star", name: longName }),
             }),
         );
 
-        expect(html).toContain("text-chart-5");
-        expect(html).toContain('class="lucide lucide-star"');
+        expect(html).toContain('data-tag-color="purple"');
+        expect(html).toContain('data-tag-icon="star"');
         expect(html).toContain(longName);
-        expect(html).toContain("overflow-hidden");
-        expect(html).toContain("whitespace-nowrap");
-        expect(html).toContain("w-fit");
     });
 });

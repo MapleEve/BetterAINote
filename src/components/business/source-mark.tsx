@@ -31,6 +31,7 @@ export function SourceMark({
                 styles.mark,
                 styles[size],
                 mark?.cover && styles.cover,
+                mark?.ink && styles.ink,
                 !mark?.icon && styles.letter,
                 faded && styles.faded,
                 className,

@@ -1,15 +1,10 @@
-import {
-    appendFileSync,
-    existsSync,
-    mkdirSync,
-    readFileSync,
-    writeFileSync,
-} from "node:fs";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import {
     app,
     BrowserWindow,
     dialog,
+    ipcMain,
     Menu,
     nativeTheme,
     powerMonitor,
@@ -19,6 +14,7 @@ import {
     shell,
 } from "electron";
 import { APP_ORIGIN, CREDENTIAL_HEADER, createCredential } from "./access-gate";
+import { readAppState, updateAppState } from "./app-state";
 import {
     buildServiceEnv,
     type DataPaths,
@@ -30,6 +26,7 @@ import { buildMenuTemplate } from "./menu";
 import { describeSecretsError, getMessages } from "./messages";
 import { loadOrCreateSecrets, SecretsError } from "./secrets";
 import { Services } from "./services";
+import { parseThemeSource, THEME_CHANNEL } from "./theme";
 import {
     isAllowedPermission,
     isAppUrl,
@@ -61,16 +58,26 @@ function getServerDir() {
         : path.join(app.getAppPath(), "../server");
 }
 
-function readOnboarded(paths: DataPaths) {
-    try {
-        return JSON.parse(readFileSync(paths.state, "utf8")).onboarded === true;
-    } catch {
-        return false;
-    }
+function windowBackground() {
+    return nativeTheme.shouldUseDarkColors ? "#111318" : "#ffffff";
 }
 
-function rememberOnboarded(paths: DataPaths) {
-    writeFileSync(paths.state, `${JSON.stringify({ onboarded: true })}\n`);
+/**
+ * The system draws the traffic lights and menus. They have to follow the
+ * theme chosen in the app, which can differ from the one of the system.
+ */
+function followAppTheme(paths: DataPaths) {
+    nativeTheme.themeSource = readAppState(paths.state).theme;
+    nativeTheme.on("updated", () => {
+        mainWindow?.setBackgroundColor(windowBackground());
+    });
+    ipcMain.on(THEME_CHANNEL, (event, value: unknown) => {
+        const theme = parseThemeSource(value);
+        if (!theme || !isAppUrl(event.senderFrame?.url ?? "")) return;
+        if (theme === nativeTheme.themeSource) return;
+        nativeTheme.themeSource = theme;
+        updateAppState(paths.state, { theme });
+    });
 }
 
 /** Sends the app's own origin to the local server and nowhere else. */
@@ -125,10 +132,9 @@ function createWindow(paths: DataPaths) {
         // The page draws the title bar; the traffic lights sit in its row.
         titleBarStyle: "hiddenInset",
         trafficLightPosition: { x: 16, y: 12 },
-        backgroundColor: nativeTheme.shouldUseDarkColors
-            ? "#111318"
-            : "#ffffff",
+        backgroundColor: windowBackground(),
         webPreferences: {
+            preload: path.join(app.getAppPath(), "preload.cjs"),
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
@@ -170,7 +176,7 @@ function createWindow(paths: DataPaths) {
     webContents.on("dom-ready", syncFullScreen);
 
     // Onboarding opens until the user has left it once.
-    let onboarded = readOnboarded(paths);
+    let { onboarded } = readAppState(paths.state);
     let wasOnboarding = false;
     const trackOnboarding = (url: string) => {
         if (onboarded || !isAppUrl(url)) return;
@@ -178,7 +184,7 @@ function createWindow(paths: DataPaths) {
             wasOnboarding = true;
         } else if (wasOnboarding) {
             onboarded = true;
-            rememberOnboarded(paths);
+            updateAppState(paths.state, { onboarded });
         }
     };
     webContents.on("did-navigate", (_event, url) => trackOnboarding(url));
@@ -222,6 +228,7 @@ async function start(paths: DataPaths) {
 
     const appSession = session.defaultSession;
     restrictPermissions(appSession);
+    followAppTheme(paths);
 
     services = new Services({
         serverDir,

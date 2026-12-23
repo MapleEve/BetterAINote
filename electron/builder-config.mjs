@@ -31,7 +31,12 @@ export default function createBuilderConfig({ appDir, serverDir, output }) {
         electronVersion: devDependencies.electron,
         directories: { app: appDir, output: path.join(output, "dist") },
         // Without the exclusion the repository's own node_modules is added.
-        files: ["main.cjs", "package.json", "!**/node_modules/**"],
+        files: [
+            "main.cjs",
+            "preload.cjs",
+            "package.json",
+            "!**/node_modules/**",
+        ],
         extraResources: [
             { from: serverDir, to: "server", filter: ["**/*"] },
             // electron-builder leaves out a node_modules folder it finds at

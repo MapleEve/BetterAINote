@@ -139,6 +139,20 @@ vi.mock("@/components/ui/button", async (importOriginal) => {
     };
 });
 
+vi.mock("@/components/ui/icon-button", async (importOriginal) => {
+    const actual =
+        await importOriginal<typeof import("@/components/ui/icon-button")>();
+    const ReactModule = await import("react");
+
+    return {
+        ...actual,
+        IconButton(props: React.ComponentProps<typeof actual.IconButton>) {
+            harness.captures.buttons.push(props as CapturedProps);
+            return ReactModule.createElement(actual.IconButton, props);
+        },
+    };
+});
+
 vi.mock("@/components/ui/input", async (importOriginal) => {
     const actual =
         await importOriginal<typeof import("@/components/ui/input")>();

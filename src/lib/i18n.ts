@@ -319,7 +319,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             queuedRemote: "远端排队中",
             converting: "格式转换中",
             denoising: "降噪处理中",
-            transcribingAudio: "音频转写中",
+            transcribingAudio: "正在转写",
             identifying: "说话人识别中",
             processing: "后处理中",
         },
@@ -535,6 +535,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 queuedTitle: "转写任务已加入队列",
                 runningTitle: "正在重新转写",
                 failedTitle: "本次重新转写失败",
+                firstFailedTitle: "转写失败",
                 completedTitle: "重新转写完成",
                 idleDescription: "新任务会保持当前转写可见，完成后替换结果。",
                 queuedDescription: "正在等待工作器领取，期间可继续浏览。",
@@ -637,6 +638,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             shell: {
                 privateWorkspace: "私人工作空间",
                 recordingFilters: "录音筛选",
+                breadcrumbs: "当前位置",
                 favorites: "收藏",
                 sync: "同步",
                 openFilters: "打开筛选抽屉",
@@ -1586,6 +1588,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 queuedTitle: "Transcription queued",
                 runningTitle: "Re-transcribing",
                 failedTitle: "Re-transcription failed",
+                firstFailedTitle: "Transcription failed",
                 completedTitle: "Re-transcription complete",
                 idleDescription:
                     "The current transcript stays visible until the new result replaces it.",
@@ -1701,6 +1704,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             shell: {
                 privateWorkspace: "Private workspace",
                 recordingFilters: "Recording filters",
+                breadcrumbs: "Current location",
                 favorites: "Favorites",
                 sync: "Sync",
                 openFilters: "Open filter drawer",

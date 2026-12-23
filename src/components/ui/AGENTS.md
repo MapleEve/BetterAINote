@@ -5,21 +5,32 @@
 
 ## 真实文件
 - `alert.tsx`
+- `avatar.tsx`
 - `badge.tsx`
-- `breadcrumb.tsx`
+- `banner.tsx`
 - `button.tsx`
 - `card.tsx`
 - `confirm-dialog.tsx`
+- `count-badge.tsx`
 - `dialog.tsx`
+- `dropdown-menu.tsx`
+- `empty-state.tsx`
 - `empty.tsx`
+- `field-row.tsx`
 - `field.tsx`
+- `filter-chip.tsx`
+- `icon-button.tsx`
 - `input-group.tsx`
 - `input.tsx`
+- `kbd.tsx`
 - `label.tsx`
+- `panel.tsx`
+- `popover.tsx`
+- `progress.tsx`
+- `round-button.tsx`
 - `segmented-tabs.tsx`
 - `select.tsx`
 - `separator.tsx`
-- `sidebar.tsx`
 - `skeleton.tsx`
 - `slider.tsx`
 - `sonner.tsx`
@@ -30,6 +41,12 @@
 
 ## 下级入口
 - 本层没有更深的已跟踪源码目录。
+
+## 外观规则
+- 颜色、圆角、阴影、字号、内边距只写在组件同名的 `*.module.css` 里，取值来自 `src/app/globals.css` 的 token。
+- 需要不同样子时加有名字的 `variant` 或 `size`；页面只传排列、间距和宽度，不用 `className` 改外观。
+- 每种状态都能由 props 渲染，并列在开发模式的 `/dev/components` 预览页。
+- `src/tests/component-appearance-boundary.test.ts` 检查页面层；还没还原的文件列在其中的 `PENDING`，还原后移除。
 
 ## 可改范围
 - 可以调整本目录真实文件和同级测试所覆盖的行为。

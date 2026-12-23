@@ -112,14 +112,17 @@ function SpeakerShareBar({ share }: { share: number }) {
 }
 
 export function VoiceprintBadge({
+    className,
     ready,
     label,
 }: {
+    className?: string;
     ready: boolean;
     label: string;
 }) {
     return (
         <StatusPill
+            className={className}
             data-part="speaker-voiceprint"
             data-state={ready ? "ready" : "missing"}
             tone={ready ? "ok" : "neu"}

@@ -56,3 +56,17 @@ export function resolveConnectedSourceStatus({
 
     return providerCount > 0 ? "connected" : "connected-empty";
 }
+
+/**
+ * Marks the sources that failed to update. The worker names them; when only
+ * the run as a whole is known to have failed, every source is in doubt.
+ */
+export function hasSourceSyncFailed(
+    source: { lastSyncError?: string | null } | undefined,
+    sources: readonly { lastSyncError?: string | null }[],
+    runFailed: boolean,
+) {
+    return sources.some((item) => item.lastSyncError)
+        ? Boolean(source?.lastSyncError)
+        : runFailed;
+}

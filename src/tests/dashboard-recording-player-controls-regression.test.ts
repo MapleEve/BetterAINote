@@ -1,17 +1,21 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import type { ComponentProps, ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-
-vi.mock("@/components/language-provider", () => ({
-    useLanguage: () => ({ language: "zh-CN", t: (key: string) => key }),
-}));
-
-import { DashboardRecordingPlayerControls } from "@/features/dashboard/components/dashboard-recording-player-controls";
+import { PlayerControls } from "@/components/business/player-controls";
 
 type Props = Record<string, unknown>;
 
-/** Finds an element, rendering hook-free function components along the way. */
+const LABELS = {
+    back: "Back",
+    forward: "Forward",
+    pause: "Pause",
+    play: "Play",
+    progress: "Progress",
+    speed: "Speed",
+    toggleMute: "Mute",
+    volume: "Volume",
+    volumeLevel: "Volume 75",
+};
+
 function findElement(
     node: unknown,
     attribute: string,
@@ -27,25 +31,17 @@ function findElement(
     if (!node || typeof node !== "object") return undefined;
     const element = node as ReactElement<Props>;
     if (element.props?.[attribute] === value) return element;
-    if (
-        typeof element.type === "function" &&
-        element.type.name === "DashboardPlayerSeekSlider"
-    ) {
-        const render = element.type as (props: Props) => unknown;
-        return findElement(render(element.props), attribute, value);
-    }
     return findElement(element.props?.children, attribute, value);
 }
 
 function renderControls(
-    overrides: Partial<
-        ComponentProps<typeof DashboardRecordingPlayerControls>
-    > = {},
+    overrides: Partial<ComponentProps<typeof PlayerControls>> = {},
 ) {
     const props = {
-        currentTime: 65,
-        duration: 130,
+        currentTimeLabel: "01:05",
+        durationLabel: "02:10",
         isPlaying: false,
+        labels: LABELS,
         onCyclePlaybackSpeed: vi.fn(),
         onSeekBySeconds: vi.fn(),
         onSeekToPercent: vi.fn(),
@@ -53,14 +49,13 @@ function renderControls(
         onTogglePlayPause: vi.fn(),
         onVolumeChange: vi.fn(),
         onVolumeOpenChange: vi.fn(),
-        playbackDisabled: false,
-        playbackSpeedLabel: "1.0×",
         progress: 50,
+        speedLabel: "1.0×",
         volume: 75,
-        volumePopoverOpen: false,
+        volumeOpen: false,
         ...overrides,
     };
-    const tree = DashboardRecordingPlayerControls(props);
+    const tree = PlayerControls(props);
     const find = (attribute: string, value: string) => {
         const element = findElement(tree, attribute, value);
         if (!element) throw new Error(`Missing ${attribute}=${value}`);
@@ -73,11 +68,11 @@ describe("dashboard recording player controls behavior", () => {
     it("skips back and forward by five seconds", () => {
         const { find, props } = renderControls();
 
-        for (const [control, seconds] of [
-            ["dashboard-player-back", -5],
-            ["dashboard-player-forward", 5],
+        for (const [label, seconds] of [
+            [LABELS.back, -5],
+            [LABELS.forward, 5],
         ] as const) {
-            const button = find("data-control", control);
+            const button = find("aria-label", label);
             expect(button.disabled).toBe(false);
             (button.onClick as () => void)();
             expect(props.onSeekBySeconds).toHaveBeenLastCalledWith(seconds);
@@ -87,8 +82,7 @@ describe("dashboard recording player controls behavior", () => {
 
     it("moves the seek position with the keyboard and leaves other keys alone", () => {
         const { find, props } = renderControls();
-        const press = find("data-control", "dashboard-player-seek")
-            .onKeyDown as (event: {
+        const press = find("aria-label", LABELS.progress).onKeyDown as (event: {
             key: string;
             preventDefault: () => void;
         }) => void;
@@ -111,76 +105,61 @@ describe("dashboard recording player controls behavior", () => {
         expect(props.onSeekToPercent).toHaveBeenCalledTimes(4);
     });
 
+    it("names the play button after what it does next", () => {
+        const paused = renderControls();
+        (paused.find("aria-label", LABELS.play).onClick as () => void)();
+        expect(paused.props.onTogglePlayPause).toHaveBeenCalledOnce();
+
+        const playing = renderControls({ isPlaying: true });
+        (playing.find("aria-label", LABELS.pause).onClick as () => void)();
+        expect(playing.props.onTogglePlayPause).toHaveBeenCalledOnce();
+    });
+
+    it("changes speed and volume, and reports a muted volume as pressed", () => {
+        const { find, props } = renderControls();
+        (find("aria-label", LABELS.speed).onClick as () => void)();
+        expect(props.onCyclePlaybackSpeed).toHaveBeenCalledOnce();
+        expect(find("aria-label", LABELS.toggleMute)["aria-pressed"]).toBe(
+            false,
+        );
+        (find("aria-label", LABELS.toggleMute).onClick as () => void)();
+        expect(props.onToggleMute).toHaveBeenCalledOnce();
+        (
+            find("data-control", "dashboard-player-volume-slider")
+                .onValueChange as (value: number[]) => void
+        )([30]);
+        expect(props.onVolumeChange).toHaveBeenCalledWith(30);
+
+        const muted = renderControls({ volume: 0 });
+        expect(
+            muted.find("aria-label", LABELS.toggleMute)["aria-pressed"],
+        ).toBe(true);
+    });
+
     it("shows real times with audio and dashes without it", () => {
         const ready = renderControls();
         expect(
             ready.find("data-part", "dashboard-player-current-time").children,
-        ).toBe("1:05");
+        ).toBe("01:05");
         expect(
             ready.find("data-part", "dashboard-player-duration").children,
-        ).toBe("2:10");
+        ).toBe("02:10");
 
-        const { find } = renderControls({ playbackDisabled: true });
+        const { find } = renderControls({ disabled: true });
         for (const part of ["current-time", "duration"]) {
             expect(find("data-part", `dashboard-player-${part}`).children).toBe(
                 "—",
             );
         }
-        for (const control of ["back", "play", "forward", "speed", "volume"]) {
-            expect(
-                find("data-control", `dashboard-player-${control}`).disabled,
-            ).toBe(true);
-        }
-        const seek = find("data-control", "dashboard-player-seek");
-        expect(seek.disabled).toBe(true);
-        expect(seek.tabIndex).toBe(-1);
-    });
-});
-
-const ROOT = process.cwd();
-
-function read(relativePath: string) {
-    return readFileSync(path.join(ROOT, relativePath), "utf8");
-}
-
-describe("dashboard recording player controls regression", () => {
-    const controls = read(
-        "src/features/dashboard/components/dashboard-recording-player-controls.tsx",
-    );
-    const primitives = read(
-        "src/features/recordings/components/player-primitives.tsx",
-    );
-
-    it("uses shared player names and semantic data attributes", () => {
-        const migratedSources = `${controls}\n${primitives}`;
-
-        expect(migratedSources).not.toMatch(
-            /data-sot|SotPlayer|formatSot|sotPlayer|SOT_/,
-        );
-        expect(primitives).toContain("export function formatPlayerTime");
-        expect(primitives).toContain("export function playerVolumeLevel");
-        expect(controls).toContain("formatPlayerTime(currentTime)");
-        expect(controls).toContain("playerVolumeLevel(volume)");
-        expect(controls).toContain("data-state={playerControlsState}");
-        expect(controls).toContain('data-control="dashboard-player-seek"');
-    });
-
-    it("keeps the playable controls and disabled keyboard semantics connected", () => {
-        for (const source of [
-            "onClick={() => onSeekBySeconds(-5)}",
-            "onClick={onTogglePlayPause}",
-            "onClick={() => onSeekBySeconds(5)}",
-            "onClick={onCyclePlaybackSpeed}",
-            "onClick={onToggleMute}",
-            "onVolumeChange(nextValue[0] ?? volume)",
-            "disabled={playbackDisabled}",
-            "tabIndex={disabled ? -1 : 0}",
+        for (const label of [
+            LABELS.back,
+            LABELS.play,
+            LABELS.forward,
+            LABELS.progress,
+            LABELS.speed,
+            LABELS.volumeLevel,
         ]) {
-            expect(controls).toContain(source);
-        }
-
-        for (const key of ["ArrowLeft", "ArrowRight", "Home", "End"]) {
-            expect(controls).toContain(`event.key === "${key}"`);
+            expect(find("aria-label", label).disabled).toBe(true);
         }
     });
 });
