@@ -88,7 +88,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 },
                 transcription: {
                     title: "选一个默认转写来源",
-                    hint: "未指定来源时，新录音从这里读取",
+                    hint: "只记录你的偏好。所有已连接的来源都会照常同步。",
                 },
                 speakers: {
                     title: "说话人档案",
@@ -1086,7 +1086,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 },
                 transcription: {
                     title: "Choose a default transcript source",
-                    hint: "Used for new recordings that do not specify a source",
+                    hint: "Only records your preference. Every connected source keeps syncing.",
                 },
                 speakers: {
                     title: "Speaker profile",

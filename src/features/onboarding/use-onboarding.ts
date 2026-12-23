@@ -3,11 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { useOnboardingDataSource } from "@/features/data-sources/use-onboarding-data-source";
+import {
+    canSeedTranscriptionSettings,
+    getTranscriptionDefaultsUpdate,
+} from "@/features/onboarding/transcription-defaults";
 import type { SourceProvider } from "@/lib/data-sources/catalog";
 import {
     navigateAndRefreshBrowserRoute,
     useBrowserRouteController,
 } from "@/lib/platform/browser-router";
+import type { TranscriptionSettings } from "@/services/transcription-settings";
 
 const ONBOARDING_DATA_SOURCES_ENDPOINT = "/api/data-sources";
 
@@ -61,9 +66,9 @@ export function useOnboarding(onConnected?: () => void) {
     const [finishError, setFinishError] = useState<string | null>(null);
     const [isFinishing, setIsFinishing] = useState(false);
     // What the server has, to tell unsaved edits apart.
-    const [savedTranscription, setSavedTranscription] = useState<{
-        provider: DefaultTranscriptionSource | null;
-    } | null>(null);
+    const [savedTranscriptionSource, setSavedTranscriptionSource] =
+        useState<DefaultTranscriptionSource | null>(null);
+    const [canSeedTranscription, setCanSeedTranscription] = useState(false);
     const [savedSpeaker, setSavedSpeaker] = useState<{
         name: string;
         voiceprint: string;
@@ -112,9 +117,7 @@ export function useOnboarding(onConnected?: () => void) {
                 }>;
             };
             const transcriptionPayload =
-                (await transcriptionResponse.json()) as {
-                    defaultTranscriptionProvider?: SourceProvider | null;
-                };
+                (await transcriptionResponse.json()) as Partial<TranscriptionSettings>;
             const speakersPayload = (await speakersResponse.json()) as {
                 profiles?: Array<{
                     displayName?: string;
@@ -147,8 +150,14 @@ export function useOnboarding(onConnected?: () => void) {
 
             if (savedProvider && isDefaultTranscriptionSource(savedProvider)) {
                 setDefaultTranscriptionSource(savedProvider);
-                setSavedTranscription({ provider: savedProvider });
+                setSavedTranscriptionSource(savedProvider);
             }
+            setCanSeedTranscription(
+                canSeedTranscriptionSettings(
+                    transcriptionPayload,
+                    hasConnectedSource,
+                ),
+            );
 
             if (hasSpeaker) {
                 const [profile] = speakersPayload.profiles ?? [];
@@ -229,7 +238,7 @@ export function useOnboarding(onConnected?: () => void) {
     // Compares the stored choice, not the selectable one: a saved source that
     // is no longer connected must not count as a change.
     const transcriptionChanged =
-        (savedTranscription?.provider ?? null) !== defaultTranscriptionSource;
+        savedTranscriptionSource !== defaultTranscriptionSource;
     const controlsLocked = isRestoring || isSaving || isFinishing;
     const stepTitle = (step: OnboardingStepId) =>
         t("onboarding.stepTitle", {
@@ -269,29 +278,26 @@ export function useOnboarding(onConnected?: () => void) {
         goToStep(ONBOARDING_STEPS[Math.max(getStepIndex(activeStep) - 1, 0)]);
 
     const saveTranscriptionDefaults = async (
-        defaultTranscriptionProvider: DefaultTranscriptionSource | null,
+        choice: DefaultTranscriptionSource | null,
     ) => {
+        const update = getTranscriptionDefaultsUpdate({
+            canSeed: canSeedTranscription,
+            language,
+            provider: choice,
+            savedProvider: savedTranscriptionSource,
+        });
+        if (!update) return;
+
         const response = await fetch("/api/settings/transcription", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                autoTranscribe:
-                    defaultTranscriptionProvider !== "feishu-minutes",
-                defaultTranscriptionLanguage:
-                    defaultTranscriptionProvider === "feishu-minutes"
-                        ? null
-                        : language === "zh-CN"
-                          ? "zh"
-                          : "en",
-                defaultTranscriptionProvider,
-            }),
+            body: JSON.stringify(update),
         });
-
         if (!response.ok) {
             throw new Error("Failed to save transcription defaults");
         }
 
-        setSavedTranscription({ provider: defaultTranscriptionProvider });
+        setSavedTranscriptionSource(choice);
     };
 
     const continueFromTranscription = async (skip: boolean) => {
@@ -303,12 +309,12 @@ export function useOnboarding(onConnected?: () => void) {
         setFinishError(null);
         setIsFinishing(true);
         try {
-            await saveTranscriptionDefaults(
-                skip ? null : selectedDefaultTranscriptionSource,
-            );
-            if (skip) {
-                setDefaultTranscriptionSource(null);
-            }
+            // Skipping keeps what is stored, and drops an unsaved choice.
+            const choice = skip
+                ? savedTranscriptionSource
+                : selectedDefaultTranscriptionSource;
+            await saveTranscriptionDefaults(choice);
+            setDefaultTranscriptionSource(choice);
             setActiveStep("speakers");
         } catch {
             setFinishError(t("onboarding.transcription.saveFailed"));

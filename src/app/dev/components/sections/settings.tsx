@@ -439,7 +439,7 @@ export function SettingsSections() {
                     title="上手 / Onboarding · 4 步"
                 >
                     <SetupCard
-                        description="未指定来源时，新录音从这里读取"
+                        description="只记录你的偏好。所有已连接的来源都会照常同步。"
                         progress={
                             <StepProgress
                                 aria-label="上手步骤"
