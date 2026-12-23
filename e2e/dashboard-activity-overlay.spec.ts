@@ -1862,7 +1862,7 @@ test("activity overlay opens data source settings for worker-down notifications"
     const panel = await openActivityOverlay(page);
     await expectActivityPortalOverlay(page);
     await expectActivityAnchoredToTrigger(page);
-    await expect(panel).toHaveAttribute("data-state", "worker-down");
+    await expect(panel).toHaveAttribute("data-activity-state", "worker-down");
     await expect(panel).toContainText("最近动态");
     await expect(panel).toContainText("1 项待处理");
 
@@ -1904,7 +1904,7 @@ test("activity overlay dismisses actionable notifications into an empty state", 
     await expect(trigger).toHaveAttribute("data-unread", "1");
 
     const panel = await openActivityOverlay(page);
-    await expect(panel).toHaveAttribute("data-state", "worker-down");
+    await expect(panel).toHaveAttribute("data-activity-state", "worker-down");
     await expect(panel).toContainText("1 项待处理");
 
     const item = activityItem(panel, "本地转写服务未响应");
@@ -1913,7 +1913,7 @@ test("activity overlay dismisses actionable notifications into an empty state", 
 
     await expect(item).toHaveCount(0);
     // The worker is still down, so the status row keeps saying so.
-    await expect(panel).toHaveAttribute("data-state", "worker-down");
+    await expect(panel).toHaveAttribute("data-activity-state", "worker-down");
     await expect(panel).toContainText("全部已处理");
     await expect(panel).toContainText("没有新的动态");
     await expect(panel).not.toContainText("来源同步与转写任务都在正常运行");
@@ -1962,14 +1962,14 @@ test("activity overlay exposes default summary and syncing states without layout
     const panel = dashboardPanel(page, "dashboard-activity");
 
     await openActivityOverlay(page);
-    await expect(panel).toHaveAttribute("data-state", "default");
+    await expect(panel).toHaveAttribute("data-activity-state", "default");
     await expect(panel).toContainText("最近动态");
     await expect(panel).toContainText("全部已处理");
     const status = panel.locator(
         '[data-part="dashboard-activity-status"]',
     );
     await expect(status).toHaveAttribute("data-state", "ok");
-    await expect(status).toContainText("上次更新于");
+    await expect(status).toContainText("自动更新");
     const summaryItem = activityItem(panel, "最近一次更新完成");
     await expect(summaryItem).toBeVisible();
     await expect(summaryItem).toHaveAttribute("data-tone", "success");
@@ -1986,7 +1986,7 @@ test("activity overlay exposes default summary and syncing states without layout
     statusMode = "partial-failed";
     await page.reload({ waitUntil: "domcontentloaded" });
     await openActivityOverlay(page);
-    await expect(panel).toHaveAttribute("data-state", "default");
+    await expect(panel).toHaveAttribute("data-activity-state", "default");
     await expect(status).toHaveAttribute("data-state", "error");
     await expect(status).toContainText("部分来源更新失败");
     await expect(status).toContainText("2 个来源更新失败，稍后可重试。");
@@ -2010,7 +2010,7 @@ test("activity overlay exposes default summary and syncing states without layout
     await page.reload({ waitUntil: "domcontentloaded" });
 
     await openActivityOverlay(page);
-    await expect(panel).toHaveAttribute("data-state", "syncing");
+    await expect(panel).toHaveAttribute("data-activity-state", "syncing");
     await expect(status).toHaveAttribute("data-state", "syncing");
     await expect(status).toContainText("正在更新…");
     await expect(activityItem(panel, "正在更新来源")).toHaveAttribute(
@@ -2103,7 +2103,7 @@ test("activity overlay shows backend-seeded partial-failed worker state across m
                 "true",
             );
             await expect(panel, viewport.name).toHaveAttribute(
-                "data-state",
+                "data-activity-state",
                 "default",
             );
             const status = panel.locator(
@@ -2334,7 +2334,7 @@ test("activity overlay shows backend-seeded partial-failed worker state across m
                     "data-state",
                     "done",
                 );
-                await expect(panel).toHaveAttribute("data-state", "default");
+                await expect(panel).toHaveAttribute("data-activity-state", "default");
                 await expect(trigger).toHaveAttribute("data-unread", "0");
                 await expect(status).toHaveAttribute("data-state", "ok");
                 await expect(partialSummaryItem).toHaveAttribute(

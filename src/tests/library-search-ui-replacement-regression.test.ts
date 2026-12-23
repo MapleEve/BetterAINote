@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const languageState = vi.hoisted(() => ({ language: "zh-CN" }));
@@ -147,7 +147,13 @@ vi.mock("@/components/language-provider", () => ({
     }),
 }));
 
+import { SearchPanel } from "@/components/business/search-panel";
+import { SearchResultRow } from "@/components/business/search-result-row";
+import { UserTag } from "@/components/business/user-tag";
 import { LibrarySearch } from "@/features/dashboard/components/library-search";
+
+/** Components without hooks of their own; the walker looks inside them. */
+const TRANSPARENT = new Set<unknown>([SearchPanel, SearchResultRow, UserTag]);
 
 type Props = Record<string, unknown>;
 
@@ -165,6 +171,10 @@ function findElement(
     }
     const element = node as ReactElement<Props>;
     if (element.props && predicate(element.props)) return element;
+    if (TRANSPARENT.has(element.type)) {
+        const render = element.type as (props: Props) => unknown;
+        return findElement(render(element.props), predicate);
+    }
     const children = element.props?.children;
     const candidates = Array.isArray(children) ? children : [children];
     for (const child of candidates) {
@@ -178,7 +188,13 @@ function renderLibrarySearch(props: Parameters<typeof LibrarySearch>[0]) {
     let tree: ReactElement;
     const render = () => {
         reactHarness.beginRender();
-        tree = LibrarySearch(props);
+        const { open, trigger, ...panel } = LibrarySearch(props).props;
+        tree = createElement(
+            "div",
+            null,
+            trigger,
+            open ? createElement(SearchPanel, panel) : null,
+        );
         reactHarness.flushEffects();
         return tree;
     };
@@ -288,7 +304,8 @@ describe("library search runtime interaction regression", () => {
             openView.tree,
             (props) => props.role === "combobox",
         );
-        expect(input?.props["aria-expanded"]).toBe(true);
+        // There is no list to show before the first answer.
+        expect(input?.props["aria-expanded"]).toBe(false);
         (
             input?.props.onChange as (event: {
                 target: { value: string };
@@ -297,175 +314,81 @@ describe("library search runtime interaction regression", () => {
         expect(onQueryChange).toHaveBeenCalledWith("Beta");
     });
 
-    it("renders the no-query panel with the compact SOT surface and scope geometry", () => {
-        const view = renderLibrarySearch({
-            onApplyFilter: vi.fn(),
-            onOpenChange: vi.fn(),
-            onOpenRecording: vi.fn(),
-            onQueryChange: vi.fn(),
-            open: true,
-            query: "",
-        });
-
-        const panel = findElement(
+    it("explains what can be searched until something is typed", () => {
+        const { view } = renderOpenable(true);
+        const message = findElement(
             view.tree,
-            (props) => props.role === "dialog",
+            (props) => props["data-part"] === "library-search-message",
         );
-        const inputRow = findElement(
-            view.tree,
-            (props) =>
-                typeof props.className === "string" &&
-                props.className.includes("h-[49px]"),
-        );
-        const scope = findElement(
-            view.tree,
-            (props) =>
-                typeof props.className === "string" &&
-                props.className.includes("gap-[6px]"),
-        );
-        const noQueryState = findElement(
-            view.tree,
-            (props) => props["aria-live"] === "polite",
-        );
-
-        expect(panel?.props.variant).toBe("default");
-        expect(panel?.props.hasNoPadding).toBe(true);
-        // The SOT panel is opaque: nothing behind it may show through.
-        expect(panel?.props.className).toContain("bg-[var(--card-popover-bg)]");
-        expect(panel?.props.className).toContain("rounded-[12px]");
-        expect(inputRow?.props.variant).toBe("default");
-        expect(inputRow?.props.className).toContain("h-[49px]");
-        expect(inputRow?.props.className).toContain("border-border");
-        expect(inputRow?.props.className).toContain("py-2");
+        expect(message?.props["data-state"]).toBe("no-query");
+        expect(message?.props["aria-live"]).toBe("polite");
         expect(
-            findElement(view.tree, (props) => props.role === "combobox")?.props
-                .className,
-        ).toContain("text-[13.5px]");
-        expect(scope?.props.className).toContain("gap-[6px]");
-        expect(scope?.props.className).toContain("border-border");
-        expect(scope?.props.className).toContain("bg-muted");
-        expect(scope?.props.className).toContain("py-2");
-        expect(noQueryState?.props.children).toBeDefined();
-        expect(
-            findElement(
-                noQueryState,
-                (props) =>
-                    typeof props.className === "string" &&
-                    props.className.includes("px-4 py-[22px]"),
-            ),
+            findElement(message, (p) => p.children === "librarySearch.noQuery"),
         ).toBeDefined();
+        expect(
+            findElement(view.tree, (props) => props.role === "listbox"),
+        ).toBeUndefined();
+        expect(
+            findElement(view.tree, (p) => p.role === "combobox")?.props[
+                "aria-expanded"
+            ],
+        ).toBe(false);
     });
 
-    it("keeps semantic result groups while matching the compact SOT result geometry", async () => {
-        vi.stubGlobal(
-            "fetch",
-            vi.fn(() =>
-                Promise.resolve(
-                    new Response(
-                        JSON.stringify({
-                            results: [
-                                {
-                                    body: "Alpha tag",
-                                    entityId: "tag-1",
-                                    entityType: "tag",
-                                    recordingId: null,
-                                    source: null,
-                                    speaker: null,
-                                    recordingCount: 2,
-                                    sourceCount: 2,
-                                    tagColor: "purple",
-                                    tagIcon: "heart",
-                                    title: "Alpha tag",
-                                },
-                                {
-                                    body: "Alpha recording",
-                                    entityId: "rec-1",
-                                    entityType: "recording",
-                                    recordingId: "rec-1",
-                                    source: "ticnote",
-                                    speaker: null,
-                                    title: "Alpha recording",
-                                },
-                            ],
-                        }),
-                        { headers: { "Content-Type": "application/json" } },
-                    ),
-                ),
-            ),
+    it("groups the results and shows a tag as the tag it is", async () => {
+        vi.stubGlobal("fetch", async () =>
+            Response.json({
+                results: [
+                    {
+                        body: "Alpha tag",
+                        entityId: "tag-1",
+                        entityType: "tag",
+                        recordingId: null,
+                        source: null,
+                        speaker: null,
+                        recordingCount: 2,
+                        sourceCount: 2,
+                        tagColor: "purple",
+                        tagIcon: "heart",
+                        title: "Alpha tag",
+                    },
+                    {
+                        body: "Alpha recording",
+                        entityId: "rec-1",
+                        entityType: "recording",
+                        recordingId: "rec-1",
+                        source: "ticnote",
+                        speaker: null,
+                        title: "Alpha recording",
+                    },
+                ],
+            }),
         );
-        const view = renderLibrarySearch({
-            onApplyFilter: vi.fn(),
-            onOpenChange: vi.fn(),
-            onOpenRecording: vi.fn(),
-            onQueryChange: vi.fn(),
-            open: true,
-            query: "Alpha",
-        });
+        const { view } = renderOpenable(true, "Alpha");
         await waitForLibrarySearchRender(view, (tree) =>
             Boolean(findElement(tree, (props) => props.role === "listbox")),
         );
 
-        const listbox = findElement(
-            view.tree,
-            (props) => props.role === "listbox",
-        );
         const group = findElement(
-            listbox,
+            view.tree,
             (props) => props["aria-labelledby"] === "library-search-group-tag",
         );
         expect(
-            findElement(
-                findElement(
-                    listbox,
-                    (props) => props["data-result-type"] === "recording",
-                ),
-                (props) => props.children === "TicNote",
-            ),
-        ).toBeTruthy();
-        const legend = findElement(
-            group,
-            (props) => props.id === "library-search-group-tag",
-        );
+            findElement(group, (p) => p.id === "library-search-group-tag"),
+        ).toBeDefined();
         const option = findElement(group, (props) => props.role === "option");
         const tag = findElement(
             option,
             (props) => props["data-tag-color"] === "purple",
         );
-        const highlight = findElement(
-            tag,
-            (props) =>
-                typeof props.className === "string" &&
-                props.className.includes("bg-primary/22"),
+        expect(tag?.props["data-tag-icon"]).toBe("heart");
+        const recording = findElement(
+            view.tree,
+            (props) => props["data-result-type"] === "recording",
         );
-
-        expect(group?.props["aria-labelledby"]).toBe(
-            "library-search-group-tag",
-        );
-        expect(legend?.props.id).toBe(group?.props["aria-labelledby"]);
-        expect(group?.props.className).toContain("gap-0.5");
-        expect(group?.props.className).toContain("[&+&]:border-border");
-        expect(legend?.props.className).toContain("text-[10.5px]");
-        expect(legend?.props.className).toContain("tracking-[0.08em]");
-        expect(option?.props.variant).toBe("ghost");
-        expect(option?.props.className).toContain("h-auto");
-        expect(option?.props.className).toContain(
-            "grid-cols-[28px_minmax(0,1fr)_auto]",
-        );
-        expect(tag?.props.variant).toBe("outline");
-        expect(tag?.props.className).toContain("var(--tag-violet)");
-        expect(tag?.props.className).toContain("h-[22px]");
-        expect(tag?.props.className).toContain("py-0");
-        expect(tag?.props.className).not.toContain("[&_svg]:stroke-2");
-        expect(highlight?.props.children).toBe("Alpha");
-        expect(highlight?.props.className).toContain("text-primary");
-        expect(highlight?.props.className).toContain("px-0.5");
-        const tagIcon = findElement(
-            tag,
-            (props) => props.className === "!size-[11px]",
-        );
-        expect(tagIcon?.props.size).toBe(11);
-        expect(tagIcon?.props.strokeWidth).toBe(2);
-        expect(tagIcon?.props.icon).toBe("heart");
+        expect(
+            findElement(recording, (p) => p.text === "TicNote"),
+        ).toBeTruthy();
     });
 
     it("requests the selected scope and applies the active result through real handlers", async () => {
@@ -531,7 +454,7 @@ describe("library search runtime interaction regression", () => {
             Boolean(
                 findElement(
                     tree,
-                    (props) => props.children === "Transcript title · 00:01",
+                    (props) => props.text === "Transcript title · 00:01",
                 ),
             ),
         );
@@ -563,7 +486,7 @@ describe("library search runtime interaction regression", () => {
         expect(onApplyFilter).not.toHaveBeenCalled();
     });
 
-    it("keeps the SOT-sized error block, clear control, retry request, and focus path live", async () => {
+    it("offers a retry after a failed search and clears the query", async () => {
         const onQueryChange = vi.fn();
         const fetchMock = vi
             .fn<typeof fetch>()
@@ -595,35 +518,14 @@ describe("library search runtime interaction regression", () => {
 
         const error = findElement(
             view.tree,
-            (props) =>
-                props.layout === "centered" && props.variant === "destructive",
+            (props) => props["data-part"] === "library-search-message",
         );
-        const errorTitle = findElement(
-            error,
-            (props) =>
-                typeof props.className === "string" &&
-                props.className.includes("line-clamp-none"),
-        );
+        expect(error?.props["data-state"]).toBe("error");
         const clear = findElement(
             view.tree,
             (props) => props["aria-label"] === "Clear search",
         );
         const retry = findElement(error, (props) => props.children === "Retry");
-
-        expect(error?.props.layout).toBe("centered");
-        expect(error?.props.variant).toBe("destructive");
-        expect(error?.props.density).toBe("default");
-        expect(error?.props.className).toContain("gap-2");
-        expect(error?.props.className).toContain("rounded-none");
-        expect(error?.props.className).toContain("py-[18px]");
-        expect(errorTitle?.props.children).toBe(
-            "Search failed. Try again later.",
-        );
-        expect(clear?.props.variant).toBe("ghost");
-        expect(clear?.props.size).toBe("icon-xs");
-        expect(retry?.props.variant).toBe("ghost");
-        expect(retry?.props.size).toBe("xs");
-        expect(retry?.props.type).toBe("button");
 
         (retry?.props.onClick as () => void)();
         expect(reactHarness.consumePendingRender()).toBe(true);
@@ -733,9 +635,10 @@ describe("library search runtime interaction regression", () => {
         );
         const { props, view } = renderOpenable(true, "Alpha");
         const isLoading = () =>
-            findElement(view.tree, (item) => item.role === "dialog")?.props[
-                "data-state"
-            ];
+            findElement(
+                view.tree,
+                (item) => item["data-part"] === "library-search-message",
+            )?.props["data-state"];
         // Typing must not flash "no results" before the first answer.
         expect(isLoading()).toBe("loading");
         await waitForLibrarySearchRender(view, (tree) =>
@@ -753,6 +656,7 @@ describe("library search runtime interaction regression", () => {
             view.rerender();
             return input()?.["aria-activedescendant"];
         };
+        expect(input()?.["aria-expanded"]).toBe(true);
         expect(press("ArrowDown")).toBe("library-search-result-1");
         expect(press("ArrowDown")).toBe("library-search-result-1");
         expect(press("ArrowUp")).toBe("library-search-result-0");
@@ -763,7 +667,7 @@ describe("library search runtime interaction regression", () => {
         expect(props.onOpenRecording).toHaveBeenCalledWith("rec-2");
     });
 
-    it("keeps the indexing progress geometry and disabled search controls aligned with the SOT", async () => {
+    it("locks the search and reports progress while the index is rebuilt", async () => {
         vi.stubGlobal(
             "fetch",
             vi.fn(() =>
@@ -804,49 +708,18 @@ describe("library search runtime interaction regression", () => {
             view.tree,
             (props) => props.role === "combobox",
         );
-        const indexingState = findElement(
+        const progress = findElement(
             view.tree,
-            (props) => props["aria-live"] === "polite",
-        );
-        // The shared Progress primitive renders the progressbar role and
-        // its indicator; known job counts make it a determinate bar.
-        const progressbar = findElement(
-            indexingState,
-            (props) => typeof props.indicatorClassName === "string",
+            (props) => props.valueText === "Rebuilding search index",
         );
         const scopeItem = findElement(
             view.tree,
             (props) => props["data-scope"] === "all",
         );
-        const copy = findElement(
-            indexingState,
-            (props) =>
-                typeof props.className === "string" &&
-                props.className.includes("px-4 py-[22px]"),
-        );
 
         expect(input?.props["aria-disabled"]).toBe(true);
         expect(input?.props.readOnly).toBe(true);
         expect(scopeItem?.props.disabled).toBe(true);
-        expect(indexingState?.props["data-state"]).toBe("indexing");
-        expect(indexingState?.props.className).toContain("gap-2.5");
-        expect(indexingState?.props.className).toContain("px-4 py-3.5");
-        expect(progressbar?.props.className).toContain("min-w-0 flex-1");
-        expect(progressbar?.props.className).toContain(
-            "var(--signal-info)_16%",
-        );
-        expect(progressbar?.props["aria-valuetext"]).toBe(
-            "Rebuilding search index",
-        );
-        expect(progressbar?.props.indicatorClassName).toContain(
-            "bg-[var(--signal-info)]",
-        );
-        expect(progressbar?.props.indicatorClassName).not.toContain(
-            "animate-pulse",
-        );
-        expect(progressbar?.props.value).toBe(2);
-        expect(progressbar?.props.max).toBe(5);
-        expect(copy?.props.className).toContain("px-4 py-[22px]");
-        expect(copy?.props.className).toContain("text-muted-foreground");
+        expect(progress?.props).toMatchObject({ max: 5, value: 2 });
     });
 });

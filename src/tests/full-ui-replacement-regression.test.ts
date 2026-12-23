@@ -872,7 +872,7 @@ describe("full UI replacement regression coverage", () => {
         expect(loading).toContain('data-state="loading"');
         expect(loading).toContain('data-slot="spinner"');
         expect(error).toContain('data-state="error"');
-        expect(error).toContain('data-slot="alert"');
+        expect(error).toContain('role="alert"');
         expect(error).toContain("Try again or close this preview.");
         expectProductFilesToExclude(
             ["app/globals.css"],

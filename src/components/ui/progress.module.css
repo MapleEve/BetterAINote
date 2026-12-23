@@ -34,7 +34,7 @@
         background: color-mix(in srgb, var(--fg-tertiary) 18%, transparent);
     }
     .sm.indeterminate {
-        background: color-mix(in srgb, var(--signal-info) 14%, transparent);
+        background: color-mix(in srgb, var(--signal-info) 16%, transparent);
     }
     .sm.indeterminate .bar {
         width: 36%;

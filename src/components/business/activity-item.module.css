@@ -95,4 +95,9 @@
     :global([data-theme="dark"]) .item + .item {
         border-top-color: var(--glass-border-soft);
     }
+    /* On the ink popover the recessed tone is invisible. */
+    :global([data-theme="dark"])
+        .item[data-clickable="true"]:is(:hover, [data-pin="hover"]) {
+        background: rgb(255 255 255 / 0.06);
+    }
 }

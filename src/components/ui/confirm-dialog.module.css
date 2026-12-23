@@ -13,11 +13,13 @@
     }
     .floating {
         position: fixed;
-        top: 50%;
-        left: 50%;
+        /* Not centred by a transform: the animated scale would shift that too. */
+        inset: 0;
         z-index: var(--z-modal);
+        width: fit-content;
+        height: fit-content;
+        margin: auto;
         outline: none;
-        transform: translate(-50%, -50%);
     }
     .floating[data-state="open"] {
         animation: global(dialog-in) 280ms var(--ease-out);

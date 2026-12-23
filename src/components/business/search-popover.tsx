@@ -49,6 +49,7 @@ export function SearchPopover<Scope extends string>({
                 className={styles.search}
                 collisionPadding={16}
                 data-panel="library-search"
+                data-search-state={shown.state}
                 id={id}
                 onCloseAutoFocus={(event) => event.preventDefault()}
                 onOpenAutoFocus={(event) => event.preventDefault()}

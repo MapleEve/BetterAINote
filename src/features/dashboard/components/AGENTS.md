@@ -4,7 +4,8 @@
 仪表盘子组件，展示录音列表、搜索结果、同步状态和转写面板。
 
 ## 真实文件
-- `activity-overlay.tsx`
+- `activity-center.tsx`
+- `activity-items.ts`
 - `library-search.tsx`
 - `library-search-request.ts`
 - `recording-list.tsx`

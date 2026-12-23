@@ -996,16 +996,31 @@
         transform: translateY(-4px) scale(0.99);
     }
 }
+/* Dialogs. The closing ones have names of their own, because Radix waits for a
+   closing animation only when its name differs from the opening one. Moved by
+   `translate`, so a dialog may be centred with `transform`. */
+@keyframes scrim-in {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes scrim-out {
+    to {
+        opacity: 0;
+    }
+}
 @keyframes dialog-in {
     from {
         opacity: 0;
-        transform: translate(-50%, calc(-50% + 8px)) scale(0.985);
+        translate: 0 8px;
+        scale: 0.985;
     }
 }
 @keyframes dialog-out {
     to {
         opacity: 0;
-        transform: translate(-50%, calc(-50% + 8px)) scale(0.985);
+        translate: 0 8px;
+        scale: 0.985;
     }
 }
 

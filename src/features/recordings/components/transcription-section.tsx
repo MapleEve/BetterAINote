@@ -23,14 +23,7 @@ import {
     CardTitle,
 } from "@/components/ui/card";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
-import {
-    Empty,
-    EmptyContent,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-} from "@/components/ui/empty";
+import { EmptyState } from "@/components/ui/empty-state";
 import { FieldDescription } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Separator } from "@/components/ui/separator";
@@ -427,19 +420,8 @@ export function TranscriptionSection({
                         ) : null}
                     </>
                 ) : (
-                    <Empty className="mt-4" data-state="empty">
-                        <EmptyHeader>
-                            <EmptyMedia variant="icon">
-                                <FileText aria-hidden="true" />
-                            </EmptyMedia>
-                            <EmptyTitle>
-                                {t("transcription.noTranscript")}
-                            </EmptyTitle>
-                            <EmptyDescription>
-                                {t("transcription.noTranscriptDescription")}
-                            </EmptyDescription>
-                        </EmptyHeader>
-                        <EmptyContent>
+                    <EmptyState
+                        actions={
                             <Button
                                 onClick={() =>
                                     handleTranscribe(jobStatus === "failed")
@@ -460,8 +442,13 @@ export function TranscriptionSection({
                                 />
                                 {t("transcription.transcribe")}
                             </Button>
-                        </EmptyContent>
-                    </Empty>
+                        }
+                        className="mt-4"
+                        data-state="empty"
+                        description={t("transcription.noTranscriptDescription")}
+                        icon={<FileText />}
+                        title={t("transcription.noTranscript")}
+                    />
                 )}
             </CardContent>
         </Card>

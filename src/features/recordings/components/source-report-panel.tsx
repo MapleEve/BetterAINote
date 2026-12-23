@@ -17,7 +17,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useLanguage } from "@/components/language-provider";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,13 +28,7 @@ import {
     CardHeader,
     CardTitle,
 } from "@/components/ui/card";
-import {
-    Empty,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-} from "@/components/ui/empty";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -1367,79 +1361,55 @@ export function SourceReportPanel({
         >
             {error && (
                 <RecordingSourceReportState state="error" error={error}>
-                    <Alert
-                        variant="statusError"
-                        density="spacious"
-                        layout="centered"
-                        className="gap-1 border-dashed"
+                    <EmptyState
+                        actions={
+                            <>
+                                <Button
+                                    data-control="source-report-retry"
+                                    data-testid="source-report-refresh"
+                                    disabled={isLoading}
+                                    onClick={loadReport}
+                                    size="sm"
+                                    type="button"
+                                >
+                                    {isZh(language) ? "重试" : "Retry"}
+                                </Button>
+                                <Button
+                                    data-testid="source-report-activity-log"
+                                    onClick={() => {
+                                        window.location.assign(
+                                            "/dashboard#activity",
+                                        );
+                                    }}
+                                    size="sm"
+                                    type="button"
+                                    variant="ghost"
+                                >
+                                    {isZh(language)
+                                        ? "查看同步日志"
+                                        : "View sync log"}
+                                </Button>
+                            </>
+                        }
                         data-testid="source-report-empty-surface"
-                        data-state="danger"
-                    >
-                        <EmptyMedia
-                            variant="dangerIcon"
-                            className="mb-1"
-                            data-testid="source-report-empty-icon"
-                            data-state="danger"
-                            aria-hidden="true"
-                        >
-                            <CircleAlert
-                                className="size-4 scale-90"
-                                aria-hidden="true"
-                            />
-                        </EmptyMedia>
-                        <AlertTitle
-                            className="min-h-0 text-sm font-semibold"
-                            data-testid="source-report-empty-title"
-                        >
-                            {isZh(language)
-                                ? "无法读取来源详情"
-                                : "Source details could not be read"}
-                        </AlertTitle>
-                        <AlertDescription
-                            density="comfortable"
-                            className="max-w-sm break-words text-xs font-medium"
-                            data-testid="source-report-empty-description"
-                        >
-                            {sourceProviderSentenceName}
-                            {isZh(language)
-                                ? "返回了一个错误，可能是网络抖动或来源临时不可用。"
-                                : "returned an error. The network may be unstable or the source temporarily unavailable."}
-                        </AlertDescription>
-                        <div
-                            className="mt-2 flex flex-wrap items-center justify-center gap-1.5"
-                            data-testid="source-report-empty-actions"
-                        >
-                            <Button
-                                variant="primary"
-                                size="sm"
-                                className="text-xs"
-                                type="button"
-                                data-control="source-report-retry"
-                                onClick={loadReport}
-                                disabled={isLoading}
-                                data-testid="source-report-refresh"
-                                data-state="error"
-                            >
-                                {isZh(language) ? "重试" : "Retry"}
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-xs"
-                                type="button"
-                                data-testid="source-report-activity-log"
-                                onClick={() => {
-                                    window.location.assign(
-                                        "/dashboard#activity",
-                                    );
-                                }}
-                            >
+                        description={
+                            <>
+                                {sourceProviderSentenceName}
                                 {isZh(language)
-                                    ? "查看同步日志"
-                                    : "View sync log"}
-                            </Button>
-                        </div>
-                    </Alert>
+                                    ? "返回了一个错误，可能是网络抖动或来源临时不可用。"
+                                    : "returned an error. The network may be unstable or the source temporarily unavailable."}
+                            </>
+                        }
+                        icon={<CircleAlert />}
+                        role="alert"
+                        title={
+                            isZh(language)
+                                ? "无法读取来源详情"
+                                : "Source details could not be read"
+                        }
+                        tone="danger"
+                        variant="inset"
+                    />
                 </RecordingSourceReportState>
             )}
 
@@ -1781,46 +1751,21 @@ export function SourceReportPanel({
 
             {!data && !error && !isLoading && (
                 <RecordingSourceReportState state="empty">
-                    <Empty
-                        variant="subtle"
-                        className="gap-1"
+                    <EmptyState
                         data-testid="source-report-empty-surface"
-                        data-state="neutral"
-                    >
-                        <EmptyHeader className="gap-1">
-                            <EmptyMedia
-                                variant="subtleIcon"
-                                className="mb-1"
-                                data-testid="source-report-empty-icon"
-                                data-state="neutral"
-                                aria-hidden="true"
-                            >
-                                <Briefcase
-                                    className="size-4"
-                                    strokeWidth={1.8}
-                                    aria-hidden="true"
-                                />
-                            </EmptyMedia>
-                            <EmptyTitle
-                                variant="compact"
-                                className="mb-0 text-sm font-semibold"
-                                data-testid="source-report-empty-title"
-                            >
-                                {isZh(language)
-                                    ? "这条录音没有关联来源"
-                                    : "This recording has no linked source"}
-                            </EmptyTitle>
-                            <EmptyDescription
-                                variant="compact"
-                                className="text-xs font-medium"
-                                data-testid="source-report-empty-description"
-                            >
-                                {isZh(language)
-                                    ? "本地导入或离线录制的录音不会有来源详情。"
-                                    : "Locally imported or offline recordings have no source details."}
-                            </EmptyDescription>
-                        </EmptyHeader>
-                    </Empty>
+                        description={
+                            isZh(language)
+                                ? "本地导入或离线录制的录音不会有来源详情。"
+                                : "Locally imported or offline recordings have no source details."
+                        }
+                        icon={<Briefcase />}
+                        title={
+                            isZh(language)
+                                ? "这条录音没有关联来源"
+                                : "This recording has no linked source"
+                        }
+                        variant="inset"
+                    />
                 </RecordingSourceReportState>
             )}
         </div>

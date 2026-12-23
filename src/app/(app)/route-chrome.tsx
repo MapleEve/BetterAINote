@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { RecordingListSkeleton } from "@/components/business/recording-list-skeleton";
 import { Sidebar } from "@/components/business/sidebar";
-import { Topbar } from "@/components/business/topbar";
+import { Breadcrumbs, Topbar } from "@/components/business/topbar";
 import { TranscriptSkeleton } from "@/components/business/transcript-turn";
 import { WindowTitlebar } from "@/components/business/window-titlebar";
 import { useLanguage } from "@/components/language-provider";
@@ -53,7 +53,13 @@ export function RouteChrome({
                     subtitle={t("appShell.privateWorkspace")}
                 />
                 <main className="flex min-h-0 min-w-0 flex-col">
-                    <Topbar>{current}</Topbar>
+                    <Topbar>
+                        <Breadcrumbs
+                            current={current}
+                            label={t("appShell.currentPage")}
+                            trail={[]}
+                        />
+                    </Topbar>
                     <div
                         className={cn(
                             "grid min-h-0 flex-1 gap-(--workspace-gap) p-(--workspace-pad)",

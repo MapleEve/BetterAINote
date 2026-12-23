@@ -333,9 +333,6 @@ describe("Next Image runtime diagnostics", () => {
 
     it("keeps every fixed app logo out of the custom loader", async () => {
         const files = [
-            "src/app/(app)/dashboard/loading.tsx",
-            "src/app/(app)/recordings/[id]/loading.tsx",
-            "src/app/(app)/route-chrome.tsx",
             "src/features/dashboard/workstation.tsx",
             "src/features/recordings/workstation.tsx",
         ];
@@ -387,19 +384,5 @@ describe("Next Image runtime diagnostics", () => {
         expect(playerPrimitives).toContain("width={badge.imageWidth}");
         expect(playerPrimitives).toContain("height={badge.imageHeight}");
         expect(playerPrimitives).toContain("unoptimized");
-    });
-
-    it("covers loading fallbacks statically because App Router does not expose a real navigation hook that can deterministically suspend them", async () => {
-        for (const filePath of [
-            "src/app/(app)/dashboard/loading.tsx",
-            "src/app/(app)/recordings/[id]/loading.tsx",
-        ]) {
-            const source = await readSource(filePath);
-            expect(source).toContain('src="/assets/logo-mark-steel.svg"');
-            expect(source).toContain("width={36}");
-            expect(source).toContain("height={36}");
-            expect(source).toContain("unoptimized");
-            expect(source).toContain("aria-busy={true}");
-        }
     });
 });

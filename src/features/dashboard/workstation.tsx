@@ -4555,9 +4555,12 @@ export function Workstation({
                     )}
                     pendingCount={activityBadgeCount}
                     status={{
-                        line: syncStatusLabel,
+                        line: syncPillTitle,
                         state: syncButtonState,
-                        sub: syncSummary,
+                        sub:
+                            syncButtonState === "error"
+                                ? syncSummary
+                                : syncPillDetail,
                     }}
                     syncActionState={activitySyncActionState}
                     syncBusy={syncButtonBusy}

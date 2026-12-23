@@ -39,14 +39,7 @@ import {
     DropdownMenuShortcut,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-    Empty,
-    EmptyContent,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-} from "@/components/ui/empty";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
     Field,
     FieldContent,
@@ -174,7 +167,6 @@ const RECORDING_SOURCE_RECORD_BODY_CLASS_NAME =
 const RECORDING_SOURCE_RECORD_TABS_CLASS_NAME = "flex min-w-0";
 const RECORDING_SOURCE_RECORD_HINT_CLASS_NAME = "m-0";
 const RECORDING_SOURCE_RECORD_PANE_CLASS_NAME = "min-h-0";
-const RECORDING_SOURCE_RECORD_EMPTY_CLASS_NAME = "min-h-[280px] flex-1";
 const recordingWorkstationTopbarClassNames = {
     topbar: "relative z-[var(--z-topbar)] flex h-14 flex-none flex-row items-center gap-3.5 border-b border-border bg-background/80 px-5 py-3 shadow-none supports-[backdrop-filter]:bg-background/60 max-[860px]:min-w-0 max-[860px]:max-w-full max-[860px]:box-border",
     crumbs: "flex items-center gap-2 text-sm font-medium text-muted-foreground",
@@ -2134,37 +2126,23 @@ export function RecordingWorkstation({
                                             />
                                         </div>
                                     ) : (
-                                        <Empty
-                                            className={
-                                                RECORDING_SOURCE_RECORD_EMPTY_CLASS_NAME
-                                            }
+                                        <EmptyState
                                             data-panel="recording-source-record-empty"
-                                        >
-                                            <EmptyHeader>
-                                                <EmptyMedia
-                                                    aria-hidden="true"
-                                                    data-part="recording-source-record-empty-icon"
-                                                    variant="icon"
-                                                >
-                                                    <FileText />
-                                                </EmptyMedia>
-                                                <EmptyTitle data-part="recording-source-record-empty-title">
-                                                    {t(
-                                                        "transcription.noTranscriptAvailable",
-                                                    )}
-                                                </EmptyTitle>
-                                                <EmptyDescription data-part="recording-source-record-empty-description">
+                                            description={
+                                                <>
                                                     {t(
                                                         "recording.localWorkflowDescription",
+                                                    )}{" "}
+                                                    {t(
+                                                        "recording.transcriptTabsHint",
                                                     )}
-                                                </EmptyDescription>
-                                            </EmptyHeader>
-                                            <EmptyContent data-part="recording-source-record-empty-content">
-                                                {t(
-                                                    "recording.transcriptTabsHint",
-                                                )}
-                                            </EmptyContent>
-                                        </Empty>
+                                                </>
+                                            }
+                                            icon={<FileText />}
+                                            title={t(
+                                                "transcription.noTranscriptAvailable",
+                                            )}
+                                        />
                                     )}
                                 </div>
                             </section>

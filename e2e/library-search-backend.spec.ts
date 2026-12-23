@@ -586,13 +586,12 @@ test("library search shows the real backend indexing state while search index jo
         const input = panel.getByRole("combobox");
 
         await input.fill(SEARCH_INDEXING_QUERY);
-        await expect(panel).toHaveAttribute("data-state", "indexing");
-        await expect(input).toHaveAttribute("data-state", "indexing");
+        await expect(panel).toHaveAttribute("data-search-state", "indexing");
         await expect(input).toHaveAttribute("aria-disabled", "true");
         await expect(input).toHaveJSProperty("readOnly", true);
 
         const indexingState = panel.locator(
-            '[data-part="library-search-indexing"][data-state="indexing"]',
+            '[data-part="library-search-message"][data-state="indexing"]',
         );
         await expect(indexingState).toBeVisible();
         await expect(indexingState).toContainText("正在重建本地搜索索引");
@@ -609,15 +608,15 @@ test("library search shows the real backend indexing state while search index jo
 
         // Finishing the rebuild repeats the same search without user input.
         await finishActiveSearchIndexJob(userId);
-        await expect(panel).toHaveAttribute("data-state", "no-results");
+        await expect(panel).toHaveAttribute("data-search-state", "no-results");
         await input.fill(SEARCH_QUERY);
-        await expect(panel).toHaveAttribute("data-state", "results");
+        await expect(panel).toHaveAttribute("data-search-state", "results");
 
         // Closing the panel stops the polling.
         await seedActiveSearchIndexJob(userId);
         await setWorkerHeartbeat(userId, Date.now());
         await input.fill(SEARCH_INDEXING_QUERY);
-        await expect(panel).toHaveAttribute("data-state", "indexing");
+        await expect(panel).toHaveAttribute("data-search-state", "indexing");
         await page.keyboard.press("Escape");
         await expect(panel).toBeHidden();
         let requestsAfterClose = 0;
@@ -649,7 +648,7 @@ test("library search answers from the existing index when no worker is alive", a
         await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
         const panel = await openLibrarySearch(page);
         await panel.getByRole("combobox").fill(SEARCH_QUERY);
-        await expect(panel).toHaveAttribute("data-state", "results");
+        await expect(panel).toHaveAttribute("data-search-state", "results");
         await expect(librarySearchResult(page, "transcript")).toBeVisible();
     } finally {
         await cleanupActiveSearchIndexJob(userId);
@@ -678,22 +677,22 @@ test("library search supports the shortcut, scopes, clearing, keyboard selection
     await expect(input).toBeFocused();
 
     await input.fill(SEARCH_QUERY);
-    await expect(panel).toHaveAttribute("data-state", "results");
+    await expect(panel).toHaveAttribute("data-search-state", "results");
     await panel.getByRole("radio", { name: /^(标签|Tags)$/ }).click();
-    await expect(panel).toHaveAttribute("data-state", "no-results");
+    await expect(panel).toHaveAttribute("data-search-state", "no-results");
     await panel.getByRole("radio", { name: /^(逐字稿|Transcripts)$/ }).click();
-    await expect(panel).toHaveAttribute("data-state", "results");
+    await expect(panel).toHaveAttribute("data-search-state", "results");
 
     await panel.getByRole("button", { name: /^(清空|清除|Clear)/ }).click();
-    await expect(panel).toHaveAttribute("data-state", "no-query");
+    await expect(panel).toHaveAttribute("data-search-state", "no-query");
     await expect(input).toBeFocused();
 
     await context.setOffline(true);
     await input.fill(SEARCH_QUERY);
-    await expect(panel).toHaveAttribute("data-state", "error");
+    await expect(panel).toHaveAttribute("data-search-state", "error");
     await context.setOffline(false);
     await panel.getByRole("button", { name: /^(重试|Retry)$/ }).click();
-    await expect(panel).toHaveAttribute("data-state", "results");
+    await expect(panel).toHaveAttribute("data-search-state", "results");
     await expect(input).toBeFocused();
 
     await expect(librarySearchResult(page, "transcript")).toHaveAttribute(

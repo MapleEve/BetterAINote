@@ -312,7 +312,7 @@ test("AI rename exposes a keyboard-dismissible unavailable panel without a confi
     await page.keyboard.press("Enter");
 
     const panel = aiRenamePanel(page);
-    await expect(panel).toHaveAttribute("data-state", "unavailable");
+    await expect(panel).toHaveAttribute("data-preview-state", "unavailable");
     await expect(panel.getByRole("alert")).toContainText(
         "AI 重命名服务尚未配置或暂时不可用。",
     );
@@ -368,7 +368,7 @@ test("AI rename surfaces a real unreachable-provider error and retries through t
     expect((await firstResponse).status()).toBe(502);
 
     const panel = aiRenamePanel(page);
-    await expect(panel).toHaveAttribute("data-state", "error");
+    await expect(panel).toHaveAttribute("data-preview-state", "error");
     await expect(panel.getByRole("alert")).toContainText(
         "这次没拿到结果，可能是转写太短或模型暂时不可用。",
     );
@@ -387,7 +387,7 @@ test("AI rename surfaces a real unreachable-provider error and retries through t
     });
     await panel.getByRole("button", { name: "重试", exact: true }).click();
     expect((await retryResponse).status()).toBe(502);
-    await expect(panel).toHaveAttribute("data-state", "error");
+    await expect(panel).toHaveAttribute("data-preview-state", "error");
     expect(autoRenameRequestCount).toBe(2);
 });
 
@@ -481,7 +481,7 @@ for (const surface of ["dashboard", "standalone"] as const) {
                 name: "应用",
                 exact: true,
             });
-            await expect(panel).toHaveAttribute("data-state", "preview");
+            await expect(panel).toHaveAttribute("data-preview-state", "preview");
             await expect(panel).toContainText(generated);
 
             // Holding Enter must stop at review instead of saving.
@@ -490,14 +490,14 @@ for (const surface of ["dashboard", "standalone"] as const) {
             await page.keyboard.down("Enter");
             await page.keyboard.down("Enter");
             await page.keyboard.up("Enter");
-            await expect(panel).toHaveAttribute("data-state", "review");
+            await expect(panel).toHaveAttribute("data-preview-state", "review");
             expect(saves).toBe(0);
             await panel.getByRole("button", { name: "重新生成", exact: true }).click();
-            await expect(panel).toHaveAttribute("data-state", "preview");
+            await expect(panel).toHaveAttribute("data-preview-state", "preview");
 
             // So must a double-click.
             await apply.dblclick();
-            await expect(panel).toHaveAttribute("data-state", "review");
+            await expect(panel).toHaveAttribute("data-preview-state", "review");
             await expect(panel).toContainText(original);
             expect(saves).toBe(0);
 
