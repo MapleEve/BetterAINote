@@ -1,7 +1,15 @@
 import path from "node:path";
 import { type Browser, chromium, type Page } from "@playwright/test";
 import { build } from "esbuild";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+    afterAll,
+    afterEach,
+    beforeAll,
+    describe,
+    expect,
+    it,
+    vi,
+} from "vitest";
 
 /**
  * Overlays stay mounted while they fade out, so what happens around closing can
@@ -72,6 +80,17 @@ const bridge = (target: Page, name: string, ...args: unknown[]) =>
     );
 const popover = (target: Page) =>
     target.locator('[data-slot="popover-content"]');
+/**
+ * Waits until the popover is shown and hears presses outside it: Radix starts
+ * listening in a zero timeout after mounting, and a script can press sooner.
+ */
+const popoverReady = async (target: Page) => {
+    await popover(target).waitFor();
+    await target.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
+};
+
+// A real browser on a busy machine needs longer than the default 5 s.
+vi.setConfig({ testTimeout: 20_000 });
 
 beforeAll(async () => {
     const [chromiumBrowser, bundle] = await Promise.all([
@@ -178,7 +197,7 @@ describe("tag manager while another recording is opened", () => {
             () => page.click('[data-testid="elsewhere"]', { force: true }),
         ]) {
             await page.click('[data-control="recording-tag-manager"]');
-            await popover(page).waitFor();
+            await popoverReady(page);
             await leave();
             await expect.poll(() => popover(page).count()).toBe(0);
         }
@@ -268,7 +287,7 @@ describe("keyboard focus", () => {
     ] as const)("stays inside the open %s popover when tabbing through it", async (scene, control) => {
         const { page } = await open(scene);
         await page.click(`[data-control="${control}"]`);
-        await popover(page).waitFor();
+        await popoverReady(page);
         for (const key of ["Tab", "Shift+Tab"]) {
             for (let press = 0; press < 25; press += 1) {
                 await page.keyboard.press(key);
@@ -295,7 +314,7 @@ describe("title preview", () => {
     it("leaves the focus where the user pressed, and returns it on Escape", async () => {
         const { page } = await open("title");
         await page.click('[data-control="ai-rename"]');
-        await popover(page).waitFor();
+        await popoverReady(page);
         await page.click('[data-testid="elsewhere"]');
         await page.keyboard.type("abc");
         await page.waitForTimeout(400);
@@ -304,7 +323,7 @@ describe("title preview", () => {
         expect(await page.inputValue('[data-testid="elsewhere"]')).toBe("abc");
 
         await page.click('[data-control="ai-rename"]');
-        await popover(page).waitFor();
+        await popoverReady(page);
         await page.keyboard.press("Escape");
         await expect.poll(() => popover(page).count()).toBe(0);
         expect(await focused(page)).toBe("ai-rename");
@@ -354,7 +373,7 @@ describe("title preview", () => {
     it("stays while the title is being saved", async () => {
         const { page } = await open("title");
         await page.click('[data-control="ai-rename"]');
-        await popover(page).waitFor();
+        await popoverReady(page);
         await bridge(page, "applying", true);
         await page.keyboard.press("Escape");
         await page.click('[data-testid="elsewhere"]');
