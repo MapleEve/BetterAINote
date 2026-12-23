@@ -1,3 +1,5 @@
+import { useCallback, useEffect, useRef } from "react";
+
 type Run = { requestedAt?: string | null; status?: string | null } | undefined;
 
 /** Per run: whether the recording had a transcript when the run was first seen. */
@@ -33,4 +35,29 @@ export function replacedTranscript(
 ) {
     const key = runKey(recordingId, job);
     return key !== null && known[key] === true;
+}
+
+/** Tells of a finished run whether it replaced a transcript. */
+export function useReplacedTranscript<Job extends NonNullable<Run>>(
+    jobs: ReadonlyMap<string, Job>,
+    transcripts: ReadonlyMap<string, { hasTranscript?: boolean }>,
+    isActive: (job: Job) => boolean,
+) {
+    // Not state: nothing has to be drawn when a run starts. Setting state here
+    // would also loop, because `jobs` is a new object in every render while an
+    // update to it is waiting.
+    const knownRef = useRef<EarlierTranscripts>({});
+    useEffect(() => {
+        knownRef.current = noteEarlierTranscripts(
+            knownRef.current,
+            jobs,
+            isActive,
+            (id) => Boolean(transcripts.get(id)?.hasTranscript),
+        );
+    }, [isActive, jobs, transcripts]);
+    return useCallback(
+        (recordingId: string, job: Run) =>
+            replacedTranscript(knownRef.current, recordingId, job),
+        [],
+    );
 }

@@ -28,7 +28,7 @@ type Reply = { body?: unknown; delay?: number; status?: number };
 type Seen = { body: unknown; method: string; path: string };
 
 async function open(
-    scene: "sources" | "tags" | "title",
+    scene: "runs" | "sources" | "tags" | "title",
     reply: (request: Seen, index: number) => Reply = () => ({}),
 ) {
     const seen: Seen[] = [];
@@ -437,5 +437,20 @@ describe("sources after a sync", () => {
         await page.getByRole("button", { name: "reload" }).click();
         await expect.poll(() => shown(page, "failed")).toBe("true");
         expect(await shown(page)).toBe("new");
+    });
+});
+
+describe("transcription runs", () => {
+    it("notes a new run while a less urgent update waits, without updating forever", async () => {
+        const { page } = await open("runs");
+        const run = page.getByTestId("run");
+        await bridge(page, "startRun");
+        await expect.poll(() => run.textContent()).toBe("processing false");
+        await bridge(page, "finishRun");
+        // The transcript came with this run, so nothing was replaced.
+        await expect.poll(() => run.textContent()).toBe("succeeded false");
+        // Both waiting updates are through by now.
+        await page.waitForTimeout(400);
+        expect(await bridge(page, "renders")).toBeLessThan(20);
     });
 });

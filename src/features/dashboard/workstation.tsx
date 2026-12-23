@@ -105,11 +105,7 @@ import {
     isTranscriptionRunDismissed,
     parseDismissedTranscriptionRuns,
 } from "@/features/dashboard/retranscription-dismissals";
-import {
-    type EarlierTranscripts,
-    noteEarlierTranscripts,
-    replacedTranscript,
-} from "@/features/dashboard/retranscription-runs";
+import { useReplacedTranscript } from "@/features/dashboard/retranscription-runs";
 import {
     DASHBOARD_SOURCE_FILTER_STORAGE_KEY,
     type DashboardSourceFilter,
@@ -2285,18 +2281,11 @@ export function Workstation({
         requestedRecordingId,
         selectedRecordingId,
     ]);
-    const [earlierTranscripts, setEarlierTranscripts] =
-        useState<EarlierTranscripts>({});
-    useEffect(() => {
-        setEarlierTranscripts((known) =>
-            noteEarlierTranscripts(
-                known,
-                liveJobs,
-                isActiveTranscriptionJob,
-                (id) => Boolean(liveTranscriptions.get(id)?.hasTranscript),
-            ),
-        );
-    }, [liveJobs, liveTranscriptions]);
+    const replacesTranscript = useReplacedTranscript(
+        liveJobs,
+        liveTranscriptions,
+        isActiveTranscriptionJob,
+    );
     const selectedTranscription = selectedRecording
         ? liveTranscriptions.get(selectedRecording.id)
         : undefined;
@@ -2376,11 +2365,7 @@ export function Workstation({
                 : selectedJob?.failureReason,
         hasTranscript:
             dashboardRetxState === "completed" && selectedRecording
-                ? replacedTranscript(
-                      earlierTranscripts,
-                      selectedRecording.id,
-                      selectedJob,
-                  )
+                ? replacesTranscript(selectedRecording.id, selectedJob)
                 : Boolean(selectedTranscription?.hasTranscript),
         job: selectedJob,
         state: dashboardRetxState,

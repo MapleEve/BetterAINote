@@ -1,7 +1,8 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, startTransition, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { LanguageProvider } from "@/components/language-provider";
+import { useReplacedTranscript } from "@/features/dashboard/retranscription-runs";
 import { useDashboardDataSources } from "@/features/dashboard/use-dashboard-data-sources";
 import { AiRenamePreview } from "@/features/recordings/components/ai-rename-preview";
 import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
@@ -18,6 +19,10 @@ type Bridge = {
     finishSync?: (value: number | null | undefined) => void;
     /** Opens another recording the way the workbench does. */
     select?: (id: string) => void;
+    /** Gives the finished run while a less urgent update is still waiting. */
+    finishRun?: () => void;
+    renders?: () => number;
+    startRun?: () => void;
     tagsOf?: (id: string) => string[];
 };
 const bridge: Bridge = {};
@@ -135,7 +140,45 @@ function Sources() {
     );
 }
 
+const isRunning = (job: { status: string }) => job.status === "processing";
+
+function Runs() {
+    const [jobs, setJobs] = useState(
+        new Map<string, { requestedAt: string; status: string }>(),
+    );
+    const [transcripts, setTranscripts] = useState(
+        new Map<string, { hasTranscript?: boolean }>(),
+    );
+    const replaces = useReplacedTranscript(jobs, transcripts, isRunning);
+    const rendersRef = useRef(0);
+    rendersRef.current += 1;
+    bridge.renders = () => rendersRef.current;
+    const set = (status: string) => {
+        // The page refreshes its data in a transition while status answers
+        // arrive: until it is through, every render makes a new map.
+        startTransition(async () => {
+            setJobs((current) => new Map(current));
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+        setJobs((current) =>
+            new Map(current).set("A", { requestedAt: "t1", status }),
+        );
+    };
+    bridge.startRun = () => set("processing");
+    bridge.finishRun = () => {
+        setTranscripts(new Map([["A", { hasTranscript: true }]]));
+        set("succeeded");
+    };
+    const job = jobs.get("A");
+    return (
+        <output data-testid="run">
+            {job ? `${job.status} ${replaces("A", job)}` : "none"}
+        </output>
+    );
+}
+
 const SCENES: Record<string, ReactNode> = {
+    runs: <Runs />,
     sources: <Sources />,
     tags: <Tags />,
     title: <Title />,
