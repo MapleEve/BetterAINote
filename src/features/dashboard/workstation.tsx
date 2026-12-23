@@ -1259,7 +1259,7 @@ export function Workstation({
             const data = await getDataSources();
             setDataSources(data.sources);
         } catch {
-            setDataSources([]);
+            // What was read before is still the best answer.
             setDataSourcesError(t("recordingDetail.dataSourcesLoadFailed"));
         } finally {
             setDataSourcesLoading(false);
@@ -2162,7 +2162,10 @@ export function Workstation({
                                   ? "syncing"
                                   : hasSourceSyncFailed(
                                           dataSource,
-                                          dataSources,
+                                          // A paused source keeps its last error.
+                                          dataSources.filter(
+                                              (item) => item.enabled,
+                                          ),
                                           hasSyncError,
                                       )
                                     ? "sync-error"

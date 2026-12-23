@@ -1,6 +1,6 @@
 @layer components {
     /* Work in progress is quieter than a message. */
-    .progress.progress.progress {
+    .progress.progress.progress.progress {
         --tint: 6%;
         --edge: 22%;
         --well: 14%;

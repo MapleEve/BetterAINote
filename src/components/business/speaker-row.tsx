@@ -568,13 +568,14 @@ function SpeakerEditRow({
                         onFocus={(event) => event.target.select()}
                         onChange={(event) => setDraft(event.target.value)}
                         onKeyDown={(event) => {
+                            // Handled here, so that a sheet around it stays open.
+                            if (event.key === "Escape") event.preventDefault();
                             // Enter also confirms an IME candidate.
                             if (event.nativeEvent.isComposing) return;
                             if (event.key === "Enter") {
                                 event.preventDefault();
                                 submit();
                             } else if (event.key === "Escape") {
-                                event.preventDefault();
                                 event.stopPropagation();
                                 onClose();
                             }
