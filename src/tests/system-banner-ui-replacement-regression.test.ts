@@ -75,7 +75,7 @@ function elements(): ReactElement<Props>[] {
         const type = element.type as unknown;
         if (
             typeof type === "function" &&
-            /^SystemBanner/.test((type as { name: string }).name)
+            /^(?:SystemBanner|Banner$)/.test((type as { name: string }).name)
         ) {
             visit((type as (props: Props) => unknown)(element.props));
             return;

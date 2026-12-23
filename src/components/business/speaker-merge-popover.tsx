@@ -17,13 +17,20 @@ export function SpeakerMergePopover({
     candidates,
     busy,
     onMerge,
+    onOpenChange,
+    open: openFromProps,
 }: {
     candidates: SpeakerMergeCandidate[];
     busy: boolean;
+    /** Leave both out to let the popover keep its own state. */
+    onOpenChange?: (open: boolean) => void;
+    open?: boolean;
     onMerge: (candidate: SpeakerMergeCandidate) => void;
 }) {
     const { t } = useLanguage();
-    const [open, setOpen] = useState(false);
+    const [ownOpen, setOwnOpen] = useState(false);
+    const open = openFromProps ?? ownOpen;
+    const setOpen = onOpenChange ?? setOwnOpen;
 
     return (
         <Popover open={open} onOpenChange={setOpen}>

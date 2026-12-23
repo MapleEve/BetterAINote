@@ -29,6 +29,7 @@
 - `popover.tsx`
 - `progress.tsx`
 - `round-button.tsx`
+- `scrim.tsx`
 - `segmented-control.tsx`
 - `segmented-tabs.tsx`
 - `select.tsx`

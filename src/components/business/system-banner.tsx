@@ -1,5 +1,6 @@
 import type * as React from "react";
 
+import { Banner } from "@/components/ui/banner";
 import { cn } from "@/lib/utils";
 import styles from "./system-banner.module.css";
 
@@ -16,6 +17,13 @@ export type SystemBannerProps = Omit<
     tone: "danger" | "info" | "progress" | "warning";
 };
 
+const BANNER_TONE = {
+    danger: "err",
+    info: "info",
+    progress: "info",
+    warning: "warn",
+} as const;
+
 /** Message about the whole app, for example being offline. */
 export function SystemBanner({
     actions,
@@ -29,52 +37,51 @@ export function SystemBanner({
 }: SystemBannerProps) {
     const unknown = progress != null && progress.value === undefined;
     return (
-        <div
+        <Banner
+            actions={actions}
+            className={cn(tone === "progress" && styles.progress, className)}
             data-slot="system-banner"
-            data-tone={tone}
-            className={cn(styles.banner, styles[tone], className)}
+            description={
+                progress ? (
+                    <span className={styles.mono}>{description}</span>
+                ) : (
+                    description
+                )
+            }
+            icon={icon}
+            title={title}
+            tone={BANNER_TONE[tone]}
+            variant="system"
             {...props}
         >
-            <span aria-hidden="true" className={styles.icon}>
-                {icon}
-            </span>
-            <div className={styles.body}>
-                <div className={styles.title}>{title}</div>
+            {progress ? (
                 <div
-                    className={cn(styles.description, progress && styles.mono)}
+                    aria-label={progress.label}
+                    aria-valuemax={100}
+                    aria-valuemin={0}
+                    aria-valuenow={progress.value}
+                    aria-valuetext={
+                        unknown
+                            ? progress.label
+                            : `${Math.round(progress.value ?? 0)}%`
+                    }
+                    className={cn(
+                        styles.track,
+                        unknown && styles.indeterminate,
+                    )}
+                    data-state={unknown ? "indeterminate" : "determinate"}
+                    role="progressbar"
                 >
-                    {description}
-                </div>
-                {progress ? (
-                    <div
-                        aria-label={progress.label}
-                        aria-valuemax={100}
-                        aria-valuemin={0}
-                        aria-valuenow={progress.value}
-                        aria-valuetext={
+                    <span
+                        className={styles.bar}
+                        style={
                             unknown
-                                ? progress.label
-                                : `${Math.round(progress.value ?? 0)}%`
+                                ? undefined
+                                : { width: `${progress.value}%` }
                         }
-                        className={cn(
-                            styles.track,
-                            unknown && styles.indeterminate,
-                        )}
-                        data-state={unknown ? "indeterminate" : "determinate"}
-                        role="progressbar"
-                    >
-                        <span
-                            className={styles.bar}
-                            style={
-                                unknown
-                                    ? undefined
-                                    : { width: `${progress.value}%` }
-                            }
-                        />
-                    </div>
-                ) : null}
-            </div>
-            {actions ? <div className={styles.actions}>{actions}</div> : null}
-        </div>
+                    />
+                </div>
+            ) : null}
+        </Banner>
     );
 }

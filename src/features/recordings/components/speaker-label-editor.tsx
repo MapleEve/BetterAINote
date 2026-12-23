@@ -13,11 +13,14 @@ import { speakerToneAt } from "@/components/business/speaker-avatar";
 import { SpeakerCreateForm } from "@/components/business/speaker-create-form";
 import { SpeakerMergePopover } from "@/components/business/speaker-merge-popover";
 import { SpeakerPanelHeader } from "@/components/business/speaker-panel-header";
-import { SpeakerRawRow, SpeakerRow } from "@/components/business/speaker-row";
+import {
+    SpeakerListSkeleton,
+    SpeakerRawRow,
+    SpeakerRow,
+} from "@/components/business/speaker-row";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SpeakerReviewSkeleton } from "@/features/recordings/components/transcription-skeletons";
 import {
     type SpeakerSaveRequest,
     useSpeakerReview,
@@ -155,7 +158,9 @@ function SpeakerPanel({
                 title={t("speakerReview.loading")}
                 hint={t("speakerReview.loadingHint")}
             >
-                <SpeakerReviewSkeleton />
+                <SpeakerListSkeleton
+                    label={t("recordingDetail.page.loadingSpeakers")}
+                />
             </PanelShell>
         );
     }

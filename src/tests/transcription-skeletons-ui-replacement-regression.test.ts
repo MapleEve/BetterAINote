@@ -1,10 +1,8 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import {
-    SpeakerReviewSkeleton,
-    TranscriptOutputSkeleton,
-} from "@/features/recordings/components/transcription-skeletons";
+import { SpeakerListSkeleton } from "@/components/business/speaker-row";
+import { TranscriptOutputSkeleton } from "@/features/recordings/components/transcription-skeletons";
 
 describe("transcription skeleton loading semantics", () => {
     it("announces the loading transcript and fills it with placeholders", () => {
@@ -23,7 +21,9 @@ describe("transcription skeleton loading semantics", () => {
 
     it("shows three placeholder speaker rows while the speakers load", () => {
         const html = renderToStaticMarkup(
-            React.createElement(SpeakerReviewSkeleton),
+            React.createElement(SpeakerListSkeleton, {
+                label: "正在加载说话人复核",
+            }),
         );
 
         expect(html).toContain('aria-label="正在加载说话人复核"');

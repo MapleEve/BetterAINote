@@ -225,19 +225,6 @@ function SelectViewport({
     );
 }
 
-function SelectLabel({
-    className,
-    ...props
-}: React.ComponentProps<typeof SelectPrimitive.Label>) {
-    return (
-        <SelectPrimitive.Label
-            data-slot="select-label"
-            className={cn(styles.label, className)}
-            {...props}
-        />
-    );
-}
-
 function SelectItem({
     className,
     children,
@@ -256,19 +243,6 @@ function SelectItem({
             </span>
             <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
         </SelectPrimitive.Item>
-    );
-}
-
-function SelectSeparator({
-    className,
-    ...props
-}: React.ComponentProps<typeof SelectPrimitive.Separator>) {
-    return (
-        <SelectPrimitive.Separator
-            data-slot="select-separator"
-            className={cn(styles.separator, className)}
-            {...props}
-        />
     );
 }
 
@@ -307,10 +281,8 @@ export {
     SelectContent,
     SelectGroup,
     SelectItem,
-    SelectLabel,
     SelectScrollDownButton,
     SelectScrollUpButton,
-    SelectSeparator,
     SelectTrigger,
     SelectValue,
     SelectViewport,

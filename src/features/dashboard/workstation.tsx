@@ -34,6 +34,7 @@ import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Panel, PanelHeader, PanelScroll } from "@/components/ui/panel";
+import { Scrim } from "@/components/ui/scrim";
 import {
     type ActivityActionState,
     ActivityCenter,
@@ -126,6 +127,7 @@ import {
     useSourceRepull,
 } from "@/features/source-report/use-source-repull";
 import { type SyncWorkerErrorReason, useAutoSync } from "@/hooks/use-auto-sync";
+import { usePlaybackLevels } from "@/hooks/use-recording-playback";
 import {
     type DataSourceDisplayState,
     getSourceProviderLabel,
@@ -151,7 +153,7 @@ import {
     type RecordingTag,
 } from "@/lib/recording-tags";
 import {
-    getTranscriptionFailureText,
+    getRetranscriptionBannerCopy,
     getTranscriptionJobDisplayState,
     getTranscriptionJobStateLabelKey,
     isActiveTranscriptionJob,
@@ -1257,7 +1259,7 @@ export function Workstation({
             const data = await getDataSources();
             setDataSources(data.sources);
         } catch {
-            setDataSources([]);
+            // What was read before is still the best answer.
             setDataSourcesError(t("recordingDetail.dataSourcesLoadFailed"));
         } finally {
             setDataSourcesLoading(false);
@@ -1472,6 +1474,7 @@ export function Workstation({
             toast.error(error || t("recordingDetail.syncFailed"));
         },
     });
+    const playbackLevels = usePlaybackLevels();
     const syncFinishedAt = workerStatus?.lastFinishedAt?.getTime() ?? null;
     const observedSyncFinishedAtRef = useRef<number | null | undefined>(
         undefined,
@@ -1486,8 +1489,15 @@ export function Workstation({
             syncFinishedAt !== null
         ) {
             reloadRecordingListQuietly();
+            // Which sources failed is part of what the run changed.
+            void loadDataSources();
         }
-    }, [reloadRecordingListQuietly, syncFinishedAt, workerStatus]);
+    }, [
+        loadDataSources,
+        reloadRecordingListQuietly,
+        syncFinishedAt,
+        workerStatus,
+    ]);
     const syncSystemBannerKind = syncSystemBannerState(
         workerStatus?.lastErrorReason ?? lastSyncResult?.reason,
         workerStatus?.lastError ?? lastSyncResult?.error,
@@ -2152,7 +2162,10 @@ export function Workstation({
                                   ? "syncing"
                                   : hasSourceSyncFailed(
                                           dataSource,
-                                          dataSources,
+                                          // A paused source keeps its last error.
+                                          dataSources.filter(
+                                              (item) => item.enabled,
+                                          ),
                                           hasSyncError,
                                       )
                                     ? "sync-error"
@@ -2448,41 +2461,15 @@ export function Workstation({
                           ? "completed"
                           : "idle"
                 : "idle";
-    const dashboardRetxTitle =
-        dashboardRetxState === "completed"
-            ? t("recordingDetail.retx.completedTitle")
-            : dashboardRetxState === "failed"
-              ? t(
-                    selectedTranscription?.hasTranscript
-                        ? "recordingDetail.retx.failedTitle"
-                        : "recordingDetail.retx.firstFailedTitle",
-                )
-              : dashboardRetxState === "running"
-                ? t("recordingDetail.retx.runningTitle")
-                : dashboardRetxState === "queued"
-                  ? t("recordingDetail.retx.queuedTitle")
-                  : t("recordingDetail.retx.idleTitle");
-    const dashboardRetxSub =
-        dashboardRetxState === "completed"
-            ? t("recordingDetail.retx.completedDescription")
-            : dashboardRetxState === "failed"
-              ? getTranscriptionFailureText(
-                    t,
-                    selectedExplicitRetxState === "submit-failed"
-                        ? "not-submitted"
-                        : selectedJob?.failureReason,
-                    Boolean(selectedTranscription?.hasTranscript),
-                )
-              : dashboardRetxState === "running"
-                ? t("recordingDetail.retx.runningDescription", {
-                      stage: t(
-                          getTranscriptionJobStateLabelKey(selectedJob) ??
-                              "transcriptionJobState.processing",
-                      ),
-                  })
-                : dashboardRetxState === "queued"
-                  ? t("recordingDetail.retx.queuedDescription")
-                  : t("recordingDetail.retx.idleDescription");
+    const dashboardRetxCopy = getRetranscriptionBannerCopy(t, {
+        failureReason:
+            selectedExplicitRetxState === "submit-failed"
+                ? "not-submitted"
+                : selectedJob?.failureReason,
+        hasTranscript: Boolean(selectedTranscription?.hasTranscript),
+        job: selectedJob,
+        state: dashboardRetxState,
+    });
     const turns = useMemo(
         () => transcriptTurns(selectedTranscription),
         [selectedTranscription],
@@ -2574,27 +2561,8 @@ export function Workstation({
         sourceOpenAction?.available && sourceOpenAction.url
             ? sourceOpenAction.url
             : null;
-    const _sourceOpenControlState = sourceReportData
-        ? sourceOpenUrl
-            ? "ready"
-            : "unavailable"
-        : sourceReportState === "loading"
-          ? "loading"
-          : "unavailable";
     const sourceRepullAction = sourceReportData?.sourceActions?.repullSource;
     const sourceRepullAvailable = Boolean(sourceRepullAction?.available);
-    const _sourceRepullControlState =
-        sourceRepullState === "loading"
-            ? "loading"
-            : sourceRepullState === "error"
-              ? "error"
-              : sourceRepullAvailable
-                ? "ready"
-                : sourceReportData
-                  ? "unavailable"
-                  : sourceReportState === "loading"
-                    ? "loading"
-                    : "unavailable";
     const sourceRepullDisabled =
         sourceRepullState === "loading" ||
         syncButtonBusy ||
@@ -2758,13 +2726,6 @@ export function Workstation({
             : "upstream";
     const moreActionsShowRetranscribe =
         moreActionsState === "local-only" || moreActionsState === "upstream";
-    const _moreActionsShowSeparator =
-        moreActionsState === "local-only" ||
-        moreActionsState === "upstream-deleted";
-    const _moreActionsShowPrimaryIcons = moreActionsState === "local-only";
-    const _moreActionsShowDeleteIcon =
-        moreActionsState === "local-only" ||
-        moreActionsState === "upstream-deleted";
     const hasSelectedTranscript = Boolean(selectedTranscription?.hasTranscript);
     const aiUnavailableIsService = Boolean(
         selectedRecording &&
@@ -3892,6 +3853,7 @@ export function Workstation({
             return;
         }
 
+        void loadDataSources();
         setActivitySyncActionState("error");
     }, [loadDataSources, manualSync, refreshStatus, router, syncButtonBusy]);
 
@@ -4576,7 +4538,7 @@ export function Workstation({
 
             <div
                 className={cn(
-                    "grid min-h-0 flex-1 transition-[grid-template-columns] duration-320 ease-(--ease-out) max-[861px]:grid-cols-[minmax(0,1fr)]",
+                    "grid min-h-0 flex-1 transition-[grid-template-columns] duration-320 ease-(--ease-out) motion-reduce:transition-none max-[861px]:grid-cols-[minmax(0,1fr)]",
                     sidebarCollapsed
                         ? "grid-cols-[56px_minmax(0,1fr)]"
                         : "grid-cols-[var(--sidebar-w)_minmax(0,1fr)]",
@@ -4926,16 +4888,14 @@ export function Workstation({
                             </PanelScroll>
                         </Panel>
 
-                        <button
+                        <Scrim
                             aria-label={t("recordingDetail.shell.closeDetail")}
-                            className="pointer-events-none fixed inset-0 z-[320] hidden max-[861px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[861px]:group-data-[detail-state=open]/dashboard-workstation:block"
+                            className="pointer-events-none z-(--z-sheet-scrim) hidden max-[861px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[861px]:group-data-[detail-state=open]/dashboard-workstation:block"
                             data-control="dashboard-detail-scrim"
                             onClick={() => closeRecordingDetail()}
-                            tabIndex={-1}
-                            type="button"
                         />
                         <section
-                            className="flex min-h-0 min-w-0 flex-col gap-(--workspace-gap) max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-[330] max-[861px]:hidden max-[861px]:overflow-y-auto max-[861px]:p-4 max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex"
+                            className="flex min-h-0 min-w-0 flex-col gap-(--workspace-gap) max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-(--z-sheet) max-[861px]:hidden max-[861px]:overflow-y-auto max-[861px]:p-4 max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex"
                             data-empty={selectedRecording ? "false" : "true"}
                             data-panel="dashboard-detail"
                             ref={detailPanelRef}
@@ -5047,6 +5007,7 @@ export function Workstation({
                                     )}
 
                                     <RecordingPlayer
+                                        levels={playbackLevels}
                                         isTagManagerOpen={tagOpen}
                                         onEnded={handleAudioEnded}
                                         onToggleTagManager={() => {
@@ -5104,7 +5065,8 @@ export function Workstation({
                                         }
                                         recording={selectedRecording}
                                         retranscription={{
-                                            description: dashboardRetxSub,
+                                            description:
+                                                dashboardRetxCopy.description,
                                             disabled:
                                                 !selectedRecording.audioUrl ||
                                                 dashboardRetxState ===
@@ -5136,7 +5098,7 @@ export function Workstation({
                                                       )
                                                     : null,
                                             state: dashboardRetxState,
-                                            title: dashboardRetxTitle,
+                                            title: dashboardRetxCopy.title,
                                         }}
                                         sourceActions={
                                             detailTab === "source" ? (

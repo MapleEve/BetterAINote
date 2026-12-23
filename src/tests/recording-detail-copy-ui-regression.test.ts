@@ -1111,7 +1111,6 @@ describe("recording detail copy and title action UI regressions", () => {
             "recordingDetail.shell.closeDetail",
             "recordingDetail.shell.moreActions",
             "recordingDetail.ai.reviewHint",
-            "recordingDetail.retx.completedDescription",
             "sourceReport.errorTitle",
             "sourceReport.transcriptMissing",
             "sourceReport.readOnlySummary",
@@ -1493,11 +1492,15 @@ describe("recording detail copy and title action UI regressions", () => {
         const input = elements.find(
             (element) => element.props["aria-label"] === "Title",
         )?.props as Record<string, never>;
-        const press = (key: string, isComposing = false) =>
+        const press = (key: string, isComposing = false) => {
+            const preventDefault = vi.fn();
             (input.onKeyDown as (event: unknown) => void)({
                 key,
                 nativeEvent: { isComposing },
+                preventDefault,
             });
+            return { handled: preventDefault.mock.calls.length > 0 };
+        };
         const button = (label: string) =>
             elements.find(
                 (element) =>
@@ -1556,7 +1559,9 @@ describe("recording detail copy and title action UI regressions", () => {
         ).toBe("polite");
 
         // The request is on its way and will rename the recording anyway.
-        press("Escape");
+        // A sheet around the field must not take the key as its own either.
+        expect(press("Escape").handled).toBe(true);
+        expect(press("Escape", true).handled).toBe(true);
         expect(props.onCancel).not.toHaveBeenCalled();
     });
 

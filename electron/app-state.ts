@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { parseThemeSource, type ThemeSource } from "./theme";
 
 export interface AppState {
@@ -7,22 +7,47 @@ export interface AppState {
     theme: ThemeSource;
 }
 
-export function readAppState(file: string): AppState {
-    let saved: { onboarded?: unknown; theme?: unknown } | null = null;
+function read(file: string) {
+    let text: string;
     try {
-        saved = JSON.parse(readFileSync(file, "utf8"));
-    } catch {
-        // Missing or unreadable: start like the first time.
+        text = readFileSync(file, "utf8");
+    } catch (error) {
+        const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
+        return { saved: null, writable: missing };
     }
-    return {
+    try {
+        return { saved: JSON.parse(text), writable: true };
+    } catch {
+        return { saved: null, writable: true };
+    }
+}
+
+/**
+ * Small facts the window needs before the server runs. Losing one is a
+ * nuisance, never a reason to stop the app, so saving does not throw.
+ */
+export function openAppState(file: string) {
+    const { saved, writable } = read(file);
+    let state: AppState = {
         onboarded: saved?.onboarded === true,
         theme: parseThemeSource(saved?.theme) ?? "system",
     };
+
+    return {
+        get: () => state,
+        update(change: Partial<AppState>) {
+            state = { ...state, ...change };
+            // An existing file that could not be read is not replaced.
+            if (!writable) return;
+            const next = `${file}.tmp`;
+            try {
+                writeFileSync(next, `${JSON.stringify(state)}\n`);
+                renameSync(next, file);
+            } catch (error) {
+                console.error("[main] could not save the app state:", error);
+            }
+        },
+    };
 }
 
-export function updateAppState(file: string, change: Partial<AppState>) {
-    writeFileSync(
-        file,
-        `${JSON.stringify({ ...readAppState(file), ...change })}\n`,
-    );
-}
+export type AppStateFile = ReturnType<typeof openAppState>;

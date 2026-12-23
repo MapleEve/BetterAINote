@@ -14,7 +14,7 @@ import {
     shell,
 } from "electron";
 import { APP_ORIGIN, CREDENTIAL_HEADER, createCredential } from "./access-gate";
-import { readAppState, updateAppState } from "./app-state";
+import { type AppStateFile, openAppState } from "./app-state";
 import {
     buildServiceEnv,
     type DataPaths,
@@ -66,8 +66,8 @@ function windowBackground() {
  * The system draws the traffic lights and menus. They have to follow the
  * theme chosen in the app, which can differ from the one of the system.
  */
-function followAppTheme(paths: DataPaths) {
-    nativeTheme.themeSource = readAppState(paths.state).theme;
+function followAppTheme(state: AppStateFile) {
+    nativeTheme.themeSource = state.get().theme;
     nativeTheme.on("updated", () => {
         mainWindow?.setBackgroundColor(windowBackground());
     });
@@ -76,7 +76,7 @@ function followAppTheme(paths: DataPaths) {
         if (!theme || !isAppUrl(event.senderFrame?.url ?? "")) return;
         if (theme === nativeTheme.themeSource) return;
         nativeTheme.themeSource = theme;
-        updateAppState(paths.state, { theme });
+        state.update({ theme });
     });
 }
 
@@ -121,7 +121,7 @@ function restrictPermissions(appSession: Session) {
     );
 }
 
-function createWindow(paths: DataPaths) {
+function createWindow(state: AppStateFile) {
     const window = new BrowserWindow({
         width: 1440,
         height: 900,
@@ -176,7 +176,7 @@ function createWindow(paths: DataPaths) {
     webContents.on("dom-ready", syncFullScreen);
 
     // Onboarding opens until the user has left it once.
-    let { onboarded } = readAppState(paths.state);
+    let { onboarded } = state.get();
     let wasOnboarding = false;
     const trackOnboarding = (url: string) => {
         if (onboarded || !isAppUrl(url)) return;
@@ -184,7 +184,7 @@ function createWindow(paths: DataPaths) {
             wasOnboarding = true;
         } else if (wasOnboarding) {
             onboarded = true;
-            updateAppState(paths.state, { onboarded });
+            state.update({ onboarded });
         }
     };
     webContents.on("did-navigate", (_event, url) => trackOnboarding(url));
@@ -197,10 +197,10 @@ function createWindow(paths: DataPaths) {
     );
 }
 
-function showWindow(paths: DataPaths) {
+function showWindow(state: AppStateFile) {
     if (!ready || quitting) return;
     if (!mainWindow) {
-        createWindow(paths);
+        createWindow(state);
         return;
     }
     if (mainWindow.isMinimized()) {
@@ -210,7 +210,7 @@ function showWindow(paths: DataPaths) {
     mainWindow.focus();
 }
 
-async function start(paths: DataPaths) {
+async function start(paths: DataPaths, state: AppStateFile) {
     const messages = getMessages(app.getLocale());
     Menu.setApplicationMenu(
         Menu.buildFromTemplate(buildMenuTemplate(messages)),
@@ -228,7 +228,7 @@ async function start(paths: DataPaths) {
 
     const appSession = session.defaultSession;
     restrictPermissions(appSession);
-    followAppTheme(paths);
+    followAppTheme(state);
 
     services = new Services({
         serverDir,
@@ -266,7 +266,7 @@ async function start(paths: DataPaths) {
     await connectSession(appSession, port, credential);
     ready = true;
     services.startWorker();
-    showWindow(paths);
+    showWindow(state);
 }
 
 function reportStartFailure(error: unknown, paths: DataPaths) {
@@ -314,8 +314,9 @@ function run() {
         return;
     }
 
-    app.on("second-instance", () => showWindow(paths));
-    app.on("activate", () => showWindow(paths));
+    const state = openAppState(paths.state);
+    app.on("second-instance", () => showWindow(state));
+    app.on("activate", () => showWindow(state));
     // Sync keeps running without a window; quitting is explicit.
     app.on("window-all-closed", () => {});
     app.on("before-quit", (event) => {
@@ -338,7 +339,7 @@ function run() {
             // services this one would be an empty shell.
             void services?.stop().finally(() => app.exit(0));
         });
-        return start(paths).catch((error) => {
+        return start(paths, state).catch((error) => {
             if (quitting) return;
             reportStartFailure(error, paths);
             app.quit();

@@ -11,7 +11,7 @@
             var(--skeleton-shimmer-edge) 100%
         );
         background-size: 220% 100%;
-        animation: skeleton-shimmer 1.6s ease-in-out infinite;
+        animation: global(skeleton-shimmer) 1.6s ease-in-out infinite;
     }
     .round {
         border-radius: 999px;

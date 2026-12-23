@@ -11,7 +11,10 @@ import {
 } from "@/components/business/user-tag";
 import { useLanguage } from "@/components/language-provider";
 import type { BadgeTone } from "@/components/ui/badge";
-import { useRecordingPlayback } from "@/hooks/use-recording-playback";
+import {
+    type PlaybackLevels,
+    useRecordingPlayback,
+} from "@/hooks/use-recording-playback";
 import { getRecordingCapabilityState } from "@/lib/data-sources/catalog";
 import { getSourceProviderLabel } from "@/lib/data-sources/presentation";
 import { formatRecordingDuration } from "@/lib/format-date";
@@ -21,6 +24,7 @@ import { formatPlayerDate } from "./player-format";
 
 export type RecordingPlayerProps = {
     isTagManagerOpen?: boolean;
+    levels?: PlaybackLevels;
     onEnded?: () => void;
     onToggleTagManager?: () => void;
     recording: Recording;
@@ -32,6 +36,7 @@ export type RecordingPlayerProps = {
 /** Plays the open recording and shows what it is, where it is from and its tags. */
 export function RecordingPlayer({
     isTagManagerOpen = false,
+    levels,
     onEnded,
     onToggleTagManager,
     recording,
@@ -55,7 +60,7 @@ export function RecordingPlayer({
         toggleMute,
         togglePlayPause,
         volume,
-    } = useRecordingPlayback({ audioUrl: recording.audioUrl, onEnded });
+    } = useRecordingPlayback({ audioUrl: recording.audioUrl, levels, onEnded });
 
     const disabled = !recording.hasAudio || !audioSrc;
     // Some sources never hand over audio. For the others it should be here.

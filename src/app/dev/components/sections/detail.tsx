@@ -279,7 +279,7 @@ const RETRANSCRIBE: [
     [
         "Completed · refresh marker",
         "completed",
-        "重新转写完成",
+        "转写完成",
         "逐字稿、说话人映射与摘要已刷新。",
     ],
 ];
@@ -389,6 +389,9 @@ export function DetailSections() {
                 </Demo>
                 <Demo stage="canvas" state="muted" title="Muted">
                     <Player volume={0} />
+                </Demo>
+                <Demo stage="menu" state="open" title="Volume · open">
+                    <Player volumeOpen />
                 </Demo>
                 <Demo
                     stage="canvas"
