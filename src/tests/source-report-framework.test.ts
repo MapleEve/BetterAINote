@@ -1,8 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { type ComponentProps, createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { LanguageProvider } from "@/components/language-provider";
+import {
+    SourceReportView,
+    type SourceReportViewProps,
+} from "@/features/dashboard/components/source-report-view";
+import { translate } from "@/lib/i18n";
 import {
     CANONICAL_SOT_REFERENCE_ROOT_ENV,
     resolveVerifiedCanonicalSotReference,
@@ -10,7 +18,6 @@ import {
 } from "../../e2e/helpers/canonical-sot-reference";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SOURCE_REPORT_ROOT = path.join(ROOT, "features/source-report");
 const CANONICAL_SOT_VERIFIER_FIXTURE_RELATIVE_ROOT =
     "e2e/fixtures/canonical-sot-verifier/root";
 const CANONICAL_SOT_VERIFIER_FIXTURE_ROOT = path.join(
@@ -57,16 +64,6 @@ async function withCanonicalSotReferenceRoot<T>(
     }
 }
 
-function boundedSlice(source: string, start: string, end: string) {
-    const startIndex = source.indexOf(start);
-    const endIndex = source.indexOf(end, startIndex);
-
-    expect(startIndex).toBeGreaterThanOrEqual(0);
-    expect(endIndex).toBeGreaterThan(startIndex);
-
-    return source.slice(startIndex, endIndex + end.length);
-}
-
 function listFixtureFiles(directory: string, root = directory): string[] {
     return readdirSync(directory, { withFileTypes: true })
         .sort((left, right) => left.name.localeCompare(right.name))
@@ -80,136 +77,191 @@ function listFixtureFiles(directory: string, root = directory): string[] {
 }
 
 describe("source report framework integration", () => {
-    const primitives = read("features/source-report/primitives.tsx");
-    const recordingPanel = read(
-        "features/recordings/components/source-report-panel.tsx",
-    );
-    const dashboard = read("features/dashboard/workstation.tsx");
-    const recordingWorkstation = read("features/recordings/workstation.tsx");
-    const dashboardComposition = boundedSlice(
-        dashboard,
-        "<SourceReportPane",
-        "</SourceReportPane>",
-    );
-    const ownedProductionComposition = [
-        primitives,
-        recordingPanel,
-        dashboardComposition,
-    ].join("\n");
-
-    it("uses the shared shadcn composition without a private style registry", () => {
-        expect(existsSync(path.join(SOURCE_REPORT_ROOT, "styles.ts"))).toBe(
-            false,
+    const report = (overrides: Partial<SourceReportViewProps> = {}) => {
+        const props: SourceReportViewProps = {
+            durationLabel: "02:05",
+            hasAudio: true,
+            hidden: false,
+            language: "zh-CN",
+            onOpenSource: vi.fn(),
+            onRefresh: vi.fn(),
+            onRepull: vi.fn(),
+            onViewLog: vi.fn(),
+            openAvailable: true,
+            openLabel: "在 TicNote 中打开",
+            provider: {
+                key: "ticnote",
+                name: "TicNote",
+                sentenceName: "TicNote",
+            },
+            readable: "音频 · 转写",
+            recordedAt: "2026-05-01 10:00",
+            repull: {
+                available: true,
+                disabled: false,
+                failure: null,
+                loading: false,
+            },
+            segmentCount: 1,
+            segments: [
+                {
+                    id: "s1",
+                    speaker: "Maple",
+                    text: "来源逐字稿",
+                    time: "00:00 – 00:05",
+                },
+            ],
+            state: "loaded",
+            subState: "complete",
+            summaryAvailable: true,
+            summaryLines: ["第一点", "第二点"],
+            summaryStatus: { label: "已生成", tone: "ok" },
+            syncStatus: { label: "已同步", tone: "ok" },
+            title: "Weekly sync",
+            transcriptAvailable: true,
+            transcriptStatus: { label: "已生成", tone: "ok" },
+            updatedAt: "2026-05-01 11:00",
+            ...overrides,
+        };
+        return renderToStaticMarkup(
+            createElement(
+                LanguageProvider,
+                { language: "zh-CN" } as ComponentProps<
+                    typeof LanguageProvider
+                >,
+                createElement(SourceReportView, props),
+            ),
         );
+    };
+    const buttonTag = (html: string, testId: string) =>
+        html.match(
+            new RegExp(`<button(?=[^>]*data-testid="${testId}")[^>]*>`),
+        )?.[0];
 
-        for (const moduleName of [
-            "alert",
-            "badge",
-            "button",
-            "card",
-            "empty",
-            "separator",
-            "skeleton",
-        ]) {
-            expect(primitives).toContain(`@/components/ui/${moduleName}`);
-        }
-
-        for (const primitive of [
-            "<Alert",
-            "<Badge",
-            "<Button",
-            "<Card",
-            "<Empty",
-            "<Separator",
-            "<Skeleton",
-        ]) {
-            expect(primitives).toContain(primitive);
-        }
-
-        expect(ownedProductionComposition).not.toMatch(
-            /sourceReportSotStyles|SourceReportStyleVariables|SOURCE_REPORT_STYLE/,
-        );
-        expect(ownedProductionComposition).not.toMatch(
-            /#[\da-f]{3,8}|hsl\(|oklch\(/i,
-        );
-        expect(ownedProductionComposition).not.toContain("style={{");
-        expect(ownedProductionComposition).not.toContain("<svg");
-        expect(ownedProductionComposition).not.toContain("data-sot");
-        expect(recordingPanel).not.toContain(
-            "[&_[data-slot=empty-icon]_svg]:stroke-[1.8]",
-        );
-        expect(recordingPanel.match(/\[&[_>]/g) ?? []).toHaveLength(0);
-        expect(recordingPanel).toContain('className="size-4"');
-        expect(recordingPanel).toContain("strokeWidth={1.8}");
-    });
-
-    it("keeps recording detail on direct shadcn composition", () => {
-        for (const component of [
-            "SourceReportMetricCards",
-            "SourceReportSegments",
-            "SourceReportActionButton",
-        ]) {
-            expect(dashboardComposition).toContain(`<${component}`);
-        }
-
-        for (const component of [
-            "SourceReportMetricCards",
-            "SourceReportMetricCard",
-            "SourceReportSection",
-            "SourceReportSegments",
-            "SourceReportMetaList",
-            "SourceReportActionButton",
-        ]) {
-            expect(dashboardComposition).toContain(`<${component}`);
-        }
-
-        for (const component of [
-            "RecordingSourceReportMetricCard",
-            "RecordingSourceReportSection",
-            "RecordingSourceReportMetaList",
-            "RecordingSourceReportMetaRow",
-            "RecordingSourceReportMissingNotice",
-        ]) {
-            expect(recordingPanel).toContain(`<${component}`);
-        }
-
-        for (const primitive of [
-            "<Alert",
-            "<Badge",
-            "<Button",
-            "<Card",
-            "<Empty",
-            "<Separator",
-            "<Skeleton",
-        ]) {
-            expect(recordingPanel).toContain(primitive);
-        }
-
-        expect(recordingPanel).not.toContain(
-            "@/components/business/source-report",
-        );
-        expect(recordingPanel).not.toContain("<SourceReportPane");
-        expect(dashboardComposition).toContain('surface="dashboard"');
-        expect(dashboardComposition).toContain("<DashboardSourceReportState");
-        expect(recordingWorkstation).toContain("<SourceReportPanel");
-        expect(recordingPanel).toMatch(
-            /`\/api\/recordings\/\$\{recordingId\}\/source-report`/,
-        );
-        expect(dashboard).toMatch(
+    it("keeps both surfaces on the neutral source-report endpoint", () => {
+        expect(
+            read("features/recordings/components/source-report-panel.tsx"),
+        ).toMatch(/`\/api\/recordings\/\$\{recordingId\}\/source-report`/);
+        expect(read("features/dashboard/workstation.tsx")).toMatch(
             /`\/api\/recordings\/\$\{selectedRecordingId\}\/source-report`/,
         );
     });
 
-    it("renders readable source summaries at the recording panel surface", () => {
-        expect(recordingPanel).toContain(
-            "const sourceSummaryText = sourceSummaryDisplayText(sourceReportCopyText);",
+    it("shows what the source delivered, with its summary and facts", () => {
+        const html = report();
+        for (const text of [
+            "来源逐字稿",
+            "Maple",
+            "00:00 – 00:05",
+            "第一点",
+            "第二点",
+            "Weekly sync",
+            "2026-05-01 10:00",
+            "2026-05-01 11:00",
+            "音频 · 转写",
+            "已同步",
+        ]) {
+            expect(html).toContain(text);
+        }
+        for (const section of ["transcript", "summary", "metadata"]) {
+            expect(html).toContain(`source-report-section-${section}`);
+        }
+        for (const action of ["open-source", "repull", "refresh"]) {
+            const button = buttonTag(html, `source-report-${action}`);
+            expect(button).toBeDefined();
+            expect(button).not.toContain("disabled");
+        }
+        expect(html).not.toContain("source-report-missing");
+    });
+
+    it("says which part the source did not deliver", () => {
+        const html = report({
+            hasAudio: false,
+            segments: [],
+            subState: "both-missing",
+            summaryAvailable: false,
+            summaryLines: [],
+            transcriptAvailable: false,
+        });
+        expect(html).toContain(
+            translate("zh-CN", "sourceReport.sourceOnlyNoAudio"),
         );
-        expect(recordingPanel).toContain(
-            "const sourceSummaryVisible = Boolean(sourceSummaryText);",
+        expect(html).toContain(
+            translate("zh-CN", "sourceReport.transcriptMissing"),
         );
-        expect(recordingPanel).toMatch(
-            /\{sourceSummaryVisible \? \([\s\S]*?section="summary"[\s\S]*?<RecordingSourceReportSummaryBody>[\s\S]*?sourceSummaryText\.split\("\\n"\)\.map[\s\S]*?: null\}/,
+        expect(html).toContain(
+            translate("zh-CN", "sourceReport.summaryMissing"),
         );
+        expect(html).not.toContain("source-report-section-summary");
+        expect(html).toMatch(
+            /<ol(?=[^>]*data-testid="source-report-segments")(?=[^>]*hidden="")/,
+        );
+    });
+
+    it("explains unavailable, running and failed source actions", () => {
+        const unavailable = report({
+            openAvailable: false,
+            repull: {
+                available: false,
+                disabled: true,
+                failure: null,
+                loading: false,
+            },
+        });
+        for (const [action, key] of [
+            ["open-source", "openSourceUnavailable"],
+            ["repull", "repullUnavailable"],
+        ]) {
+            const button = buttonTag(unavailable, `source-report-${action}`);
+            expect(button).toContain('disabled=""');
+            expect(button).toContain(
+                `title="${translate("zh-CN", `sourceReport.${key}`)}"`,
+            );
+        }
+
+        const running = report({
+            repull: {
+                available: true,
+                disabled: true,
+                failure: null,
+                loading: true,
+            },
+        });
+        expect(buttonTag(running, "source-report-repull")).toContain(
+            'aria-busy="true"',
+        );
+        expect(running).toContain(
+            translate("zh-CN", "sourceReport.repullingSource"),
+        );
+
+        const failed = report({
+            repull: {
+                available: true,
+                disabled: false,
+                failure: { message: "来源暂时不可用", reason: null },
+                loading: false,
+            },
+        });
+        expect(failed).toMatch(/<p[^>]*role="alert"[^>]*>来源暂时不可用<\/p>/);
+    });
+
+    it("announces loading, failure and a recording without a source", () => {
+        const loading = report({ state: "loading" });
+        expect(loading).toContain('aria-busy="true"');
+        expect(loading).not.toContain("来源逐字稿");
+
+        const failed = report({ state: "error" });
+        expect(failed).toContain('role="alert"');
+        expect(failed).toContain('aria-live="assertive"');
+        expect(failed).toContain(translate("zh-CN", "sourceReport.errorTitle"));
+        expect(buttonTag(failed, "source-report-refresh")).toBeDefined();
+        expect(buttonTag(failed, "source-report-activity-log")).toBeDefined();
+
+        const empty = report({ state: "empty" });
+        expect(empty).toContain(
+            translate("zh-CN", "sourceReport.noLinkedSourceTitle"),
+        );
+        expect(empty).not.toContain('role="alert"');
     });
 
     it("returns explicit UNPROVEN evidence when the canonical SOT root is unset", async () => {
@@ -330,12 +382,5 @@ describe("source report framework integration", () => {
                 });
             },
         );
-    });
-
-    it("keeps the private primitive registry out of recording detail", () => {
-        expect(primitives).toContain("export function SourceReportPane");
-        expect(dashboardComposition).toContain("<SourceReportPane");
-        expect(recordingPanel).not.toContain("<SourceReportPane");
-        expect(recordingPanel).not.toContain("SourceReportActionButton");
     });
 });

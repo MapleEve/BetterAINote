@@ -108,7 +108,7 @@ describe("AI rename preview card UI regressions", () => {
         );
     });
 
-    it("keeps review, callbacks, and SOT primitives as source contracts", () => {
+    it("keeps review copy, accessible names, and callbacks wired", () => {
         expect(AI_RENAME_PREVIEW_CARD_SOURCE).toContain(
             'data-control="ai-rename-preview"',
         );
@@ -169,19 +169,6 @@ describe("AI rename preview card UI regressions", () => {
             /onEscapeKeyDown=\{\(event\) => \{[\s\S]*?event\.preventDefault\(\);[\s\S]*?onCancel\(\);[\s\S]*?\}\}/,
         );
 
-        for (const primitive of [
-            "rounded-xl",
-            "border-border",
-            "bg-card",
-            "bg-muted",
-            "text-foreground",
-            "text-muted-foreground",
-            "text-primary",
-            "[box-shadow:var(--card-popover-shadow)]",
-            'variant="outline"',
-        ]) {
-            expect(AI_RENAME_PREVIEW_CARD_SOURCE).toContain(primitive);
-        }
         expect(AI_RENAME_PREVIEW_CARD_SOURCE).not.toMatch(/\sstyle=/);
     });
 });

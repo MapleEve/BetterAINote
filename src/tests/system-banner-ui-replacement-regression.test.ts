@@ -1,165 +1,190 @@
-import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type CapturedButtonProps = {
-    "aria-busy"?: boolean;
-    "aria-label"?: string;
-    children?: ReactNode;
-    disabled?: boolean;
-    onClick?: () => void;
-    type?: "button" | "submit" | "reset";
-};
-
-type AlertProps = {
-    "aria-live"?: "polite";
-    children?: ReactNode;
-    className?: string;
-    role?: "alert" | "status";
-};
-
-let capturedButtons: CapturedButtonProps[] = [];
-
-async function loadSystemBanner() {
-    vi.resetModules();
-    const React = await import("react");
-
-    vi.doMock("@/components/language-provider", () => ({
-        useLanguage: () => ({ language: "en-US" }),
-    }));
-    vi.doMock("@/lib/platform/runtime", () => ({
-        hasBrowserWindow: () => true,
-    }));
-    vi.doMock("@/components/ui/alert", () => ({
-        Alert: ({
-            "aria-live": ariaLive,
-            children,
-            className,
-            role,
-        }: AlertProps) =>
-            React.createElement(
-                "div",
-                { "aria-live": ariaLive, className, role },
-                children,
-            ),
-        AlertDescription: ({ children }: { children?: ReactNode }) =>
-            React.createElement("p", null, children),
-        AlertTitle: ({ children }: { children?: ReactNode }) =>
-            React.createElement("h2", null, children),
-    }));
-    vi.doMock("@/components/ui/button", () => ({
-        Button: (props: CapturedButtonProps) => {
-            capturedButtons.push(props);
-            return React.createElement(
-                "button",
-                {
-                    "aria-busy": props["aria-busy"],
-                    "aria-label": props["aria-label"],
-                    disabled: props.disabled,
-                    onClick: props.onClick,
-                    type: props.type,
+// There is no DOM test environment. State and effects are kept here so the
+// banner can listen to the real window events and react to them.
+const harness = vi.hoisted(() => {
+    let cursor = 0;
+    let slots: unknown[] = [];
+    let cleanups: (() => void)[] = [];
+    let mounted = false;
+    return {
+        begin() {
+            cursor = 0;
+        },
+        reset() {
+            for (const cleanup of cleanups) cleanup();
+            cleanups = [];
+            slots = [];
+            mounted = false;
+        },
+        useEffect(effect: () => (() => void) | undefined) {
+            if (mounted) return;
+            mounted = true;
+            const cleanup = effect();
+            if (cleanup) cleanups.push(cleanup);
+        },
+        useState(initial: unknown) {
+            const index = cursor++;
+            if (!(index in slots)) {
+                slots[index] =
+                    typeof initial === "function" ? initial() : initial;
+            }
+            return [
+                slots[index],
+                (next: unknown) => {
+                    slots[index] =
+                        typeof next === "function" ? next(slots[index]) : next;
                 },
-                props.children,
-            );
+            ];
         },
-    }));
-    vi.doMock("@/components/ui/progress", () => ({
-        Progress: ({ value }: { value?: number | null }) =>
-            React.createElement("div", {
-                "aria-valuemax": 100,
-                "aria-valuemin": 0,
-                "aria-valuenow": value ?? undefined,
-                role: "progressbar",
-            }),
-    }));
-
-    const { renderToStaticMarkup } = await import("react-dom/server");
-    const { SystemBanner } = await import(
-        "@/features/dashboard/components/system-banner"
-    );
-
-    return { React, SystemBanner, renderToStaticMarkup };
-}
-
-function installBrowserStubs() {
-    Object.defineProperty(globalThis, "navigator", {
-        configurable: true,
-        value: { onLine: false },
-    });
-    Object.defineProperty(globalThis, "window", {
-        configurable: true,
-        value: {
-            dispatchEvent: vi.fn(),
-            location: { reload: vi.fn() },
-        },
-    });
-}
-
-afterEach(() => {
-    capturedButtons = [];
-    vi.doUnmock("@/components/language-provider");
-    vi.doUnmock("@/lib/platform/runtime");
-    vi.doUnmock("@/components/ui/alert");
-    vi.doUnmock("@/components/ui/button");
-    vi.doUnmock("@/components/ui/progress");
-    vi.resetModules();
-    delete (globalThis as { navigator?: unknown }).navigator;
-    delete (globalThis as { window?: unknown }).window;
+    };
 });
 
-describe("system banner UI regression", () => {
-    it("keeps the offline message semantically exposed", async () => {
-        installBrowserStubs();
-        const { React, SystemBanner, renderToStaticMarkup } =
-            await loadSystemBanner();
+vi.mock("react", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("react")>()),
+    useEffect: harness.useEffect,
+    useState: harness.useState,
+}));
+vi.mock("@/components/language-provider", () => ({
+    useLanguage: () => ({ language: "en-US" }),
+}));
 
-        const html = renderToStaticMarkup(React.createElement(SystemBanner));
+import { SystemBanner } from "@/features/dashboard/components/system-banner";
 
-        expect(html).toContain('role="status"');
-        expect(html).toContain('aria-live="polite"');
-        expect(html).toContain("<h2>Offline</h2>");
-        expect(html).toContain(
-            "Downloaded recordings and transcripts remain readable.",
-        );
-        expect(html).toMatch(/<button[^>]*type="button"[^>]*>Retry<\/button>/);
-        expect(html).toMatch(
-            /<button[^>]*aria-label="Dismiss"[^>]*type="button"[^>]*>/,
-        );
+type Props = Record<string, unknown>;
+
+let browserWindow: EventTarget;
+
+function setOnline(onLine: boolean) {
+    vi.stubGlobal("navigator", { onLine });
+}
+
+/** Expands the banner's own components; buttons stay elements. */
+function elements(): ReactElement<Props>[] {
+    harness.begin();
+    const found: ReactElement<Props>[] = [];
+    const visit = (node: unknown) => {
+        if (Array.isArray(node)) {
+            node.forEach(visit);
+            return;
+        }
+        if (!node || typeof node !== "object") return;
+        const element = node as ReactElement<Props>;
+        if (!element.props) return;
+        const type = element.type as unknown;
+        if (
+            typeof type === "function" &&
+            /^SystemBanner/.test((type as { name: string }).name)
+        ) {
+            visit((type as (props: Props) => unknown)(element.props));
+            return;
+        }
+        found.push(element);
+        visit(element.props.children);
+    };
+    visit(SystemBanner({}));
+    return found;
+}
+
+const text = () =>
+    elements()
+        .map((element) => element.props.children)
+        .filter((child) => typeof child === "string")
+        .join("\n");
+const button = (name: string) =>
+    elements().find(
+        (element) =>
+            typeof element.props.onClick === "function" &&
+            (element.props["aria-label"] === name ||
+                element.props.children === name),
+    );
+const region = (role: string) =>
+    elements().filter((element) => element.props.role === role);
+const click = (name: string) => {
+    const target = button(name);
+    if (!target) throw new Error(`No button "${name}"`);
+    (target.props.onClick as () => void)();
+};
+const announce = (detail: Props) =>
+    browserWindow.dispatchEvent(
+        new CustomEvent("betterainote:system-banner", { detail }),
+    );
+
+beforeEach(() => {
+    browserWindow = new EventTarget();
+    vi.stubGlobal("window", browserWindow);
+    setOnline(true);
+});
+
+afterEach(() => {
+    harness.reset();
+    vi.unstubAllGlobals();
+});
+
+describe("system banner", () => {
+    it("stays quiet while nothing is wrong", () => {
+        expect(elements()).toEqual([]);
     });
 
-    it("dispatches the retry action and runs the dismiss interaction", async () => {
-        installBrowserStubs();
-        const { React, SystemBanner, renderToStaticMarkup } =
-            await loadSystemBanner();
+    it("announces being offline without offering a retry that cannot work", () => {
+        setOnline(false);
 
-        renderToStaticMarkup(React.createElement(SystemBanner));
-
-        const retry = capturedButtons.find(
-            (button) => button.children === "Retry",
+        const [banner] = region("status");
+        expect(banner.props["aria-live"]).toBe("polite");
+        expect(text()).toContain("Offline");
+        expect(text()).toContain(
+            "Downloaded recordings and transcripts remain readable.",
         );
-        const dismiss = capturedButtons.find(
-            (button) => button["aria-label"] === "Dismiss",
+        expect(button("Retry sync")).toBeUndefined();
+        expect(button("Dismiss")).toBeDefined();
+    });
+
+    it("stays dismissed until the connection drops again", () => {
+        setOnline(false);
+        elements();
+        click("Dismiss");
+        expect(elements()).toEqual([]);
+
+        browserWindow.dispatchEvent(new Event("offline"));
+        expect(region("status")).toHaveLength(1);
+        browserWindow.dispatchEvent(new Event("online"));
+        expect(elements()).toEqual([]);
+    });
+
+    it.each([
+        ["permission-denied", "Recording folder permission denied"],
+        ["db-locked", "Local database is in use"],
+        ["runtime-unavailable", "Sync runtime is temporarily unavailable"],
+    ])("asks the page to sync again for %s", (state, title) => {
+        const onAction = vi.fn();
+        browserWindow.addEventListener(
+            "betterainote:system-banner-action",
+            (event) => onAction((event as CustomEvent).detail),
         );
-        expect(retry).toBeDefined();
-        expect(dismiss).toBeDefined();
+        elements();
+        announce({ id: "source-sync-system", state });
 
-        retry?.onClick?.();
-        const dispatchEvent = (
-            globalThis.window as unknown as {
-                dispatchEvent: ReturnType<typeof vi.fn>;
-            }
-        ).dispatchEvent;
-        expect(dispatchEvent).toHaveBeenCalledOnce();
-        expect(dispatchEvent.mock.calls[0]?.[0]).toMatchObject({
-            type: "betterainote:system-banner-action",
-        });
-        expect(dispatchEvent.mock.calls[0]?.[0].detail).toEqual({
-            action: "retry",
-            id: "offline",
-            role: "primary",
-            state: "offline",
+        expect(region("alert")).toHaveLength(1);
+        expect(text()).toContain(title);
+        click("Retry sync");
+        expect(onAction).toHaveBeenCalledOnce();
+        expect(onAction).toHaveBeenCalledWith({
+            action: "retry-sync",
+            id: "source-sync-system",
+            state,
         });
 
-        dismiss?.onClick?.();
-        expect(dispatchEvent).toHaveBeenCalledOnce();
+        click("Dismiss");
+        expect(elements()).toEqual([]);
+        expect(onAction).toHaveBeenCalledOnce();
+    });
+
+    it("clears a problem once it is reported as over", () => {
+        elements();
+        announce({ id: "source-sync-system", state: "db-locked" });
+        expect(region("alert")).toHaveLength(1);
+        announce({ id: "source-sync-system", state: null });
+        expect(elements()).toEqual([]);
     });
 });

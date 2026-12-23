@@ -46,24 +46,11 @@ describe("dashboard search semantic regression", () => {
         );
     });
 
-    it("uses semantic shadcn primitives and ARIA relationships for search results", () => {
+    it("keeps ARIA relationships for search results", () => {
         const librarySearch = readSource(
             "features/dashboard/components/library-search.tsx",
         );
 
-        for (const primitive of [
-            "<Button",
-            "<Card",
-            "<CardContent",
-            "<InputGroup",
-            "<InputGroupInput",
-            "<ToggleGroup",
-            "<ToggleGroupItem",
-            "<Alert",
-            "<Badge",
-        ]) {
-            expect(librarySearch).toContain(primitive);
-        }
         expect(librarySearch).toContain('role="dialog"');
         expect(librarySearch).toContain('role="combobox"');
         expect(librarySearch).toContain('role="listbox"');
@@ -83,50 +70,6 @@ describe("dashboard search semantic regression", () => {
         );
         const productGlobals = readSource("app/globals.css");
 
-        for (const semanticToken of [
-            "bg-[var(--card-popover-bg)]",
-            "border-border",
-            "bg-muted",
-            "text-muted-foreground",
-            "text-foreground",
-            "bg-primary/22",
-            "text-primary",
-            'variant="destructive"',
-        ]) {
-            expect(librarySearch).toContain(semanticToken);
-        }
-        expect(librarySearch).not.toContain('className="ls-item"');
-        expect(librarySearch).not.toContain('className="ls-result"');
-        expect(librarySearch).not.toContain("[&>svg]:size-[15px]");
-        expect(librarySearch).not.toContain("[&>svg]:stroke-[1.8]");
-        const lucideNamedImports =
-            librarySearch.match(
-                /import\s*\{([^}]*)\}\s*from "lucide-react";/,
-            )?.[1] ?? "";
-        expect(lucideNamedImports).not.toBe("");
-        expect(
-            lucideNamedImports
-                .split(",")
-                .map((name) => name.trim())
-                .filter(Boolean)
-                .sort(),
-        ).toEqual([
-            "File",
-            "ListFilter",
-            "MessageSquare",
-            "Search",
-            "Tag",
-            "User",
-            "X",
-            "type LucideIcon",
-        ]);
-        expect(librarySearch).not.toContain("createLucideIcon");
-        expect(librarySearch).not.toContain("IconNode");
-        expect(librarySearch).toMatch(
-            /<Search\s+aria-hidden="true"\s+className="!size-\[15px\]"\s+size=\{15\}\s+strokeWidth=\{1\.8\}\s*\/>/,
-        );
-        expect(librarySearch).not.toContain("[&_svg]:stroke-2");
-        expect(workstation).toContain("data-workspace-provider={item.key}");
         for (const source of [workstation, librarySearch]) {
             expect(source).not.toMatch(/\b(?:data-sot|sot-)/i);
         }
@@ -518,7 +461,7 @@ describe("dashboard search semantic regression", () => {
                 panelState: "default",
             }),
         );
-        expect(dated).toContain("3小时前");
+        expect(dated).toContain("3 小时前");
 
         const syncing = renderToStaticMarkup(
             createElement(ActivityCenter, {

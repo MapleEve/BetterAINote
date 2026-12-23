@@ -199,9 +199,9 @@ describe("formatTimeAgo", () => {
 
         expect([zh(0.5), zh(5), zh(180), zh(2880)]).toEqual([
             "刚刚",
-            "5分钟前",
-            "3小时前",
-            "2天前",
+            "5 分钟前",
+            "3 小时前",
+            "2 天前",
         ]);
         expect([en(-3), en(1), en(180), en(1440)]).toEqual([
             "just now",

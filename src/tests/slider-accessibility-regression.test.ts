@@ -6,9 +6,17 @@ const playbackState = vi.hoisted(() => ({
     value: null as Record<string, unknown> | null,
 }));
 
-vi.mock("@/components/language-provider", () => ({
-    useLanguage: () => ({ language: "zh-CN" }),
-}));
+vi.mock("@/components/language-provider", async () => {
+    const { translate } =
+        await vi.importActual<typeof import("@/lib/i18n")>("@/lib/i18n");
+    return {
+        useLanguage: () => ({
+            language: "zh-CN",
+            t: (key: string, values?: Record<string, string | number>) =>
+                translate("zh-CN", key, values),
+        }),
+    };
+});
 
 vi.mock("@/hooks/use-recording-playback", () => ({
     useRecordingPlayback: () => playbackState.value,
@@ -97,6 +105,7 @@ describe("slider accessibility regression", () => {
                     id: "rec-1",
                     sourceProvider: "ticnote",
                     startTime: "2026-05-01T10:00:00.000Z",
+                    tags: [],
                 } as never,
             }),
         );
@@ -104,6 +113,7 @@ describe("slider accessibility regression", () => {
         expect(sliderMarkup(markup, "播放进度")).toContain(
             'aria-disabled="true"',
         );
-        expect(sliderMarkup(markup, "播放进度")).toContain('tabindex="-1"');
+        // Radix leaves a disabled thumb without a tabindex, so Tab skips it.
+        expect(sliderMarkup(markup, "播放进度")).not.toMatch(/tabindex="0"/);
     });
 });

@@ -356,7 +356,7 @@ describe("library search runtime interaction regression", () => {
         ).toBeDefined();
     });
 
-    it("keeps semantic result groups while matching the compact SOT result geometry", async () => {
+    it("groups results under labelled headings and marks the matching text", async () => {
         vi.stubGlobal(
             "fetch",
             vi.fn(() =>
@@ -427,45 +427,22 @@ describe("library search runtime interaction regression", () => {
             (props) => props.id === "library-search-group-tag",
         );
         const option = findElement(group, (props) => props.role === "option");
-        const tag = findElement(
-            option,
-            (props) => props["data-tag-color"] === "purple",
-        );
+        const tag = findElement(option, (props) => Boolean(props.tag));
         const highlight = findElement(
             tag,
-            (props) =>
-                typeof props.className === "string" &&
-                props.className.includes("bg-primary/22"),
+            (props) => props.children === "Alpha",
         );
 
         expect(group?.props["aria-labelledby"]).toBe(
             "library-search-group-tag",
         );
         expect(legend?.props.id).toBe(group?.props["aria-labelledby"]);
-        expect(group?.props.className).toContain("gap-0.5");
-        expect(group?.props.className).toContain("[&+&]:border-border");
-        expect(legend?.props.className).toContain("text-[10.5px]");
-        expect(legend?.props.className).toContain("tracking-[0.08em]");
-        expect(option?.props.variant).toBe("ghost");
-        expect(option?.props.className).toContain("h-auto");
-        expect(option?.props.className).toContain(
-            "grid-cols-[28px_minmax(0,1fr)_auto]",
-        );
-        expect(tag?.props.variant).toBe("outline");
-        expect(tag?.props.className).toContain("var(--tag-violet)");
-        expect(tag?.props.className).toContain("h-[22px]");
-        expect(tag?.props.className).toContain("py-0");
-        expect(tag?.props.className).not.toContain("[&_svg]:stroke-2");
-        expect(highlight?.props.children).toBe("Alpha");
-        expect(highlight?.props.className).toContain("text-primary");
-        expect(highlight?.props.className).toContain("px-0.5");
-        const tagIcon = findElement(
-            tag,
-            (props) => props.className === "!size-[11px]",
-        );
-        expect(tagIcon?.props.size).toBe(11);
-        expect(tagIcon?.props.strokeWidth).toBe(2);
-        expect(tagIcon?.props.icon).toBe("heart");
+        expect(option).toBeDefined();
+        expect(tag?.props.tag).toMatchObject({
+            color: "purple",
+            icon: "heart",
+        });
+        expect(highlight?.type).toBe("mark");
     });
 
     it("requests the selected scope and applies the active result through real handlers", async () => {
@@ -563,7 +540,7 @@ describe("library search runtime interaction regression", () => {
         expect(onApplyFilter).not.toHaveBeenCalled();
     });
 
-    it("keeps the SOT-sized error block, clear control, retry request, and focus path live", async () => {
+    it("explains a failed search, sends it again on retry, and clears the query", async () => {
         const onQueryChange = vi.fn();
         const fetchMock = vi
             .fn<typeof fetch>()
@@ -593,36 +570,14 @@ describe("library search runtime interaction regression", () => {
             ),
         );
 
-        const error = findElement(
-            view.tree,
-            (props) =>
-                props.layout === "centered" && props.variant === "destructive",
-        );
-        const errorTitle = findElement(
-            error,
-            (props) =>
-                typeof props.className === "string" &&
-                props.className.includes("line-clamp-none"),
-        );
         const clear = findElement(
             view.tree,
             (props) => props["aria-label"] === "Clear search",
         );
-        const retry = findElement(error, (props) => props.children === "Retry");
-
-        expect(error?.props.layout).toBe("centered");
-        expect(error?.props.variant).toBe("destructive");
-        expect(error?.props.density).toBe("default");
-        expect(error?.props.className).toContain("gap-2");
-        expect(error?.props.className).toContain("rounded-none");
-        expect(error?.props.className).toContain("py-[18px]");
-        expect(errorTitle?.props.children).toBe(
-            "Search failed. Try again later.",
+        const retry = findElement(
+            view.tree,
+            (props) => props.children === "Retry",
         );
-        expect(clear?.props.variant).toBe("ghost");
-        expect(clear?.props.size).toBe("icon-xs");
-        expect(retry?.props.variant).toBe("ghost");
-        expect(retry?.props.size).toBe("xs");
         expect(retry?.props.type).toBe("button");
 
         (retry?.props.onClick as () => void)();

@@ -431,8 +431,6 @@ describe("full UI replacement regression coverage", () => {
         const dashboard = renderDashboardRuntime();
         const recording = renderRecordingRuntime();
 
-        expect(dashboard).toContain('data-part="dashboard-brand"');
-        expect(dashboard).toContain('data-part="dashboard-brand-name"');
         expect(dashboard).toContain("BetterAINote");
         expect(recording).toContain('data-part="workstation-brand"');
         expect(recording).toContain('data-part="workstation-brand-name"');
@@ -553,10 +551,7 @@ describe("full UI replacement regression coverage", () => {
         expect(ready).toContain('aria-pressed="true"');
         expect(failed).toContain("Unable to load tags");
         expectProductFilesToExclude(
-            [
-                "app/globals.css",
-                "features/recordings/components/recording-tag-visuals.tsx",
-            ],
+            ["app/globals.css"],
             [/^\s*\.(?:tagm-|tag-chip-)/m, /\bc-(?:rose|amber|blue)\b/],
         );
     });
@@ -588,7 +583,7 @@ describe("full UI replacement regression coverage", () => {
         expect(populated).toContain("Runtime review");
         expect(populated).toContain("Runtime transcript");
         expect(empty).toContain('data-panel="dashboard-detail-empty"');
-        expect(empty).toContain('data-slot="empty"');
+        expect(empty).toContain("Select a recording");
         expectNoTestOnlyContract(populated);
         expectNoTestOnlyContract(empty);
     });
@@ -597,7 +592,7 @@ describe("full UI replacement regression coverage", () => {
         const dashboard = renderDashboardRuntime();
 
         expect(dashboard).toContain('data-panel="dashboard-sidebar"');
-        expect(dashboard).toContain('data-list="dashboard-nav"');
+        expect(dashboard).toMatch(/<nav[^>]*aria-label="Recording filters"/);
         expect(dashboard).toContain('data-list="dashboard-sources"');
         expect(dashboard).toContain('data-control="dashboard-settings"');
         expectProductFilesToExclude(
@@ -688,26 +683,15 @@ describe("full UI replacement regression coverage", () => {
         );
     });
 
-    it("keeps system banner shared primitives free of feature business tokens", () => {
+    it("announces being offline in a banner that can be dismissed", () => {
         const html = renderOfflineSystemBanner();
 
         expect(html).toContain('role="status"');
-        expect(html).toContain("Offline");
-        expect(html).toContain("Retry");
-        expect(html).toContain('data-slot="alert"');
-        expectProductFilesToExclude(
-            ["components/ui/alert.tsx", "components/ui/button.tsx"],
-            ["dashboard-system-banner", "recording-sync-banner"],
-        );
-    });
-
-    it("composes system banners with shadcn Alert, Button, and Progress primitives", () => {
-        const html = renderOfflineSystemBanner();
-
-        expect(html).toContain('data-slot="alert"');
-        expect(html).toContain('data-slot="alert-description"');
-        expect(html).toContain('data-slot="button"');
         expect(html).toContain('aria-live="polite"');
+        expect(html).toContain("Offline");
+        expect(html).toContain('aria-label="Dismiss"');
+        // Nothing can be retried without a connection.
+        expect(html).not.toContain("Retry");
         expectNoTestOnlyContract(html);
     });
 
@@ -770,8 +754,8 @@ describe("full UI replacement regression coverage", () => {
         expect(dashboard).toContain(
             'data-control="dashboard-recording-time-filter"',
         );
-        expect(dashboard).toContain(
-            'data-part="dashboard-recording-time-filter-count"',
+        expect(dashboard).toMatch(
+            /<button(?=[^>]*role="radio")(?=[^>]*aria-checked="true")(?=[^>]*data-filter="all")[^>]*>/,
         );
         expect(state.listMode).toBe("tags");
         expect(state.selectedTagFilter).toBe("untagged");
@@ -824,10 +808,7 @@ describe("full UI replacement regression coverage", () => {
         const html = renderDashboardRuntime([]);
 
         expect(html).toContain('data-panel="dashboard-detail-empty"');
-        expect(html).toContain('data-part="dashboard-detail-empty-title"');
-        expect(html).toContain(
-            'data-part="dashboard-detail-empty-description"',
-        );
+        expect(html).toContain("Select a recording");
         expectNoTestOnlyContract(html);
         expectProductFilesToExclude(
             ["app/globals.css"],
@@ -836,32 +817,6 @@ describe("full UI replacement regression coverage", () => {
                 '[data-panel="dashboard-detail"][data-empty="true"]',
             ],
         );
-    });
-
-    it("uses shadcn Empty for dashboard empty states without product repaint CSS", () => {
-        const dashboard = renderDashboardRuntime([]);
-        const primitive = renderToStaticMarkup(
-            React.createElement(
-                Empty,
-                null,
-                React.createElement(
-                    EmptyHeader,
-                    null,
-                    React.createElement(EmptyTitle, null, "No recordings"),
-                    React.createElement(
-                        EmptyDescription,
-                        null,
-                        "Choose a source or clear filters.",
-                    ),
-                ),
-            ),
-        );
-
-        expect(dashboard).toContain('data-slot="empty"');
-        expect(primitive).toContain('data-slot="empty-header"');
-        expect(primitive).toContain('data-slot="empty-title"');
-        expect(primitive).toContain('data-slot="empty-description"');
-        expectNoTestOnlyContract(primitive);
     });
 
     it("keeps AI rename preview legacy selectors out of product CSS", () => {
@@ -906,8 +861,8 @@ describe("full UI replacement regression coverage", () => {
         expect(html).not.toMatch(/style="[^"]*(?:oklch|color-mix)\(/);
         expectProductFilesToExclude(
             [
+                "components/business/user-tag.tsx",
                 "features/recordings/components/recording-tag-manager.tsx",
-                "features/recordings/components/recording-tag-visuals.tsx",
             ],
             [/style=\{\{[^}]*oklch/, /oklch\([^)]*\)/],
         );

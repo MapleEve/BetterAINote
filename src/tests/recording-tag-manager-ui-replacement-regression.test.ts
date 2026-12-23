@@ -23,6 +23,19 @@ async function loadRuntime() {
             },
         };
     });
+    vi.doMock("@/components/ui/icon-button", async (importOriginal) => {
+        const actual =
+            await importOriginal<
+                typeof import("@/components/ui/icon-button")
+            >();
+        return {
+            ...actual,
+            IconButton: (props: ComponentProps<typeof actual.IconButton>) => {
+                capturedButtons.push(props as CapturedButton);
+                return React.createElement(actual.IconButton, props);
+            },
+        };
+    });
     const [{ renderToStaticMarkup }, { LanguageProvider }, manager] =
         await Promise.all([
             import("react-dom/server"),
