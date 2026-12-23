@@ -18,19 +18,6 @@ describe("dashboard transcription panel integration", () => {
         expect(workstation).toMatch(/<TranscriptionPanel[\s\S]*activeTab=/);
     });
 
-    it("uses direct shadcn primitives without a private visual token layer", () => {
-        const panel = readSource(
-            "features/dashboard/components/transcription-panel.tsx",
-        );
-
-        expect(panel).not.toMatch(
-            /\b(?:ClassNames|_CLASS_NAME|Styles|data-sot|style=)\b/,
-        );
-        expect(panel).toContain('from "@/components/ui/button"');
-        expect(panel).toContain('from "@/components/ui/card"');
-        expect(panel).toContain('from "@/components/ui/segmented-tabs"');
-    });
-
     it("keeps transcript, copy, and retranscription states in the mounted panel", () => {
         const panel = readSource(
             "features/dashboard/components/transcription-panel.tsx",

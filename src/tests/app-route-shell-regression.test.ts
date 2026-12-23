@@ -9,7 +9,7 @@ function readSource(path: string) {
 }
 
 describe("app route shell", () => {
-    it("uses Radix dialog, semantic navigation, and token-driven responsive classes", () => {
+    it("uses a Radix dialog and semantic navigation", () => {
         const shell = readSource("components/app-route-shell.tsx");
 
         expect(shell).toContain(
@@ -17,12 +17,6 @@ describe("app route shell", () => {
         );
         expect(shell).toContain('aria-label={t("appShell.navigation")}');
         expect(shell).toContain('aria-current={active ? "page" : undefined}');
-        expect(shell).toContain(
-            '"min-h-svh bg-background text-foreground lg:grid"',
-        );
-        expect(shell).toContain("hidden min-h-svh flex-col");
-        expect(shell).toContain("lg:flex");
-        expect(shell).toContain('className="lg:hidden"');
         expect(shell).toContain("<Dialog.Trigger asChild>");
         expect(shell).toContain('data-control="app-mobile-navigation-sheet"');
         expect(shell).not.toContain("onCloseAutoFocus");

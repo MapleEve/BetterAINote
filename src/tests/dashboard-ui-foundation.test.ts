@@ -10,6 +10,7 @@ import {
     reduceDashboardFilterState,
 } from "@/features/dashboard/filter-state";
 import { Workstation } from "@/features/dashboard/workstation";
+import { translate } from "@/lib/i18n";
 import type { RecordingTag } from "@/lib/recording-tags";
 import type { Recording } from "@/types/recording";
 
@@ -127,8 +128,10 @@ describe("dashboard runtime foundation", () => {
         expect(workstation).toContain('data-state="loading"');
         expect(workstation).toContain('data-source-filter-active="false"');
         expect(markup).toContain('data-panel="dashboard-sidebar"');
-        expect(markup).toContain('data-list="dashboard-nav"');
-        expect(markup).toContain('aria-label="录音筛选"');
+        expect(markup).toMatch(/<nav[^>]*aria-label="录音筛选"/);
+        expect(markup).toMatch(
+            /<div(?=[^>]*role="group")(?=[^>]*aria-label="来源")/,
+        );
         expect(markup).toContain('data-panel="dashboard-main"');
         expect(markup).toContain('data-panel="dashboard-workspace"');
         expect(markup).toContain('aria-label="打开设置"');
@@ -141,12 +144,15 @@ describe("dashboard runtime foundation", () => {
             'data-favorite="all"',
         );
 
-        expect(markup).toContain('data-part="dashboard-brand"');
         expect(markup).toContain('src="/assets/logo-mark-steel.svg"');
         expect(markup).toContain("BetterAINote");
         expect(markup).toContain("私人工作空间");
         expect(allRecordingsFilter).toContain('aria-pressed="true"');
-        expect(allRecordingsFilter).toContain('data-state="selected"');
+        for (const other of ["transcribed", "tags"]) {
+            expect(
+                openingTagWith(markup, `data-favorite="${other}"`),
+            ).toContain('aria-pressed="false"');
+        }
     });
 
     it("renders the dashboard loading route as a busy live region", () => {
@@ -174,7 +180,7 @@ describe("dashboard runtime foundation", () => {
         const markup = renderDashboard();
         const listEmptyState = openingTagWith(
             markup,
-            'data-list-state-block="empty"',
+            'data-part="recording-list-state"',
         );
         const detailPanel = openingTagWith(
             markup,
@@ -186,10 +192,14 @@ describe("dashboard runtime foundation", () => {
         );
 
         expect(listEmptyState).toContain('data-state="empty"');
-        expect(markup).toContain('data-part="recording-list-state-title"');
-        expect(markup).toContain(
-            'data-part="recording-list-state-description"',
-        );
+        for (const key of ["emptyTitle", "emptyDescription"]) {
+            expect(markup).toContain(
+                translate("zh-CN", `recordingList.${key}`),
+            );
+            expect(markup).toContain(
+                translate("zh-CN", `recordingDetail.${key}`),
+            );
+        }
         expect(dataSourcesAction).toContain('type="button"');
         expect(detailPanel).toContain('data-empty="true"');
         expect(markup).toContain('data-panel="dashboard-detail-empty"');
@@ -205,18 +215,20 @@ describe("dashboard runtime foundation", () => {
             markup,
             'data-part="detail-header-title"',
         );
-        const player = openingTagWith(
+        const playerControls = openingTagWith(
             markup,
-            'data-surface="dashboard-recording-player"',
+            'data-slot="player-controls"',
         );
 
         expect(recordingRow).toContain('aria-current="true"');
         expect(recordingRow).toContain('data-state="selected"');
         expect(markup).toContain("Runtime weekly sync");
-        expect(detailHeading).toContain('role="heading"');
-        expect(detailHeading).toContain('aria-level="2"');
-        expect(player).toContain('data-state="ready"');
-        expect(player).not.toContain('data-no-audio="true"');
+        expect(detailHeading).toMatch(/^<h2/);
+        expect(playerControls).toContain('data-state="ready"');
+        expect(playerControls).not.toContain("aria-disabled");
+        expect(markup).not.toContain(
+            'data-part="dashboard-recording-player-no-audio"',
+        );
         expect(markup).toContain('src="/api/recordings/recording-1/audio"');
         expect(markup).toContain('aria-label="播放"');
         expect(markup).toContain('data-control="dashboard-player-seek"');
@@ -253,14 +265,16 @@ describe("dashboard runtime foundation", () => {
             'data-control="copy-local-transcript"',
         );
 
-        expect(transcriptRegion).toContain('role="region"');
+        // A named section is a region.
+        expect(transcriptRegion).toMatch(/^<section/);
         expect(transcriptRegion).toContain('aria-label="转写与说话人"');
         expect(transcriptTab).toContain('aria-selected="true"');
         expect(markup).toContain("Runtime transcript");
         expect(markup).toContain("Maple");
         expect(copyButton).toContain('type="button"');
         expect(copyButton).toContain('data-state="ready"');
-        expect(copyButton).toContain('data-tab-scope="transcript"');
+        expect(copyButton).not.toContain("hidden");
+        expect(copyButton).not.toContain("disabled");
     });
 
     it("reduces mutually exclusive dashboard filters through runtime state", () => {
@@ -298,8 +312,14 @@ describe("dashboard runtime foundation", () => {
         const listModeTabs = openingTagWith(markup, 'aria-label="列表模式"');
         const timelineTab = openingTagWith(markup, 'data-tab-key="timeline"');
         const tagsTab = openingTagWith(markup, 'data-tab-key="tags"');
-        const tagListbox = openingTagWith(markup, 'data-tag-filter-list=""');
-        const allTagsOption = openingTagWith(markup, 'data-tag-value="all"');
+        const tagListbox = openingTagWith(
+            markup,
+            'data-list="recording-list-tag-filter-list"',
+        );
+        const allTagsOption = openingTagWith(
+            markup,
+            'data-control="recording-list-tag-filter"',
+        );
 
         expect(listModeTabs).toContain('role="tablist"');
         expect(timelineTab).toContain('aria-selected="true"');
@@ -307,7 +327,7 @@ describe("dashboard runtime foundation", () => {
         expect(tagListbox).toContain('role="listbox"');
         expect(allTagsOption).toContain('role="option"');
         expect(allTagsOption).toContain('aria-selected="true"');
-        expect(allTagsOption).toContain('data-state="selected"');
+        expect(allTagsOption).toContain('data-filter="all"');
     });
 
     it("renders idle manual-sync controls with accessible status linkage", () => {
@@ -322,14 +342,14 @@ describe("dashboard runtime foundation", () => {
             'data-control="dashboard-activity"',
         );
 
-        expect(syncPanel).toContain('data-state="idle"');
-        expect(syncPanel).toContain('data-sync-state="idle"');
-        expect(markup).toContain('id="dashboard-sync-title"');
-        expect(markup).toContain('id="dashboard-sync-subtitle"');
-        expect(syncButton).toContain('aria-label="同步"');
-        expect(syncButton).toContain(
-            'aria-describedby="dashboard-sync-title dashboard-sync-subtitle"',
+        expect(syncPanel).toContain('data-state="ok"');
+        const statusId = syncButton.match(/aria-describedby="([^"]+)"/)?.[1];
+        expect(statusId).toBeTruthy();
+        const status = markup.slice(markup.indexOf(`id="${statusId}"`));
+        expect(status.slice(0, status.indexOf("<button"))).toContain(
+            "自动更新",
         );
+        expect(syncButton).toContain('aria-label="同步"');
         expect(syncButton).toContain('aria-busy="false"');
         expect(syncButton).not.toContain(' disabled=""');
         expect(activityButton).toContain('type="button"');

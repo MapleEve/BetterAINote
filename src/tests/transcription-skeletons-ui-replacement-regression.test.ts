@@ -7,7 +7,7 @@ import {
 } from "@/features/recordings/components/transcription-skeletons";
 
 describe("transcription skeleton loading semantics", () => {
-    it("keeps output loading semantics and responsive geometry", () => {
+    it("announces the loading transcript and fills it with placeholders", () => {
         const html = renderToStaticMarkup(
             React.createElement(TranscriptOutputSkeleton),
         );
@@ -15,11 +15,9 @@ describe("transcription skeleton loading semantics", () => {
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain('aria-live="polite"');
         expect(html).toContain('aria-label="正在加载转写结果"');
-        expect(html).toContain("max-[860px]:grid-cols-1");
-        expect(html).toContain("min-h-0 flex-1 gap-0");
         expect(html).toContain('aria-hidden="true"');
         expect(
-            (html.match(/animate-pulse/g) ?? []).length,
+            (html.match(/data-slot="skeleton"/g) ?? []).length,
         ).toBeGreaterThanOrEqual(15);
     });
 

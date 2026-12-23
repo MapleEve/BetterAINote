@@ -5,7 +5,8 @@ import { translate, type UiLanguage } from "@/lib/i18n";
 
 // The project has no DOM test environment. This keeps hook state per mounted
 // component and expands the panel's own components, so tests can press the
-// real buttons; shared UI primitives stay as elements.
+// real buttons. EmptyState and Banner are expanded too because they take their
+// text and buttons as props; other shared UI primitives stay as elements.
 const harness = vi.hoisted(() => {
     type Slot = { value?: unknown; deps?: unknown[]; cleanup?: unknown };
     type Instance = { slots: Slot[]; type: unknown };
@@ -171,7 +172,7 @@ type Props = Record<string, unknown> & { children?: ReactNode };
 type Node = ReactElement<Props>;
 
 const OWN_COMPONENTS =
-    /^(Speaker(?!ReviewSkeleton)|PanelShell|RowShell|StateBlock|MergeSimilar|CreateProfileForm|VoiceprintBadge)/;
+    /^(Speaker(?!ReviewSkeleton)|PanelShell|RowShell|StateBlock|MergeSimilar|CreateProfileForm|VoiceprintBadge|EmptyState$|Banner$)/;
 
 function expand(node: unknown, id: string): unknown {
     if (Array.isArray(node)) {
