@@ -65,20 +65,6 @@ import {
     type RecordingQueryResponse,
 } from "@/features/dashboard/recording-list-view";
 import {
-    DISMISSED_TRANSCRIPTION_RUNS_STORAGE_KEY,
-    type DismissedTranscriptionRuns,
-    dismissTranscriptionRun,
-    isTranscriptionRunDismissed,
-    parseDismissedTranscriptionRuns,
-} from "@/features/dashboard/retranscription-dismissals";
-import { useReplacedTranscript } from "@/features/dashboard/retranscription-runs";
-import {
-    dropRetxProgress,
-    getRetxStateFromActiveJob,
-    type RetxState,
-    resolveRetxState,
-} from "@/features/dashboard/retranscription-state";
-import {
     buildSourceRows,
     getSourceRowState,
     providerLabel,
@@ -89,10 +75,8 @@ import {
     sourceRowDisabled,
 } from "@/features/dashboard/source-filter-state";
 import {
-    areTranscriptionsEqual,
     localTranscriptCopyStateOf,
     localTranscriptTextOf,
-    mergeTranscriptionData,
     type TranscriptionData,
     type TranscriptionJobData,
     transcriptTurns,
@@ -110,6 +94,7 @@ import { useSidebarLayout } from "@/features/dashboard/use-sidebar-layout";
 import { useSourceReport } from "@/features/dashboard/use-source-report";
 import { useTranscriptContent } from "@/features/dashboard/use-transcript-content";
 import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
+import { useTranscriptionJobs } from "@/features/dashboard/use-transcription-jobs";
 import { AiRenamePreview } from "@/features/recordings/components/ai-rename-preview";
 import { RecordingPlayer } from "@/features/recordings/components/recording-player";
 import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
@@ -120,24 +105,9 @@ import { usePlaybackSettingsStore } from "@/features/settings/playback-settings-
 import { usePlaybackLevels } from "@/hooks/use-recording-playback";
 import { formatRecordingDuration, formatTimeAgo } from "@/lib/format-date";
 import { useBrowserRouteController } from "@/lib/platform/browser-router";
-import {
-    readBrowserStorage,
-    writeBrowserStorage,
-} from "@/lib/platform/browser-shell";
 import type { RecordingTag } from "@/lib/recording-tags";
-import {
-    getRetranscriptionBannerCopy,
-    isActiveTranscriptionJob,
-} from "@/lib/transcription/job-display";
-import {
-    arePublicTranscriptionJobsEqual,
-    type PublicTranscriptionJob,
-} from "@/lib/transcription/job-state";
+import type { PublicTranscriptionJob } from "@/lib/transcription/job-state";
 import { cn } from "@/lib/utils";
-import {
-    pollRecordingTranscription,
-    queueRecordingTranscription,
-} from "@/services/transcription";
 import type { Recording } from "@/types/recording";
 import type { CanonicalSettingsSection } from "@/types/settings";
 
@@ -198,11 +168,6 @@ export function Workstation({
     const [tagOpen, setTagOpen] = useState(false);
     const [availableTags, setAvailableTags] = useState<RecordingTag[]>([]);
     const [tagLoadError, setTagLoadError] = useState("");
-    const [retxStates, setRetxStates] = useState<Map<string, RetxState>>(
-        () => new Map(),
-    );
-    const [dismissedTranscriptionRuns, setDismissedTranscriptionRuns] =
-        useState<DismissedTranscriptionRuns>({});
     const {
         activityOpen,
         setActivityOpen,
@@ -216,62 +181,7 @@ export function Workstation({
     const [activityItemActionStates, setActivityItemActionStates] = useState<
         ReadonlyMap<string, ActivityActionState>
     >(() => new Map());
-    // Recordings whose transcription finished while this page was open; they
-    // surface as "transcription-resolved" Activity Center items.
-    const [resolvedTranscriptionIds, setResolvedTranscriptionIds] = useState<
-        ReadonlySet<string>
-    >(() => new Set());
     const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
-    const transcriptionOperationVersionRef = useRef(0);
-    const transcriptionPollsRef = useRef(
-        new Map<
-            string,
-            { controller: AbortController; operationVersion: number }
-        >(),
-    );
-    const transcriptionRequestsRef = useRef(
-        new Map<
-            string,
-            { controller: AbortController; operationVersion: number }
-        >(),
-    );
-
-    const setRecordingRetxState = useCallback(
-        (recordingId: string, state: RetxState) => {
-            setRetxStates((current) => {
-                if ((current.get(recordingId) ?? "idle") === state) {
-                    return current;
-                }
-                const next = new Map(current);
-                if (state === "idle") {
-                    next.delete(recordingId);
-                } else {
-                    next.set(recordingId, state);
-                }
-                return next;
-            });
-        },
-        [],
-    );
-
-    useEffect(
-        () => () => {
-            for (const request of transcriptionRequestsRef.current.values()) {
-                request.controller.abort();
-            }
-            transcriptionRequestsRef.current.clear();
-        },
-        [],
-    );
-
-    useEffect(() => {
-        setDismissedTranscriptionRuns(
-            parseDismissedTranscriptionRuns(
-                readBrowserStorage(DISMISSED_TRANSCRIPTION_RUNS_STORAGE_KEY),
-            ),
-        );
-    }, []);
-
     const reload = useListReload();
     const sync = useDashboardSync({
         onListChanged: reload.reloadQuietly,
@@ -385,73 +295,33 @@ export function Workstation({
     const stackState = sourceFilterStackState(source, selectedSourceRow);
     const stackMessage = sourceFilterStackMessage(selectedSourceRow, t);
 
-    const replacesTranscript = useReplacedTranscript(
-        liveJobs,
-        liveTranscriptions,
-        isActiveTranscriptionJob,
-    );
     const selectedTranscription = selectedRecording
         ? liveTranscriptions.get(selectedRecording.id)
         : undefined;
-    const selectedJob = selectedRecording
-        ? liveJobs.get(selectedRecording.id)
-        : undefined;
-    const selectedRecordingHasAudio = Boolean(selectedRecording?.audioUrl);
-    const selectedPlayerStatus = selectedRecording
-        ? getRecordingListStatus(
-              selectedRecording,
-              selectedTranscription,
-              selectedJob,
-              t,
-          )
-        : null;
-
-    // Dismissals are only known in the browser, so outcomes wait for them.
-    const retxDismissed =
-        !hydrated ||
-        (selectedRecording
-            ? isTranscriptionRunDismissed(
-                  dismissedTranscriptionRuns,
-                  selectedRecording.id,
-                  selectedJob,
-              )
-            : false);
-    const selectedExplicitRetxState = selectedRecording
-        ? (retxStates.get(selectedRecording.id) ?? "idle")
-        : "idle";
-    const dashboardRetxState = resolveRetxState({
-        explicit: selectedExplicitRetxState,
-        hasRecording: Boolean(selectedRecording),
-        hasAudio: selectedRecordingHasAudio,
-        job: selectedJob,
-        dismissed: retxDismissed,
-    });
-    const hasTranscriptNow = Boolean(selectedTranscription?.hasTranscript);
-    const dashboardRetxCopy = getRetranscriptionBannerCopy(t, {
-        failureReason:
-            selectedExplicitRetxState === "submit-failed"
-                ? "not-submitted"
-                : selectedJob?.failureReason,
-        // A first run saves its transcript before it reports success, so a
-        // run goes by what there was when it started. A run first seen just
-        // now is not noted yet; what there is now is what will be noted.
-        hasTranscript:
-            selectedRecording &&
-            (dashboardRetxState === "running" ||
-                dashboardRetxState === "completed")
-                ? replacesTranscript(
-                      selectedRecording.id,
-                      selectedJob,
-                      dashboardRetxState === "running" && hasTranscriptNow,
-                  )
-                : hasTranscriptNow,
-        job: selectedJob,
-        state: dashboardRetxState,
-    });
     const turns = useMemo(
         () => transcriptTurns(selectedTranscription),
         [selectedTranscription],
     );
+    const retx = useTranscriptionJobs({
+        recording: selectedRecording,
+        transcription: selectedTranscription,
+        jobs: liveJobs,
+        transcriptions: liveTranscriptions,
+        setJobs: setLiveJobs,
+        setTranscriptions: setLiveTranscriptions,
+        hydrated,
+        reloadQuietly: reload.reloadQuietly,
+        confirm,
+        t,
+    });
+    const selectedPlayerStatus = selectedRecording
+        ? getRecordingListStatus(
+              selectedRecording,
+              selectedTranscription,
+              retx.job,
+              t,
+          )
+        : null;
     const localTranscriptText = localTranscriptTextOf(
         selectedTranscription,
         turns,
@@ -467,11 +337,6 @@ export function Workstation({
         setTranscriptions: setLiveTranscriptions,
         t,
     });
-    const activeTranscriptionRecordingIdsKey = Array.from(liveJobs)
-        .filter(([, job]) => isActiveTranscriptionJob(job))
-        .map(([recordingId]) => recordingId)
-        .sort()
-        .join("\n");
     const sourceReport = useSourceReport({
         recording: selectedRecording,
         initialRecordingId: recordings[0]?.id ?? null,
@@ -549,7 +414,7 @@ export function Workstation({
         liveJobs: liveJobs as ReadonlyMap<string, PublicTranscriptionJob>,
         liveRecordings,
         onListBehind: reload.reloadQuietly,
-        resolvedRecordingIds: resolvedTranscriptionIds,
+        resolvedRecordingIds: retx.resolvedIds,
         syncFinishedAt: sync.syncFinishedAt,
     });
     const activityItems = useMemo(
@@ -625,162 +490,6 @@ export function Workstation({
             ),
         ]);
     }, [sync.lastFinishedAt, restoreDismissedActivity]);
-
-    useEffect(() => {
-        const activeRecordingIds = activeTranscriptionRecordingIdsKey
-            ? activeTranscriptionRecordingIdsKey.split("\n")
-            : [];
-        const activeRecordingIdSet = new Set(activeRecordingIds);
-
-        for (const [recordingId, poll] of transcriptionPollsRef.current) {
-            if (!activeRecordingIdSet.has(recordingId)) {
-                poll.controller.abort();
-                transcriptionPollsRef.current.delete(recordingId);
-                // Nothing follows the run any more, for example after the list
-                // moved on: its last progress must not stay on the recording.
-                setRetxStates((current) =>
-                    dropRetxProgress(current, recordingId),
-                );
-            }
-        }
-
-        for (const recordingId of activeRecordingIds) {
-            if (transcriptionPollsRef.current.has(recordingId)) {
-                continue;
-            }
-
-            const controller = new AbortController();
-            const operationVersion =
-                transcriptionOperationVersionRef.current + 1;
-            transcriptionOperationVersionRef.current = operationVersion;
-            transcriptionPollsRef.current.set(recordingId, {
-                controller,
-                operationVersion,
-            });
-
-            void pollRecordingTranscription(recordingId, {
-                signal: controller.signal,
-                onSnapshot: (snapshot) => {
-                    const currentPoll =
-                        transcriptionPollsRef.current.get(recordingId);
-                    if (
-                        controller.signal.aborted ||
-                        currentPoll?.operationVersion !== operationVersion
-                    ) {
-                        return;
-                    }
-
-                    if (snapshot.transcript) {
-                        setLiveTranscriptions((previous) => {
-                            const current = previous.get(recordingId);
-                            const merged = mergeTranscriptionData(current, {
-                                hasTranscript: Boolean(
-                                    snapshot.transcript?.text.trim(),
-                                ),
-                                text: snapshot.transcript?.text ?? null,
-                                language:
-                                    snapshot.transcript?.detectedLanguage ??
-                                    null,
-                                speakerMap:
-                                    snapshot.transcript?.speakerMap ?? null,
-                                segments: snapshot.transcript?.segments ?? null,
-                            });
-                            if (areTranscriptionsEqual(current, merged)) {
-                                return previous;
-                            }
-                            const next = new Map(previous);
-                            next.set(recordingId, merged);
-                            return next;
-                        });
-                    }
-
-                    setLiveJobs((previous) => {
-                        const current = previous.get(recordingId);
-                        if (!snapshot.job) {
-                            if (!current) return previous;
-                            const next = new Map(previous);
-                            next.delete(recordingId);
-                            return next;
-                        }
-                        if (
-                            arePublicTranscriptionJobsEqual(
-                                current as PublicTranscriptionJob | undefined,
-                                snapshot.job,
-                            )
-                        ) {
-                            return previous;
-                        }
-                        const next = new Map(previous);
-                        next.set(recordingId, snapshot.job);
-                        return next;
-                    });
-
-                    if (snapshot.state === "completed") {
-                        // This poll only runs for active jobs, so reaching
-                        // "completed" here means it finished during this visit.
-                        setResolvedTranscriptionIds((ids) =>
-                            ids.has(recordingId)
-                                ? ids
-                                : new Set(ids).add(recordingId),
-                        );
-                    }
-                    setRecordingRetxState(
-                        recordingId,
-                        snapshot.state === "active"
-                            ? (getRetxStateFromActiveJob(snapshot.job) ??
-                                  "running")
-                            : snapshot.state === "completed"
-                              ? "completed"
-                              : snapshot.state === "failed"
-                                ? "failed"
-                                : "idle",
-                    );
-                    if (snapshot.state === "completed") {
-                        reload.reloadQuietly();
-                    }
-                },
-            })
-                .catch(() => {
-                    if (!controller.signal.aborted) {
-                        // The status request failed, not the job: drop the
-                        // stale snapshot instead of reporting a failed job, so
-                        // a later submission can resubscribe.
-                        setLiveJobs((previous) => {
-                            if (!previous.has(recordingId)) return previous;
-                            const next = new Map(previous);
-                            next.delete(recordingId);
-                            return next;
-                        });
-                        setRecordingRetxState(recordingId, "idle");
-                        toast.error(t("transcription.statusUnavailable"));
-                    }
-                })
-                .finally(() => {
-                    const currentPoll =
-                        transcriptionPollsRef.current.get(recordingId);
-                    if (currentPoll?.operationVersion === operationVersion) {
-                        transcriptionPollsRef.current.delete(recordingId);
-                    }
-                });
-        }
-    }, [
-        activeTranscriptionRecordingIdsKey,
-        reload.reloadQuietly,
-        setRecordingRetxState,
-        t,
-        setLiveJobs,
-        setLiveTranscriptions,
-    ]);
-
-    useEffect(() => {
-        const polls = transcriptionPollsRef.current;
-        return () => {
-            for (const poll of polls.values()) {
-                poll.controller.abort();
-            }
-            polls.clear();
-        };
-    }, []);
 
     useEffect(() => {
         if (settingsOpen) {
@@ -878,14 +587,14 @@ export function Workstation({
         recordingId: string,
     ) {
         if (!activity.canRetranscribe(recordingId)) {
-            setRecordingRetxState(recordingId, "unavailable");
+            retx.markUnavailable(recordingId);
             toast.error(t("recordingDetail.retx.noAudio"));
             return;
         }
         setActivityItemActionStates((states) =>
             new Map(states).set(item.id, "busy"),
         );
-        const queued = await runRecordingTranscription(recordingId);
+        const queued = await retx.run(recordingId);
         setActivityItemActionStates((states) =>
             new Map(states).set(item.id, queued ? "done" : "error"),
         );
@@ -917,144 +626,6 @@ export function Workstation({
         const deletedId = selectedRecording.id;
         activity.forget(deletedId);
         list.removeRecording(deletedId);
-    }
-
-    /** Returns whether a transcription job is now queued or running. */
-    async function runRecordingTranscription(
-        recordingId: string,
-    ): Promise<boolean> {
-        transcriptionRequestsRef.current.get(recordingId)?.controller.abort();
-        const controller = new AbortController();
-        const operationVersion = transcriptionOperationVersionRef.current + 1;
-        transcriptionOperationVersionRef.current = operationVersion;
-        transcriptionRequestsRef.current.set(recordingId, {
-            controller,
-            operationVersion,
-        });
-        setRecordingRetxState(recordingId, "queued");
-
-        try {
-            const data = await queueRecordingTranscription(recordingId, {
-                force: true,
-                signal: controller.signal,
-            });
-            const currentRequest =
-                transcriptionRequestsRef.current.get(recordingId);
-            if (
-                controller.signal.aborted ||
-                currentRequest?.operationVersion !== operationVersion
-            ) {
-                return false;
-            }
-
-            if (data.transcript) {
-                setLiveTranscriptions((previous) => {
-                    const current = previous.get(recordingId);
-                    const merged = mergeTranscriptionData(current, {
-                        hasTranscript: Boolean(data.transcript?.text.trim()),
-                        text: data.transcript?.text ?? null,
-                        language: data.transcript?.detectedLanguage ?? null,
-                        speakerMap: data.transcript?.speakerMap ?? null,
-                        segments: data.transcript?.segments ?? null,
-                    });
-                    if (areTranscriptionsEqual(current, merged)) {
-                        return previous;
-                    }
-                    const next = new Map(previous);
-                    next.set(recordingId, merged);
-                    return next;
-                });
-                reload.reloadQuietly();
-            }
-
-            const nextJob = data.job;
-            if (nextJob) {
-                setLiveJobs((jobs) => {
-                    if (
-                        arePublicTranscriptionJobsEqual(
-                            jobs.get(recordingId) as
-                                | PublicTranscriptionJob
-                                | undefined,
-                            nextJob,
-                        )
-                    ) {
-                        return jobs;
-                    }
-                    const next = new Map(jobs);
-                    next.set(recordingId, nextJob);
-                    return next;
-                });
-            }
-            setRecordingRetxState(
-                recordingId,
-                getRetxStateFromActiveJob(data.job ?? undefined) ??
-                    (data.transcript ? "completed" : "idle"),
-            );
-            if (data.queued) {
-                toast.info(t("recordingDetail.retx.queuedToast"));
-            } else if (
-                !isActiveTranscriptionJob(data.job) &&
-                !data.transcript
-            ) {
-                setRecordingRetxState(recordingId, "submit-failed");
-                toast.error(t("recordingDetail.retx.submitFailed"));
-            }
-            return Boolean(data.queued || isActiveTranscriptionJob(data.job));
-        } catch {
-            const currentRequest =
-                transcriptionRequestsRef.current.get(recordingId);
-            if (
-                !controller.signal.aborted &&
-                currentRequest?.operationVersion === operationVersion
-            ) {
-                setRecordingRetxState(recordingId, "submit-failed");
-                toast.error(t("recordingDetail.retx.submitFailed"));
-            }
-            return false;
-        } finally {
-            const currentRequest =
-                transcriptionRequestsRef.current.get(recordingId);
-            if (currentRequest?.operationVersion === operationVersion) {
-                transcriptionRequestsRef.current.delete(recordingId);
-            }
-        }
-    }
-
-    function dismissRetranscriptionOutcome(recordingId: string) {
-        const runs = dismissTranscriptionRun(
-            dismissedTranscriptionRuns,
-            recordingId,
-            liveJobs.get(recordingId),
-        );
-        setDismissedTranscriptionRuns(runs);
-        writeBrowserStorage(
-            DISMISSED_TRANSCRIPTION_RUNS_STORAGE_KEY,
-            JSON.stringify(runs),
-        );
-        setRecordingRetxState(recordingId, "idle");
-    }
-
-    async function retranscribe() {
-        if (!selectedRecording) return;
-        const recordingId = selectedRecording.id;
-        if (!selectedRecording.audioUrl) {
-            setRecordingRetxState(recordingId, "unavailable");
-            toast.error(t("recordingDetail.retx.noAudio"));
-            return;
-        }
-        const ok = await confirm({
-            title: t("transcription.retranscribeConfirmTitle"),
-            description: t("transcription.retranscribeConfirmDescription"),
-            details: [
-                t("transcription.retranscribeConfirmDetailSpeakers"),
-                t("transcription.retranscribeConfirmDetailTitle"),
-                t("transcription.retranscribeConfirmDetailSource"),
-            ],
-            confirmLabel: t("transcription.retranscribeConfirmLabel"),
-            cancelLabel: t("common.cancel"),
-        });
-        if (!ok) return;
-        await runRecordingTranscription(recordingId);
     }
 
     function handleAudioEnded() {
@@ -1664,12 +1235,12 @@ export function Workstation({
                                                         moreActionsShowRetranscribe
                                                             ? {
                                                                   disabled:
-                                                                      dashboardRetxState ===
+                                                                      retx.state ===
                                                                           "queued" ||
-                                                                      dashboardRetxState ===
+                                                                      retx.state ===
                                                                           "running",
                                                                   onRun: () =>
-                                                                      void retranscribe(),
+                                                                      void retx.retranscribe(),
                                                               }
                                                             : null
                                                     }
@@ -1753,40 +1324,38 @@ export function Workstation({
                                         }
                                         recording={selectedRecording}
                                         retranscription={{
-                                            description:
-                                                dashboardRetxCopy.description,
+                                            description: retx.copy.description,
                                             disabled:
                                                 !selectedRecording.audioUrl ||
-                                                dashboardRetxState ===
-                                                    "queued" ||
-                                                dashboardRetxState ===
-                                                    "running",
+                                                retx.state === "queued" ||
+                                                retx.state === "running",
                                             disabledReason: t(
                                                 "recordingDetail.retx.unavailable",
                                             ),
                                             onDismiss: () =>
-                                                dismissRetranscriptionOutcome(
+                                                retx.dismiss(
                                                     selectedRecording.id,
                                                 ),
-                                            onRequest: retranscribe,
-                                            onRetry: retranscribe,
-                                            refreshedLabel:
-                                                selectedJob?.completedAt
-                                                    ? t(
-                                                          "transcriptionPanel.refreshedAt",
-                                                          {
-                                                              time: formatTimeAgo(
-                                                                  selectedJob.completedAt,
-                                                                  language,
-                                                                  t(
-                                                                      "transcriptionPanel.refreshedJustNow",
-                                                                  ),
+                                            onRequest: retx.retranscribe,
+                                            onRetry: retx.retranscribe,
+                                            refreshedLabel: retx.job
+                                                ?.completedAt
+                                                ? t(
+                                                      "transcriptionPanel.refreshedAt",
+                                                      {
+                                                          time: formatTimeAgo(
+                                                              retx.job
+                                                                  .completedAt,
+                                                              language,
+                                                              t(
+                                                                  "transcriptionPanel.refreshedJustNow",
                                                               ),
-                                                          },
-                                                      )
-                                                    : null,
-                                            state: dashboardRetxState,
-                                            title: dashboardRetxCopy.title,
+                                                          ),
+                                                      },
+                                                  )
+                                                : null,
+                                            state: retx.state,
+                                            title: retx.copy.title,
                                         }}
                                         sourceActions={
                                             detailTab === "source" ? (
