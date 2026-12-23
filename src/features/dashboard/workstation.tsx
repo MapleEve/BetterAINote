@@ -2,7 +2,7 @@
 
 import { Menu, MessageSquare, Mic, Music, PanelLeft, X } from "lucide-react";
 import type { ComponentType } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/business/copy-button";
 import { DetailHeader } from "@/components/business/detail-header";
@@ -15,7 +15,6 @@ import { ListTitle } from "@/components/business/list-header";
 import { RecordingListSkeleton } from "@/components/business/recording-list-skeleton";
 import { RenameEditor } from "@/components/business/rename-editor";
 import { Sidebar, SidebarSection } from "@/components/business/sidebar";
-import { SOURCE_PROVIDER_MARKS } from "@/components/business/source-providers";
 import { SourceRow } from "@/components/business/source-row";
 import { SyncPill } from "@/components/business/sync-pill";
 import { Breadcrumbs, Topbar } from "@/components/business/topbar";
@@ -31,17 +30,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Panel, PanelHeader, PanelScroll } from "@/components/ui/panel";
 import { Scrim } from "@/components/ui/scrim";
 import { ActivityCenter } from "@/features/dashboard/components/activity-center";
-import {
-    type ActivityActionState,
-    type ActivityItem,
-    buildActivityItems,
-    countPendingActivityItems,
-    failedActivitySources,
-    getActivityPanelState,
-    hasActivityProblem,
-    isActivityWorkerDown,
-    sourceSyncFailedActivityId,
-} from "@/features/dashboard/components/activity-items";
+import type { ActivityItem } from "@/features/dashboard/components/activity-items";
 import { DetailActions } from "@/features/dashboard/components/detail-actions";
 import { LibrarySearch } from "@/features/dashboard/components/library-search";
 import {
@@ -65,12 +54,9 @@ import {
     type RecordingQueryResponse,
 } from "@/features/dashboard/recording-list-view";
 import {
-    buildSourceRows,
     getSourceRowState,
     providerLabel,
     sourceActionKind,
-    sourceFilterStackMessage,
-    sourceFilterStackState,
     sourceNeedsSettings,
     sourceRowDisabled,
 } from "@/features/dashboard/source-filter-state";
@@ -81,19 +67,21 @@ import {
     type TranscriptionJobData,
     transcriptTurns,
 } from "@/features/dashboard/transcript-data";
-import { useActivityDismissals } from "@/features/dashboard/use-activity-dismissals";
 import { useActivityFocus } from "@/features/dashboard/use-activity-focus";
+import { useActivityNotices } from "@/features/dashboard/use-activity-notices";
 import { useAiRename } from "@/features/dashboard/use-ai-rename";
 import { useCopyActions } from "@/features/dashboard/use-copy-actions";
+import { useDashboardOverlays } from "@/features/dashboard/use-dashboard-overlays";
 import { useDashboardSync } from "@/features/dashboard/use-dashboard-sync";
 import { useDetailSheet } from "@/features/dashboard/use-detail-sheet";
 import { useListReload } from "@/features/dashboard/use-list-reload";
 import { useRecordingList } from "@/features/dashboard/use-recording-list";
+import { useRecordingTags } from "@/features/dashboard/use-recording-tags";
 import { useRenameTitle } from "@/features/dashboard/use-rename-title";
 import { useSidebarLayout } from "@/features/dashboard/use-sidebar-layout";
 import { useSourceReport } from "@/features/dashboard/use-source-report";
+import { useSourceRows } from "@/features/dashboard/use-source-rows";
 import { useTranscriptContent } from "@/features/dashboard/use-transcript-content";
-import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
 import { useTranscriptionJobs } from "@/features/dashboard/use-transcription-jobs";
 import { AiRenamePreview } from "@/features/recordings/components/ai-rename-preview";
 import { RecordingPlayer } from "@/features/recordings/components/recording-player";
@@ -105,8 +93,6 @@ import { usePlaybackSettingsStore } from "@/features/settings/playback-settings-
 import { usePlaybackLevels } from "@/hooks/use-recording-playback";
 import { formatRecordingDuration, formatTimeAgo } from "@/lib/format-date";
 import { useBrowserRouteController } from "@/lib/platform/browser-router";
-import type { RecordingTag } from "@/lib/recording-tags";
-import type { PublicTranscriptionJob } from "@/lib/transcription/job-state";
 import { cn } from "@/lib/utils";
 import type { Recording } from "@/types/recording";
 import type { CanonicalSettingsSection } from "@/types/settings";
@@ -161,13 +147,7 @@ export function Workstation({
         drawerTriggerRef,
         toggleCollapsed,
     } = useSidebarLayout();
-    const [searchOpen, setSearchOpen] = useState(false);
-    const [settingsOpen, setSettingsOpen] = useState(false);
     const [detailTab, setDetailTab] = useState<DetailTab>("transcript");
-    const [moreOpen, setMoreOpen] = useState(false);
-    const [tagOpen, setTagOpen] = useState(false);
-    const [availableTags, setAvailableTags] = useState<RecordingTag[]>([]);
-    const [tagLoadError, setTagLoadError] = useState("");
     const {
         activityOpen,
         setActivityOpen,
@@ -178,9 +158,6 @@ export function Workstation({
         activityOverlayRef,
         activityPanelRef,
     } = useActivityFocus();
-    const [activityItemActionStates, setActivityItemActionStates] = useState<
-        ReadonlyMap<string, ActivityActionState>
-    >(() => new Map());
     const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
     const reload = useListReload();
     const sync = useDashboardSync({
@@ -189,14 +166,7 @@ export function Workstation({
         language,
         t,
     });
-    const {
-        dataSources,
-        dataSourcesLoading,
-        isAutoSyncing,
-        lastSyncResult,
-        workerStatus,
-        runManualSync,
-    } = sync;
+    const { runManualSync } = sync;
     const playbackLevels = usePlaybackLevels();
     const dataSourcesError = sync.dataSourcesFailed
         ? t("recordingDetail.dataSourcesLoadFailed")
@@ -225,7 +195,6 @@ export function Workstation({
         setLiveJobs,
         filteredRecordings,
         listEligibleRecordings,
-        sourceCounts,
     } = list;
     const {
         favorite,
@@ -248,53 +217,36 @@ export function Workstation({
         clearRecordingListFilters,
     } = list.filters;
     const {
+        searchOpen,
+        setSearchOpen,
+        settingsOpen,
+        setSettingsOpen,
+        moreOpen,
+        setMoreOpen,
+        tagOpen,
+        setTagOpen,
+    } = useDashboardOverlays({
+        closeActivity: closeActivityOverlay,
+        setDrawerOpen,
+        setTagFilterOpen,
+    });
+    const {
+        rows: sourceRows,
+        selectedRow: selectedSourceRow,
+        stackState,
+        stackMessage,
+    } = useSourceRows({ sync, list, language, t });
+    const tags = useRecordingTags({
+        managerOpen: tagOpen,
+        applyTagCatalog: list.applyTagCatalog,
+        t,
+    });
+    const {
         detailPanelRef,
         detailBackRef,
         setRecordingRow,
         focusRecordingRow,
     } = useDetailSheet(detailOpen);
-    const hasSourceNarrowingFilter =
-        favorite !== "all" ||
-        librarySearchFilter !== null ||
-        (listMode === "tags" && selectedTagFilter !== "all") ||
-        (listMode === "timeline" && timelineFilter !== "all");
-    const sourceRows = useMemo(
-        () =>
-            buildSourceRows({
-                dataSources,
-                dataSourcesLoading,
-                sourceCounts,
-                source,
-                isAutoSyncing,
-                hasSyncError: sync.hasError,
-                currentResultCount: filteredRecordings.length,
-                hasNarrowingFilter: hasSourceNarrowingFilter,
-                settled: !list.loading && !list.failed,
-                language,
-                t,
-            }),
-        [
-            dataSourcesLoading,
-            dataSources,
-            filteredRecordings.length,
-            sync.hasError,
-            hasSourceNarrowingFilter,
-            isAutoSyncing,
-            language,
-            list.failed,
-            list.loading,
-            source,
-            sourceCounts,
-            t,
-        ],
-    );
-    const selectedSourceRow = useMemo(
-        () => sourceRows.find((row) => row.key === source) ?? null,
-        [source, sourceRows],
-    );
-    const stackState = sourceFilterStackState(source, selectedSourceRow);
-    const stackMessage = sourceFilterStackMessage(selectedSourceRow, t);
-
     const selectedTranscription = selectedRecording
         ? liveTranscriptions.get(selectedRecording.id)
         : undefined;
@@ -322,6 +274,15 @@ export function Workstation({
               t,
           )
         : null;
+    const notices = useActivityNotices({
+        sync,
+        liveJobs,
+        liveRecordings,
+        onListBehind: reload.reloadQuietly,
+        resolvedRecordingIds: retx.resolvedIds,
+        language,
+        t,
+    });
     const localTranscriptText = localTranscriptTextOf(
         selectedTranscription,
         turns,
@@ -395,136 +356,6 @@ export function Workstation({
         onAppliedToOpen: rename.setDraft,
         t,
     });
-    const availableTagsRef = useRef(availableTags);
-    availableTagsRef.current = availableTags;
-    const applyDashboardTagCatalog = useCallback(
-        (catalog: RecordingTag[]) => {
-            const removedTag = availableTagsRef.current.some(
-                (tag) => !catalog.some((next) => next.id === tag.id),
-            );
-            availableTagsRef.current = catalog;
-            setAvailableTags(catalog);
-            list.applyTagCatalog(catalog, removedTag);
-        },
-        [list.applyTagCatalog],
-    );
-    // The notices cover every recording; the list shows its own page.
-    const activity = useTranscriptionActivity({
-        lastSyncResult,
-        liveJobs: liveJobs as ReadonlyMap<string, PublicTranscriptionJob>,
-        liveRecordings,
-        onListBehind: reload.reloadQuietly,
-        resolvedRecordingIds: retx.resolvedIds,
-        syncFinishedAt: sync.syncFinishedAt,
-    });
-    const activityItems = useMemo(
-        () =>
-            buildActivityItems({
-                failedSources: failedActivitySources(dataSources, language),
-                isAutoSyncing,
-                lastSyncResult,
-                workerStatus,
-                liveJobs: activity.jobs,
-                resolvedRecordingIds: activity.resolvedRecordingIds,
-                recordingNameById: activity.recordingNameById,
-                t,
-            }),
-        [
-            dataSources,
-            isAutoSyncing,
-            language,
-            lastSyncResult,
-            activity.jobs,
-            activity.recordingNameById,
-            activity.resolvedRecordingIds,
-            t,
-            workerStatus,
-        ],
-    );
-    const activityIsSyncing = Boolean(
-        isAutoSyncing ||
-            workerStatus?.isRunning ||
-            workerStatus?.manualTriggerRequestedAt,
-    );
-    const {
-        dismissActivityItem,
-        dismissedActivityIds,
-        restoreDismissedActivity,
-    } = useActivityDismissals({
-        isSyncing: activityIsSyncing,
-        jobs: activity.jobs,
-        workerHealthy: workerStatus?.healthy === true,
-    });
-    const visibleActivityItems = activityItems.filter(
-        (item) => !dismissedActivityIds.has(item.id),
-    );
-    const activityBadgeCount = countPendingActivityItems(visibleActivityItems);
-    const activityItemIdsKey = activityItems.map((item) => item.id).join("\n");
-    useEffect(() => {
-        // A retried failure leaves the list while the job runs; if it fails
-        // again later, its item must start from a fresh retry action.
-        const currentIds = new Set(activityItemIdsKey.split("\n"));
-        setActivityItemActionStates((states) => {
-            const stale = [...states.keys()].filter(
-                (id) => !currentIds.has(id),
-            );
-            if (stale.length === 0) return states;
-            const next = new Map(states);
-            for (const id of stale) next.delete(id);
-            return next;
-        });
-    }, [activityItemIdsKey]);
-    // Dismissing a sync outcome covers that outcome only, so each new result
-    // notifies again. Results are compared by identity and finish time because
-    // a short background sync can fall between two status polls.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: a new result is the trigger
-    useEffect(() => {
-        restoreDismissedActivity(["source-sync-error", "source-sync-success"]);
-    }, [lastSyncResult, restoreDismissedActivity]);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: a finished sync is the trigger
-    useEffect(() => {
-        restoreDismissedActivity([
-            "source-sync-summary",
-            ...SOURCE_PROVIDER_MARKS.map(({ key }) =>
-                sourceSyncFailedActivityId(key),
-            ),
-        ]);
-    }, [sync.lastFinishedAt, restoreDismissedActivity]);
-
-    useEffect(() => {
-        if (settingsOpen) {
-            setSearchOpen(false);
-            closeActivityOverlay();
-            setDrawerOpen(false);
-            setMoreOpen(false);
-            setTagOpen(false);
-            setTagFilterOpen(false);
-        }
-    }, [closeActivityOverlay, setDrawerOpen, settingsOpen, setTagFilterOpen]);
-
-    useEffect(() => {
-        if (!tagOpen) return;
-        let active = true;
-        fetch("/api/recording-tags", { cache: "no-store" })
-            .then((response) => {
-                if (!response.ok) throw new Error("Failed to load tags");
-                return response.json();
-            })
-            .then((data: { tags?: RecordingTag[] }) => {
-                if (!active) return;
-                setAvailableTags(data.tags ?? []);
-                setTagLoadError("");
-            })
-            .catch(() => {
-                if (active) {
-                    setTagLoadError(t("recordingDetail.tagLoadFailed"));
-                }
-            });
-        return () => {
-            active = false;
-        };
-    }, [tagOpen, t]);
-
     function openSettings(section: CanonicalSettingsSection) {
         setSearchOpen(false);
         setActivityOpen(false);
@@ -571,7 +402,7 @@ export function Workstation({
     function openActivityItem(item: ActivityItem) {
         if (!item.recordingId) return;
         if (item.dismissOnOpen) {
-            dismissActivityItem(item);
+            notices.dismiss(item);
         }
         const listed = listEligibleRecordings.some(
             (recording) => recording.id === item.recordingId,
@@ -586,18 +417,14 @@ export function Workstation({
         item: ActivityItem,
         recordingId: string,
     ) {
-        if (!activity.canRetranscribe(recordingId)) {
+        if (!notices.canRetranscribe(recordingId)) {
             retx.markUnavailable(recordingId);
             toast.error(t("recordingDetail.retx.noAudio"));
             return;
         }
-        setActivityItemActionStates((states) =>
-            new Map(states).set(item.id, "busy"),
-        );
+        notices.setItemActionState(item.id, "busy");
         const queued = await retx.run(recordingId);
-        setActivityItemActionStates((states) =>
-            new Map(states).set(item.id, queued ? "done" : "error"),
-        );
+        notices.setItemActionState(item.id, queued ? "done" : "error");
     }
 
     async function runActivityAction(item: ActivityItem) {
@@ -624,7 +451,7 @@ export function Workstation({
         ai.hide();
         if (!(await deleteLocalRecording(selectedRecording))) return;
         const deletedId = selectedRecording.id;
-        activity.forget(deletedId);
+        notices.forget(deletedId);
         list.removeRecording(deletedId);
     }
 
@@ -761,11 +588,11 @@ export function Workstation({
                 </IconButton>
                 <ActivityCenter
                     anchorRef={activityOverlayRef}
-                    hasProblem={hasActivityProblem(activityItems)}
-                    itemActionStates={activityItemActionStates}
-                    items={visibleActivityItems}
+                    hasProblem={notices.hasProblem}
+                    itemActionStates={notices.itemActionStates}
+                    items={notices.items}
                     language={language}
-                    onDismissItem={dismissActivityItem}
+                    onDismissItem={notices.dismiss}
                     onItemAction={(item) => void runActivityAction(item)}
                     onClose={(restoreFocus) =>
                         closeActivityOverlay({ restoreFocus })
@@ -781,12 +608,8 @@ export function Workstation({
                     }}
                     open={activityOpen}
                     panelRef={activityPanelRef}
-                    panelState={getActivityPanelState(
-                        visibleActivityItems,
-                        sync.buttonState,
-                        isActivityWorkerDown(activityItems),
-                    )}
-                    pendingCount={activityBadgeCount}
+                    panelState={notices.panelState}
+                    pendingCount={notices.pendingCount}
                     status={{
                         line: sync.pillTitle,
                         state: sync.buttonState,
@@ -1278,10 +1101,12 @@ export function Workstation({
                                         tagManagerPanel={
                                             <RecordingTagManager
                                                 open={tagOpen}
-                                                availableTags={availableTags}
-                                                loadError={tagLoadError || null}
+                                                availableTags={
+                                                    tags.availableTags
+                                                }
+                                                loadError={tags.loadError}
                                                 onAvailableTagsChange={
-                                                    applyDashboardTagCatalog
+                                                    tags.changeCatalog
                                                 }
                                                 onClose={() =>
                                                     setTagOpen(false)
