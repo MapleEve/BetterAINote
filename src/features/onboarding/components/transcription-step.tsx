@@ -1,5 +1,8 @@
-import { SettingsButton } from "@/components/business/settings-actions";
-import { SetupActions, SetupNote } from "@/components/business/setup-card";
+import {
+    SettingsActions,
+    SettingsButton,
+} from "@/components/business/settings-actions";
+import { SetupNote } from "@/components/business/setup-card";
 import { SourceMark } from "@/components/business/source-mark";
 import { useLanguage } from "@/components/language-provider";
 import { OptionRow, OptionRowGroup } from "@/components/ui/option-row";
@@ -80,13 +83,18 @@ export function TranscriptionStep({
             {options.every((option) => option.connected) ? null : (
                 <SetupNote>
                     {t(
-                        nothingToChoose
-                            ? "onboarding.transcription.noneConnected"
-                            : "onboarding.transcription.connectFirst",
+                        connectedProviders.length === 0
+                            ? "onboarding.transcription.noSource"
+                            : nothingToChoose
+                              ? "onboarding.transcription.noneConnected"
+                              : "onboarding.transcription.connectFirst",
                     )}
                 </SetupNote>
             )}
-            <SetupActions aria-label={t("onboarding.transcription.actions")}>
+            <SettingsActions
+                className="mt-3.5"
+                aria-label={t("onboarding.transcription.actions")}
+            >
                 <SettingsButton disabled={isSaving} onClick={onBack}>
                     {t("onboarding.back")}
                 </SettingsButton>
@@ -102,7 +110,7 @@ export function TranscriptionStep({
                 >
                     {t("onboarding.next")}
                 </SettingsButton>
-            </SetupActions>
+            </SettingsActions>
         </>
     );
 }

@@ -256,8 +256,6 @@ vi.mock("@/components/ui/dialog", async (importOriginal) => {
                 onEscapeKeyDown: _onEscapeKeyDown,
                 onInteractOutside: _onInteractOutside,
                 onOpenAutoFocus: _onOpenAutoFocus,
-                overlayProps: _overlayProps,
-                portalWrapperProps: _portalWrapperProps,
                 size: _size,
                 ...domProps
             } = props;
@@ -424,7 +422,9 @@ function expectLabeledHeadingSection(
     const sectionEnd = html.indexOf("</section>", labelIndex);
     const headingIndex = html
         .slice(labelIndex)
-        .search(new RegExp(`<h4 id="${headingId}"[^>]*>${headingText}</h4>`));
+        .search(
+            new RegExp(`<h4 [^>]*id="${headingId}"[^>]*>${headingText}</h4>`),
+        );
 
     expect(labelIndex).toBeGreaterThanOrEqual(0);
     expect(sectionStart).toBeGreaterThanOrEqual(0);

@@ -311,10 +311,7 @@ function RecordingSourceReportMissingNotice({
             layout="inline"
             variant="warningSoft"
         >
-            <AlertDescription
-                className="text-[0.78125rem] leading-[1.55]"
-                density="compact"
-            >
+            <AlertDescription className="text-[0.78125rem] leading-[1.55]">
                 {children}
             </AlertDescription>
         </Alert>
@@ -1368,7 +1365,7 @@ export function SourceReportPanel({
             {error && (
                 <RecordingSourceReportState state="error" error={error}>
                     <Alert
-                        variant="statusError"
+                        variant="destructive"
                         density="spacious"
                         layout="centered"
                         className="gap-1 border-dashed"
@@ -1396,7 +1393,6 @@ export function SourceReportPanel({
                                 : "Source details could not be read"}
                         </AlertTitle>
                         <AlertDescription
-                            density="comfortable"
                             className="max-w-sm break-words text-xs font-medium"
                             data-testid="source-report-empty-description"
                         >

@@ -194,7 +194,6 @@ export function AiRenamePreviewCard({
                             </span>
                             <AlertTitle className="sr-only">{title}</AlertTitle>
                             <AlertDescription
-                                density="comfortable"
                                 className={cn(
                                     "grid min-w-0 gap-2",
                                     state === "error"

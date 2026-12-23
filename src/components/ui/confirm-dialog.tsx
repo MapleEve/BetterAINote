@@ -51,20 +51,7 @@ type SlotProps<T> = T & DataAttributes;
 
 export interface ConfirmDialogSlotProps {
     content?: SlotProps<
-        Omit<
-            ComponentPropsWithoutRef<typeof DialogContent>,
-            "children" | "overlayProps" | "portalWrapperProps"
-        >
-    >;
-    overlay?: SlotProps<
-        NonNullable<
-            ComponentPropsWithoutRef<typeof DialogContent>["overlayProps"]
-        >
-    >;
-    portalWrapper?: SlotProps<
-        NonNullable<
-            ComponentPropsWithoutRef<typeof DialogContent>["portalWrapperProps"]
-        >
+        Omit<ComponentPropsWithoutRef<typeof DialogContent>, "children">
     >;
     header?: SlotProps<ComponentPropsWithoutRef<typeof DialogHeader>>;
     title?: SlotProps<ComponentPropsWithoutRef<typeof DialogTitle>>;
@@ -202,8 +189,6 @@ export function ConfirmDialogProvider({
     const value = useMemo(() => ({ confirm }), [confirm]);
     const confirmButtonVariant = state?.confirmVariant ?? "danger";
     const contentSlotProps = slotProps?.content;
-    const overlaySlotProps = slotProps?.overlay;
-    const portalWrapperSlotProps = slotProps?.portalWrapper;
     const headerSlotProps = slotProps?.header;
     const titleSlotProps = {
         ...slotProps?.title,
@@ -262,8 +247,6 @@ export function ConfirmDialogProvider({
             >
                 <DialogContent
                     {...contentSlotProps}
-                    overlayProps={overlaySlotProps}
-                    portalWrapperProps={portalWrapperSlotProps}
                     className={cn(
                         state?.surface === "recording-retranscribe" &&
                             CONFIRM_DIALOG_RETRANSCRIBE_CONTENT_CLASS,
@@ -360,9 +343,8 @@ export function ConfirmDialogProvider({
                                         "recording-retranscribe" &&
                                         "mx-5 w-auto",
                                 )}
-                                density="comfortable"
                                 layout="inline"
-                                variant="destructiveSoft"
+                                variant="destructive"
                             >
                                 <AlertTitle className="min-h-0 flex-1 line-clamp-none">
                                     {failure}

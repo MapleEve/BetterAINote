@@ -10,6 +10,7 @@ export type SaveState = "idle" | "saving" | "saved" | "error";
 /** Says how the last save of a block went; an idle block says nothing. */
 export function SaveStatus({
     children,
+    className,
     state,
     ...props
 }: React.ComponentProps<"span"> & { state: SaveState }) {
@@ -19,7 +20,7 @@ export function SaveStatus({
         <span
             aria-atomic="true"
             aria-live={failed ? "assertive" : "polite"}
-            className={cn(styles.status, styles[state])}
+            className={cn(styles.status, styles[state], className)}
             data-slot="save-status"
             data-state={state}
             role={failed ? "alert" : "status"}
@@ -50,7 +51,7 @@ export function SettingsButton({
     );
 }
 
-/** Right-aligned row that closes a block edited as a form. */
+/** Right-aligned row that closes a form block or a setup step. */
 export function SettingsActions({
     className,
     ...props

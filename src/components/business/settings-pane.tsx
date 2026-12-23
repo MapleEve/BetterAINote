@@ -1,5 +1,6 @@
 import type * as React from "react";
 
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import styles from "./settings-pane.module.css";
@@ -40,6 +41,7 @@ export function SettingsPane({
 /** A titled block of rows. Anything after the rows closes the block. */
 export function SettingsSection({
     children,
+    className,
     description,
     headingId,
     title,
@@ -56,13 +58,18 @@ export function SettingsSection({
         <section
             aria-labelledby={headingId}
             data-slot="settings-section"
-            className={styles.section}
+            className={cn(styles.section, className)}
             {...props}
         >
             <header className={styles.head}>
                 <div className={styles.headText}>
-                    <h4 id={headingId}>{title}</h4>
-                    {description ? <p>{description}</p> : null}
+                    {/* Takes the focus when the row it was in is gone. */}
+                    <h4 className={styles.heading} id={headingId} tabIndex={-1}>
+                        {title}
+                    </h4>
+                    {description ? (
+                        <p className={styles.description}>{description}</p>
+                    ) : null}
                 </div>
                 {trailing}
             </header>
@@ -72,17 +79,12 @@ export function SettingsSection({
 }
 
 export function SettingsDivider() {
-    return (
-        <div
-            aria-hidden="true"
-            data-slot="settings-divider"
-            className={styles.divider}
-        />
-    );
+    return <Separator className="my-3" />;
 }
 
 /** Mirrors a pane with `sections` blocks of `rows` settings. */
 export function SettingsPaneSkeleton({
+    className,
     label,
     rows = 2,
     sections = 2,
@@ -96,7 +98,7 @@ export function SettingsPaneSkeleton({
         <section
             aria-busy="true"
             data-slot="settings-pane"
-            className={styles.pane}
+            className={cn(styles.pane, className)}
             {...props}
         >
             <output aria-live="polite" className="sr-only">

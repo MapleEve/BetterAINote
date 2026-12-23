@@ -138,13 +138,14 @@ export function useSpeakerProfiles() {
         }
     }, [failedOperation, isRetrying, isZh, readError, refreshProfiles]);
 
+    /** Resolves to whether the speaker was added. */
     const createProfile = useCallback(async () => {
         const displayName = newName.trim();
         if (!displayName) {
             toast.error(
                 isZh ? "必须填写说话人名称" : "Speaker name is required",
             );
-            return;
+            return false;
         }
 
         setSavingId("new");
@@ -168,7 +169,7 @@ export function useSpeakerProfiles() {
                             ? "说话人档案已创建，但更新尚未完成"
                             : "Speaker profile was created, but its update is incomplete",
                     );
-                    return;
+                    return true;
                 }
                 toast.error(
                     readError(
@@ -177,7 +178,7 @@ export function useSpeakerProfiles() {
                         "创建说话人档案失败",
                     ),
                 );
-                return;
+                return false;
             }
 
             setNewName("");
@@ -185,12 +186,14 @@ export function useSpeakerProfiles() {
             toast.success(
                 isZh ? "说话人档案已创建" : "Speaker profile created",
             );
+            return true;
         } catch {
             toast.error(
                 isZh
                     ? "创建说话人档案失败"
                     : "Failed to create speaker profile",
             );
+            return false;
         } finally {
             setSavingId(null);
         }
@@ -258,6 +261,7 @@ export function useSpeakerProfiles() {
         [isZh, readError, refreshProfiles],
     );
 
+    /** Resolves to whether the speaker is gone. */
     const deleteProfile = useCallback(
         async (profile: SpeakerProfile) => {
             const confirmed = await confirm({
@@ -269,7 +273,7 @@ export function useSpeakerProfiles() {
                 cancelLabel: isZh ? "取消" : "Cancel",
             });
             if (!confirmed) {
-                return;
+                return false;
             }
 
             setSavingId(profile.id);
@@ -292,7 +296,7 @@ export function useSpeakerProfiles() {
                                 ? "说话人档案已删除，但更新尚未完成"
                                 : "Speaker profile was deleted, but its update is incomplete",
                         );
-                        return;
+                        return true;
                     }
                     toast.error(
                         readError(
@@ -301,18 +305,20 @@ export function useSpeakerProfiles() {
                             "删除说话人档案失败",
                         ),
                     );
-                    return;
+                    return false;
                 }
                 await refreshProfiles();
                 toast.success(
                     isZh ? "说话人档案已删除" : "Speaker profile deleted",
                 );
+                return true;
             } catch {
                 toast.error(
                     isZh
                         ? "删除说话人档案失败"
                         : "Failed to delete speaker profile",
                 );
+                return false;
             } finally {
                 setSavingId(null);
             }

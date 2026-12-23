@@ -227,6 +227,17 @@ describe("onboarding runtime render", () => {
         expect(renderTranscriptionStep(["ticnote"])).toContain(">跳过<");
     });
 
+    it("does not promise a sync while no source is connected", () => {
+        const html = renderTranscriptionStep([]);
+
+        expect(html).toContain(
+            "还没有连接任何来源。可以先继续，之后在设置里连接。",
+        );
+        expect(html).not.toContain("照常同步");
+        expect(html).not.toContain("跳过");
+        expect(html).toContain("下一步");
+    });
+
     it("reports what is really connected and saved", () => {
         expect(renderSpeakersStep("林梅", "idle")).toContain(
             "林梅 · 保存时创建",

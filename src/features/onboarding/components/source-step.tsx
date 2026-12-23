@@ -1,6 +1,8 @@
 import { ProviderFields } from "@/components/business/provider-detail";
-import { SettingsButton } from "@/components/business/settings-actions";
-import { SetupActions } from "@/components/business/setup-card";
+import {
+    SettingsActions,
+    SettingsButton,
+} from "@/components/business/settings-actions";
 import { SourceMark } from "@/components/business/source-mark";
 import { useLanguage } from "@/components/language-provider";
 import { FieldRow, FieldValue } from "@/components/ui/field-row";
@@ -146,7 +148,10 @@ export function SourceStep({
                     ))}
                 </ProviderFields>
             </div>
-            <SetupActions aria-label={t("onboarding.source.actions")}>
+            <SettingsActions
+                className="mt-3.5"
+                aria-label={t("onboarding.source.actions")}
+            >
                 <SettingsButton
                     busy={isConnecting}
                     disabled={isSaving}
@@ -159,7 +164,7 @@ export function SourceStep({
                             : "onboarding.next",
                     )}
                 </SettingsButton>
-            </SetupActions>
+            </SettingsActions>
         </>
     );
 }

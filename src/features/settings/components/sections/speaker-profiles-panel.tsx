@@ -4,6 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { SettingsButton } from "@/components/business/settings-actions";
 import { SettingsSection } from "@/components/business/settings-pane";
 import {
+    getSpeakerRenameId,
     SpeakerProfileList,
     SpeakerProfileRow,
 } from "@/components/business/speaker-profile-row";
@@ -12,6 +13,10 @@ import { Banner } from "@/components/ui/banner";
 import { FieldRow } from "@/components/ui/field-row";
 import { Input } from "@/components/ui/input";
 import { useSettingsSectionBusy } from "@/features/settings/components/settings-busy-context";
+import {
+    getFocusAfterRemoval,
+    useFocusAfterSave,
+} from "@/features/settings/use-focus-after-save";
 import {
     type SpeakerProfile,
     useSpeakerProfiles,
@@ -23,6 +28,13 @@ import {
 import { localizeVoScriptMessage } from "@/features/settings/voscript-messages";
 import { formatDateTime } from "@/lib/format-date";
 import { RegistryStates } from "./registry-states";
+
+const NEW_NAME_ID = "new-speaker-name";
+const SPEAKERS_HEADING_ID = "saved-speakers-heading";
+const VOICEPRINTS_HEADING_ID = "voiceprints-heading";
+
+const getProfileInputId = (id: string) => `speaker-profile-${id}-name`;
+const getVoiceprintInputId = (id: string) => `voiceprint-${id}`;
 
 function formatTimestamp(value: string | null, isZh: boolean) {
     if (!value) return null;
@@ -99,12 +111,35 @@ export function SpeakerProfilesPanel({
     const speakers = useSpeakerProfiles();
     const library = useVoiceprints(connectionRevision);
     const isCreating = speakers.savingId === "new";
+    const isSaving = speakers.savingId !== null || library.savingId !== null;
+    const focusAfterSave = useFocusAfterSave(isSaving);
 
     // Closing the dialog now would hide whether the change was stored.
-    useSettingsSectionBusy(
-        "speaker-profiles",
-        speakers.savingId !== null || library.savingId !== null,
-    );
+    useSettingsSectionBusy("speaker-profiles", isSaving);
+
+    const addSpeaker = async () => {
+        if (await speakers.createProfile()) focusAfterSave(NEW_NAME_ID);
+    };
+
+    const deleteSpeaker = async (profile: SpeakerProfile) => {
+        const target = getFocusAfterRemoval(
+            speakers.profiles.map(({ id }) => id),
+            profile.id,
+            (id) => getSpeakerRenameId(getProfileInputId(id)),
+            SPEAKERS_HEADING_ID,
+        );
+        if (await speakers.deleteProfile(profile)) focusAfterSave(target);
+    };
+
+    const deleteVoiceprint = async (voiceprint: RemoteVoiceprint) => {
+        const target = getFocusAfterRemoval(
+            library.voiceprints.map(({ id }) => id),
+            voiceprint.id,
+            (id) => getSpeakerRenameId(getVoiceprintInputId(id)),
+            VOICEPRINTS_HEADING_ID,
+        );
+        if (await library.deleteVoiceprint(voiceprint)) focusAfterSave(target);
+    };
 
     const retryLabel = isZh ? "重试" : "Retry";
     const rowLabels = {
@@ -133,7 +168,7 @@ export function SpeakerProfilesPanel({
                         ? "VoScript 会用这里的声纹做跨录音的说话人比对。删除档案不会影响已存在的转写，但下一次转写时它就不会被自动识别了。"
                         : "VoScript compares these voiceprints across recordings. Deleting a profile keeps existing transcripts, but the speaker is no longer recognized in the next transcription."
                 }
-                headingId="saved-speakers-heading"
+                headingId={SPEAKERS_HEADING_ID}
                 title={isZh ? "说话人档案" : "Speaker Profiles"}
                 trailing={refreshButton(
                     speakers.isLoading,
@@ -148,12 +183,12 @@ export function SpeakerProfilesPanel({
                                 : "Enter a speaker name to add a speaker."
                         }
                         descriptionId="new-speaker-name-description"
-                        htmlFor="new-speaker-name"
+                        htmlFor={NEW_NAME_ID}
                         name={isZh ? "说话人名称" : "Speaker name"}
                         variant="setting"
                     >
                         <Input
-                            id="new-speaker-name"
+                            id={NEW_NAME_ID}
                             aria-describedby="new-speaker-name-description"
                             className="w-60"
                             disabled={isCreating}
@@ -170,7 +205,7 @@ export function SpeakerProfilesPanel({
                                 isCreating ||
                                 speakers.newName.trim().length === 0
                             }
-                            onClick={speakers.createProfile}
+                            onClick={() => void addSpeaker()}
                             variant="glass"
                         >
                             {isZh ? "添加说话人" : "Add Speaker"}
@@ -246,7 +281,7 @@ export function SpeakerProfilesPanel({
                                         isZh,
                                     )}
                                     disabled={speakers.savingId !== null}
-                                    inputId={`speaker-profile-${profile.id}-name`}
+                                    inputId={getProfileInputId(profile.id)}
                                     labels={{
                                         ...rowLabels,
                                         deleteName: isZh
@@ -261,9 +296,7 @@ export function SpeakerProfilesPanel({
                                     }}
                                     linked={Boolean(profile.voiceprintRef)}
                                     name={name}
-                                    onDelete={() =>
-                                        void speakers.deleteProfile(profile)
-                                    }
+                                    onDelete={() => void deleteSpeaker(profile)}
                                     onRename={(next) =>
                                         speakers.renameProfile(profile, next)
                                     }
@@ -290,7 +323,7 @@ export function SpeakerProfilesPanel({
                         ? "查看已连接服务中的声纹。重命名和删除只影响声纹库，不会修改本地录音。"
                         : "View voiceprints from the connected service. Rename and delete actions affect the voiceprint library only and do not change local recordings."
                 }
-                headingId="voiceprints-heading"
+                headingId={VOICEPRINTS_HEADING_ID}
                 title={isZh ? "声纹库" : "Voiceprints"}
                 trailing={refreshButton(
                     library.isLoading,
@@ -355,7 +388,9 @@ export function SpeakerProfilesPanel({
                                                 isZh,
                                             )}
                                             disabled={library.savingId !== null}
-                                            inputId={`voiceprint-${voiceprint.id}`}
+                                            inputId={getVoiceprintInputId(
+                                                voiceprint.id,
+                                            )}
                                             labels={{
                                                 ...rowLabels,
                                                 deleteName: isZh
@@ -371,7 +406,7 @@ export function SpeakerProfilesPanel({
                                             linked
                                             name={name}
                                             onDelete={() =>
-                                                void library.deleteVoiceprint(
+                                                void deleteVoiceprint(
                                                     voiceprint,
                                                 )
                                             }

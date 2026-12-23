@@ -1,5 +1,7 @@
-import { SettingsButton } from "@/components/business/settings-actions";
-import { SetupActions } from "@/components/business/setup-card";
+import {
+    SettingsActions,
+    SettingsButton,
+} from "@/components/business/settings-actions";
 import { useLanguage } from "@/components/language-provider";
 import { FieldRow, FieldValue } from "@/components/ui/field-row";
 import { Input } from "@/components/ui/input";
@@ -85,7 +87,10 @@ export function SpeakersStep({
                     </FieldValue>
                 </FieldRow>
             </div>
-            <SetupActions aria-label={t("onboarding.speakers.actions")}>
+            <SettingsActions
+                className="mt-3.5"
+                aria-label={t("onboarding.speakers.actions")}
+            >
                 <SettingsButton disabled={locked} onClick={onBack}>
                     {t("onboarding.back")}
                 </SettingsButton>
@@ -104,7 +109,7 @@ export function SpeakersStep({
                             : "onboarding.speakers.save",
                     )}
                 </SettingsButton>
-            </SetupActions>
+            </SettingsActions>
         </>
     );
 }

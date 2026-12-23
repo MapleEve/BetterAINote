@@ -37,10 +37,4 @@
         color: var(--fg-tertiary);
         font: 12px / 1.5 var(--font-sans);
     }
-    .actions {
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-        margin-top: 14px;
-    }
 }

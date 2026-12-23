@@ -44,7 +44,8 @@ export function RegistryStates({
                 role="alert"
                 title={errorTitle}
                 tone="danger"
-                variant="well"
+                className="m-0"
+                variant="inset"
             />
         );
     }
@@ -55,7 +56,8 @@ export function RegistryStates({
                 icon={<UserRound />}
                 role="status"
                 title={emptyTitle}
-                variant="well"
+                className="m-0"
+                variant="inset"
             />
         );
     }

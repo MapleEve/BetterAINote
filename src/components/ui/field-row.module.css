@@ -58,6 +58,7 @@
     .note {
         color: var(--fg-tertiary);
         font: 500 11.5px var(--font-sans);
+        font-variant-numeric: tabular-nums;
         white-space: nowrap;
     }
     :global([data-theme="dark"]) .row {

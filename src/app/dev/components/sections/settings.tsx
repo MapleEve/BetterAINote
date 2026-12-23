@@ -9,6 +9,7 @@ import {
     UserRound,
     X,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import {
     ProviderCard,
     type ProviderCardProps,
@@ -22,7 +23,9 @@ import {
     SettingsActions,
     SettingsButton,
 } from "@/components/business/settings-actions";
+import { SettingsFrame } from "@/components/business/settings-frame";
 import {
+    SettingsDivider,
     SettingsPane,
     SettingsPaneSkeleton,
     SettingsSection,
@@ -32,11 +35,7 @@ import {
     SettingsRailGroup,
     SettingsRailItem,
 } from "@/components/business/settings-rail";
-import {
-    SetupActions,
-    SetupCard,
-    SetupNote,
-} from "@/components/business/setup-card";
+import { SetupCard, SetupNote } from "@/components/business/setup-card";
 import { ShortcutList } from "@/components/business/shortcut-list";
 import { SourceMark } from "@/components/business/source-mark";
 import {
@@ -46,14 +45,47 @@ import {
     type SpeakerProfileRowProps,
 } from "@/components/business/speaker-profile-row";
 import { SlidersGlyph, SparklePlusGlyph } from "@/components/icons/glyphs";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardDescription,
+    CardFooter,
+    CardHeader,
+    CardTitle,
+} from "@/components/ui/card";
 import { ChoiceCard, ChoiceCardGroup } from "@/components/ui/choice-card";
+import {
+    Dialog,
+    DialogBody,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
+} from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import {
+    Field,
+    FieldContent,
+    FieldDescription,
+    FieldGroup,
+    FieldLabel,
+    FieldTitle,
+} from "@/components/ui/field";
 import { FieldNote, FieldRow, FieldValue } from "@/components/ui/field-row";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { OptionRow, OptionRowGroup } from "@/components/ui/option-row";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { StepProgress } from "@/components/ui/step-progress";
 import { Textarea } from "@/components/ui/textarea";
 import { Demo, noop, Section } from "../demo";
@@ -414,7 +446,7 @@ export function SettingsSections() {
                         description="在「说话人审阅」里给一段语音命名就会出现在这里。"
                         icon={<UserRound />}
                         title="还没有保存的说话人"
-                        variant="well"
+                        variant="inset"
                     />
                     <EmptyState
                         actions={<SettingsButton>重试</SettingsButton>}
@@ -422,7 +454,7 @@ export function SettingsSections() {
                         icon={<CircleAlert />}
                         title="未能读取说话人档案"
                         tone="danger"
-                        variant="well"
+                        variant="inset"
                     />
                 </Demo>
             </Section>
@@ -484,13 +516,13 @@ export function SettingsSections() {
                             ))}
                         </OptionRowGroup>
                         <SetupNote>未连接的来源不能选。</SetupNote>
-                        <SetupActions aria-label="操作">
+                        <SettingsActions aria-label="操作" className="mt-3.5">
                             <SettingsButton>返回</SettingsButton>
                             <SettingsButton>跳过</SettingsButton>
                             <SettingsButton variant="primary">
                                 下一步
                             </SettingsButton>
-                        </SetupActions>
+                        </SettingsActions>
                     </SetupCard>
                 </Demo>
             </Section>
@@ -573,6 +605,208 @@ export function SettingsSections() {
                     <SettingsPaneSkeleton label="正在加载设置" />
                 </Demo>
             </Section>
+
+            <Section
+                columns="full"
+                description="弹窗外壳、设置框架与基础容器"
+                id="shells"
+                title="Dialog · SettingsFrame · containers"
+            >
+                <Demo state="closed · open sm · open lg" title="Dialog">
+                    <Dialog>
+                        <DialogTrigger asChild>
+                            <Button>打开 sm</Button>
+                        </DialogTrigger>
+                        <DialogContent>
+                            <DialogHeader>
+                                <DialogTitle>删除这位说话人？</DialogTitle>
+                            </DialogHeader>
+                            <DialogBody>
+                                <DialogDescription>
+                                    已有录音中的说话人标注不会自动重写。
+                                </DialogDescription>
+                            </DialogBody>
+                            <DialogFooter>
+                                <DialogClose asChild>
+                                    <Button variant="glass">取消</Button>
+                                </DialogClose>
+                                <DialogClose asChild>
+                                    <Button variant="danger">删除</Button>
+                                </DialogClose>
+                            </DialogFooter>
+                        </DialogContent>
+                    </Dialog>
+                    <Dialog>
+                        <DialogTrigger asChild>
+                            <Button>打开 lg</Button>
+                        </DialogTrigger>
+                        <DialogContent aria-describedby={undefined} size="lg">
+                            <DialogTitle className="sr-only">设置</DialogTitle>
+                            <FrameDemo
+                                actions={
+                                    <DialogClose asChild>
+                                        <IconButton
+                                            aria-label="关闭"
+                                            size="dialog"
+                                        >
+                                            <X />
+                                        </IconButton>
+                                    </DialogClose>
+                                }
+                            />
+                        </DialogContent>
+                    </Dialog>
+                </Demo>
+                <Demo stage="canvas" state="default" title="SettingsFrame">
+                    <div className="flex h-[360px] w-full flex-col">
+                        <FrameDemo />
+                    </div>
+                </Demo>
+                <Demo
+                    stage="column"
+                    state="default · destructive · warningSoft · compact · spacious · centered"
+                    title="Alert"
+                >
+                    <Alert>
+                        <Info aria-hidden="true" />
+                        <AlertTitle>正在使用本机设置</AlertTitle>
+                        <AlertDescription>
+                            修改后只影响这台设备。
+                        </AlertDescription>
+                    </Alert>
+                    <Alert layout="inline" variant="destructive">
+                        <CircleAlert aria-hidden="true" />
+                        <AlertTitle className="flex-1">重命名失败</AlertTitle>
+                        <SettingsButton>重试</SettingsButton>
+                    </Alert>
+                    <Alert
+                        density="compact"
+                        layout="inline"
+                        variant="warningSoft"
+                    >
+                        <AlertDescription>来源没有返回摘要。</AlertDescription>
+                    </Alert>
+                    <Alert
+                        density="spacious"
+                        layout="centered"
+                        variant="destructive"
+                    >
+                        <CircleAlert aria-hidden="true" />
+                        <AlertTitle>无法读取来源详情</AlertTitle>
+                        <AlertDescription>来源暂时不可用。</AlertDescription>
+                    </Alert>
+                </Demo>
+                <Demo stage="column" state="default · no padding" title="Card">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>卡片标题</CardTitle>
+                            <CardDescription>一句说明</CardDescription>
+                            <CardAction>
+                                <SettingsButton>操作</SettingsButton>
+                            </CardAction>
+                        </CardHeader>
+                        <CardContent>内容</CardContent>
+                        <CardFooter>页脚</CardFooter>
+                    </Card>
+                    <Card hasNoPadding>
+                        <CardContent>没有上下内边距</CardContent>
+                    </Card>
+                </Demo>
+                <Demo
+                    stage="column"
+                    state="vertical · horizontal · invalid"
+                    title="Field · Label"
+                >
+                    <FieldGroup>
+                        <Field>
+                            <FieldLabel htmlFor="demo-field-name">
+                                显示名称
+                            </FieldLabel>
+                            <Input id="demo-field-name" placeholder="Alex" />
+                            <FieldDescription>会显示在转写里</FieldDescription>
+                        </Field>
+                        <Field orientation="horizontal">
+                            <FieldContent>
+                                <FieldTitle>自动转写</FieldTitle>
+                                <FieldDescription>
+                                    同步后自动排队
+                                </FieldDescription>
+                            </FieldContent>
+                            <SettingsButton>修改</SettingsButton>
+                        </Field>
+                        <Field data-invalid="true">
+                            <FieldTitle>服务地址</FieldTitle>
+                            <Input
+                                aria-invalid="true"
+                                aria-label="服务地址"
+                                defaultValue="voscript"
+                            />
+                            <FieldDescription>
+                                需要 http(s):// 开头
+                            </FieldDescription>
+                        </Field>
+                    </FieldGroup>
+                    <Label htmlFor="demo-field-name">单独的标签</Label>
+                </Demo>
+                <Demo
+                    stage="column"
+                    state="horizontal · vertical"
+                    title="Separator"
+                >
+                    <Separator />
+                    <div className="flex h-6 items-center gap-3">
+                        <span>左</span>
+                        <Separator orientation="vertical" />
+                        <span>右</span>
+                    </div>
+                    <SettingsDivider />
+                </Demo>
+            </Section>
         </>
+    );
+}
+
+function FrameDemo({ actions }: { actions?: ReactNode }) {
+    return (
+        <SettingsFrame
+            actions={actions}
+            badge={<Monitor />}
+            compactNavigation={
+                <Select
+                    aria-label="设置分区"
+                    onValueChange={noop}
+                    options={[{ label: "转录", value: "transcription" }]}
+                    value="transcription"
+                />
+            }
+            navigation={
+                <SettingsRail aria-label="设置分区">
+                    <SettingsRailGroup label="转录服务">
+                        <SettingsRailItem
+                            icon={<FileText />}
+                            label="转录"
+                            selected
+                        />
+                        <SettingsRailItem
+                            icon={<Cpu />}
+                            label="VoScript"
+                            selected={false}
+                        />
+                    </SettingsRailGroup>
+                </SettingsRail>
+            }
+            subtitle="单用户 · 自托管"
+            title="本地部署"
+        >
+            <SettingsPane title="转录">
+                <FieldRow
+                    description="同步后自动排队"
+                    name="自动转写"
+                    variant="setting"
+                >
+                    <FieldValue>已开启</FieldValue>
+                </FieldRow>
+            </SettingsPane>
+        </SettingsFrame>
     );
 }

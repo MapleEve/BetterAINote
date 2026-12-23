@@ -1,10 +1,12 @@
 import type * as React from "react";
 
+import { cn } from "@/lib/utils";
 import styles from "./setup-card.module.css";
 
 /** The one card of the first-run setup, under the app mark. */
 export function SetupCard({
     children,
+    className,
     description,
     descriptionId,
     progress,
@@ -30,7 +32,7 @@ export function SetupCard({
                 aria-describedby={descriptionId}
                 aria-labelledby={titleId}
                 data-slot="setup-card"
-                className={styles.card}
+                className={cn(styles.card, className)}
                 {...props}
             >
                 {progress}
@@ -46,20 +48,13 @@ export function SetupCard({
     );
 }
 
-/** Closes a step: back, skip and continue. */
-export function SetupActions(props: React.ComponentProps<"div">) {
+/** Remark under the content of a step. */
+export function SetupNote({ className, ...props }: React.ComponentProps<"p">) {
     return (
-        // biome-ignore lint/a11y/useSemanticElements: A fieldset would re-scope the controls it disables.
-        <div
-            role="group"
-            data-slot="setup-actions"
-            className={styles.actions}
+        <p
+            data-slot="setup-note"
+            className={cn(styles.note, className)}
             {...props}
         />
     );
-}
-
-/** Remark under the content of a step. */
-export function SetupNote(props: React.ComponentProps<"p">) {
-    return <p data-slot="setup-note" className={styles.note} {...props} />;
 }

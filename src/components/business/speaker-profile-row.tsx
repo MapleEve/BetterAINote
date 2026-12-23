@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { StatusPill } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { SettingsButton } from "./settings-actions";
 import { SpeakerAvatar } from "./speaker-avatar";
 import styles from "./speaker-profile-row.module.css";
@@ -37,6 +38,9 @@ export type SpeakerProfileRowProps = {
     onRename: (name: string) => Promise<boolean>;
     status: string;
 };
+
+/** Lets a list move the focus to a row that stays after a deletion. */
+export const getSpeakerRenameId = (inputId: string) => `${inputId}-rename`;
 
 /** One saved speaker or voiceprint; the name turns into a field on rename. */
 export function SpeakerProfileRow({
@@ -172,6 +176,7 @@ export function SpeakerProfileRow({
                     <>
                         <SettingsButton
                             ref={renameRef}
+                            id={getSpeakerRenameId(inputId)}
                             aria-label={labels.renameName}
                             disabled={disabled || busy}
                             onClick={() => setDraft(name)}
@@ -192,11 +197,14 @@ export function SpeakerProfileRow({
     );
 }
 
-export function SpeakerProfileList(props: React.ComponentProps<"ul">) {
+export function SpeakerProfileList({
+    className,
+    ...props
+}: React.ComponentProps<"ul">) {
     return (
         <ul
             data-slot="speaker-profile-list"
-            className={styles.list}
+            className={cn(styles.list, className)}
             {...props}
         />
     );

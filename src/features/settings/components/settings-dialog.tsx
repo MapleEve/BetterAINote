@@ -39,12 +39,6 @@ interface SettingsDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     trigger?: React.ReactElement;
-    user?: SettingsUserSummary;
-}
-
-interface SettingsUserSummary {
-    email?: string | null;
-    name?: string | null;
 }
 
 interface SettingsNavItem {
@@ -343,6 +337,14 @@ export function SettingsDialog(props: SettingsDialogProps) {
         }
 
         if (isSettingsBusy) {
+            return;
+        }
+
+        // What was saved may already have placed the focus itself.
+        const focused = document.activeElement;
+        if (focused && scrollBodyRef.current?.contains(focused)) {
+            busyFocusRef.current = null;
+            shouldFocusNavOnOpenRef.current = false;
             return;
         }
 

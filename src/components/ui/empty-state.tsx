@@ -13,11 +13,11 @@ export type EmptyStateProps = Omit<
     title: React.ReactNode;
     tone?: "neutral" | "danger";
     /**
-     * `plain` sits in a pane, `inset` is a dashed well, `panel` replaces a
-     * whole panel, `well` stands in for a settings list, `hint` is a closing
-     * remark without an icon.
+     * `plain` sits in a pane, `inset` is a dashed well in place of a
+     * list, `panel` replaces a whole panel, `hint` is a closing remark
+     * without an icon.
      */
-    variant?: "plain" | "inset" | "panel" | "well" | "hint";
+    variant?: "plain" | "inset" | "panel" | "hint";
 };
 
 export function EmptyState({

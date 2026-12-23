@@ -387,7 +387,7 @@ test("Data Sources waits for the real locked core database and preserves failed 
         expect((await testResponse).status()).toBe(400);
         await expect(
             plaudDetail
-                .locator('[data-slot="alert"]')
+                .locator('[data-slot="banner"]')
                 .filter({ hasText: "连接测试失败" }),
         ).toBeVisible();
         await expect(section).toHaveAttribute("aria-busy", "false");
@@ -427,7 +427,7 @@ test("Data Sources waits for the real locked core database and preserves failed 
         expect((await saveResponse).status()).toBe(400);
         await expect(
             plaudDetail
-                .locator('[data-slot="alert"]')
+                .locator('[data-slot="banner"]')
                 .filter({ hasText: "保存失败" }),
         ).toBeVisible();
         await expect(section).toHaveAttribute("aria-busy", "false");
@@ -474,7 +474,7 @@ test("Data Sources validates missing Plaud sign-in details locally and clears ex
     });
     await plaudDetail.getByRole("button", { name: "测试连接" }).click();
     const incompletePlaudBanner = plaudDetail
-        .locator('[data-slot="alert"]')
+        .locator('[data-slot="banner"]')
         .filter({ hasText: "请先补齐登录信息，再测试连接。" });
     await expect(
         incompletePlaudBanner.getByText("信息不完整", { exact: true }),

@@ -5,11 +5,11 @@
 
 ## 真实文件
 - `alert.tsx`
-- `avatar.tsx`
 - `badge.tsx`
 - `banner.tsx`
 - `button.tsx`
 - `card.tsx`
+- `choice-card.tsx`
 - `confirm-dialog.tsx`
 - `count-badge.tsx`
 - `dialog.tsx`
@@ -24,10 +24,12 @@
 - `input.tsx`
 - `kbd.tsx`
 - `label.tsx`
+- `option-row.tsx`
 - `panel.tsx`
 - `popover.tsx`
 - `progress.tsx`
 - `round-button.tsx`
+- `segmented-control.tsx`
 - `segmented-tabs.tsx`
 - `select.tsx`
 - `separator.tsx`
@@ -35,6 +37,7 @@
 - `slider.tsx`
 - `sonner.tsx`
 - `spinner.tsx`
+- `step-progress.tsx`
 - `switch.tsx`
 - `textarea.tsx`
 - `toggle-group.tsx`

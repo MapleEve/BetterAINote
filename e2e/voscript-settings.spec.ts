@@ -88,7 +88,7 @@ function sectionControl(section: Locator, control: string) {
 }
 
 function fieldFor(input: Locator) {
-    return input.locator('xpath=ancestor::*[@data-slot="field"][1]');
+    return input.locator('xpath=ancestor::*[@data-slot="field-row"][1]');
 }
 
 function testConnectionButton(section: Locator) {
@@ -456,21 +456,18 @@ test("VoScript settings blocks invalid no-repeat n-gram inline before saving", a
 
     await ngramInput.fill("1");
 
-    await expect(ngramField).toHaveAttribute("data-invalid", "true");
     await expect(ngramInput).toHaveAttribute("aria-invalid", "true");
     await expect(
-        ngramField.locator('[data-slot="field-error"]'),
+        ngramField.getByRole("alert"),
     ).toHaveText("只支持 0 或 ≥ 3");
 
     await saveButton.click();
 
     await expect(ngramInput).toHaveValue("1");
     await expect(
-        ngramField.locator('[data-slot="field-error"]'),
+        ngramField.getByRole("alert"),
     ).toBeVisible();
-    await expect(paramsSave.getByRole("alert")).toContainText(
-        "只支持 0 或 ≥ 3",
-    );
+    await expect(paramsSave.getByRole("alert")).toHaveText("还没有保存");
     await expect.poll(() => settingsPutCount).toBe(0);
 
     await ngramInput.fill("2");
@@ -523,30 +520,28 @@ test("VoScript settings blocks negative speaker bounds inline before saving", as
     const saveButton = sectionSaveButton(section, "voscript-params");
 
     await minSpeakerInput.fill("-1");
-    await expect(minSpeakerField).toHaveAttribute("data-invalid", "true");
     await expect(minSpeakerInput).toHaveAttribute("aria-invalid", "true");
     await expect(
-        minSpeakerField.locator('[data-slot="field-error"]'),
+        minSpeakerField.getByRole("alert"),
     ).toHaveText("不能为负数");
 
     await saveButton.click();
 
     await expect(minSpeakerInput).toHaveValue("-1");
-    await expect(paramsSave.getByRole("alert")).toContainText("不能为负数");
+    await expect(paramsSave.getByRole("alert")).toHaveText("还没有保存");
     await expect.poll(() => settingsPutCount).toBe(0);
 
     await minSpeakerInput.fill("1");
     await maxSpeakerInput.fill("-2");
-    await expect(maxSpeakerField).toHaveAttribute("data-invalid", "true");
     await expect(maxSpeakerInput).toHaveAttribute("aria-invalid", "true");
     await expect(
-        maxSpeakerField.locator('[data-slot="field-error"]'),
+        maxSpeakerField.getByRole("alert"),
     ).toHaveText("不能为负数");
 
     await saveButton.click();
 
     await expect(maxSpeakerInput).toHaveValue("-2");
-    await expect(paramsSave.getByRole("alert")).toContainText("不能为负数");
+    await expect(paramsSave.getByRole("alert")).toHaveText("还没有保存");
     await expect.poll(() => settingsPutCount).toBe(0);
 });
 
@@ -594,19 +589,16 @@ test("VoScript settings blocks max speaker bounds below min before saving", asyn
     await minSpeakerInput.fill("5");
     await maxSpeakerInput.fill("3");
 
-    await expect(maxSpeakerField).toHaveAttribute("data-invalid", "true");
     await expect(maxSpeakerInput).toHaveAttribute("aria-invalid", "true");
     await expect(
-        maxSpeakerField.locator('[data-slot="field-error"]'),
+        maxSpeakerField.getByRole("alert"),
     ).toHaveText("最多说话人数必须 ≥ 最少说话人数");
 
     await saveButton.click();
 
     await expect(minSpeakerInput).toHaveValue("5");
     await expect(maxSpeakerInput).toHaveValue("3");
-    await expect(paramsSave.getByRole("alert")).toContainText(
-        "最多说话人数必须 ≥ 最少说话人数",
-    );
+    await expect(paramsSave.getByRole("alert")).toHaveText("还没有保存");
     await expect.poll(() => settingsPutCount).toBe(0);
 });
 

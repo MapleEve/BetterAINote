@@ -105,9 +105,7 @@ export function PlaybackSection() {
                     }}
                     value={[volume]}
                 />
-                <FieldNote className="w-9 text-right tabular-nums">
-                    {volume}%
-                </FieldNote>
+                <FieldNote className="w-9 text-right">{volume}%</FieldNote>
             </FieldRow>
             <FieldRow
                 variant="setting"

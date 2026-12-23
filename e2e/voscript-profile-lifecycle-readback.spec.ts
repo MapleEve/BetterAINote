@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createClient, type Client } from "@libsql/client";
 import { makeSignature } from "better-auth/crypto";
-import { expect, type Browser, type Page, test } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page, test } from "@playwright/test";
 import { ensureSignedIn } from "./helpers/auth";
 
 type SpeakerProfile = {
@@ -743,6 +743,18 @@ test("speaker profile retry rejects a durably expired authorization", async ({
     }
 });
 
+/** The dialog may move the focus once more when it stops being busy. */
+async function expectSettledFocus(page: Page, target: Locator) {
+    // A closing confirm dialog hands the focus back shortly after it is gone.
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await expect(page.getByRole("dialog")).toHaveAttribute(
+        "aria-busy",
+        "false",
+    );
+    await page.waitForTimeout(300);
+    await expect(target).toBeFocused();
+}
+
 test("Escape during a pending rename keeps the settings dialog and the focus", async ({
     page,
 }) => {
@@ -785,11 +797,147 @@ test("Escape during a pending rename keeps the settings dialog and the focus", a
         await expect(input).toBeFocused();
 
         finish();
-        await expect(speakerProfileRow(page, `${name} renamed`)).toBeVisible();
+        const renamedRow = speakerProfileRow(page, `${name} renamed`);
+        await expect(renamedRow).toBeVisible();
+        await expectSettledFocus(
+            page,
+            renamedRow.getByRole("button", { name: RENAME_LABEL }),
+        );
         await page.keyboard.press("Escape");
         await expect(dialog).toHaveCount(0);
     } finally {
         await page.unrouteAll({ behavior: "ignoreErrors" });
         await page.request.delete(endpoint);
+    }
+});
+
+test("adding and deleting a speaker leaves the focus in the list", async ({
+    page,
+}) => {
+    await ensureSignedIn(page);
+    for (const profile of await getSpeakerProfiles(page)) {
+        await page.request.delete(`${SPEAKER_PROFILES_ENDPOINT}/${profile.id}`);
+    }
+    await page.goto("/settings#voscript", { waitUntil: "domcontentloaded" });
+    const panel = speakerSettings(page);
+    const newName = panel.getByRole("textbox", {
+        name: SPEAKER_NAME_LABEL,
+        exact: true,
+    });
+    const names = ["E2E Focus A", "E2E Focus B"];
+
+    try {
+        for (const name of names) {
+            await newName.fill(name);
+            await panel
+                .getByRole("button", { name: ADD_SPEAKER_LABEL, exact: true })
+                .click();
+            await expect(speakerProfileRow(page, name)).toBeVisible();
+            await expectSettledFocus(page, newName);
+            await expect(newName).toHaveValue("");
+        }
+
+        const remove = async (row: Locator) => {
+            await row.getByRole("button", { name: DELETE_LABEL }).press("Enter");
+            await page
+                .getByRole("dialog", { name: CONFIRM_ACTION_LABEL, exact: true })
+                .getByRole("button", { name: CONFIRM_LABEL, exact: true })
+                .press("Enter");
+            await expect(row).toHaveCount(0);
+        };
+        const rows = savedSpeakersList(page).getByRole("listitem");
+        const texts = await rows.allTextContents();
+        const [first, second] = texts[0]?.includes(names[0] ?? "")
+            ? names
+            : [...names].reverse();
+        await remove(speakerProfileRow(page, first ?? ""));
+        await expectSettledFocus(
+            page,
+            speakerProfileRow(page, second ?? "").getByRole("button", {
+                name: RENAME_LABEL,
+            }),
+        );
+
+        await remove(speakerProfileRow(page, second ?? ""));
+        await expectSettledFocus(
+            page,
+            panel.getByRole("heading", { name: /^(Speaker Profiles|说话人档案)$/ }),
+        );
+    } finally {
+        for (const profile of await getSpeakerProfiles(page)) {
+            await page.request.delete(
+                `${SPEAKER_PROFILES_ENDPOINT}/${profile.id}`,
+            );
+        }
+    }
+});
+
+test("renaming and deleting a voiceprint leaves the focus in the list", async ({
+    page,
+}) => {
+    await ensureSignedIn(page);
+    // The voiceprints live in the connected service, which this stands in for.
+    let voiceprints = ["vp-a", "vp-b"].map((id) => ({
+        createdAt: null,
+        displayName: `Voice ${id}`,
+        id,
+        sampleCount: 2,
+        updatedAt: null,
+    }));
+    await page.route("**/api/voiceprints**", async (route) => {
+        const request = route.request();
+        const id = new URL(request.url()).pathname.split("/")[3];
+        if (request.method() === "PATCH") {
+            const { displayName } = request.postDataJSON();
+            voiceprints = voiceprints.map((item) =>
+                item.id === id ? { ...item, displayName } : item,
+            );
+        }
+        if (request.method() === "DELETE") {
+            voiceprints = voiceprints.filter((item) => item.id !== id);
+        }
+        if (request.method() !== "GET") {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+        await route.fulfill({ json: { available: true, voiceprints } });
+    });
+    await page.goto("/settings#voscript", { waitUntil: "domcontentloaded" });
+    const list = page.getByRole("list", {
+        name: /^(Remote voiceprints|远端声纹)$/,
+    });
+    const row = (name: string) =>
+        list
+            .getByRole("listitem")
+            .filter({ has: page.getByText(name, { exact: true }) });
+    const rename = /^(Rename voiceprint|重命名声纹) /;
+
+    await row("Voice vp-a").getByRole("button", { name: rename }).click();
+    await list.getByRole("textbox").fill("Voice renamed");
+    await list.getByRole("button", { name: SAVE_LABEL, exact: true }).click();
+    await expect(row("Voice renamed")).toBeVisible();
+    await expectSettledFocus(
+        page,
+        row("Voice renamed").getByRole("button", { name: rename }),
+    );
+
+    for (const [name, target] of [
+        [
+            "Voice renamed",
+            row("Voice vp-b").getByRole("button", { name: rename }),
+        ],
+        [
+            "Voice vp-b",
+            page.getByRole("heading", { name: /^(Voiceprints|声纹库)$/ }),
+        ],
+    ] as const) {
+        await row(name)
+            .getByRole("button", { name: /^(Delete voiceprint|删除声纹) / })
+            .click();
+        await page
+            .getByRole("dialog", { name: CONFIRM_ACTION_LABEL, exact: true })
+            .getByRole("button", { name: CONFIRM_LABEL, exact: true })
+            .click();
+        await expect(row(name)).toHaveCount(0);
+        await expectSettledFocus(page, target);
     }
 });

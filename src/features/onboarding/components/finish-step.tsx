@@ -1,5 +1,7 @@
-import { SettingsButton } from "@/components/business/settings-actions";
-import { SetupActions } from "@/components/business/setup-card";
+import {
+    SettingsActions,
+    SettingsButton,
+} from "@/components/business/settings-actions";
 import { useLanguage } from "@/components/language-provider";
 import { FieldRow, FieldValue } from "@/components/ui/field-row";
 import type {
@@ -121,7 +123,8 @@ export function FinishStep({
                     </FieldValue>
                 </FieldRow>
             </section>
-            <SetupActions
+            <SettingsActions
+                className="mt-3.5"
                 aria-label={t("onboarding.finish.actions")}
                 data-step-actions="finish"
             >
@@ -143,7 +146,7 @@ export function FinishStep({
                             : "onboarding.finish.submit",
                     )}
                 </SettingsButton>
-            </SetupActions>
+            </SettingsActions>
         </>
     );
 }

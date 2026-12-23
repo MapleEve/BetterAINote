@@ -33,10 +33,16 @@
     .headText {
         min-width: 0;
     }
-    .divider {
-        height: 1px;
-        margin: 12px 0;
-        background: var(--line-hairline);
+    .heading {
+        margin: 0;
+        color: var(--fg-primary);
+        font: 600 17px / 1.35 var(--font-sans);
+        letter-spacing: -0.004em;
+    }
+    .description {
+        margin: 0;
+        color: var(--fg-secondary);
+        font: 15px / 1.55 var(--font-sans);
     }
     .skeletonRow {
         display: flex;
@@ -48,9 +54,6 @@
     }
     .skeletonRow:last-child {
         border-bottom: 0;
-    }
-    :global([data-theme="dark"]) .divider {
-        background: var(--glass-border-soft);
     }
     :global([data-theme="dark"]) .skeletonRow {
         border-bottom-color: var(--glass-border-soft);

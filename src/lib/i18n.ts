@@ -119,6 +119,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 notConnected: "未连接",
                 connectFirst:
                     "未连接的来源不能选。请先返回上一步连接，或选择跳过。",
+                noSource: "还没有连接任何来源。可以先继续，之后在设置里连接。",
                 noneConnected:
                     "这里只能选钉钉 闪记、TicNote 或飞书妙记，目前都没有连接。不选也可以继续，录音照常同步。",
                 required: "请选择一个已连接的默认转写来源，或选择跳过。",
@@ -1118,6 +1119,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 notConnected: "Not connected",
                 connectFirst:
                     "Sources that are not connected cannot be chosen. Go back to connect one, or skip this step.",
+                noSource:
+                    "No source is connected yet. You can continue and connect one later in settings.",
                 noneConnected:
                     "Only DingTalk A1, TicNote and Feishu Minutes can be chosen here, and none is connected. You can continue without one; recordings still sync.",
                 required:

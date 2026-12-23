@@ -138,6 +138,7 @@ export function useVoiceprints(connectionRevision: number) {
         [isZh, readError, refreshVoiceprints],
     );
 
+    /** Resolves to whether the voiceprint is gone. */
     const deleteVoiceprint = useCallback(
         async (voiceprint: RemoteVoiceprint) => {
             const confirmed = await confirm({
@@ -149,7 +150,7 @@ export function useVoiceprints(connectionRevision: number) {
                 cancelLabel: isZh ? "取消" : "Cancel",
             });
             if (!confirmed) {
-                return;
+                return false;
             }
 
             setSavingId(voiceprint.id);
@@ -169,19 +170,21 @@ export function useVoiceprints(connectionRevision: number) {
                             "删除远端声纹失败",
                         ),
                     );
-                    return;
+                    return false;
                 }
 
                 await refreshVoiceprints();
                 toast.success(
                     isZh ? "远端声纹已删除" : "Remote voiceprint deleted",
                 );
+                return true;
             } catch {
                 toast.error(
                     isZh
                         ? "删除远端声纹失败"
                         : "Failed to delete remote voiceprint",
                 );
+                return false;
             } finally {
                 setSavingId(null);
             }

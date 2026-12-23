@@ -3,22 +3,13 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 import styles from "./alert.module.css";
 
-type AlertVariant =
-    | "default"
-    | "destructive"
-    | "destructiveSoft"
-    | "destructiveSoftNeutral"
-    | "statusError"
-    | "warningSoft";
-type AlertDensity = "default" | "compact" | "comfortable" | "spacious";
+type AlertVariant = "default" | "destructive" | "warningSoft";
+type AlertDensity = "default" | "compact" | "spacious";
 type AlertLayout = "default" | "centered" | "inline";
 
 const TONES: Record<AlertVariant, string | undefined> = {
     default: undefined,
     destructive: styles.danger,
-    destructiveSoft: styles.danger,
-    destructiveSoftNeutral: styles.danger,
-    statusError: styles.danger,
     warningSoft: styles.warning,
 };
 
@@ -48,13 +39,11 @@ export function Alert({
 
 export function AlertTitle({
     className,
-    density = "default",
     ...props
-}: React.ComponentProps<"div"> & { density?: "default" }) {
+}: React.ComponentProps<"div">) {
     return (
         <div
             data-slot="alert-title"
-            data-density={density}
             className={cn(styles.title, className)}
             {...props}
         />
@@ -63,15 +52,11 @@ export function AlertTitle({
 
 export function AlertDescription({
     className,
-    density = "default",
     ...props
-}: React.ComponentProps<"div"> & {
-    density?: "default" | "compact" | "comfortable";
-}) {
+}: React.ComponentProps<"div">) {
     return (
         <div
             data-slot="alert-description"
-            data-density={density}
             className={cn(styles.description, className)}
             {...props}
         />

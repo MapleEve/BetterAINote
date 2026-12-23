@@ -635,14 +635,10 @@ export function LibrarySearch({
                         ) : searchPanelState === "error" ? (
                             <Alert
                                 variant="destructive"
-                                density="default"
                                 layout="centered"
                                 className="gap-2 rounded-none border-0 bg-transparent px-4 py-[18px] shadow-none"
                             >
-                                <AlertTitle
-                                    density="default"
-                                    className="line-clamp-none min-h-0 text-center text-[12.5px] leading-[1.55] font-medium tracking-normal text-destructive"
-                                >
+                                <AlertTitle className="line-clamp-none min-h-0 text-center text-[12.5px] leading-[1.55] font-medium tracking-normal text-destructive">
                                     {t("librarySearch.error")}
                                 </AlertTitle>
                                 <Button

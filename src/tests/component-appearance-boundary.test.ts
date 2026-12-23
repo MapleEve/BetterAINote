@@ -187,3 +187,21 @@ describe("appearance stays inside components", () => {
         expect(findAppearance("x.tsx", code)).toEqual([]);
     });
 });
+
+describe("stacking order", () => {
+    const read = (file: string) =>
+        readFileSync(path.join(process.cwd(), "src", file), "utf8");
+    const layer = (file: string) => {
+        const token = read(file).match(/z-index: var\((--z-[\w-]+)\)/)?.[1];
+        const value = read("app/globals.css").match(
+            new RegExp(`${token}: (\\d+);`),
+        )?.[1];
+        return Number(value);
+    };
+
+    it("opens a select list above the dialog it sits in", () => {
+        expect(layer("components/ui/select.module.css")).toBeGreaterThan(
+            layer("components/ui/dialog.module.css"),
+        );
+    });
+});

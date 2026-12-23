@@ -64,7 +64,7 @@ export function SettingsSaveActions({
     const { language } = useLanguage();
 
     return (
-        <SettingsActions aria-label={label}>
+        <SettingsActions aria-label={label} className="mt-[18px]">
             <SettingsButton
                 aria-describedby={state === "idle" ? undefined : statusId}
                 aria-label={saveLabel}

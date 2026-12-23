@@ -51,7 +51,7 @@
         transform: translateY(1.5px);
     }
     .content {
-        z-index: var(--z-dropdown);
+        z-index: var(--z-modal-menu);
         max-height: min(
             360px,
             var(--radix-select-content-available-height, 360px)
