@@ -98,7 +98,8 @@ export type RetranscriptionBannerState =
     | "failed"
     | "idle"
     | "queued"
-    | "running";
+    | "running"
+    | "unavailable";
 
 /**
  * Banner of a transcription run. "Again" and "the current result" are only
@@ -162,6 +163,7 @@ export function getRetranscriptionBannerCopy(
                 description: t(key("queuedDescription")),
             };
         case "idle":
+        case "unavailable":
             return {
                 title: t(key("idleTitle")),
                 description: t(key("idleDescription")),

@@ -553,7 +553,7 @@ function transcriptionRegion(page: Page) {
 const RETRANSCRIPTION_BANNER_TITLES: Record<string, string> = {
     queued: "转写任务已加入队列",
     running: "正在重新转写",
-    completed: "重新转写完成",
+    completed: "转写完成",
     failed: "本次重新转写失败",
 };
 
@@ -2922,7 +2922,7 @@ test("dashboard shows and dismisses completed retranscription state", async ({
             page,
             "completed",
         );
-        await expect(completedBanner).toContainText("重新转写完成");
+        await expect(completedBanner).toContainText("转写完成");
         await expect(completedBanner).toContainText(
             "逐字稿、说话人映射与摘要已刷新",
         );

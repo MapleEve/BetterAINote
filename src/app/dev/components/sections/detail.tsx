@@ -279,7 +279,7 @@ const RETRANSCRIBE: [
     [
         "Completed · refresh marker",
         "completed",
-        "重新转写完成",
+        "转写完成",
         "逐字稿、说话人映射与摘要已刷新。",
     ],
 ];
