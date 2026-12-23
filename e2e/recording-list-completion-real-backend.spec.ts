@@ -919,7 +919,7 @@ test("real UI exposes statuses, filter-empty recovery, Data Sources, groups, and
     await expect(nextPage(page)).toBeEnabled();
     await expect(list(page)).toContainText(/(已更新|Updated)/);
     await expect(list(page)).toContainText(/(本地排队中|Queued locally)/);
-    await expect(list(page)).toContainText(/(更新失败|Update failed)/);
+    await expect(list(page)).toContainText(/(转写失败|Transcription failed)/);
     await expect(list(page)).toContainText(/(仅本地|Local only)/);
     await expect(list(page)).toContainText(/(待处理|Pending)/);
 

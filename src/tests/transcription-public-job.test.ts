@@ -291,6 +291,10 @@ describe("transcription banner", () => {
         expect(replacedTranscript(later, "A", { requestedAt: "t1" })).toBe(
             false,
         );
+        // What was noted stands, whatever the recording has by now.
+        expect(
+            replacedTranscript(later, "A", { requestedAt: "t1" }, true),
+        ).toBe(false);
 
         const again = noteEarlierTranscripts(
             later,

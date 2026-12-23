@@ -25,7 +25,7 @@ const STATUSES: [title: string, label: string, tone: BadgeTone][] = [
     ["已更新 · ok", "已更新", "ok"],
     ["正在转写 · warn", "正在转写", "warn"],
     ["仅本地 · info", "仅本地", "info"],
-    ["更新失败 · err", "更新失败", "err"],
+    ["转写失败 · err", "转写失败", "err"],
     ["待处理 · neu", "待处理", "neu"],
 ];
 

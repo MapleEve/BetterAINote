@@ -1,6 +1,5 @@
 "use client";
 
-import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
     createContext,
     type ReactNode,
@@ -12,9 +11,13 @@ import {
     useState,
 } from "react";
 
-import { DialogOverlay } from "@/components/ui/dialog";
-import styles from "./confirm-dialog.module.css";
 import { ConfirmDialogPanel } from "./confirm-dialog-panel";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogTitle,
+} from "./dialog";
 import { useHeldValue } from "./use-held-value";
 
 interface ConfirmDialogOptions {
@@ -144,54 +147,46 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
     return (
         <ConfirmDialogContext.Provider value={value}>
             {children}
-            <DialogPrimitive.Root
+            <Dialog
                 open={state !== null}
                 onOpenChange={(open) => {
                     if (!open) close(false);
                 }}
             >
-                <DialogPrimitive.Portal>
-                    <DialogOverlay />
-                    <DialogPrimitive.Content
-                        className={styles.floating}
-                        data-slot="confirm-dialog"
-                        onCloseAutoFocus={(event) => event.preventDefault()}
-                        onOpenAutoFocus={(event) => {
-                            event.preventDefault();
-                            cancelRef.current?.focus();
-                        }}
-                    >
-                        {shown ? (
-                            <ConfirmDialogPanel
-                                busy={busy}
-                                cancelLabel={shown.cancelLabel}
-                                cancelRef={cancelRef}
-                                confirmLabel={
-                                    failure && shown.retryLabel
-                                        ? shown.retryLabel
-                                        : shown.confirmLabel
-                                }
-                                confirmVariant={shown.confirmVariant}
-                                description={
-                                    <DialogPrimitive.Description>
-                                        {shown.description}
-                                    </DialogPrimitive.Description>
-                                }
-                                details={shown.details}
-                                failure={failure}
-                                onCancel={() => close(false)}
-                                onConfirm={() => void handleConfirm()}
-                                title={
-                                    <DialogPrimitive.Title>
-                                        {shown.title}
-                                    </DialogPrimitive.Title>
-                                }
-                                warning={shown.warning}
-                            />
-                        ) : null}
-                    </DialogPrimitive.Content>
-                </DialogPrimitive.Portal>
-            </DialogPrimitive.Root>
+                <DialogContent
+                    data-slot="confirm-dialog"
+                    onCloseAutoFocus={(event) => event.preventDefault()}
+                    onOpenAutoFocus={(event) => {
+                        event.preventDefault();
+                        cancelRef.current?.focus();
+                    }}
+                >
+                    {shown ? (
+                        <ConfirmDialogPanel
+                            busy={busy}
+                            cancelLabel={shown.cancelLabel}
+                            cancelRef={cancelRef}
+                            confirmLabel={
+                                failure && shown.retryLabel
+                                    ? shown.retryLabel
+                                    : shown.confirmLabel
+                            }
+                            confirmVariant={shown.confirmVariant}
+                            description={
+                                <DialogDescription>
+                                    {shown.description}
+                                </DialogDescription>
+                            }
+                            details={shown.details}
+                            failure={failure}
+                            onCancel={() => close(false)}
+                            onConfirm={() => void handleConfirm()}
+                            title={<DialogTitle>{shown.title}</DialogTitle>}
+                            warning={shown.warning}
+                        />
+                    ) : null}
+                </DialogContent>
+            </Dialog>
         </ConfirmDialogContext.Provider>
     );
 }

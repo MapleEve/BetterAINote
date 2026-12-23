@@ -4,6 +4,7 @@ import type { ReactNode, Ref } from "react";
 import { Banner } from "./banner";
 import { Button } from "./button";
 import styles from "./confirm-dialog.module.css";
+import { DialogBody, DialogFooter, DialogHeader } from "./dialog";
 
 export type ConfirmDialogPanelProps = {
     busy?: boolean;
@@ -35,9 +36,9 @@ export function ConfirmDialogPanel({
     warning,
 }: ConfirmDialogPanelProps) {
     return (
-        <div className={styles.dialog} data-slot="confirm-dialog-panel">
-            <header className={styles.head}>{title}</header>
-            <div className={styles.body}>
+        <>
+            <DialogHeader>{title}</DialogHeader>
+            <DialogBody>
                 {description}
                 {details?.length ? (
                     <ul className={styles.details}>
@@ -57,8 +58,8 @@ export function ConfirmDialogPanel({
                         variant="inline"
                     />
                 ) : null}
-            </div>
-            <footer className={styles.foot}>
+            </DialogBody>
+            <DialogFooter>
                 <Button
                     disabled={busy}
                     onClick={onCancel}
@@ -80,7 +81,7 @@ export function ConfirmDialogPanel({
                 >
                     {confirmLabel}
                 </Button>
-            </footer>
-        </div>
+            </DialogFooter>
+        </>
     );
 }

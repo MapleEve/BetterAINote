@@ -35,6 +35,23 @@ function DialogOverlay({
     );
 }
 
+type DialogSize = "sm" | "lg";
+
+/** The shell alone, for showing a dialog that is not open over the page. */
+function DialogSurface({
+    className,
+    size = "sm",
+    ...props
+}: React.ComponentProps<"div"> & { size?: DialogSize }) {
+    return (
+        <div
+            data-slot="dialog-surface"
+            className={cn(styles.surface, styles[size], className)}
+            {...props}
+        />
+    );
+}
+
 /** `sm` asks one question, `lg` is a workspace of its own such as settings. */
 function DialogContent({
     children,
@@ -42,7 +59,7 @@ function DialogContent({
     size = "sm",
     ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
-    size?: "sm" | "lg";
+    size?: DialogSize;
 }) {
     // Direct children of the portal: it keeps each one mounted until its
     // closing animation ends, which it cannot do through a fragment.
@@ -52,7 +69,12 @@ function DialogContent({
             <DialogPrimitive.Content
                 data-slot="dialog-content"
                 data-size={size}
-                className={cn(styles.dialog, styles[size], className)}
+                className={cn(
+                    styles.surface,
+                    styles.dialog,
+                    styles[size],
+                    className,
+                )}
                 {...props}
             >
                 {children}
@@ -104,14 +126,13 @@ function DialogTitle({
     );
 }
 
-function DialogDescription({
-    className,
-    ...props
-}: React.ComponentProps<typeof DialogPrimitive.Description>) {
+/** Reads like the rest of the body it sits in. */
+function DialogDescription(
+    props: React.ComponentProps<typeof DialogPrimitive.Description>,
+) {
     return (
         <DialogPrimitive.Description
             data-slot="dialog-description"
-            className={cn(styles.description, className)}
             {...props}
         />
     );
@@ -126,6 +147,7 @@ export {
     DialogFooter,
     DialogHeader,
     DialogOverlay,
+    DialogSurface,
     DialogTitle,
     DialogTrigger,
 };

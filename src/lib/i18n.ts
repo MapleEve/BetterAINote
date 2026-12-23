@@ -502,7 +502,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 transcribing: "正在转写",
                 localOnly: "仅本地",
                 updated: "已更新",
-                failed: "更新失败",
+                failed: "转写失败",
                 pending: "待处理",
             },
             timeline: {
@@ -1556,7 +1556,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 transcribing: "Transcribing",
                 localOnly: "Local only",
                 updated: "Updated",
-                failed: "Update failed",
+                failed: "Transcription failed",
                 pending: "Pending",
             },
             timeline: {

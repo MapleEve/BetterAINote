@@ -147,13 +147,19 @@ vi.mock("@/components/language-provider", () => ({
     }),
 }));
 
+import { SearchHighlight } from "@/components/business/search-highlight";
 import { SearchPanel } from "@/components/business/search-panel";
 import { SearchResultRow } from "@/components/business/search-result-row";
 import { UserTag } from "@/components/business/user-tag";
 import { LibrarySearch } from "@/features/dashboard/components/library-search";
 
 /** Components without hooks of their own; the walker looks inside them. */
-const TRANSPARENT = new Set<unknown>([SearchPanel, SearchResultRow, UserTag]);
+const TRANSPARENT = new Set<unknown>([
+    SearchHighlight,
+    SearchPanel,
+    SearchResultRow,
+    UserTag,
+]);
 
 type Props = Record<string, unknown>;
 
@@ -346,7 +352,7 @@ describe("library search runtime interaction regression", () => {
         ).toBe(false);
     });
 
-    it("groups the results and shows a tag as the tag it is", async () => {
+    it("groups the results, shows a tag as such and marks the match", async () => {
         vi.stubGlobal("fetch", async () =>
             Response.json({
                 results: [
@@ -393,6 +399,11 @@ describe("library search runtime interaction regression", () => {
             (props) => props["data-tag-color"] === "purple",
         );
         expect(tag?.props["data-tag-icon"]).toBe("heart");
+        const highlight = findElement(
+            tag,
+            (props) => props.children === "Alpha",
+        );
+        expect(highlight?.type).toBe("mark");
         const recording = findElement(
             view.tree,
             (props) => props["data-result-type"] === "recording",
