@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nextSyncText } from "@/features/dashboard/next-sync-text";
+import { nextSyncText } from "@/features/dashboard/sync-status";
 import { translate } from "@/lib/i18n";
 
 describe("when sources are read next", () => {

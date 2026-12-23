@@ -16,11 +16,7 @@ import { RecordingListSkeleton } from "@/components/business/recording-list-skel
 import { RenameEditor } from "@/components/business/rename-editor";
 import { Sidebar, SidebarSection } from "@/components/business/sidebar";
 import { SOURCE_PROVIDER_MARKS } from "@/components/business/source-providers";
-import type { SourceReportTone } from "@/components/business/source-report";
-import {
-    SourceRow,
-    type SourceRowState,
-} from "@/components/business/source-row";
+import { SourceRow } from "@/components/business/source-row";
 import { SyncPill } from "@/components/business/sync-pill";
 import { Breadcrumbs, Topbar } from "@/components/business/topbar";
 import {
@@ -29,7 +25,6 @@ import {
 } from "@/components/business/window-titlebar";
 import { RefreshGlyph, TagGlyph } from "@/components/icons/glyphs";
 import { useLanguage } from "@/components/language-provider";
-import type { BadgeTone } from "@/components/ui/badge";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
@@ -55,9 +50,7 @@ import {
 import {
     RecordingList,
     RecordingListControls,
-    type RecordingListGroup,
     RecordingListPagination,
-    type RecordingListTagOption,
 } from "@/features/dashboard/components/recording-list";
 import {
     type RecordingListEmptyKind,
@@ -74,18 +67,17 @@ import {
     type DashboardTagFilter,
     DEFAULT_DASHBOARD_FILTER_STATE,
     dashboardFilterStateUrl,
+    getFavoriteLabel,
     reduceDashboardFilterState,
     resolveSelectedTagFilterAvailability,
     restoreDashboardFilterState,
     serializeDashboardFilterState,
 } from "@/features/dashboard/filter-state";
-import { nextSyncText } from "@/features/dashboard/next-sync-text";
 import {
     adaptRecordingListFacets,
     applyRecordingTagAssignmentToFacets,
     applyRecordingTagCatalogToFacets,
     buildRecordingListQueryParams,
-    getRecordingTimelineFilter,
     hasRecordingListFilter,
     type RecordingListFacets,
     type RecordingListTimelineFilter,
@@ -98,6 +90,22 @@ import {
     recordingListUrl,
 } from "@/features/dashboard/recording-list-url-state";
 import {
+    buildListEntries,
+    buildListGroups,
+    buildPagedRecordingMaps,
+    buildTagFilterOptions,
+    countSources,
+    countTimeline,
+    filterBySource,
+    getRecordingListStatus,
+    libraryTotal,
+    type RecordingQueryResponse,
+    resolveListState,
+    uniqueRecordings,
+    withEmptyTagOption,
+} from "@/features/dashboard/recording-list-view";
+import { readResponseError } from "@/features/dashboard/response-error";
+import {
     DISMISSED_TRANSCRIPTION_RUNS_STORAGE_KEY,
     type DismissedTranscriptionRuns,
     dismissTranscriptionRun,
@@ -106,12 +114,45 @@ import {
 } from "@/features/dashboard/retranscription-dismissals";
 import { useReplacedTranscript } from "@/features/dashboard/retranscription-runs";
 import {
+    dropRetxProgress,
+    getRetxStateFromActiveJob,
+    type RetxState,
+    resolveRetxState,
+} from "@/features/dashboard/retranscription-state";
+import {
+    buildSourceRows,
     DASHBOARD_SOURCE_FILTER_STORAGE_KEY,
     type DashboardSourceFilter,
-    hasSourceSyncFailed,
+    getSourceRowState,
     parseDashboardSourceFilter,
-    resolveConnectedSourceStatus,
+    providerLabel,
+    sourceActionKind,
+    sourceFilterStackMessage,
+    sourceFilterStackState,
+    sourceNeedsSettings,
+    sourceRowDisabled,
 } from "@/features/dashboard/source-filter-state";
+import {
+    buildSourceReportView,
+    type SourceReportData,
+    type SourceReportSnapshot,
+} from "@/features/dashboard/source-report-data";
+import {
+    describeSync,
+    syncSystemBannerState,
+} from "@/features/dashboard/sync-status";
+import {
+    areTranscriptionsEqual,
+    hasTranscriptContent,
+    localTranscriptCopyStateOf,
+    localTranscriptTextOf,
+    mergeTranscriptionData,
+    reconcileTranscriptionMaps,
+    type TranscriptionData,
+    type TranscriptionJobData,
+    type TranscriptionPollTranscriptData,
+    transcriptTurns,
+} from "@/features/dashboard/transcript-data";
 import { useActivityDismissals } from "@/features/dashboard/use-activity-dismissals";
 import { useDashboardDataSources } from "@/features/dashboard/use-dashboard-data-sources";
 import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
@@ -130,15 +171,10 @@ import { useDeleteLocalRecording } from "@/features/recordings/use-delete-local-
 import { SettingsDialog } from "@/features/settings/components/settings-dialog";
 import { useDisplaySettingsStore } from "@/features/settings/display-settings-store";
 import { usePlaybackSettingsStore } from "@/features/settings/playback-settings-store";
-import {
-    type SourceRepullSnapshot,
-    useSourceRepull,
-} from "@/features/source-report/use-source-repull";
-import { type SyncWorkerErrorReason, useAutoSync } from "@/hooks/use-auto-sync";
+import { useSourceRepull } from "@/features/source-report/use-source-repull";
+import { useAutoSync } from "@/hooks/use-auto-sync";
 import { usePlaybackLevels } from "@/hooks/use-recording-playback";
-import { getSourceProviderLabel } from "@/lib/data-sources/presentation";
 import { formatRecordingDuration, formatTimeAgo } from "@/lib/format-date";
-import type { UiLanguage } from "@/lib/i18n";
 import {
     refreshBrowserRoute,
     useBrowserRouteController,
@@ -155,15 +191,12 @@ import {
 } from "@/lib/recording-tags";
 import {
     getRetranscriptionBannerCopy,
-    getTranscriptionJobDisplayState,
-    getTranscriptionJobStateLabelKey,
     isActiveTranscriptionJob,
 } from "@/lib/transcription/job-display";
 import {
     arePublicTranscriptionJobsEqual,
     type PublicTranscriptionJob,
 } from "@/lib/transcription/job-state";
-import { applySpeakerMap } from "@/lib/transcription/voice-transcribe-metadata";
 import { cn } from "@/lib/utils";
 import {
     pollRecordingTranscription,
@@ -172,63 +205,16 @@ import {
 import type { Recording } from "@/types/recording";
 import type { CanonicalSettingsSection } from "@/types/settings";
 
-type TranscriptionData = {
-    hasTranscript?: boolean;
-    text?: string | null;
-    language?: string | null;
-    speakerMap?: Record<string, string> | null;
-    segments?: TranscriptSegmentData[] | null;
-};
-
-type TranscriptSegmentData = {
-    text?: string | null;
-    speakerLabel?: string | null;
-    displaySpeaker?: string | null;
-    startMs?: number | null;
-    endMs?: number | null;
-};
-
-type TranscriptTurn = {
-    text: string;
-    speakerName?: string | null;
-    startMs?: number | null;
-    endMs?: number | null;
-};
-
-type TranscriptionPollTranscriptData = {
-    text?: string | null;
-    detectedLanguage?: string | null;
-    speakerMap?: Record<string, string> | null;
-    segments?: TranscriptSegmentData[] | null;
-};
-
-type TranscriptionJobData = {
-    status: string;
-    remoteStatus?: string | null;
-    requestedAt?: string;
-    completedAt?: string;
-    failureReason?: string;
-};
-
-type QueriedRecording = Recording & {
-    transcript?: {
-        rawText?: string | null;
-        detectedLanguage?: string | null;
-        speakerMap?: Record<string, string> | null;
-    } | null;
-    transcriptionJob?: TranscriptionJobData | null;
-};
-
-type RecordingQueryResponse = {
-    anchorPage: number | null;
-    facets?: unknown;
-    recordings: QueriedRecording[];
-    pagination: {
-        page: number;
-        pageSize: number;
-        total: number;
-    };
-};
+type DetailTab = "transcript" | "speakers" | "source";
+type DashboardCopyAction =
+    | "local-transcript"
+    | "source-transcript"
+    | "source-report"
+    | null;
+type DashboardCopyFeedback = {
+    action: Exclude<DashboardCopyAction, null>;
+    state: "ok" | "err";
+} | null;
 
 type WorkstationProps = {
     recordings: Recording[];
@@ -240,221 +226,6 @@ type WorkstationProps = {
         name?: string | null;
     };
 };
-
-function dropRetxProgress(states: Map<string, RetxState>, recordingId: string) {
-    const state = states.get(recordingId);
-    if (state !== "queued" && state !== "running") return states;
-    const next = new Map(states);
-    next.delete(recordingId);
-    return next;
-}
-
-function buildPagedRecordingMaps(recordings: QueriedRecording[]) {
-    const transcriptions = new Map<string, TranscriptionData>();
-    const transcriptionJobs = new Map<string, TranscriptionJobData>();
-
-    for (const recording of recordings) {
-        if (recording.transcript) {
-            transcriptions.set(recording.id, {
-                hasTranscript: Boolean(recording.transcript.rawText?.trim()),
-                text: recording.transcript.rawText ?? null,
-                language: recording.transcript.detectedLanguage ?? null,
-                speakerMap: recording.transcript.speakerMap ?? null,
-            });
-        }
-        if (recording.transcriptionJob) {
-            transcriptionJobs.set(recording.id, recording.transcriptionJob);
-        }
-    }
-
-    return { transcriptions, transcriptionJobs };
-}
-
-function mergeTranscriptionData(
-    current: TranscriptionData | undefined,
-    incoming: TranscriptionData,
-) {
-    if (!current) {
-        return incoming;
-    }
-
-    const textChanged =
-        incoming.text !== undefined && incoming.text !== current.text;
-
-    return {
-        ...current,
-        ...incoming,
-        text: incoming.text === undefined ? current.text : incoming.text,
-        language:
-            incoming.language === undefined
-                ? current.language
-                : incoming.language,
-        speakerMap:
-            incoming.speakerMap === undefined
-                ? current.speakerMap
-                : incoming.speakerMap,
-        segments:
-            incoming.segments === undefined
-                ? textChanged
-                    ? undefined
-                    : current.segments
-                : incoming.segments,
-    };
-}
-
-function areSpeakerMapsEqual(
-    left: Record<string, string> | null | undefined,
-    right: Record<string, string> | null | undefined,
-) {
-    if (left === right) {
-        return true;
-    }
-
-    const leftEntries = Object.entries(left ?? {});
-    const rightEntries = Object.entries(right ?? {});
-    return (
-        leftEntries.length === rightEntries.length &&
-        leftEntries.every(([key, value]) => right?.[key] === value)
-    );
-}
-
-function areTranscriptSegmentsEqual(
-    left: TranscriptSegmentData[] | null | undefined,
-    right: TranscriptSegmentData[] | null | undefined,
-) {
-    if (left === right) {
-        return true;
-    }
-    if (!left || !right || left.length !== right.length) {
-        return false;
-    }
-
-    return left.every((segment, index) => {
-        const candidate = right[index];
-        return (
-            candidate?.text === segment.text &&
-            candidate.speakerLabel === segment.speakerLabel &&
-            candidate.displaySpeaker === segment.displaySpeaker &&
-            candidate.startMs === segment.startMs &&
-            candidate.endMs === segment.endMs
-        );
-    });
-}
-
-function areTranscriptionsEqual(
-    left: TranscriptionData | undefined,
-    right: TranscriptionData | undefined,
-) {
-    return (
-        left === right ||
-        (left?.hasTranscript === right?.hasTranscript &&
-            left?.text === right?.text &&
-            left?.language === right?.language &&
-            areSpeakerMapsEqual(left?.speakerMap, right?.speakerMap) &&
-            areTranscriptSegmentsEqual(left?.segments, right?.segments))
-    );
-}
-
-function reconcileTranscriptionMaps(
-    current: Map<string, TranscriptionData>,
-    incoming: Map<string, TranscriptionData>,
-) {
-    const next = new Map(
-        Array.from(incoming, ([recordingId, transcription]) => [
-            recordingId,
-            mergeTranscriptionData(current.get(recordingId), transcription),
-        ]),
-    );
-
-    if (
-        current.size === next.size &&
-        Array.from(next).every(([recordingId, transcription]) =>
-            areTranscriptionsEqual(current.get(recordingId), transcription),
-        )
-    ) {
-        return current;
-    }
-
-    return next;
-}
-
-type DetailTab = "transcript" | "speakers" | "source";
-type TimelineFilter = RecordingListTimelineFilter;
-type RecordingListViewState = "loading" | "ready" | RecordingListEmptyKind;
-type RetxState =
-    | "idle"
-    | "queued"
-    | "running"
-    | "failed"
-    | "submit-failed"
-    | "completed"
-    | "unavailable";
-type DashboardCopyAction =
-    | "local-transcript"
-    | "source-transcript"
-    | "source-report"
-    | null;
-type DashboardCopyFeedback = {
-    action: Exclude<DashboardCopyAction, null>;
-    state: "ok" | "err";
-} | null;
-type SourceReportViewState = "idle" | "loading" | "loaded" | "error";
-type SourceReportCopyState = "ready" | "missing" | "loading" | "error";
-type SourceReportSegmentData = {
-    speaker?: string | null;
-    startMs?: number | null;
-    endMs?: number | null;
-    text?: string | null;
-};
-type SourceActionAvailability = {
-    available?: boolean;
-    reason?: string | null;
-};
-type SourceOpenAction = SourceActionAvailability & {
-    url?: string | null;
-};
-type SourceReportData = {
-    sourceProvider?: string;
-    filename?: string;
-    transcriptReady?: boolean | string;
-    summaryReady?: boolean | string;
-    transcript?: {
-        text?: string | null;
-        segmentCount?: number | null;
-        segments?: SourceReportSegmentData[];
-    } | null;
-    summaryMarkdown?: string | null;
-    detail?: Record<string, unknown> | null;
-    sourceActions?: {
-        openSource?: SourceOpenAction | null;
-        repullSource?: SourceActionAvailability | null;
-    } | null;
-    repull?: SourceRepullSnapshot | null;
-    sourceUpdatedAt?: string | null;
-};
-type SourceReportSnapshot = {
-    recordingId: string | null;
-    state: SourceReportViewState;
-    data: SourceReportData | null;
-    error: string;
-};
-type SourceStatus =
-    | "loading"
-    | "connected"
-    | "connected-empty"
-    | "syncing"
-    | "sync-error"
-    | "no-results"
-    | "needs-setup"
-    | "expired"
-    | "paused"
-    | "planned";
-type SyncButtonState = "idle" | "queued" | "running" | "success" | "error";
-
-type Translator = (
-    key: string,
-    replacements?: Record<string, string | number>,
-) => string;
 
 const SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY =
     "settings-data-source-provider";
@@ -477,533 +248,8 @@ const FAVORITES: {
     { value: "transcribed", icon: MessageSquare },
     { value: "tags", icon: TagGlyph },
 ];
-function tagFilterValue(tagId: string): DashboardTagFilter {
-    return `tag:${tagId}`;
-}
-
-function tagIdFromFilter(value: DashboardTagFilter) {
-    return value.startsWith("tag:") ? value.slice(4) : null;
-}
-
-function providerLabel(provider: string, language: UiLanguage) {
-    return (
-        getSourceProviderLabel(provider, language) ??
-        SOURCE_PROVIDER_MARKS.find((source) => source.key === provider)
-            ?.label ??
-        provider
-    );
-}
-
-function sourceOpenLabel(
-    provider: string | null | undefined,
-    language: UiLanguage,
-    t: Translator,
-) {
-    if (!provider) {
-        return t("sourceReport.openSource");
-    }
-
-    const label = providerLabel(provider, language);
-    return t("sourceReport.openInProvider", { provider: label });
-}
-
-function sourceReportDetailText(
-    detail: Record<string, unknown> | null | undefined,
-    keys: string[],
-) {
-    for (const key of keys) {
-        const value = detail?.[key];
-        if (typeof value === "string" && value.trim()) {
-            return value.trim();
-        }
-        if (typeof value === "number" && Number.isFinite(value)) {
-            return String(value);
-        }
-    }
-    return null;
-}
-
-function sourceReportSummaryLines(markdown: string) {
-    return markdown
-        .split(/\r?\n/)
-        .map((line) =>
-            line
-                .trim()
-                .replace(/^#{1,6}\s+/, "")
-                .replace(/^[-*]\s+/, ""),
-        )
-        .filter(Boolean);
-}
-
-function formatSourceReportDate(value: string | null | undefined) {
-    if (!value) return "--";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-}
-
-function getDayBucket(value: string, t: Translator) {
-    const bucket = getTimelineFilter(value);
-    return t(`recordingList.timeline.${bucket}`);
-}
-
-function getTimelineFilter(value: string): TimelineFilter {
-    return getRecordingTimelineFilter(value);
-}
-
-function transcriptTurns(
-    transcription: TranscriptionData | null | undefined,
-): TranscriptTurn[] {
-    const segmentTurns =
-        transcription?.segments?.flatMap((segment) => {
-            const text = segment.text?.trim();
-            if (!text) {
-                return [];
-            }
-
-            return [
-                {
-                    text,
-                    speakerName:
-                        segment.displaySpeaker?.trim() ||
-                        segment.speakerLabel?.trim() ||
-                        null,
-                    startMs: segment.startMs,
-                    endMs: segment.endMs,
-                },
-            ];
-        }) ?? [];
-    if (segmentTurns.length > 0) {
-        return segmentTurns;
-    }
-
-    const trimmed = applySpeakerMap(
-        transcription?.text ?? "",
-        transcription?.speakerMap,
-    ).trim();
-    if (!trimmed) return [];
-    const paragraphs = trimmed
-        .split(/\n{2,}/)
-        .map((part) => part.trim())
-        .filter(Boolean);
-    const turns = paragraphs.length > 0 ? paragraphs : [trimmed];
-    return turns.map((text) => ({ text }));
-}
-
-function formatSourceTimestamp(valueMs: number | null | undefined) {
-    if (valueMs == null || !Number.isFinite(valueMs)) {
-        return null;
-    }
-
-    const totalSeconds = Math.max(0, Math.floor(valueMs / 1000));
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-
-    if (hours > 0) {
-        return `${hours}:${minutes.toString().padStart(2, "0")}:${seconds
-            .toString()
-            .padStart(2, "0")}`;
-    }
-
-    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
-
-function formatSourceReportTimestamp(valueMs: number | null | undefined) {
-    const timestamp = formatSourceTimestamp(valueMs);
-    if (!timestamp) return null;
-    const parts = timestamp.split(":");
-    if (parts.length === 2) {
-        return `${parts[0].padStart(2, "0")}:${parts[1]}`;
-    }
-    return timestamp;
-}
-
-function buildSourceTranscriptCopyText(report: SourceReportData | null) {
-    const transcript = report?.transcript;
-    if (!transcript) {
-        return "";
-    }
-
-    const segments = transcript.segments ?? [];
-    if (segments.length === 0) {
-        return transcript.text ?? "";
-    }
-
-    return segments
-        .map((segment) => {
-            const start = formatSourceTimestamp(segment.startMs);
-            const end = formatSourceTimestamp(segment.endMs);
-            const timeRange =
-                start && end ? `${start} - ${end}` : (start ?? end);
-            const heading = [timeRange, segment.speaker]
-                .filter(Boolean)
-                .join(" · ");
-            const body = segment.text ?? "";
-            return heading ? `${heading}\n${body}`.trim() : body;
-        })
-        .filter((segment) => segment.trim())
-        .join("\n\n");
-}
-
-function getSourceReportSubState(
-    transcriptAvailable: boolean,
-    reportAvailable: boolean,
-) {
-    if (transcriptAvailable && reportAvailable) return "complete";
-    if (!transcriptAvailable && !reportAvailable) return "both-missing";
-    if (!transcriptAvailable) return "transcript-missing";
-    return "summary-missing";
-}
-
-type SourceReportReadinessState =
-    | "ready"
-    | "failed"
-    | "generating"
-    | "missing"
-    | "unknown";
-
-function sourceReportReadinessState(
-    readiness: boolean | string | null | undefined,
-    hasReadableContent: boolean,
-): SourceReportReadinessState {
-    if (readiness === true || hasReadableContent) {
-        return "ready";
-    }
-    if (readiness === false || readiness == null) {
-        return "missing";
-    }
-
-    const normalized = readiness.trim().toLowerCase();
-    if (
-        /^(?:ready|completed|complete|succeeded|success|已就绪|已生成)$/.test(
-            normalized,
-        )
-    ) {
-        return "ready";
-    }
-    if (/^(?:failed|failure|error|失败)$/.test(normalized)) {
-        return "failed";
-    }
-    if (
-        /^(?:pending|queued|running|processing|generating|生成中|处理中|待处理)$/.test(
-            normalized,
-        )
-    ) {
-        return "generating";
-    }
-    if (
-        /^(?:missing|none|unavailable|not[-_ ]?generated|未生成|缺失)$/.test(
-            normalized,
-        )
-    ) {
-        return "missing";
-    }
-    return "unknown";
-}
-
-function sourceReportReadinessLabel(
-    state: SourceReportReadinessState,
-    t: Translator,
-) {
-    switch (state) {
-        case "ready":
-            return t("sourceReport.generated");
-        case "failed":
-            return t("sourceReport.failed");
-        case "generating":
-            return t("sourceReport.generating");
-        case "missing":
-            return t("sourceReport.notGenerated");
-        case "unknown":
-            return t("sourceReport.unknown");
-    }
-}
-
-function sourceReportReadinessTone(
-    state: SourceReportReadinessState,
-): SourceReportTone {
-    if (state === "ready") return "ok";
-    if (state === "failed") return "err";
-    if (state === "generating" || state === "missing") return "warn";
-    return "neu";
-}
-
-type SourceReportSyncState =
-    | "synced"
-    | "syncing"
-    | "pending"
-    | "failed"
-    | "unknown";
-
-function sourceReportSyncState(
-    detail: Record<string, unknown> | null | undefined,
-): SourceReportSyncState {
-    const rawState = sourceReportDetailText(detail, [
-        "status",
-        "syncStatus",
-        "sourceStatus",
-    ]);
-    if (!rawState) return "synced";
-    const normalized = rawState.trim().toLowerCase();
-    if (
-        /^(?:synced|ready|completed|complete|success|succeeded)$/.test(
-            normalized,
-        )
-    ) {
-        return "synced";
-    }
-    if (/^(?:syncing|running|processing|updating)$/.test(normalized)) {
-        return "syncing";
-    }
-    if (/^(?:pending|queued|waiting)$/.test(normalized)) {
-        return "pending";
-    }
-    if (/^(?:failed|failure|error)$/.test(normalized)) {
-        return "failed";
-    }
-    return "unknown";
-}
-
-function sourceReportSyncLabel(state: SourceReportSyncState, t: Translator) {
-    switch (state) {
-        case "synced":
-            return t("sourceReport.synced");
-        case "syncing":
-            return t("sourceReport.syncing");
-        case "pending":
-            return t("sourceReport.syncPending");
-        case "failed":
-            return t("sourceReport.syncFailed");
-        case "unknown":
-            return t("sourceReport.unknown");
-    }
-}
-
-function sourceReportSyncTone(state: SourceReportSyncState): SourceReportTone {
-    if (state === "synced") return "ok";
-    if (state === "failed") return "err";
-    if (state === "syncing" || state === "pending") return "warn";
-    return "neu";
-}
-
-function getSourceCopyState(
-    sourceState: SourceReportViewState,
-    available: boolean,
-): SourceReportCopyState {
-    if (sourceState === "error") return "error";
-    if (sourceState === "loaded") {
-        return available ? "ready" : "missing";
-    }
-    return "loading";
-}
-
 function getUserDisplayName(user: WorkstationProps["user"]) {
     return user?.name?.trim() || user?.email?.split("@")[0] || "BetterAINote";
-}
-
-function hasTranscriptContent(
-    transcription: TranscriptionData | null | undefined,
-) {
-    return Boolean(
-        transcription?.text?.trim() ||
-            transcription?.segments?.some((segment) =>
-                Boolean(segment.text?.trim()),
-            ),
-    );
-}
-
-type RecordingListStatus = {
-    label: string;
-    tone: BadgeTone;
-};
-
-function getRecordingListStatus(
-    recording: Recording,
-    transcription: TranscriptionData | null | undefined,
-    job: TranscriptionJobData | null | undefined,
-    t: Translator,
-): RecordingListStatus {
-    if (job?.status === "failed") {
-        return {
-            label: t("recordingList.status.failed"),
-            tone: "err",
-        };
-    }
-    const activeStateKey = getTranscriptionJobStateLabelKey(job);
-    if (activeStateKey) {
-        return {
-            label: t(activeStateKey),
-            tone: "warn",
-        };
-    }
-    if (hasTranscriptContent(transcription) || transcription?.hasTranscript) {
-        return {
-            label: t("recordingList.status.updated"),
-            tone: "ok",
-        };
-    }
-    if (recording.upstreamDeleted) {
-        return {
-            label: t("recordingList.status.localOnly"),
-            tone: "info",
-        };
-    }
-    return {
-        label: t("recordingList.status.pending"),
-        tone: "neu",
-    };
-}
-
-function getRetxStateFromActiveJob(
-    job: TranscriptionJobData | null | undefined,
-): Extract<RetxState, "queued" | "running"> | null {
-    const displayState = getTranscriptionJobDisplayState(job);
-    if (!displayState) {
-        return null;
-    }
-
-    return displayState === "queuedLocal" || displayState === "queuedRemote"
-        ? "queued"
-        : "running";
-}
-
-function getSourceRowState(
-    status: SourceStatus,
-    active: boolean,
-): SourceRowState {
-    if (status === "syncing" || status === "loading") {
-        return "syncing";
-    }
-    if (status === "sync-error") {
-        return "sync-error";
-    }
-    if (status === "expired") {
-        return "expired";
-    }
-    if (status === "no-results") {
-        return "no-results";
-    }
-    if (status === "planned" || status === "paused") {
-        return "disabled";
-    }
-    if (status === "needs-setup") {
-        return "needs-setup";
-    }
-    return active ? "connected-active" : "connected-idle";
-}
-
-function sourceRowDisabled(status: SourceStatus) {
-    return status === "planned" || status === "paused";
-}
-
-function sourceActionKind(status: SourceStatus) {
-    if (status === "sync-error") return "retry";
-    if (status === "needs-setup") return "connect";
-    if (status === "expired") return "reauth";
-    return null;
-}
-
-function getFavoriteLabel(value: DashboardFavoriteFilter, t: Translator) {
-    switch (value) {
-        case "all":
-            return t("dashboardFavorites.allRecordings");
-        case "transcribed":
-            return t("dashboardFavorites.transcribed");
-        case "tags":
-            return t("dashboardFavorites.tags");
-    }
-}
-
-function getSourceStatusLabel(status: SourceStatus, t: Translator) {
-    switch (status) {
-        case "loading":
-            return t("sourceProviderRows.status.loading");
-        case "connected":
-            return t("sourceProviderRows.status.connected");
-        case "connected-empty":
-            return t("sourceProviderRows.status.connectedEmpty");
-        case "syncing":
-            return t("sourceProviderRows.status.syncing");
-        case "sync-error":
-            return t("sourceProviderRows.status.syncError");
-        case "no-results":
-            return t("sourceProviderRows.status.noResults");
-        case "expired":
-            return t("sourceProviderRows.status.expired");
-        case "paused":
-            return t("sourceProviderRows.status.paused");
-        case "planned":
-            return t("sourceProviderRows.status.planned");
-        case "needs-setup":
-            return t("sourceProviderRows.status.needsSetup");
-    }
-}
-
-function sourceNeedsSettings(status: SourceStatus) {
-    return status === "needs-setup" || status === "expired";
-}
-
-function syncStateLabel(state: SyncButtonState, t: Translator) {
-    switch (state) {
-        case "queued":
-            return t("activityOverlay.actions.queued");
-        case "running":
-            return t("activityOverlay.actions.updatingShort");
-        case "success":
-            return t("activityOverlay.actions.done");
-        case "error":
-            return t("activityOverlay.actions.retry");
-        case "idle":
-            return t("activityOverlay.actions.update");
-    }
-}
-
-function syncSystemBannerState(
-    reason: SyncWorkerErrorReason | null | undefined,
-    error: string | null | undefined,
-) {
-    if (reason === "database-locked") return "db-locked" as const;
-    if (reason === "permission-denied") return "permission-denied" as const;
-    if (reason === "runtime-unavailable") {
-        return "runtime-unavailable" as const;
-    }
-    if (!error) return null;
-    const normalized = error.toLowerCase();
-    if (
-        normalized.includes("sqlite_busy") ||
-        normalized.includes("database is locked") ||
-        normalized.includes("database locked") ||
-        normalized.includes("db locked") ||
-        normalized.includes("数据库") ||
-        normalized.includes("占用")
-    ) {
-        return "db-locked" as const;
-    }
-    if (
-        normalized.includes("eacces") ||
-        normalized.includes("eperm") ||
-        normalized.includes("permission denied") ||
-        normalized.includes("permission") ||
-        normalized.includes("denied") ||
-        normalized.includes("权限") ||
-        normalized.includes("未授权") ||
-        normalized.includes("完全磁盘访问")
-    ) {
-        return "permission-denied" as const;
-    }
-    return null;
-}
-
-async function readResponseError(response: Response, fallback: string) {
-    try {
-        const data = (await response.json()) as { error?: unknown };
-        return typeof data.error === "string" && data.error.trim()
-            ? data.error
-            : fallback;
-    } catch {
-        return fallback;
-    }
 }
 
 export function Workstation({
@@ -1056,7 +302,8 @@ export function Workstation({
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
-    const [timelineFilter, setTimelineFilter] = useState<TimelineFilter>("all");
+    const [timelineFilter, setTimelineFilter] =
+        useState<RecordingListTimelineFilter>("all");
     const [tagFilterOpen, setTagFilterOpen] = useState(false);
     const [listPage, setListPage] = useState(1);
     const [recordingPage, setRecordingPage] = useState({
@@ -1680,134 +927,30 @@ export function Workstation({
         updateRequestedRecordingId,
     ]);
 
-    const sourceCounts = useMemo(() => {
-        const counts = new Map<string, number>();
-        if (recordingFacets?.sources) {
-            for (const [provider, total] of Object.entries(
-                recordingFacets.sources,
-            )) {
-                counts.set(provider, total);
-            }
-            return counts;
-        }
-        for (const recording of liveRecordings) {
-            counts.set(
-                recording.sourceProvider,
-                (counts.get(recording.sourceProvider) ?? 0) + 1,
-            );
-        }
-        return counts;
-    }, [liveRecordings, recordingFacets]);
-
-    const libraryRecordingTotal = recordingFacets?.sources
-        ? Object.values(recordingFacets.sources).reduce(
-              (total, value) => total + value,
-              0,
-          )
-        : liveRecordings.length;
-
+    const sourceCounts = useMemo(
+        () => countSources(recordingFacets, liveRecordings),
+        [liveRecordings, recordingFacets],
+    );
+    const libraryRecordingTotal = libraryTotal(recordingFacets, liveRecordings);
     const filteredRecordings = useMemo(
-        () =>
-            source === "all"
-                ? liveRecordings
-                : liveRecordings.filter(
-                      (recording) => recording.sourceProvider === source,
-                  ),
+        () => filterBySource(liveRecordings, source),
         [liveRecordings, source],
     );
-    const timelineCounts = useMemo(() => {
-        const counts: Record<TimelineFilter, number> = {
-            all: filteredRecordings.length,
-            today: 0,
-            yesterday: 0,
-            last7: 0,
-            earlier: 0,
-        };
-        for (const recording of filteredRecordings) {
-            const bucket = getTimelineFilter(recording.startTime);
-            counts[bucket] += 1;
-        }
-        return recordingFacets?.timeline ?? counts;
-    }, [filteredRecordings, recordingFacets]);
-    const listedTagFilterOptions = useMemo(() => {
-        const tags = new Map<
-            string,
-            { id: string; name: string; count: number }
-        >();
-        let untagged = 0;
-        for (const recording of filteredRecordings) {
-            if (recording.tags.length === 0) {
-                untagged += 1;
-                continue;
-            }
-            for (const tag of recording.tags) {
-                const existing = tags.get(tag.id);
-                if (existing) {
-                    existing.count += 1;
-                } else {
-                    tags.set(tag.id, {
-                        id: tag.id,
-                        name: tag.name,
-                        count: 1,
-                    });
-                }
-            }
-        }
-        if (recordingFacets) {
-            const options: RecordingListTagOption[] = [
-                {
-                    value: "all",
-                    label: t("recordingList.timeline.all"),
-                    count: recordingFacets.tags.all,
-                },
-                ...recordingFacets.tags.items.map((tag) => ({
-                    value: tagFilterValue(tag.id),
-                    label: tag.name,
-                    count: tag.count,
-                })),
-            ];
-            if (
-                recordingFacets.tags.untagged > 0 ||
-                selectedTagFilter === "untagged"
-            ) {
-                options.push({
-                    value: "untagged",
-                    label: t("recordingList.untagged"),
-                    count: recordingFacets.tags.untagged,
-                });
-            }
-            return options;
-        }
-        const options: RecordingListTagOption[] = [
-            {
-                value: "all",
-                label: t("recordingList.timeline.all"),
-                count: filteredRecordings.length,
-            },
-        ];
-        Array.from(tags.values())
-            .sort((a, b) =>
-                a.name.localeCompare(
-                    b.name,
-                    language === "zh-CN" ? "zh-CN" : "en",
-                ),
-            )
-            .forEach((tag) => {
-                options.push({
-                    value: tagFilterValue(tag.id),
-                    label: tag.name,
-                    count: tag.count,
-                });
-            });
-        if (untagged > 0 || selectedTagFilter === "untagged") {
-            options.push({
-                value: "untagged",
-                label: t("recordingList.untagged"),
-                count: untagged,
-            });
-        }
-        return options;
-    }, [filteredRecordings, language, recordingFacets, selectedTagFilter, t]);
+    const timelineCounts = useMemo(
+        () => countTimeline(filteredRecordings, recordingFacets),
+        [filteredRecordings, recordingFacets],
+    );
+    const listedTagFilterOptions = useMemo(
+        () =>
+            buildTagFilterOptions({
+                facets: recordingFacets,
+                recordings: filteredRecordings,
+                selectedTagFilter,
+                language,
+                t,
+            }),
+        [filteredRecordings, language, recordingFacets, selectedTagFilter, t],
+    );
     const selectedTagAvailability = resolveSelectedTagFilterAvailability(
         selectedTagFilter,
         listedTagFilterOptions.map((option) => option.value),
@@ -1820,23 +963,15 @@ export function Workstation({
         selectedTagAvailability.kind === "empty"
             ? selectedTagAvailability.label
             : null;
-    const tagFilterOptions = useMemo(() => {
-        if (selectedTagEmptyLabel === null) return listedTagFilterOptions;
-        const options = listedTagFilterOptions.filter(
-            (option) => option.value !== "untagged",
-        );
-        options.push({
-            value: selectedTagFilter,
-            label: selectedTagEmptyLabel,
-            count: 0,
-        });
-        return [
-            ...options,
-            ...listedTagFilterOptions.filter(
-                (option) => option.value === "untagged",
+    const tagFilterOptions = useMemo(
+        () =>
+            withEmptyTagOption(
+                listedTagFilterOptions,
+                selectedTagFilter,
+                selectedTagEmptyLabel,
             ),
-        ];
-    }, [listedTagFilterOptions, selectedTagEmptyLabel, selectedTagFilter]);
+        [listedTagFilterOptions, selectedTagEmptyLabel, selectedTagFilter],
+    );
     const selectedTagUnlisted = selectedTagAvailability.kind !== "listed";
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: refresh the tag catalog whenever facets or the selected tag change while it is unlisted.
@@ -1861,92 +996,30 @@ export function Workstation({
             active = false;
         };
     }, [recordingFacets, selectedTagFilter, selectedTagUnlisted]);
-    const listEntries = useMemo(() => {
-        const entries: {
-            groupId: string;
-            groupLabel: string;
-            recording: Recording;
-            displayTag?: RecordingTag;
-        }[] = [];
-
-        if (listMode === "tags") {
-            for (const recording of filteredRecordings) {
-                if (selectedTagFilter === "untagged") {
-                    if (recording.tags.length === 0) {
-                        entries.push({
-                            groupId: "untagged",
-                            groupLabel: t("recordingList.untagged"),
-                            recording,
-                        });
-                    }
-                    continue;
-                }
-
-                const selectedTagId = tagIdFromFilter(selectedTagFilter);
-                const matchingTags = selectedTagId
-                    ? recording.tags.filter((tag) => tag.id === selectedTagId)
-                    : recording.tags;
-
-                if (matchingTags.length === 0) {
-                    if (selectedTagFilter === "all") {
-                        entries.push({
-                            groupId: "untagged",
-                            groupLabel: t("recordingList.untagged"),
-                            recording,
-                        });
-                    }
-                    continue;
-                }
-
-                for (const tag of matchingTags) {
-                    entries.push({
-                        displayTag: tag,
-                        groupId: tag.id,
-                        groupLabel: tag.name,
-                        recording,
-                    });
-                }
-            }
-            return entries;
-        }
-
-        for (const recording of filteredRecordings) {
-            const bucket = getTimelineFilter(recording.startTime);
-            entries.push({
-                groupId: bucket,
-                groupLabel: getDayBucket(recording.startTime, t),
-                recording,
-            });
-        }
-        return entries;
-    }, [filteredRecordings, listMode, selectedTagFilter, t]);
-    const listHasExternalFilter =
-        source !== "all" ||
-        librarySearchFilter !== null ||
-        favorite === "transcribed";
-    const listHasSelectedTagFilter =
-        listMode === "tags" && selectedTagFilter !== "all";
-    const listHasTimelineFilter =
-        listMode === "timeline" && timelineFilter !== "all";
-    const listHasTagFavorite = favorite === "tags";
-    const listState: RecordingListViewState =
-        !displaySettingsLoaded || recordingListLoading
-            ? "loading"
-            : recordingListError
-              ? "error"
-              : listEntries.length > 0
-                ? "ready"
-                : listHasExternalFilter
-                  ? "no-match"
-                  : listHasSelectedTagFilter
-                    ? "tag-empty"
-                    : listHasTimelineFilter
-                      ? "timeline-empty"
-                      : listHasTagFavorite
-                        ? "tag-empty"
-                        : liveRecordings.length === 0
-                          ? "empty"
-                          : "no-match";
+    const listEntries = useMemo(
+        () =>
+            buildListEntries(
+                filteredRecordings,
+                listMode,
+                selectedTagFilter,
+                t,
+            ),
+        [filteredRecordings, listMode, selectedTagFilter, t],
+    );
+    const listState = resolveListState({
+        loading: !displaySettingsLoaded || recordingListLoading,
+        failed: recordingListError,
+        entryCount: listEntries.length,
+        hasExternalFilter:
+            source !== "all" ||
+            librarySearchFilter !== null ||
+            favorite === "transcribed",
+        hasSelectedTagFilter:
+            listMode === "tags" && selectedTagFilter !== "all",
+        hasTimelineFilter: listMode === "timeline" && timelineFilter !== "all",
+        hasTagFavorite: favorite === "tags",
+        pageRecordingCount: liveRecordings.length,
+    });
     const listTotalPages = Math.max(
         1,
         Math.ceil(recordingPage.total / recordingPage.pageSize),
@@ -1958,73 +1031,22 @@ export function Workstation({
         Math.max(0, (currentListPage - 1) * recordingPage.pageSize) +
             liveRecordings.length,
     );
-    const groupedListEntries = useMemo(() => {
-        const groups: {
-            id: string;
-            label: string;
-            entries: typeof pagedListEntries;
-        }[] = [];
-        for (const entry of pagedListEntries) {
-            const existing = groups.find((group) => group.id === entry.groupId);
-            if (existing) {
-                existing.entries.push(entry);
-            } else {
-                groups.push({
-                    entries: [entry],
-                    id: entry.groupId,
-                    label: entry.groupLabel,
-                });
-            }
-        }
-        return groups;
-    }, [pagedListEntries]);
-    const recordingListGroups = useMemo<RecordingListGroup[]>(
+    const recordingListGroups = useMemo(
         () =>
-            groupedListEntries.map((group) => ({
-                id: group.id,
-                label: group.label,
-                entries: group.entries.map((entry) => {
-                    return {
-                        durationLabel: formatRecordingDuration(
-                            entry.recording.duration,
-                        ),
-                        filename: entry.recording.filename,
-                        id: entry.recording.id,
-                        source: {
-                            label: providerLabel(
-                                entry.recording.sourceProvider,
-                                language,
-                            ),
-                            provider: entry.recording.sourceProvider,
-                        },
-                        startTime: entry.recording.startTime,
-                        status: getRecordingListStatus(
-                            entry.recording,
-                            liveTranscriptions.get(entry.recording.id),
-                            liveJobs.get(entry.recording.id),
-                            t,
-                        ),
-                        tag: entry.displayTag ?? entry.recording.tags[0],
-                        tagOverflow: Math.max(
-                            0,
-                            entry.recording.tags.length - 1,
-                        ),
-                    };
-                }),
-            })),
-        [groupedListEntries, language, liveJobs, liveTranscriptions, t],
+            buildListGroups(
+                pagedListEntries,
+                liveTranscriptions,
+                liveJobs,
+                language,
+                t,
+            ),
+        [pagedListEntries, language, liveJobs, liveTranscriptions, t],
     );
 
-    const listEligibleRecordings = useMemo(() => {
-        const seen = new Set<string>();
-        const recordings: Recording[] = [];
-        for (const entry of listEntries) {
-            if (seen.has(entry.recording.id)) continue;
-            seen.add(entry.recording.id);
-            recordings.push(entry.recording);
-        }
-        return recordings;
-    }, [listEntries]);
+    const listEligibleRecordings = useMemo(
+        () => uniqueRecordings(listEntries),
+        [listEntries],
+    );
 
     useEffect(() => {
         if (
@@ -2045,90 +1067,41 @@ export function Workstation({
         tagFilterOptions,
         updateDashboardFilterState,
     ]);
-    const dataSourceByProvider = useMemo(
-        () =>
-            new Map(
-                dataSources.map((dataSource) => [
-                    dataSource.provider,
-                    dataSource,
-                ]),
-            ),
-        [dataSources],
-    );
-    const hasSyncError = Boolean(
-        lastSyncResult?.success === false ||
-            workerStatus?.lastError ||
-            (workerStatus?.lastSummary?.errorCount ?? 0) > 0,
-    );
     const hasSourceNarrowingFilter =
         favorite !== "all" ||
         librarySearchFilter !== null ||
         (listMode === "tags" && selectedTagFilter !== "all") ||
         (listMode === "timeline" && timelineFilter !== "all");
+    const sync = describeSync({
+        t,
+        language,
+        isAutoSyncing,
+        autoSyncEnabled,
+        lastSyncTime,
+        nextSyncTime,
+        lastSyncResult,
+        workerStatus,
+    });
     const sourceRows = useMemo(
         () =>
-            SOURCE_PROVIDER_MARKS.map((item) => {
-                const dataSource = dataSourceByProvider.get(item.key);
-                const count = sourceCounts.get(item.key) ?? 0;
-                const active = source === item.key;
-                const connected = Boolean(dataSource?.connected);
-                const enabled = dataSource?.enabled ?? false;
-                const hasSavedCredentials = Boolean(
-                    dataSource &&
-                        Object.values(dataSource.secretsConfigured).some(
-                            Boolean,
-                        ),
-                );
-                const planned = dataSource?.runtimeStatus === "planned";
-                const status: SourceStatus =
-                    dataSourcesLoading && !dataSource
-                        ? "loading"
-                        : planned
-                          ? "planned"
-                          : !enabled && hasSavedCredentials
-                            ? "paused"
-                            : !connected
-                              ? "needs-setup"
-                              : dataSource?.connectionStatus === "expired"
-                                ? "expired"
-                                : isAutoSyncing
-                                  ? "syncing"
-                                  : hasSourceSyncFailed(
-                                          dataSource,
-                                          // Paused ones too: the error that is
-                                          // known is theirs, not that of others.
-                                          dataSources,
-                                          hasSyncError,
-                                      )
-                                    ? "sync-error"
-                                    : resolveConnectedSourceStatus({
-                                          active,
-                                          currentResultCount:
-                                              filteredRecordings.length,
-                                          hasNarrowingFilter:
-                                              hasSourceNarrowingFilter,
-                                          providerCount: count,
-                                          settled:
-                                              !recordingListLoading &&
-                                              !recordingListError,
-                                      });
-
-                return {
-                    ...item,
-                    active,
-                    connected,
-                    count,
-                    label: providerLabel(item.key, language),
-                    status,
-                    statusLabel: getSourceStatusLabel(status, t),
-                };
+            buildSourceRows({
+                dataSources,
+                dataSourcesLoading,
+                sourceCounts,
+                source,
+                isAutoSyncing,
+                hasSyncError: sync.hasError,
+                currentResultCount: filteredRecordings.length,
+                hasNarrowingFilter: hasSourceNarrowingFilter,
+                settled: !recordingListLoading && !recordingListError,
+                language,
+                t,
             }),
         [
-            dataSourceByProvider,
             dataSourcesLoading,
             dataSources,
             filteredRecordings.length,
-            hasSyncError,
+            sync.hasError,
             hasSourceNarrowingFilter,
             isAutoSyncing,
             language,
@@ -2143,105 +1116,8 @@ export function Workstation({
         () => sourceRows.find((row) => row.key === source) ?? null,
         [source, sourceRows],
     );
-    const sourceFilterStackState =
-        source === "all"
-            ? "idle"
-            : selectedSourceRow?.status === "sync-error"
-              ? "sync-error"
-              : selectedSourceRow?.status === "no-results"
-                ? "no-results"
-                : sourceNeedsSettings(selectedSourceRow?.status ?? "connected")
-                  ? (selectedSourceRow?.status ?? "needs-setup")
-                  : "active";
-    const sourceFilterStackMessage = selectedSourceRow
-        ? selectedSourceRow.status === "sync-error"
-            ? t("sourceFilterStack.syncErrorMessage", {
-                  provider: selectedSourceRow.label,
-              })
-            : selectedSourceRow.status === "no-results"
-              ? t("sourceFilterStack.noResultsMessage", {
-                    count: selectedSourceRow.count,
-                    provider: selectedSourceRow.label,
-                })
-              : selectedSourceRow.status === "paused"
-                ? t("sourceFilterStack.pausedMessage", {
-                      provider: selectedSourceRow.label,
-                  })
-                : selectedSourceRow.status === "expired"
-                  ? t("sourceFilterStack.expiredMessage", {
-                        provider: selectedSourceRow.label,
-                    })
-                  : selectedSourceRow.status === "planned"
-                    ? t("sourceFilterStack.plannedMessage", {
-                          provider: selectedSourceRow.label,
-                      })
-                    : selectedSourceRow.status === "needs-setup"
-                      ? t("sourceFilterStack.needsSetupMessage", {
-                            provider: selectedSourceRow.label,
-                        })
-                      : ""
-        : "";
-    const syncButtonState: SyncButtonState = isAutoSyncing
-        ? workerStatus?.manualTriggerRequestedAt && !workerStatus.isRunning
-            ? "queued"
-            : "running"
-        : hasSyncError
-          ? "error"
-          : lastSyncResult?.success
-            ? "success"
-            : "idle";
-    const syncButtonBusy =
-        syncButtonState === "queued" || syncButtonState === "running";
-    const partialSyncErrorCount = workerStatus?.lastSummary?.errorCount ?? 0;
-    const syncStatusLabel =
-        syncButtonState === "error" && partialSyncErrorCount > 0
-            ? t("activityOverlay.status.partialUpdateFailedTitle")
-            : syncButtonState === "error"
-              ? t("activityOverlay.status.lastUpdateFailed")
-              : syncButtonState === "idle"
-                ? t(
-                      autoSyncEnabled
-                          ? "activityOverlay.status.autoUpdate"
-                          : "activityOverlay.status.autoUpdatePaused",
-                  )
-                : syncStateLabel(syncButtonState, t);
-    const syncErrorText =
-        partialSyncErrorCount > 0
-            ? t("activityOverlay.status.partialUpdateFailed", {
-                  count: partialSyncErrorCount,
-              })
-            : workerStatus?.lastError ||
-              lastSyncResult?.error ||
-              t("activityOverlay.status.updateRequestFailed");
-
-    const syncPillTitle = syncButtonBusy
-        ? syncStateLabel(syncButtonState, t)
-        : syncButtonState === "error"
-          ? syncStatusLabel
-          : [
-                t(
-                    autoSyncEnabled
-                        ? "activityOverlay.status.autoUpdate"
-                        : "activityOverlay.status.autoUpdatePaused",
-                ),
-                lastSyncTime
-                    ? formatTimeAgo(
-                          lastSyncTime,
-                          language,
-                          t("activityOverlay.justNow"),
-                      )
-                    : null,
-            ]
-                .filter(Boolean)
-                .join(" · ");
-    const syncPillDetail =
-        syncButtonState !== "error"
-            ? nextSyncText(t, language, { autoSyncEnabled, nextSyncTime })
-            : partialSyncErrorCount > 0
-              ? t("activityOverlay.status.partialUpdateRetry", {
-                    count: partialSyncErrorCount,
-                })
-              : syncErrorText;
+    const stackState = sourceFilterStackState(source, selectedSourceRow);
+    const stackMessage = sourceFilterStackMessage(selectedSourceRow, t);
 
     firstListedIdRef.current = listEligibleRecordings[0]?.id ?? "";
     const requestedRecordingMissing = Boolean(
@@ -2346,24 +1222,13 @@ export function Workstation({
     const selectedExplicitRetxState = selectedRecording
         ? (retxStates.get(selectedRecording.id) ?? "idle")
         : "idle";
-    const dashboardRetxState: Exclude<RetxState, "submit-failed"> =
-        selectedExplicitRetxState !== "idle"
-            ? selectedExplicitRetxState === "submit-failed"
-                ? "failed"
-                : selectedExplicitRetxState
-            : !selectedRecording || !selectedRecordingHasAudio
-              ? "unavailable"
-              : selectedJob
-                ? isActiveTranscriptionJob(selectedJob)
-                    ? (getRetxStateFromActiveJob(selectedJob) ?? "running")
-                    : retxDismissed
-                      ? "idle"
-                      : selectedJob.status === "failed"
-                        ? "failed"
-                        : selectedJob.status === "succeeded"
-                          ? "completed"
-                          : "idle"
-                : "idle";
+    const dashboardRetxState = resolveRetxState({
+        explicit: selectedExplicitRetxState,
+        hasRecording: Boolean(selectedRecording),
+        hasAudio: selectedRecordingHasAudio,
+        job: selectedJob,
+        dismissed: retxDismissed,
+    });
     const hasTranscriptNow = Boolean(selectedTranscription?.hasTranscript);
     const dashboardRetxCopy = getRetranscriptionBannerCopy(t, {
         failureReason:
@@ -2390,11 +1255,10 @@ export function Workstation({
         () => transcriptTurns(selectedTranscription),
         [selectedTranscription],
     );
-    const localTranscriptText =
-        applySpeakerMap(
-            selectedTranscription?.text ?? "",
-            selectedTranscription?.speakerMap,
-        ).trim() || turns.map((turn) => turn.text).join("\n\n");
+    const localTranscriptText = localTranscriptTextOf(
+        selectedTranscription,
+        turns,
+    );
     const isTranscriptLoading = selectedRecordingId
         ? loadingTranscriptIds.has(selectedRecordingId)
         : false;
@@ -2410,53 +1274,22 @@ export function Workstation({
         sourceReport.recordingId === selectedRecordingId
             ? sourceReport.state
             : "idle";
-    const sourceReportVisualState =
-        sourceReportState === "idle" ? "empty" : sourceReportState;
     const sourceReportData =
         sourceReport.recordingId === selectedRecordingId
             ? sourceReport.data
             : null;
-    const sourceTranscriptCopyText =
-        buildSourceTranscriptCopyText(sourceReportData);
-    const sourceTranscriptAvailable = Boolean(sourceTranscriptCopyText.trim());
-    const sourceSummaryText = sourceReportData?.summaryMarkdown?.trim() ?? "";
-    const sourceSummaryLines = sourceReportSummaryLines(sourceSummaryText);
-    const sourceSummaryAvailable =
-        Boolean(sourceSummaryText) || sourceReportData?.summaryReady === true;
-    const sourceTranscriptStatus = sourceReportReadinessState(
-        sourceReportData?.transcriptReady,
-        sourceTranscriptAvailable,
-    );
-    const sourceSummaryStatus = sourceReportReadinessState(
-        sourceReportData?.summaryReady,
-        sourceSummaryAvailable,
-    );
-    const sourceTranscriptStatusLabel = sourceReportReadinessLabel(
-        sourceTranscriptStatus,
+    const sourceView = buildSourceReportView({
+        state: sourceReportState,
+        data: sourceReportData,
+        recording: selectedRecording,
+        language,
         t,
-    );
-    const sourceSummaryStatusLabel = sourceReportReadinessLabel(
-        sourceSummaryStatus,
-        t,
-    );
-    const sourceReportSubState = getSourceReportSubState(
-        sourceTranscriptAvailable,
-        sourceSummaryAvailable,
-    );
-    const sourceTranscriptCopyState = getSourceCopyState(
-        sourceReportState,
-        sourceTranscriptAvailable,
-    );
-    const localTranscriptCopyState: SourceReportCopyState = isTranscriptLoading
-        ? "loading"
-        : transcriptLoadError && !localTranscriptText.trim()
-          ? "error"
-          : localTranscriptText.trim()
-            ? "ready"
-            : "missing";
-    const sourceTranscriptCopyDisabled =
-        copyingAction === "source-transcript" ||
-        sourceTranscriptCopyState !== "ready";
+    });
+    const localTranscriptCopyState = localTranscriptCopyStateOf({
+        loading: isTranscriptLoading,
+        error: transcriptLoadError,
+        text: localTranscriptText,
+    });
     const showCopyFeedback = useCallback(
         (action: Exclude<DashboardCopyAction, null>, state: "ok" | "err") => {
             if (copyFeedbackTimerRef.current) {
@@ -2472,162 +1305,10 @@ export function Workstation({
         },
         [],
     );
-    const sourceOpenAction = sourceReportData?.sourceActions?.openSource;
-    const sourceOpenUrl =
-        sourceOpenAction?.available && sourceOpenAction.url
-            ? sourceOpenAction.url
-            : null;
-    const sourceRepullAction = sourceReportData?.sourceActions?.repullSource;
-    const sourceRepullAvailable = Boolean(sourceRepullAction?.available);
     const sourceRepullDisabled =
         sourceRepullState === "loading" ||
-        syncButtonBusy ||
-        !sourceRepullAvailable;
-    const sourceReportProvider =
-        sourceReportData?.sourceProvider ?? selectedRecording?.sourceProvider;
-    const sourceReportMetadata = sourceReportData?.detail ?? null;
-    const sourceReportProviderName =
-        sourceReportDetailText(sourceReportMetadata, [
-            "providerName",
-            "sourceName",
-            "sourceProviderName",
-        ]) ??
-        (sourceReportProvider
-            ? providerLabel(sourceReportProvider, language)
-            : "--");
-    const sourceReportProviderSentenceName =
-        sourceReportDetailText(sourceReportMetadata, [
-            "providerSentenceName",
-            "sourceSentenceName",
-        ]) ?? sourceReportProviderName.replace(/\s+/g, "");
-    const sourceReportTitle =
-        sourceReportDetailText(sourceReportMetadata, [
-            "sourceTitle",
-            "title",
-        ]) ??
-        sourceReportData?.filename ??
-        selectedRecording?.filename ??
-        "--";
-    const sourceReportRecordedAt =
-        sourceReportDetailText(sourceReportMetadata, [
-            "recordedAt",
-            "startTime",
-            "createdAt",
-        ]) ?? selectedRecording?.startTime;
-    const sourceReportUpdatedAt =
-        sourceReportDetailText(sourceReportMetadata, [
-            "updatedAt",
-            "syncedAt",
-            "modifiedAt",
-        ]) ??
-        sourceReportData?.sourceUpdatedAt ??
-        sourceReportRecordedAt;
-    const sourceReportLanguage =
-        sourceReportDetailText(sourceReportMetadata, [
-            "language",
-            "locale",
-            "lang",
-        ]) ?? t("sourceReport.defaultLanguage");
-    const sourceReportReadable =
-        sourceReportDetailText(sourceReportMetadata, [
-            "readableContent",
-            "assets",
-            "availableContent",
-        ]) ?? t("sourceReport.defaultReadableContent");
-    const sourceReportSyncStatus = sourceReportSyncState(sourceReportMetadata);
-    const sourceReportSyncStatusLabel = sourceReportSyncLabel(
-        sourceReportSyncStatus,
-        t,
-    );
-    const sourceReportRawSegments =
-        sourceReportData?.transcript?.segments ?? [];
-    const sourceReportTranscriptText =
-        sourceReportData?.transcript?.text?.trim() ?? "";
-    const sourceReportDisplaySegments: SourceReportSegmentData[] =
-        sourceReportRawSegments.length > 0
-            ? sourceReportRawSegments
-            : sourceReportTranscriptText
-              ? [
-                    {
-                        speaker: sourceReportProviderName,
-                        startMs: null,
-                        endMs: null,
-                        text: sourceReportTranscriptText,
-                    },
-                ]
-              : [];
-    const sourceReportSegmentCount =
-        sourceReportData?.transcript?.segmentCount ??
-        sourceReportDisplaySegments.length;
-    const sourceReportCopyField = (label: string, value: string | number) =>
-        `${label}${t("sourceReport.copyFieldSeparator")}${value}`;
-    const sourceReportCopyText = sourceReportData
-        ? [
-              sourceReportCopyField(
-                  t("recording.source"),
-                  sourceReportProviderName,
-              ),
-              sourceReportCopyField(
-                  t("sourceReport.transcriptStatus"),
-                  sourceTranscriptStatusLabel,
-              ),
-              sourceReportCopyField(
-                  t("sourceReport.summaryStatus"),
-                  sourceSummaryStatusLabel,
-              ),
-              sourceReportCopyField(
-                  t("sourceReport.segmentCount"),
-                  sourceReportSegmentCount,
-              ),
-              "",
-              t("sourceReport.sourceInformation"),
-              sourceReportCopyField(
-                  t("recording.source"),
-                  sourceReportProviderName,
-              ),
-              sourceReportCopyField(
-                  t("sourceReport.status"),
-                  sourceReportSyncStatusLabel,
-              ),
-              sourceReportCopyField(
-                  t("sourceReport.recordedAt"),
-                  formatSourceReportDate(sourceReportRecordedAt),
-              ),
-              sourceReportCopyField(
-                  t("sourceReport.updatedAt"),
-                  formatSourceReportDate(sourceReportUpdatedAt),
-              ),
-              sourceReportCopyField(
-                  t("sourceReport.readableContent"),
-                  sourceReportReadable,
-              ),
-              sourceReportCopyField(
-                  t("sourceReport.sourceTitle"),
-                  sourceReportTitle,
-              ),
-              sourceReportCopyField(
-                  t("sourceReport.language"),
-                  sourceReportLanguage,
-              ),
-              sourceReportCopyField(
-                  t("sourceReport.duration"),
-                  selectedRecording
-                      ? formatRecordingDuration(selectedRecording.duration)
-                      : "--",
-              ),
-              sourceSummaryText ? "" : null,
-              sourceSummaryText || null,
-          ]
-              .filter((line): line is string => line !== null)
-              .join("\n")
-              .trim()
-        : "";
-    const sourceReportCopyState = getSourceCopyState(
-        sourceReportState,
-        Boolean(sourceReportCopyText.trim()),
-    );
-    const sourceReportCopyDisabled =
-        copyingAction === "source-report" || sourceReportCopyState !== "ready";
+        sync.busy ||
+        !sourceView.repullAvailable;
     const localDeleteAvailable = Boolean(
         selectedRecording &&
             (!selectedRecording.sourceProvider ||
@@ -2916,8 +1597,8 @@ export function Workstation({
         async (kind: "source-transcript" | "source-report") => {
             const copyText =
                 kind === "source-transcript"
-                    ? sourceTranscriptCopyText
-                    : sourceReportCopyText;
+                    ? sourceView.transcriptCopyText
+                    : sourceView.copyText;
 
             if (!copyText.trim()) {
                 toast.error(
@@ -2944,21 +1625,26 @@ export function Workstation({
                 setCopyingAction(null);
             }
         },
-        [showCopyFeedback, sourceReportCopyText, sourceTranscriptCopyText, t],
+        [
+            showCopyFeedback,
+            sourceView.copyText,
+            sourceView.transcriptCopyText,
+            t,
+        ],
     );
 
     const handleOpenSourceRecord = useCallback(() => {
-        if (!sourceOpenUrl) {
+        if (!sourceView.openUrl) {
             toast.error(t("sourceReport.openSourceUnavailable"));
             return;
         }
 
-        window.open(sourceOpenUrl, "_blank", "noopener,noreferrer");
-    }, [sourceOpenUrl, t]);
+        window.open(sourceView.openUrl, "_blank", "noopener,noreferrer");
+    }, [sourceView.openUrl, t]);
 
     const handleRepullSource = useCallback(async () => {
         if (!selectedRecordingId || sourceRepullDisabled) {
-            if (!sourceRepullAvailable) {
+            if (!sourceView.repullAvailable) {
                 toast.error(t("sourceReport.repullUnavailable"));
             }
             return;
@@ -2968,7 +1654,7 @@ export function Workstation({
     }, [
         runSourceRepull,
         selectedRecordingId,
-        sourceRepullAvailable,
+        sourceView.repullAvailable,
         sourceRepullDisabled,
         t,
     ]);
@@ -3737,7 +2423,7 @@ export function Workstation({
     }
 
     const runManualSync = useCallback(async () => {
-        if (syncButtonBusy) return;
+        if (sync.busy) return;
         setActivitySyncActionState("busy");
         const syncSucceeded = await manualSync();
 
@@ -3750,7 +2436,7 @@ export function Workstation({
 
         void loadDataSources();
         setActivitySyncActionState("error");
-    }, [loadDataSources, manualSync, refreshStatus, router, syncButtonBusy]);
+    }, [loadDataSources, manualSync, refreshStatus, router, sync.busy]);
 
     useEffect(() => {
         if (!hasBrowserWindow()) {
@@ -4253,22 +2939,22 @@ export function Workstation({
         );
         openSettings("data-sources");
     };
-    const sourceNotice: FilterStackNotice | null = !sourceFilterStackMessage
+    const sourceNotice: FilterStackNotice | null = !stackMessage
         ? null
-        : sourceFilterStackState === "sync-error"
+        : stackState === "sync-error"
           ? {
                 actionLabel: t("sourceFilterStack.retrySync"),
                 control: "source-filter-retry-sync",
                 kind: "sync-error",
-                message: sourceFilterStackMessage,
+                message: stackMessage,
                 onAction: () => void runManualSync(),
             }
-          : sourceFilterStackState === "no-results"
+          : stackState === "no-results"
             ? {
                   actionLabel: t("sourceFilterStack.widenFilter"),
                   control: "source-filter-widen",
                   kind: "no-results",
-                  message: sourceFilterStackMessage,
+                  message: stackMessage,
                   onAction: () => {
                       selectFavorite(WIDEST_LIST_FILTER.favorite);
                       applyListMode(WIDEST_LIST_FILTER.listMode);
@@ -4286,11 +2972,8 @@ export function Workstation({
                                 openSourceSettings(selectedSourceRow.key),
                         }
                       : {}),
-                  kind:
-                      sourceFilterStackState === "expired"
-                          ? "expired"
-                          : "needs-setup",
-                  message: sourceFilterStackMessage,
+                  kind: stackState === "expired" ? "expired" : "needs-setup",
+                  message: stackMessage,
               };
     const closeOverlays = () => {
         setSearchOpen(false);
@@ -4329,7 +3012,7 @@ export function Workstation({
             data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"}
             data-source-filter-active={source === "all" ? "false" : "true"}
             data-source-filter-provider={source === "all" ? undefined : source}
-            data-source-filter-state={sourceFilterStackState}
+            data-source-filter-state={stackState}
             data-source-status={selectedSourceRow?.status ?? undefined}
             data-state={hydrated ? "ready" : "loading"}
             data-surface="dashboard-workstation"
@@ -4342,10 +3025,10 @@ export function Workstation({
                     open={searchOpen}
                 />
                 <IconButton
-                    aria-busy={syncButtonBusy}
+                    aria-busy={sync.busy}
                     aria-label={t("recordingDetail.shell.sync")}
                     data-control="dashboard-titlebar-sync"
-                    disabled={syncButtonBusy}
+                    disabled={sync.busy}
                     onClick={() => void runManualSync()}
                     size="titlebar"
                     title={t("recordingDetail.shell.sync")}
@@ -4378,20 +3061,20 @@ export function Workstation({
                     panelRef={activityPanelRef}
                     panelState={getActivityPanelState(
                         visibleActivityItems,
-                        syncButtonState,
+                        sync.buttonState,
                         isActivityWorkerDown(activityItems),
                     )}
                     pendingCount={activityBadgeCount}
                     status={{
-                        line: syncPillTitle,
-                        state: syncButtonState,
+                        line: sync.pillTitle,
+                        state: sync.buttonState,
                         sub:
-                            syncButtonState === "error"
-                                ? syncErrorText
-                                : syncPillDetail,
+                            sync.buttonState === "error"
+                                ? sync.errorText
+                                : sync.pillDetail,
                     }}
                     syncActionState={activitySyncActionState}
-                    syncBusy={syncButtonBusy}
+                    syncBusy={sync.busy}
                     t={t}
                     triggerRef={activityTriggerRef}
                 />
@@ -4425,20 +3108,20 @@ export function Workstation({
                     footer={
                         <SyncPill
                             actionLabel={t("recordingDetail.shell.sync")}
-                            busy={syncButtonBusy}
+                            busy={sync.busy}
                             collapsed={sidebarCollapsed}
-                            detail={syncPillDetail}
+                            detail={sync.pillDetail}
                             onSync={() => void runManualSync()}
                             state={
-                                syncButtonBusy
+                                sync.busy
                                     ? "syncing"
-                                    : syncButtonState === "error"
+                                    : sync.buttonState === "error"
                                       ? "error"
                                       : autoSyncEnabled
                                         ? "ok"
                                         : "paused"
                             }
-                            title={syncPillTitle}
+                            title={sync.pillTitle}
                         />
                     }
                     navLabel={t("recordingDetail.shell.recordingFilters")}
@@ -4652,7 +3335,7 @@ export function Workstation({
                                         )}
                                         data-panel="dashboard-source-filter-stack"
                                         data-provider={source}
-                                        data-state={sourceFilterStackState}
+                                        data-state={stackState}
                                         filterLabel={t(
                                             "sourceFilterStack.filter",
                                         )}
@@ -4984,7 +3667,10 @@ export function Workstation({
                                                         }
                                                         data-testid="source-report-copy-source-transcript"
                                                         disabled={
-                                                            sourceTranscriptCopyDisabled
+                                                            copyingAction ===
+                                                                "source-transcript" ||
+                                                            sourceView.transcriptCopyState !==
+                                                                "ready"
                                                         }
                                                         failedLabel={t(
                                                             "common.copyFailedShort",
@@ -5012,7 +3698,10 @@ export function Workstation({
                                                         }
                                                         data-testid="source-report-copy-source-report"
                                                         disabled={
-                                                            sourceReportCopyDisabled
+                                                            copyingAction ===
+                                                                "source-report" ||
+                                                            sourceView.copyState !==
+                                                                "ready"
                                                         }
                                                         failedLabel={t(
                                                             "common.copyFailedShort",
@@ -5045,7 +3734,9 @@ export function Workstation({
                                                     selectedRecording.hasAudio
                                                 }
                                                 hidden={detailTab !== "source"}
-                                                language={sourceReportLanguage}
+                                                language={
+                                                    sourceView.metadata.language
+                                                }
                                                 onOpenSource={
                                                     handleOpenSourceRecord
                                                 }
@@ -5060,28 +3751,20 @@ export function Workstation({
                                                     setActivityOpen(true);
                                                 }}
                                                 openAvailable={Boolean(
-                                                    sourceOpenUrl,
+                                                    sourceView.openUrl,
                                                 )}
-                                                openLabel={sourceOpenLabel(
-                                                    sourceReportProvider,
-                                                    language,
-                                                    t,
-                                                )}
-                                                provider={{
-                                                    key:
-                                                        sourceReportProvider ??
-                                                        "",
-                                                    name: sourceReportProviderName,
-                                                    sentenceName:
-                                                        sourceReportProviderSentenceName,
-                                                }}
-                                                readable={sourceReportReadable}
-                                                recordedAt={formatSourceReportDate(
-                                                    sourceReportRecordedAt,
-                                                )}
+                                                openLabel={sourceView.openLabel}
+                                                provider={sourceView.provider}
+                                                readable={
+                                                    sourceView.metadata.readable
+                                                }
+                                                recordedAt={
+                                                    sourceView.metadata
+                                                        .recordedAt
+                                                }
                                                 repull={{
                                                     available:
-                                                        sourceRepullAvailable,
+                                                        sourceView.repullAvailable,
                                                     disabled:
                                                         sourceRepullDisabled,
                                                     failure:
@@ -5097,81 +3780,36 @@ export function Workstation({
                                                         "loading",
                                                 }}
                                                 segmentCount={
-                                                    sourceReportSegmentCount
+                                                    sourceView.segmentCount
                                                 }
-                                                segments={sourceReportDisplaySegments.map(
-                                                    (segment, index) => ({
-                                                        id: [
-                                                            selectedRecording.id,
-                                                            segment.startMs,
-                                                            segment.endMs,
-                                                            index,
-                                                        ].join(":"),
-                                                        speaker:
-                                                            segment.speaker ||
-                                                            t(
-                                                                "transcriptionPanel.fallbackSpeaker",
-                                                                {
-                                                                    index:
-                                                                        index +
-                                                                        1,
-                                                                },
-                                                            ),
-                                                        text:
-                                                            segment.text ?? "",
-                                                        time:
-                                                            [
-                                                                formatSourceReportTimestamp(
-                                                                    segment.startMs,
-                                                                ),
-                                                                formatSourceReportTimestamp(
-                                                                    segment.endMs,
-                                                                ),
-                                                            ]
-                                                                .filter(Boolean)
-                                                                .join(" – ") ||
-                                                            "--",
-                                                    }),
-                                                )}
-                                                state={
-                                                    sourceReportState ===
-                                                        "loaded" &&
-                                                    !sourceReportData
-                                                        ? "empty"
-                                                        : sourceReportVisualState
-                                                }
-                                                subState={sourceReportSubState}
+                                                segments={sourceView.segments}
+                                                state={sourceView.state}
+                                                subState={sourceView.subState}
                                                 summaryAvailable={
-                                                    sourceSummaryAvailable
+                                                    sourceView.summaryAvailable
                                                 }
                                                 summaryLines={
-                                                    sourceSummaryLines
+                                                    sourceView.summaryLines
                                                 }
-                                                summaryStatus={{
-                                                    label: sourceSummaryStatusLabel,
-                                                    tone: sourceReportReadinessTone(
-                                                        sourceSummaryStatus,
-                                                    ),
-                                                }}
-                                                syncStatus={{
-                                                    label: sourceReportSyncStatusLabel,
-                                                    tone: sourceReportSyncTone(
-                                                        sourceReportSyncStatus,
-                                                    ),
-                                                }}
-                                                title={sourceReportTitle}
+                                                summaryStatus={
+                                                    sourceView.summaryStatus
+                                                }
+                                                syncStatus={
+                                                    sourceView.syncStatus
+                                                }
+                                                title={
+                                                    sourceView.metadata.title
+                                                }
                                                 transcriptAvailable={
-                                                    sourceTranscriptAvailable
+                                                    sourceView.transcriptAvailable
                                                 }
-                                                transcriptStatus={{
-                                                    label: sourceTranscriptStatusLabel,
-                                                    tone: sourceReportReadinessTone(
-                                                        sourceTranscriptStatus,
-                                                    ),
-                                                }}
-                                                updatedAt={formatSourceReportDate(
-                                                    sourceReportUpdatedAt,
-                                                )}
+                                                transcriptStatus={
+                                                    sourceView.transcriptStatus
+                                                }
+                                                updatedAt={
+                                                    sourceView.metadata
+                                                        .updatedAt
+                                                }
                                             />
                                         }
                                         transcriptError={transcriptLoadError}
