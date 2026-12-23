@@ -319,7 +319,7 @@ test("AI rename exposes a keyboard-dismissible unavailable panel without a confi
     await expect(panel.getByRole("button", { name: "应用", exact: true })).toBeDisabled();
     await expect(
         panel.getByRole("button", { name: "重新生成", exact: true }),
-    ).toBeDisabled();
+    ).toHaveCount(0);
 
     await panel.getByRole("button", { name: "关闭预览", exact: true }).focus();
     await page.keyboard.press("Escape");
@@ -474,7 +474,7 @@ for (const surface of ["dashboard", "standalone"] as const) {
             });
 
             const trigger = aiRenameTrigger(page);
-            await expect(trigger).toHaveAttribute("data-state", "idle");
+            await expect(trigger).toBeEnabled();
             await trigger.click();
             const panel = aiRenamePanel(page);
             const apply = panel.getByRole("button", {

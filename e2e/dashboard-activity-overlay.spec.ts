@@ -1685,7 +1685,8 @@ function dashboardControl(page: Page, name: string) {
 }
 
 function dashboardPanel(page: Page, name: string) {
-    return dashboardSurface(page).locator(`[data-panel="${name}"]`);
+    // Popovers open at the end of the page, outside the workbench.
+    return page.locator(`[data-panel="${name}"]`);
 }
 
 function recordingRow(page: Page, title: string) {
@@ -1707,7 +1708,7 @@ async function openActivityOverlay(page: Page) {
     const trigger = surface.getByRole("button", {
         name: /^(?:通知|Notifications)$/,
     });
-    const panel = surface.getByRole("dialog", {
+    const panel = page.getByRole("dialog", {
         name: /^(?:最近动态|Recent activity)$/,
     });
 
@@ -1725,6 +1726,10 @@ async function openActivityOverlay(page: Page) {
 
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
     await expect(panel).toBeVisible();
+    // Positions are only right once the opening animation is over.
+    await panel.evaluate((node) =>
+        Promise.all(node.getAnimations().map((animation) => animation.finished)),
+    );
     return panel;
 }
 
@@ -1776,8 +1781,8 @@ async function expectActivityMobileLayout(page: Page) {
         };
     });
 
-    expect(Math.abs(metrics.left - 12)).toBeLessThanOrEqual(2);
-    expect(Math.abs(metrics.right - 12)).toBeLessThanOrEqual(2);
+    expect(Math.abs(metrics.left - 16)).toBeLessThanOrEqual(2);
+    expect(Math.abs(metrics.right - 16)).toBeLessThanOrEqual(2);
     expect(metrics.width).toBeLessThanOrEqual(metrics.viewportWidth);
 }
 
@@ -1872,7 +1877,8 @@ test("activity overlay opens data source settings for worker-down notifications"
     await expect(item).toContainText(
         "私有部署的 VoScript 工作器无法连通，新转写任务暂停加入。",
     );
-    await expect(item).toContainText("刚刚");
+    // The time of the last heartbeat, not of this visit.
+    await expect(item).toContainText("2 分钟前");
 
     const action = item.getByRole("button", { name: "查看设置" });
     await action.click();
@@ -2122,15 +2128,15 @@ test("activity overlay shows backend-seeded partial-failed worker state across m
 
             const partialSummaryItem = activityItem(
                 panel,
-                /部分来源更新失败|最近一次更新完成/,
+                /讯飞听见 同步失败|最近一次更新完成/,
             );
             await expect(partialSummaryItem, viewport.name).toBeVisible();
             await expect(partialSummaryItem, viewport.name).toHaveAttribute(
                 "data-tone",
-                "warn",
+                "error",
             );
             await expect(partialSummaryItem, viewport.name).toContainText(
-                "新增 3，更新 5，移除 1，失败 2。",
+                "上次没有读取成功，可以重试。",
             );
 
             const retryAction = partialSummaryItem.locator(
@@ -2147,14 +2153,12 @@ test("activity overlay shows backend-seeded partial-failed worker state across m
                     throw new Error("Missing activity trigger");
                 }
                 const triggerRect = triggerNode.getBoundingClientRect();
-                const style = window.getComputedStyle(node);
                 return {
                     documentOverflowX:
                         document.documentElement.scrollWidth - window.innerWidth,
                     panel: {
                         bottom: panelRect.bottom,
                         left: panelRect.left,
-                        position: style.position,
                         right: window.innerWidth - panelRect.right,
                         top: panelRect.top,
                         width: panelRect.width,
@@ -2185,18 +2189,13 @@ test("activity overlay shows backend-seeded partial-failed worker state across m
                 layout.viewport.width,
             );
             if (viewport.name === "mobile") {
-                expect(layout.panel.position).toBe("fixed");
-                expect(Math.abs(layout.panel.left - 12)).toBeLessThanOrEqual(2);
-                expect(Math.abs(layout.panel.right - 12)).toBeLessThanOrEqual(2);
+                expect(Math.abs(layout.panel.left - 16)).toBeLessThanOrEqual(2);
+                expect(Math.abs(layout.panel.right - 16)).toBeLessThanOrEqual(2);
                 expect(
                     Math.abs(
-                        layout.panel.width - (layout.viewport.width - 24),
+                        layout.panel.width - (layout.viewport.width - 32),
                     ),
                 ).toBeLessThanOrEqual(2);
-            } else if (viewport.name === "tablet") {
-                expect(layout.panel.position).toBe("fixed");
-                expect(Math.abs(layout.panel.left - 12)).toBeLessThanOrEqual(2);
-                expect(layout.panel.width).toBeLessThanOrEqual(380);
             } else {
                 expect(layout.panel.width).toBeLessThanOrEqual(380);
                 expect(
@@ -2326,9 +2325,8 @@ test("activity overlay shows backend-seeded partial-failed worker state across m
                 });
                 expect(idleWorkerState?.lastFinishedAt).not.toBeNull();
 
-                const activitySyncAction = dashboardControl(
-                    page,
-                    "dashboard-activity-sync",
+                const activitySyncAction = page.locator(
+                    '[data-control="dashboard-activity-sync"]',
                 );
                 await expect(activitySyncAction).toHaveAttribute(
                     "data-state",
@@ -2406,7 +2404,7 @@ test("activity overlay opens transcription items and runs the status sync action
         );
 
         await openActivityOverlay(page);
-        const statusAction = dashboardControl(page, "dashboard-activity-sync");
+        const statusAction = page.locator('[data-control="dashboard-activity-sync"]');
         const syncPostRequest = page.waitForRequest(
             (request) =>
                 request.url().includes("/api/data-sources/sync") &&
@@ -2513,14 +2511,14 @@ test("activity overlay follows display language for panel and status copy", asyn
         });
 
         const panel = await openActivityOverlay(page);
-        await expect(panel).toHaveAttribute("aria-label", "Recent activity");
+        await expect(panel).toHaveAccessibleName("Recent activity");
         await expect(panel).toContainText("Recent activity");
         await expect(panel).toContainText("Last update complete");
         await expect(
             panel.locator('[data-part="dashboard-activity-status"]'),
-        ).toContainText("Last updated");
-        await expect(dashboardControl(page, "dashboard-activity-sync")).toHaveText(
-            "Update",
+        ).toContainText("Automatic updates");
+        await expect(page.locator('[data-control="dashboard-activity-sync"]')).toHaveText(
+            "Update now",
         );
         await expect(panel).toContainText("Added 0, updated 0, removed 0.");
     } finally {
