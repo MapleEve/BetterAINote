@@ -397,6 +397,10 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 sourceUpdateFailedBody: "可以稍后重新尝试。",
                 sourceUpdateCompleteTitle: "来源更新完成",
                 sourceUpdatePartialTitle: "部分来源更新失败",
+                sourceSyncFailedTitle: "{source} 同步失败",
+                sourceSyncFailedBody: "上次没有读取成功，可以重试。",
+                sourcePermissionBody:
+                    "没有读取新录音所需的权限，请更新授权后重试。",
                 importedRecordings: "已导入 {count} 条新录音。",
                 lastUpdateCompleteTitle: "最近一次更新完成",
                 syncSummary: "新增 {new}，更新 {updated}，移除 {removed}。",
@@ -798,12 +802,13 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 "重新转写会再次调用 GPU 资源，并覆盖当前本地转录结果。继续吗？",
             retranscribeConfirmTitle: "重新转写这条录音？",
             retranscribeConfirmDescription:
-                "当前的逐字稿、说话人标记与 AI 标题会被新结果覆盖。",
-            retranscribeConfirmDetailTranscript:
-                "逐字稿将重新生成 · 估计 1 ~ 3 分钟",
+                "新的逐字稿完成后会替换现在的；如果失败，保留现在的。",
             retranscribeConfirmDetailSpeakers:
-                "说话人映射会保留，但本次结果可能合并不同的片段",
-            retranscribeConfirmDetailSource: "本次操作不会影响来源系统中的正本",
+                "已保存的说话人命名会保留；新结果的编号可能不同，请核对",
+            retranscribeConfirmDetailTitle:
+                "开启自动重命名时，标题也会换新，包括手动改过的",
+            retranscribeConfirmDetailSource:
+                "来源的录音和逐字稿不变；开启标题回写时会写回新标题",
             retranscribeConfirmLabel: "确认重新转写",
             renaming: "重命名中...",
             transcribing: "转录中...",
@@ -1433,6 +1438,11 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 sourceUpdateFailedBody: "You can try again later.",
                 sourceUpdateCompleteTitle: "Source update complete",
                 sourceUpdatePartialTitle: "Some sources failed to update",
+                sourceSyncFailedTitle: "{source} failed to sync",
+                sourceSyncFailedBody:
+                    "The last read did not finish. You can try again.",
+                sourcePermissionBody:
+                    "It has no permission to read new recordings. Update its authorization and try again.",
                 importedRecordings: "Imported {count} new recordings.",
                 lastUpdateCompleteTitle: "Last update complete",
                 syncSummary:
@@ -1870,13 +1880,13 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 "Re-transcription will use GPU resources again and replace the current local transcript. Continue?",
             retranscribeConfirmTitle: "Re-transcribe this recording?",
             retranscribeConfirmDescription:
-                "The current transcript, speaker markers, and AI title will be replaced by the new result.",
-            retranscribeConfirmDetailTranscript:
-                "Transcript will be regenerated · estimated 1 ~ 3 minutes",
+                "The new transcript replaces the current one when it is done. If it fails, the current transcript stays.",
             retranscribeConfirmDetailSpeakers:
-                "Speaker mappings will be kept, but this result may merge different segments",
+                "Saved speaker names are kept; check them, as numbering may differ",
+            retranscribeConfirmDetailTitle:
+                "With automatic renaming on, the title changes too, even an edited one",
             retranscribeConfirmDetailSource:
-                "This action will not affect the source-system original",
+                "The source stays as it is, except the title when title sync is on",
             retranscribeConfirmLabel: "Confirm re-transcription",
             renaming: "Renaming...",
             transcribing: "Transcribing...",

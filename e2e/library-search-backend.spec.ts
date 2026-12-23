@@ -708,6 +708,62 @@ test("library search supports the shortcut, scopes, clearing, keyboard selection
     ).toHaveAttribute("data-state", "selected");
 });
 
+test("typing in the library search leaves the list, the open recording and the notices alone", async ({
+    page,
+}) => {
+    await ensureSignedIn(page);
+    const userId = await getPlaywrightUserId();
+    await seedDashboardRecordings(userId);
+    await seedSearchReadModel(userId);
+    // An address from before may still carry a search text.
+    await page.goto("/dashboard?query=zzunmatchedzz", {
+        waitUntil: "domcontentloaded",
+    });
+
+    const rows = page.locator('[data-control="dashboard-recording-row"]');
+    const target = page.locator(
+        `[data-control="dashboard-recording-row"][data-recording-id="${SEARCH_TARGET_RECORDING_ID}"]`,
+    );
+    await target.click();
+    await expect(target).toHaveAttribute("data-state", "selected");
+    const heading = page.getByRole("heading", { name: SEARCH_TARGET_TITLE });
+    await expect(heading).toBeVisible();
+    const notices = page.locator('[data-control="dashboard-activity"]');
+    const count = await rows.count();
+    const unread = await notices.getAttribute("data-unread");
+    const unchanged = async () => {
+        await expect(rows).toHaveCount(count);
+        await expect(target).toHaveAttribute("data-state", "selected");
+        await expect(heading).toBeVisible();
+        await expect(notices).toHaveAttribute("data-unread", unread ?? "0");
+    };
+
+    const listRequests: string[] = [];
+    page.on("request", (request) => {
+        if (request.url().includes("/api/recordings/query")) {
+            listRequests.push(request.url());
+        }
+    });
+    const panel = await openLibrarySearch(page);
+    const input = panel.getByRole("combobox");
+    await input.fill("zzunmatchedzz");
+    await expect(panel).toHaveAttribute("data-search-state", "no-results");
+    await unchanged();
+    await panel.getByRole("button", { name: /^(清空|Clear)/ }).click();
+    await unchanged();
+    await input.fill(SEARCH_QUERY);
+    await expect(panel).toHaveAttribute("data-search-state", "results");
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await unchanged();
+    expect(listRequests.filter((url) => url.includes("zzunmatched"))).toEqual(
+        [],
+    );
+    expect(listRequests.filter((url) => url.includes(SEARCH_QUERY))).toEqual(
+        [],
+    );
+});
+
 test("library search opens a result that the current filters hide", async ({
     page,
 }) => {

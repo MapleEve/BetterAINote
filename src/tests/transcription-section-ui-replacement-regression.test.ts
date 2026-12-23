@@ -53,10 +53,10 @@ async function loadTranscriptionSection() {
                         "Retranscribe recording",
                     "transcription.retranscribeConfirmDescription":
                         "This replaces the current transcript.",
-                    "transcription.retranscribeConfirmDetailTranscript":
-                        "The transcript will be replaced.",
                     "transcription.retranscribeConfirmDetailSpeakers":
                         "Speaker labels will be reset.",
+                    "transcription.retranscribeConfirmDetailTitle":
+                        "The title may be replaced.",
                     "transcription.retranscribeConfirmDetailSource":
                         "The source remains unchanged.",
                     "transcription.retranscribeConfirmLabel": "Retranscribe",

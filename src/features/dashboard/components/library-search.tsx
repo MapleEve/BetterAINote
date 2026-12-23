@@ -25,6 +25,7 @@ import {
 import { getSourceProviderLabel } from "@/lib/data-sources/presentation";
 import { formatCalendarDay, formatCalendarDayShort } from "@/lib/format-date";
 import type { UiLanguage } from "@/lib/i18n";
+import { isComposingKey } from "@/lib/ime";
 
 type Translator = (
     key: string,
@@ -38,11 +39,9 @@ export type LibrarySearchFilter = {
 
 type LibrarySearchProps = {
     open: boolean;
-    query: string;
     onApplyFilter: (filter: LibrarySearchFilter) => void;
     onOpenChange: (open: boolean) => void;
     onOpenRecording: (recordingId: string) => void;
-    onQueryChange: (query: string) => void;
 };
 
 const SEARCH_SCOPES: SearchScope[] = [
@@ -241,15 +240,18 @@ function searchPanelItem(
     };
 }
 
+/**
+ * What is typed here stays here: the recording list only changes when a result
+ * is applied as a filter or opened.
+ */
 export function LibrarySearch({
     open,
-    query,
     onApplyFilter,
     onOpenChange,
     onOpenRecording,
-    onQueryChange,
 }: LibrarySearchProps) {
     const { language, t } = useLanguage();
+    const [query, setQuery] = useState("");
     const [searchScope, setSearchScope] = useState<SearchScope>("all");
     const [search, setSearch] = useState<{
         key: string;
@@ -401,21 +403,20 @@ export function LibrarySearch({
                 label,
                 type: result.entityType === "speaker" ? "speaker" : "tag",
             });
-            onQueryChange("");
+            setQuery("");
             closeAndRestoreFocus();
             return;
         }
         if (result.recordingId) {
             onOpenRecording(result.recordingId);
-            onQueryChange("");
+            setQuery("");
             closeAndRestoreFocus();
         }
     }
 
     function handleLibrarySearchKeyDown(event: ReactKeyboardEvent) {
         // Enter also confirms text in an input method; that is not a selection.
-        // Safari ends the composition first and only reports key code 229.
-        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        if (isComposingKey(event)) return;
         if (flatSearchResults.length === 0) return;
         if (event.key === "ArrowDown") {
             event.preventDefault();
@@ -492,11 +493,11 @@ export function LibrarySearch({
                 search: t("librarySearch.placeholder"),
             }}
             onClear={() => {
-                onQueryChange("");
+                setQuery("");
                 focusSearchInput();
             }}
             onInputKeyDown={handleLibrarySearchKeyDown}
-            onQueryChange={onQueryChange}
+            onQueryChange={setQuery}
             onRetry={() => {
                 setSearchRetry((value) => value + 1);
                 focusSearchInput();

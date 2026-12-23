@@ -44,6 +44,7 @@ import {
     getExpiredActivityDismissals,
     hasActivityProblem,
     isActivityWorkerDown,
+    sourceSyncFailedActivityId,
 } from "@/features/dashboard/components/activity-items";
 import { DetailActions } from "@/features/dashboard/components/detail-actions";
 import {
@@ -1101,7 +1102,6 @@ export function Workstation({
     const [recordingFacets, setRecordingFacets] =
         useState<RecordingListFacets | null>(null);
     const [detailTab, setDetailTab] = useState<DetailTab>("transcript");
-    const [query, setQuery] = useState("");
     const [librarySearchFilter, setLibrarySearchFilter] =
         useState<LibrarySearchFilter | null>(null);
     const [editingTitle, setEditingTitle] = useState(false);
@@ -1357,7 +1357,6 @@ export function Workstation({
     const clearRecordingListFilters = useCallback(() => {
         selectFavorite("all");
         selectSource("all");
-        setQuery("");
         setLibrarySearchFilter(null);
         setTimelineFilter("all");
         selectTagFilter("all");
@@ -1542,7 +1541,6 @@ export function Workstation({
             [
                 favorite,
                 source,
-                query.trim(),
                 librarySearchFilter?.type ?? "",
                 librarySearchFilter?.label ?? "",
                 listMode,
@@ -1556,7 +1554,6 @@ export function Workstation({
             itemsPerPage,
             librarySearchFilter,
             listMode,
-            query,
             selectedTagFilter,
             source,
             timelineFilter,
@@ -1590,7 +1587,6 @@ export function Workstation({
             listMode,
             page: listPage,
             pageSize: itemsPerPage,
-            query,
             selectedTagFilter,
             sort: displaySettings.recordingListSortOrder,
             source,
@@ -1713,7 +1709,6 @@ export function Workstation({
         librarySearchFilter,
         listMode,
         listPage,
-        query,
         selectedTagFilter,
         source,
         timelineFilter,
@@ -1750,27 +1745,15 @@ export function Workstation({
           )
         : liveRecordings.length;
 
-    const filteredRecordings = useMemo(() => {
-        const normalizedQuery = query.trim().toLocaleLowerCase();
-        const filtered = liveRecordings.filter((recording) => {
-            if (source !== "all" && recording.sourceProvider !== source) {
-                return false;
-            }
-            return (
-                !normalizedQuery ||
-                [
-                    recording.filename,
-                    recording.sourceProvider,
-                    ...recording.tags.map((tag) => tag.name),
-                    liveTranscriptions.get(recording.id)?.text ?? "",
-                ]
-                    .join(" ")
-                    .toLocaleLowerCase()
-                    .includes(normalizedQuery)
-            );
-        });
-        return filtered;
-    }, [liveRecordings, liveTranscriptions, query, source]);
+    const filteredRecordings = useMemo(
+        () =>
+            source === "all"
+                ? liveRecordings
+                : liveRecordings.filter(
+                      (recording) => recording.sourceProvider === source,
+                  ),
+        [liveRecordings, source],
+    );
     const timelineCounts = useMemo(() => {
         const counts: Record<TimelineFilter, number> = {
             all: filteredRecordings.length,
@@ -1978,7 +1961,6 @@ export function Workstation({
     }, [filteredRecordings, listMode, selectedTagFilter, t]);
     const listHasExternalFilter =
         source !== "all" ||
-        query.trim().length > 0 ||
         librarySearchFilter !== null ||
         favorite === "transcribed";
     const listHasSelectedTagFilter =
@@ -2122,7 +2104,6 @@ export function Workstation({
     );
     const hasSourceNarrowingFilter =
         favorite !== "all" ||
-        query.trim().length > 0 ||
         librarySearchFilter !== null ||
         (listMode === "tags" && selectedTagFilter !== "all") ||
         (listMode === "timeline" && timelineFilter !== "all");
@@ -2853,6 +2834,23 @@ export function Workstation({
     const activityItems = useMemo(
         () =>
             buildActivityItems({
+                failedSources: dataSources.flatMap((dataSource) =>
+                    dataSource.lastSyncError
+                        ? [
+                              {
+                                  finishedAt: dataSource.lastSyncFinishedAt,
+                                  name: getSourceProviderLabel(
+                                      dataSource.provider,
+                                      language,
+                                  ),
+                                  permissionDenied:
+                                      dataSource.lastSyncError ===
+                                      "permission-denied",
+                                  provider: dataSource.provider,
+                              },
+                          ]
+                        : [],
+                ),
                 isAutoSyncing,
                 lastSyncResult,
                 workerStatus,
@@ -2865,7 +2863,9 @@ export function Workstation({
                 t,
             }),
         [
+            dataSources,
             isAutoSyncing,
+            language,
             lastSyncResult,
             liveJobs,
             recordingNameById,
@@ -2936,8 +2936,32 @@ export function Workstation({
     const lastSyncFinishedAt = workerStatus?.lastFinishedAt?.getTime();
     // biome-ignore lint/correctness/useExhaustiveDependencies: a finished sync is the trigger
     useEffect(() => {
-        restoreDismissedActivity(["source-sync-summary"]);
+        restoreDismissedActivity([
+            "source-sync-summary",
+            ...SOURCE_PROVIDER_MARKS.map(({ key }) =>
+                sourceSyncFailedActivityId(key),
+            ),
+        ]);
     }, [lastSyncFinishedAt, restoreDismissedActivity]);
+    const settledSyncRef = useRef(lastSyncFinishedAt);
+    // A sync in the background can change which sources failed. Keep what is
+    // shown if that cannot be read right now.
+    useEffect(() => {
+        const previous = settledSyncRef.current;
+        settledSyncRef.current = lastSyncFinishedAt;
+        // The first status only tells when the last sync ended; the sources
+        // are loaded on their own.
+        if (previous === undefined || previous === lastSyncFinishedAt) return;
+        let active = true;
+        getDataSources()
+            .then((data) => {
+                if (active) setDataSources(data.sources);
+            })
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, [lastSyncFinishedAt]);
 
     const loadSourceReport = useCallback(async () => {
         if (!selectedRecordingId || !selectedRecordingHasSource) {
@@ -4337,8 +4361,8 @@ export function Workstation({
             title: t("transcription.retranscribeConfirmTitle"),
             description: t("transcription.retranscribeConfirmDescription"),
             details: [
-                t("transcription.retranscribeConfirmDetailTranscript"),
                 t("transcription.retranscribeConfirmDetailSpeakers"),
+                t("transcription.retranscribeConfirmDetailTitle"),
                 t("transcription.retranscribeConfirmDetailSource"),
             ],
             confirmLabel: t("transcription.retranscribeConfirmLabel"),
@@ -4445,7 +4469,7 @@ export function Workstation({
                   onAction: () => {
                       selectFavorite("all");
                       applyListMode("timeline");
-                      setQuery("");
+                      setLibrarySearchFilter(null);
                   },
               }
             : {
@@ -4511,9 +4535,7 @@ export function Workstation({
                     onApplyFilter={applyLibrarySearchFilter}
                     onOpenChange={handleLibrarySearchOpenChange}
                     onOpenRecording={openSearchResultRecording}
-                    onQueryChange={setQuery}
                     open={searchOpen}
-                    query={query}
                 />
                 <IconButton
                     aria-busy={syncButtonBusy}

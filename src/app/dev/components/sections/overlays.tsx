@@ -206,7 +206,7 @@ const ACTIVITY: {
                 body: "上次更新未完成，可能是网络中断。",
                 icon: "error",
                 time: "11 分钟前",
-                title: "来源更新失败",
+                title: "Plaud 同步失败",
                 tone: "error",
             }),
             notice({
@@ -277,11 +277,11 @@ const ACTIVITY: {
         items: [
             notice({
                 action: "重试",
-                body: "新增 4，更新 2，移除 0，失败 2。",
-                icon: "warn",
+                body: "上次没有读取成功，可以重试。",
+                icon: "error",
                 time: "2 分钟前",
-                title: "部分来源更新失败",
-                tone: "warn",
+                title: "Plaud 同步失败",
+                tone: "error",
             }),
             notice({
                 action: "正在加入…",
@@ -468,11 +468,11 @@ const AI: (Partial<AiRenamePanelProps> & {
 const RETRANSCRIBE = {
     cancelLabel: "取消",
     confirmLabel: "确认重新转写",
-    description: <p>当前的逐字稿、说话人标记与 AI 标题会被新结果覆盖。</p>,
+    description: <p>新的逐字稿完成后会替换现在的；如果失败，保留现在的。</p>,
     details: [
-        "逐字稿将重新生成 · 估计 1 ~ 3 分钟",
-        "说话人映射会保留，但本次结果可能合并不同的片段",
-        "本次操作不会影响来源系统中的正本",
+        "已保存的说话人命名会保留；新结果的编号可能不同，请核对",
+        "开启自动重命名时，标题也会换新，包括手动改过的",
+        "来源的录音和逐字稿不变；开启标题回写时会写回新标题",
     ],
     onCancel: noop,
     onConfirm: noop,

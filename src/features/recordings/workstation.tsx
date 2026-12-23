@@ -78,6 +78,7 @@ import {
     getSourceTabLabel,
 } from "@/lib/data-sources/presentation";
 import { formatDateTime } from "@/lib/format-date";
+import { isComposingKey } from "@/lib/ime";
 import {
     navigateBrowserRoute,
     useBrowserRouteController,
@@ -995,8 +996,8 @@ export function RecordingWorkstation({
             title: t("transcription.retranscribeConfirmTitle"),
             description: t("transcription.retranscribeConfirmDescription"),
             details: [
-                t("transcription.retranscribeConfirmDetailTranscript"),
                 t("transcription.retranscribeConfirmDetailSpeakers"),
+                t("transcription.retranscribeConfirmDetailTitle"),
                 t("transcription.retranscribeConfirmDetailSource"),
             ],
             confirmLabel: t("transcription.retranscribeConfirmLabel"),
@@ -1450,6 +1451,7 @@ export function RecordingWorkstation({
                                         event.currentTarget.select()
                                     }
                                     onKeyDown={(event) => {
+                                        if (isComposingKey(event)) return;
                                         if (event.key === "Enter") {
                                             handleRenameSave();
                                         }

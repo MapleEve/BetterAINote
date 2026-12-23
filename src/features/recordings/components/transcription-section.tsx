@@ -146,8 +146,8 @@ export function TranscriptionSection({
             title: t("transcription.retranscribeConfirmTitle"),
             description: t("transcription.retranscribeConfirmDescription"),
             details: [
-                t("transcription.retranscribeConfirmDetailTranscript"),
                 t("transcription.retranscribeConfirmDetailSpeakers"),
+                t("transcription.retranscribeConfirmDetailTitle"),
                 t("transcription.retranscribeConfirmDetailSource"),
             ],
             confirmLabel: t("transcription.retranscribeConfirmLabel"),

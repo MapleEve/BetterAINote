@@ -36,7 +36,6 @@ export type RecordingListQueryInput = {
     listMode: "timeline" | "tags";
     page: number;
     pageSize: number;
-    query: string;
     selectedTagFilter: "all" | "untagged" | `tag:${string}`;
     sort: RecordingListSortOrder;
     source: string;
@@ -156,7 +155,6 @@ export function buildRecordingListQueryParams(input: RecordingListQueryInput) {
     }
 
     if (input.source !== "all") params.set("source", input.source);
-    if (input.query.trim()) params.set("query", input.query.trim());
     if (input.favorite !== "all") params.set("favorite", input.favorite);
     if (input.libraryFilter?.type === "tag") {
         params.set("tagName", input.libraryFilter.label);
@@ -182,7 +180,6 @@ export function buildRecordingListQueryParams(input: RecordingListQueryInput) {
 export function hasRecordingListFilter(params: URLSearchParams) {
     return [
         "source",
-        "query",
         "favorite",
         "tagName",
         "speaker",

@@ -62,7 +62,7 @@
     }
     .details li {
         display: flex;
-        align-items: center;
+        align-items: baseline;
         gap: 6px;
     }
     .details li::before {

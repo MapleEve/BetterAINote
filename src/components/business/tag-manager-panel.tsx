@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { PopoverFooter } from "@/components/ui/popover-footer";
+import { isComposingKey } from "@/lib/ime";
 import type {
     RecordingTag,
     RecordingTagColor,
@@ -134,7 +135,7 @@ export function TagManagerPanel(props: TagManagerPanelProps) {
             onChange={(event) => onDraftChange({ name: event.target.value })}
             onKeyDown={(event) => {
                 // Enter also confirms text in an input method.
-                if (event.key !== "Enter" || event.nativeEvent.isComposing) {
+                if (event.key !== "Enter" || isComposingKey(event)) {
                     return;
                 }
                 event.preventDefault();

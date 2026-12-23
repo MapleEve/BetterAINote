@@ -184,7 +184,8 @@ function findElement(
     return undefined;
 }
 
-function renderLibrarySearch(props: Parameters<typeof LibrarySearch>[0]) {
+function renderLibrarySearch(props: Parameters<typeof LibrarySearch>[0] & { query?: string }) {
+    const { query = "" } = props;
     let tree: ReactElement;
     const render = () => {
         reactHarness.beginRender();
@@ -200,7 +201,15 @@ function renderLibrarySearch(props: Parameters<typeof LibrarySearch>[0]) {
     };
 
     render();
+    const type = (value: string) => {
+        const input = findElement(tree, (item) => item.role === "combobox")
+            ?.props.onChange as (event: { target: { value: string } }) => void;
+        input({ target: { value } });
+        render();
+    };
+    if (query) type(query);
     return {
+        type,
         get tree() {
             return tree;
         },
@@ -272,14 +281,12 @@ describe("library search runtime interaction regression", () => {
         vi.restoreAllMocks();
     });
 
-    it("opens from the trigger and forwards controlled query changes", () => {
+    it("opens from the trigger and shows what is typed", () => {
         const onOpenChange = vi.fn();
-        const onQueryChange = vi.fn();
         const view = renderLibrarySearch({
             onApplyFilter: vi.fn(),
             onOpenChange,
             onOpenRecording: vi.fn(),
-            onQueryChange,
             open: false,
             query: "",
         });
@@ -296,7 +303,6 @@ describe("library search runtime interaction regression", () => {
             onApplyFilter: vi.fn(),
             onOpenChange,
             onOpenRecording: vi.fn(),
-            onQueryChange,
             open: true,
             query: "Alpha",
         });
@@ -306,12 +312,11 @@ describe("library search runtime interaction regression", () => {
         );
         // There is no list to show before the first answer.
         expect(input?.props["aria-expanded"]).toBe(false);
-        (
-            input?.props.onChange as (event: {
-                target: { value: string };
-            }) => void
-        )({ target: { value: "Beta" } });
-        expect(onQueryChange).toHaveBeenCalledWith("Beta");
+        openView.type("Beta");
+        expect(
+            findElement(openView.tree, (props) => props.role === "combobox")
+                ?.props.value,
+        ).toBe("Beta");
     });
 
     it("explains what can be searched until something is typed", () => {
@@ -395,7 +400,6 @@ describe("library search runtime interaction regression", () => {
         const onApplyFilter = vi.fn();
         const onOpenChange = vi.fn();
         const onOpenRecording = vi.fn();
-        const onQueryChange = vi.fn();
         const fetchMock = vi.fn<typeof fetch>((input) => {
             const url = new URL(String(input), "https://example.test");
             const entityType =
@@ -435,7 +439,6 @@ describe("library search runtime interaction regression", () => {
             onApplyFilter,
             onOpenChange,
             onOpenRecording,
-            onQueryChange,
             open: true,
             query: "Alpha",
         });
@@ -481,13 +484,11 @@ describe("library search runtime interaction regression", () => {
         });
         expect(preventDefault).toHaveBeenCalledOnce();
         expect(onOpenRecording).toHaveBeenCalledWith("rec-1");
-        expect(onQueryChange).toHaveBeenCalledWith("");
         expect(onOpenChange).toHaveBeenCalledWith(false);
         expect(onApplyFilter).not.toHaveBeenCalled();
     });
 
     it("offers a retry after a failed search and clears the query", async () => {
-        const onQueryChange = vi.fn();
         const fetchMock = vi
             .fn<typeof fetch>()
             .mockRejectedValueOnce(new Error("Search unavailable"))
@@ -502,7 +503,6 @@ describe("library search runtime interaction regression", () => {
             onApplyFilter: vi.fn(),
             onOpenChange: vi.fn(),
             onOpenRecording: vi.fn(),
-            onQueryChange,
             open: true,
             query: "Alpha",
         });
@@ -536,7 +536,6 @@ describe("library search runtime interaction regression", () => {
         expect(fetchMock.mock.calls[1][0]).toBe(fetchMock.mock.calls[0][0]);
 
         (clear?.props.onClick as () => void)();
-        expect(onQueryChange).toHaveBeenCalledWith("");
     });
 
     function renderOpenable(open: boolean, query = "") {
@@ -544,12 +543,40 @@ describe("library search runtime interaction regression", () => {
             onApplyFilter: vi.fn(),
             onOpenChange: vi.fn(),
             onOpenRecording: vi.fn(),
-            onQueryChange: vi.fn(),
             open,
             query,
         };
         return { props, view: renderLibrarySearch(props) };
     }
+
+    it("keeps typing, clearing and closing to itself", async () => {
+        vi.stubGlobal("fetch", async () => Response.json({ results: [] }));
+        const { props, view } = renderOpenable(true, "zzunmatchedzz");
+        await waitForLibrarySearchRender(view, (tree) =>
+            Boolean(
+                findElement(
+                    tree,
+                    (item) => item["data-state"] === "no-results",
+                ),
+            ),
+        );
+        const clear = findElement(
+            view.tree,
+            (item) => item["aria-label"] === "Clear search",
+        );
+        (clear?.props.onClick as () => void)();
+        view.rerender();
+        expect(
+            findElement(view.tree, (item) => item.role === "combobox")?.props
+                .value,
+        ).toBe("");
+        view.type("weekly");
+        pressKey("Escape");
+
+        expect(props.onApplyFilter).not.toHaveBeenCalled();
+        expect(props.onOpenRecording).not.toHaveBeenCalled();
+        expect(props.onOpenChange.mock.calls).toEqual([[false]]);
+    });
 
     it("toggles with the keyboard shortcut and leaves other keys alone", () => {
         const { props, view } = renderOpenable(false);
@@ -615,7 +642,6 @@ describe("library search runtime interaction regression", () => {
 
         expect(props.onApplyFilter).toHaveBeenCalledWith({ label, type });
         expect(props.onOpenRecording).not.toHaveBeenCalled();
-        expect(props.onQueryChange).toHaveBeenCalledWith("");
         expect(props.onOpenChange).toHaveBeenCalledWith(false);
     });
 
@@ -692,7 +718,6 @@ describe("library search runtime interaction regression", () => {
             onApplyFilter: vi.fn(),
             onOpenChange: vi.fn(),
             onOpenRecording: vi.fn(),
-            onQueryChange: vi.fn(),
             open: true,
             query: "Alpha",
         });

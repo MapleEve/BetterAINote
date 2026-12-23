@@ -107,7 +107,6 @@ describe("dashboard recording filter state", () => {
             listMode: settled.listMode,
             page: 1,
             pageSize: 10,
-            query: "",
             selectedTagFilter: settled.selectedTagFilter,
             sort: "newest",
             source: "all",
@@ -117,6 +116,15 @@ describe("dashboard recording filter state", () => {
             favorite: "tags",
             untagged: "1",
         });
+    });
+
+    it("ignores a search text in an old address", () => {
+        expect(
+            restoreDashboardFilterState({
+                search: "?query=weekly&q=weekly",
+                storedValue: null,
+            }),
+        ).toEqual(DEFAULT_DASHBOARD_FILTER_STATE);
     });
 
     it("restores validated storage and applies valid URL overrides", () => {

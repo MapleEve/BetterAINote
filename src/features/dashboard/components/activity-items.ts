@@ -44,6 +44,17 @@ type Translator = (
     replacements?: Record<string, string | number>,
 ) => string;
 
+export interface ActivityFailedSource {
+    finishedAt?: string | null;
+    name: string;
+    permissionDenied: boolean;
+    provider: string;
+}
+
+export function sourceSyncFailedActivityId(provider: string) {
+    return `source-sync-failed-${provider}`;
+}
+
 export const WORKER_UNAVAILABLE_ACTIVITY_ID = "worker-unavailable";
 
 export interface ActivityWorkerStatus {
@@ -74,6 +85,8 @@ export interface ActivitySyncResult {
  * per-recording transcription job state.
  */
 export function buildActivityItems(input: {
+    /** Sources whose last sync failed, as far as that is known. */
+    failedSources: readonly ActivityFailedSource[];
     isAutoSyncing: boolean;
     lastSyncResult: ActivitySyncResult | null;
     workerStatus: ActivityWorkerStatus | null;
@@ -83,6 +96,7 @@ export function buildActivityItems(input: {
     t: Translator;
 }): ActivityItem[] {
     const {
+        failedSources,
         isAutoSyncing,
         lastSyncResult,
         liveJobs,
@@ -153,6 +167,27 @@ export function buildActivityItems(input: {
             }),
             occurredAt: lastSyncResult.finishedAt,
         });
+    } else if (
+        (workerStatus?.lastSummary?.errorCount ?? 0) > 0 &&
+        failedSources.length > 0
+    ) {
+        // Name the sources; the status row already says that something failed.
+        for (const source of failedSources) {
+            items.push({
+                id: sourceSyncFailedActivityId(source.provider),
+                tone: "error",
+                title: t("activityOverlay.items.sourceSyncFailedTitle", {
+                    source: source.name,
+                }),
+                body: t(
+                    source.permissionDenied
+                        ? "activityOverlay.items.sourcePermissionBody"
+                        : "activityOverlay.items.sourceSyncFailedBody",
+                ),
+                occurredAt: source.finishedAt ?? workerStatus?.lastFinishedAt,
+                action: source.permissionDenied ? "settings" : "sync",
+            });
+        }
     } else if (workerStatus?.lastSummary) {
         const summary = workerStatus.lastSummary;
         items.push({

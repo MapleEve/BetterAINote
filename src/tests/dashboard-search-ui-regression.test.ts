@@ -48,7 +48,6 @@ describe("dashboard search semantic regression", () => {
         const workstation = readSource("features/dashboard/workstation.tsx");
 
         expect(workstation).toContain("const [searchOpen, setSearchOpen]");
-        expect(workstation).toContain("const [query, setQuery]");
         expect(workstation).toContain("<LibrarySearch");
         expect(workstation).not.toMatch(
             /<ActivityOverlay[\s/>]|<TopbarOverlayPortal[\s/>]|uikit-|glass-surface|glass-control/,
@@ -117,6 +116,7 @@ describe("dashboard search semantic regression", () => {
     it("keeps activity items derived from sync and transcription state", () => {
         const t = makeTranslator();
         const items = buildActivityItems({
+            failedSources: [],
             isAutoSyncing: true,
             lastSyncResult: {
                 success: false,
@@ -187,6 +187,7 @@ describe("dashboard search semantic regression", () => {
     it("keeps the four Activity Center panel states", () => {
         const t = makeTranslator();
         const workerDown = buildActivityItems({
+            failedSources: [],
             isAutoSyncing: false,
             lastSyncResult: null,
             workerStatus: {
@@ -219,6 +220,7 @@ describe("dashboard search semantic regression", () => {
         // hide an outage that starts in the meantime.
         expect(
             buildActivityItems({
+                failedSources: [],
                 isAutoSyncing: false,
                 lastSyncResult: {
                     success: false,
@@ -242,6 +244,7 @@ describe("dashboard search semantic regression", () => {
         // Without any heartbeat the worker is not serving this user yet.
         expect(
             buildActivityItems({
+                failedSources: [],
                 isAutoSyncing: false,
                 lastSyncResult: null,
                 workerStatus: {
@@ -378,6 +381,75 @@ describe("dashboard search semantic regression", () => {
         });
         expect(syncing).toContain("activityOverlay.status.syncingLine");
         expect(syncing).toMatch(/<output[^>]*data-state="syncing"/);
+    });
+
+    it("names the sources that failed and falls back when they are not known", () => {
+        const items = (
+            failedSources: Parameters<
+                typeof buildActivityItems
+            >[0]["failedSources"],
+            errorCount: number,
+        ) =>
+            buildActivityItems({
+                failedSources,
+                isAutoSyncing: false,
+                lastSyncResult: null,
+                liveJobs: new Map(),
+                recordingNameById: new Map(),
+                resolvedRecordingIds: new Set(),
+                t: makeTranslator(),
+                workerStatus: {
+                    healthy: true,
+                    isRunning: false,
+                    lastFinishedAt: new Date("2026-04-18T10:00:00.000Z"),
+                    lastHeartbeatAt: new Date(),
+                    lastStartedAt: null,
+                    lastSummary: {
+                        errorCount,
+                        newRecordings: 0,
+                        removedRecordings: 0,
+                        updatedRecordings: 2,
+                    },
+                    manualTriggerRequestedAt: null,
+                },
+            }).map(({ action, id, title }) => ({ action, id, title }));
+        const plaud = {
+            name: "Plaud",
+            permissionDenied: false,
+            provider: "plaud",
+        };
+
+        expect(
+            items(
+                [
+                    plaud,
+                    {
+                        name: "TicNote",
+                        permissionDenied: true,
+                        provider: "ticnote",
+                    },
+                ],
+                2,
+            ),
+        ).toEqual([
+            {
+                action: "sync",
+                id: "source-sync-failed-plaud",
+                title: "activityOverlay.items.sourceSyncFailedTitle{source=Plaud}",
+            },
+            {
+                action: "settings",
+                id: "source-sync-failed-ticnote",
+                title: "activityOverlay.items.sourceSyncFailedTitle{source=TicNote}",
+            },
+        ]);
+        expect(items([], 1)[0]?.title).toBe(
+            "activityOverlay.items.sourceUpdatePartialTitle",
+        );
+        // An error left from an earlier sync does not spoil a clean one.
+        expect(items([plaud], 0)[0]?.title).toBe(
+            "activityOverlay.items.lastUpdateCompleteTitle",
+        );
     });
 
     it("lets a dismissed item return only when its condition recurs", () => {

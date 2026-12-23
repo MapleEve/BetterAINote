@@ -122,7 +122,6 @@ describe("dashboard recording list controller", () => {
             listMode: "timeline",
             page: 3,
             pageSize: 50,
-            query: "",
             selectedTagFilter: "all",
             sort: "newest",
             source: "all",
@@ -136,7 +135,6 @@ describe("dashboard recording list controller", () => {
         expect(isFiltered({})).toBe(false);
         for (const changes of [
             { source: "ticnote" },
-            { query: "weekly" },
             { favorite: "transcribed" },
             { libraryFilter: { label: "Alpha", type: "tag" } },
             { libraryFilter: { label: "Alpha", type: "speaker" } },
@@ -157,7 +155,6 @@ describe("dashboard recording list controller", () => {
             listMode: "timeline",
             page: 3,
             pageSize: 10,
-            query: "  review  ",
             selectedTagFilter: "tag:ignored",
             sort: "oldest",
             source: "ticnote",
@@ -169,7 +166,6 @@ describe("dashboard recording list controller", () => {
             includeTranscript: "1",
             page: "3",
             pageSize: "10",
-            query: "review",
             sort: "oldest",
             source: "ticnote",
             speaker: "Speaker A",
@@ -182,7 +178,6 @@ describe("dashboard recording list controller", () => {
             listMode: "tags",
             page: 1,
             pageSize: 20,
-            query: "",
             selectedTagFilter: "untagged",
             sort: "name",
             source: "all",
@@ -190,6 +185,26 @@ describe("dashboard recording list controller", () => {
         });
         expect(tags.get("untagged")).toBe("1");
         expect(tags.has("timeline")).toBe(false);
+    });
+
+    it("goes back to the whole list once an applied search filter is removed", () => {
+        const list = (libraryFilter: { label: string; type: "tag" } | null) =>
+            buildRecordingListQueryParams({
+                favorite: "all",
+                libraryFilter,
+                listMode: "timeline",
+                page: 1,
+                pageSize: 10,
+                selectedTagFilter: "all",
+                sort: "newest",
+                source: "all",
+                timeline: "all",
+            });
+        const before = list(null).toString();
+        const filtered = list({ label: "Weekly", type: "tag" });
+        expect(filtered.get("tagName")).toBe("Weekly");
+        expect(filtered.toString()).not.toBe(before);
+        expect(list(null).toString()).toBe(before);
     });
 
     it("omits an empty recording anchor from list requests", () => {
@@ -200,7 +215,6 @@ describe("dashboard recording list controller", () => {
             listMode: "timeline",
             page: 1,
             pageSize: 10,
-            query: "",
             selectedTagFilter: "all",
             sort: "newest",
             source: "all",
