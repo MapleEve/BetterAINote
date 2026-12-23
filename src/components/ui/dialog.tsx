@@ -54,27 +54,31 @@ function DialogContent({
     portalWrapperProps?: DialogPortalWrapperProps;
     size?: "sm" | "lg";
 }) {
+    const overlay = <DialogOverlay {...overlayProps} />;
     const content = (
-        <>
-            <DialogOverlay {...overlayProps} />
-            <DialogPrimitive.Content
-                data-slot="dialog-content"
-                data-size={size}
-                className={cn(styles.dialog, styles[size], className)}
-                {...props}
-            >
-                {children}
-            </DialogPrimitive.Content>
-        </>
+        <DialogPrimitive.Content
+            data-slot="dialog-content"
+            data-size={size}
+            className={cn(styles.dialog, styles[size], className)}
+            {...props}
+        >
+            {children}
+        </DialogPrimitive.Content>
     );
 
-    return (
-        <DialogPrimitive.Portal data-slot="dialog-portal">
-            {portalWrapperProps ? (
-                <div {...portalWrapperProps}>{content}</div>
-            ) : (
-                content
-            )}
+    // Direct children of the portal: it keeps each one mounted until its
+    // closing animation ends, which it cannot do through a fragment.
+    return portalWrapperProps ? (
+        <DialogPrimitive.Portal>
+            <div {...portalWrapperProps}>
+                {overlay}
+                {content}
+            </div>
+        </DialogPrimitive.Portal>
+    ) : (
+        <DialogPrimitive.Portal>
+            {overlay}
+            {content}
         </DialogPrimitive.Portal>
     );
 }

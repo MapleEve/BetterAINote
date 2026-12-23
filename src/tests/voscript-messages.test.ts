@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readableMessage } from "@/features/settings/localized-message";
 import { localizeVoScriptMessage } from "@/features/settings/voscript-messages";
 import { VoiceTranscribeHttpError } from "@/lib/voice-transcribe/client";
 import { getPublicVoiceTranscribeErrorMessage } from "@/lib/voice-transcribe/public-errors";
@@ -37,5 +38,27 @@ describe("VoScript message localization", () => {
         ]) {
             expect(localizeVoScriptMessage(message, true)).toBe(message);
         }
+    });
+
+    it("never shows an English server sentence in the Chinese interface", () => {
+        const fallback = {
+            en: "Failed to update speaker profile",
+            zh: "更新说话人档案失败",
+        };
+
+        expect(
+            readableMessage("Failed to update speaker profile", fallback, true),
+        ).toBe("更新说话人档案失败");
+        expect(readableMessage(undefined, fallback, true)).toBe(fallback.zh);
+        expect(readableMessage("  ", fallback, false)).toBe(fallback.en);
+        expect(readableMessage("名称已被使用", fallback, true)).toBe(
+            "名称已被使用",
+        );
+        expect(readableMessage("Name is taken", fallback, false)).toBe(
+            "Name is taken",
+        );
+        expect(localizeVoScriptMessage("Speaker profile not found", true)).toBe(
+            "这个说话人已不存在，请刷新后重试。",
+        );
     });
 });

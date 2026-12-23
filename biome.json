@@ -22,12 +22,6 @@
         "enabled": true,
         "rules": {
             "recommended": true,
-            "correctness": {
-                "noUnknownFunction": {
-                    "level": "error",
-                    "options": { "ignore": ["global"] }
-                }
-            },
             "suspicious": {
                 "noUnknownAtRules": "off"
             }

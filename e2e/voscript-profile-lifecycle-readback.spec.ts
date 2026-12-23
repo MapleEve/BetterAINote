@@ -742,3 +742,54 @@ test("speaker profile retry rejects a durably expired authorization", async ({
         }
     }
 });
+
+test("Escape during a pending rename keeps the settings dialog and the focus", async ({
+    page,
+}) => {
+    await ensureSignedIn(page);
+    const name = `E2E Escape Speaker ${Date.now()}`;
+    const created = await page.request.post(SPEAKER_PROFILES_ENDPOINT, {
+        data: { displayName: name },
+    });
+    expect(created.ok()).toBe(true);
+    const profile = (await getSpeakerProfiles(page)).find(
+        (item) => item.displayName === name,
+    );
+    if (!profile) throw new Error("Speaker profile was not created");
+    const endpoint = `${SPEAKER_PROFILES_ENDPOINT}/${profile.id}`;
+
+    try {
+        let finish = () => {};
+        const pending = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        await page.route(`**${endpoint}`, async (route) => {
+            if (route.request().method() === "PATCH") await pending;
+            await route.continue();
+        });
+        await page.goto("/settings#voscript", { waitUntil: "domcontentloaded" });
+        const dialog = page.getByRole("dialog");
+        await speakerProfileRow(page, name)
+            .getByRole("button", { name: RENAME_LABEL })
+            .click();
+        const input = speakerProfileNameInput(page, name);
+        await input.fill(`${name} renamed`);
+        const sent = page.waitForRequest(
+            (request) => request.method() === "PATCH",
+        );
+        await input.press("Enter");
+        await sent;
+
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeVisible();
+        await expect(input).toBeFocused();
+
+        finish();
+        await expect(speakerProfileRow(page, `${name} renamed`)).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
+    } finally {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await page.request.delete(endpoint);
+    }
+});

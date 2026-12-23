@@ -315,6 +315,7 @@ vi.mock("@/features/data-sources/use-data-sources-settings", () => ({
     useDataSourcesSettings: () => harness.dataSources,
 }));
 
+import { SpeakerProfileRow } from "@/components/business/speaker-profile-row";
 import { LanguageProvider } from "@/components/language-provider";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
 import { DataSourceFieldControl } from "@/features/data-sources/data-source-field-control";
@@ -1492,6 +1493,40 @@ describe("settings replacement runtime regressions", () => {
         expect(fetchMock).toHaveBeenCalledWith("/api/voiceprints", {
             cache: "no-store",
         });
+    });
+
+    it("keeps the rename field focusable while the new name is being saved", () => {
+        const renderRow = (busy: boolean) =>
+            render(
+                React.createElement(SpeakerProfileRow, {
+                    busy,
+                    defaultDraft: "林梅",
+                    detail: "声纹已就绪",
+                    disabled: false,
+                    inputId: "profile-name",
+                    labels: {
+                        cancel: "取消",
+                        delete: "删除",
+                        deleteName: "删除说话人 林梅",
+                        name: "说话人名称：林梅",
+                        rename: "重命名",
+                        renameName: "重命名说话人 林梅",
+                        save: "保存",
+                    },
+                    linked: true,
+                    name: "林梅",
+                    onDelete: vi.fn(),
+                    onRename: vi.fn(),
+                    status: "声纹已就绪",
+                }),
+            );
+        const input = (html: string) => html.match(/<input[^>]*>/)?.[0];
+
+        // A disabled field loses the focus, and Escape would reach the dialog.
+        expect(input(renderRow(true))).toMatch(/readonly/i);
+        expect(input(renderRow(true))).not.toContain("disabled");
+        expect(input(renderRow(false))).not.toMatch(/readonly/i);
+        expect(renderRow(true)).toContain('aria-busy="true"');
     });
 
     it("keeps settings skeletons semantic and stable for loading states", () => {
