@@ -5,6 +5,13 @@
         gap: 12px;
         min-width: 0;
     }
+    .timeline {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
     .time {
         flex: none;
         min-width: 44px;
@@ -36,12 +43,5 @@
         .controls > :nth-child(5) {
             margin-left: auto;
         }
-    }
-    .timeline {
-        display: flex;
-        flex: 1;
-        align-items: center;
-        gap: 12px;
-        min-width: 0;
     }
 }

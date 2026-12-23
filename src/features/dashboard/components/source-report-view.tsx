@@ -138,6 +138,14 @@ function SourceReportContent(props: SourceReportViewProps) {
     if (props.state === "empty") {
         return (
             <SourceReportEmpty
+                actions={
+                    <SourceReportActionButton
+                        onClick={props.onRefresh}
+                        testId="source-report-refresh"
+                    >
+                        {t("sourceReport.refresh")}
+                    </SourceReportActionButton>
+                }
                 description={t("sourceReport.noLinkedSourceDescription")}
                 icon={<FileText />}
                 title={t("sourceReport.noLinkedSourceTitle")}
@@ -311,6 +319,12 @@ function SourceReportContent(props: SourceReportViewProps) {
                                 ? "sourceReport.repullingSource"
                                 : "sourceReport.repullSource",
                         )}
+                    </SourceReportActionButton>
+                    <SourceReportActionButton
+                        onClick={props.onRefresh}
+                        testId="source-report-refresh"
+                    >
+                        {t("sourceReport.refresh")}
                     </SourceReportActionButton>
                     {repull.failure ? (
                         <SourceReportRepullError reason={repull.failure.reason}>

@@ -55,7 +55,7 @@
     .item:is(:focus-visible, [data-pin="focus"]) {
         border-color: color-mix(in srgb, var(--accent) 55%, transparent);
         background: color-mix(in srgb, var(--fg-primary) 6%, transparent);
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+        box-shadow: var(--shadow-focus-soft);
         color: var(--fg-primary);
     }
     .item:disabled {
@@ -68,7 +68,8 @@
         gap: 0;
         padding: 8px 0;
     }
-    :global([data-theme="dark"]) .item[aria-pressed="true"] {
+    :global([data-theme="dark"])
+        .item[aria-pressed="true"]:not(:focus-visible, [data-pin="focus"]) {
         border-color: var(--glass-border);
         background: rgb(255 255 255 / 0.07);
         box-shadow: none;

@@ -43,6 +43,6 @@
     .thumb:is(:focus-visible, [data-pin="focus"]) {
         box-shadow:
             0 1px 4px rgb(0 0 0 / 0.15),
-            0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+            var(--shadow-focus);
     }
 }

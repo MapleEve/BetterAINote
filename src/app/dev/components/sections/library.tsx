@@ -1,4 +1,4 @@
-import { FileText, Search } from "lucide-react";
+import { Mic, Search } from "lucide-react";
 import { useState } from "react";
 import { ListPagination } from "@/components/business/list-pagination";
 import {
@@ -9,6 +9,7 @@ import {
 import { TagSelector } from "@/components/business/tag-selector";
 import { TimelineFilter } from "@/components/business/timeline-filter";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FilterChip, FilterChipGroup } from "@/components/ui/filter-chip";
 import { Demo, noop, Section } from "../demo";
 import { TAGS } from "./fixtures";
 
@@ -115,8 +116,8 @@ export function LibrarySections() {
                 ))}
                 <Demo stage="canvas" state="empty" title="Empty state">
                     <EmptyState
-                        description="从已连接的来源同步，或上传本地录音文件。"
-                        icon={<FileText />}
+                        description="录音会从已连接的来源同步到这里。"
+                        icon={<Mic />}
                         title="还没有录音"
                     />
                 </Demo>
@@ -169,6 +170,27 @@ export function LibrarySections() {
                         options={PERIODS}
                         value="all"
                     />
+                </Demo>
+                <Demo state="hover · focus" title="Hover / Focus">
+                    <FilterChipGroup
+                        aria-label="时间"
+                        onValueChange={noop}
+                        value=""
+                    >
+                        <FilterChip count={6} value="all">
+                            全部
+                        </FilterChip>
+                        <FilterChip count={2} data-pin="hover" value="today">
+                            今天
+                        </FilterChip>
+                        <FilterChip
+                            count={3}
+                            data-pin="focus"
+                            value="yesterday"
+                        >
+                            昨天
+                        </FilterChip>
+                    </FilterChipGroup>
                 </Demo>
                 <Demo state="disabled" title="Empty bucket">
                     <TimelineFilter

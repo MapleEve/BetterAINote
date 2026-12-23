@@ -411,9 +411,11 @@
     --shadow-inset:
         inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0
         rgb(20 22 28 / 0.04);
-    --shadow-focus: 0 0 0 3px rgb(50 126 154 / 0.28);
-    --shadow-focus: 0 0 0 3px
-        color-mix(in srgb, var(--steel-500) 28%, transparent);
+    /* Keyboard focus: one ring for every control. The soft one goes with an
+       accent border, on sidebar rows and selects. */
+    --shadow-focus: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+    --shadow-focus-soft: 0 0 0 3px
+        color-mix(in srgb, var(--accent) 18%, transparent);
 
     /* -----------------------------------------------------------
        RADIUS

@@ -390,8 +390,26 @@ export function DetailSections() {
                         disabled
                         panel={{
                             noAudio: {
-                                description: "重新同步后可以播放。",
-                                title: "仅本地音频缺失 · 无法播放",
+                                description:
+                                    "音频还没有下载，或文件已经丢失，暂时无法播放和重新转写。",
+                                title: "本地没有音频文件",
+                            },
+                        }}
+                        progress={0}
+                    />
+                </Demo>
+                <Demo
+                    stage="canvas"
+                    state="disabled"
+                    title="No audio · source has none"
+                >
+                    <Player
+                        disabled
+                        panel={{
+                            noAudio: {
+                                description:
+                                    "这条录音没有本地音频，无法播放或运行私有重转写。",
+                                title: "来源仅同步转写与报告",
                             },
                         }}
                         progress={0}

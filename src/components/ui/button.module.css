@@ -41,9 +41,7 @@
         transform: translateY(0.5px);
     }
     .button:is(:focus-visible, [data-pin="focus"]) {
-        outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
-        outline-offset: 2px;
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+        box-shadow: var(--shadow-focus);
     }
     .button:is(:disabled, [aria-disabled="true"]) {
         opacity: 0.5;
@@ -143,7 +141,8 @@
     :global([data-theme="dark"]) .success {
         color: var(--signal-success);
     }
-    :global([data-theme="dark"]) .glass {
+    :global([data-theme="dark"])
+        .glass:not(:focus-visible, [data-pin="focus"]) {
         box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.04);
     }
     :global([data-theme="dark"]) .neutral:is(:hover, [data-pin="hover"]),

@@ -1,6 +1,7 @@
 import { Check, Copy, X } from "lucide-react";
 
 import { Button, type ButtonProps } from "@/components/ui/button";
+import styles from "./copy-button.module.css";
 
 export type CopyFeedback = "ok" | "err" | null;
 
@@ -36,11 +37,11 @@ export function CopyButton({
             {...props}
         >
             {feedback === "ok" ? (
-                <Check aria-hidden="true" />
+                <Check aria-hidden="true" className={styles.icon} />
             ) : feedback === "err" ? (
-                <X aria-hidden="true" />
+                <X aria-hidden="true" className={styles.icon} />
             ) : (
-                <Copy aria-hidden="true" />
+                <Copy aria-hidden="true" className={styles.icon} />
             )}
             <span>
                 {feedback === "ok"

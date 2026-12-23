@@ -200,6 +200,14 @@ export function TranscriptionPanel({
             ? null
             : retranscription.state;
 
+    const emptyDescriptionKey =
+        retranscription.state === "queued" ||
+        retranscription.state === "running"
+            ? "transcriptionPanel.transcriptEmptyDescription"
+            : retranscriptionDisabled || retranscription.state === "unavailable"
+              ? "transcriptionPanel.transcriptUnavailableDescription"
+              : "transcriptionPanel.transcriptIdleDescription";
+
     return (
         <Panel
             aria-label={t("transcriptionPanel.regionLabel")}
@@ -225,7 +233,7 @@ export function TranscriptionPanel({
                     className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2"
                     data-part="dashboard-transcript-actions"
                 >
-                    {activeTab === "transcript" && transcriptLanguage ? (
+                    {transcriptLanguage ? (
                         <Badge
                             data-part="dashboard-transcript-language"
                             size="lg"
@@ -264,7 +272,6 @@ export function TranscriptionPanel({
                         data-control="retranscribe-recording"
                         data-retx-state={retranscription.state}
                         disabled={retranscriptionDisabled}
-                        hidden={activeTab !== "transcript"}
                         onClick={() => void retranscription.onRequest()}
                         size="sm"
                         status={
@@ -372,9 +379,7 @@ export function TranscriptionPanel({
                     ) : transcriptError ? null : (
                         <EmptyState
                             data-panel="dashboard-transcript-empty"
-                            description={t(
-                                "transcriptionPanel.transcriptEmptyDescription",
-                            )}
+                            description={t(emptyDescriptionKey)}
                             icon={<MessageSquareText />}
                             title={t("transcriptionPanel.transcriptEmptyTitle")}
                         />

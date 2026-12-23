@@ -28,7 +28,7 @@
     }
     .trigger:is(:focus-visible, [data-state="open"], [data-pin="focus"]) {
         border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+        box-shadow: var(--shadow-focus-soft);
     }
     .trigger[data-placeholder] {
         color: var(--fg-tertiary);
@@ -42,11 +42,13 @@
         opacity: 0.7;
     }
     .caret {
-        width: 13px;
-        height: 13px;
+        width: 20px;
+        height: 20px;
         flex: none;
+        margin-right: -6px;
         color: var(--fg-tertiary);
-        stroke-width: 2.4;
+        stroke-width: 1.9;
+        transform: translateY(1.5px);
     }
     .content {
         z-index: var(--z-dropdown);

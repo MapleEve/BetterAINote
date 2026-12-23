@@ -47,7 +47,11 @@ export function SyncPill({
             <span aria-hidden="true" className={styles.dot} />
             <div className={cn(styles.text, collapsed && "sr-only")} id={id}>
                 <div className={styles.title}>{title}</div>
-                {detail ? <div className={styles.detail}>{detail}</div> : null}
+                {detail ? (
+                    <div className={styles.detail} title={detail}>
+                        {detail}
+                    </div>
+                ) : null}
             </div>
             {onSync && !collapsed ? (
                 <IconButton

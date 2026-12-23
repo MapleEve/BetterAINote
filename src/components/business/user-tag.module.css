@@ -56,7 +56,7 @@
     }
     .tag:is(:focus-visible, [data-pin="focus"]),
     .dashed:is(:focus-visible, [data-pin="focus"]) {
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+        box-shadow: var(--shadow-focus);
     }
     .dashed {
         display: inline-flex;

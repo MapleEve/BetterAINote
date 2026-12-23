@@ -6,7 +6,7 @@
         grid-template-columns: repeat(var(--n), 1fr);
         flex: none;
         width: fit-content;
-        min-width: 220px;
+        min-width: var(--tabs-min-w, 220px);
         padding: var(--inset);
         border: 1px solid
             color-mix(in srgb, var(--graphite-300) 60%, transparent);
@@ -38,7 +38,7 @@
     .tab {
         position: relative;
         z-index: 1;
-        min-width: 80px;
+        min-width: var(--tab-min-w, 80px);
         padding: var(--tab-pad);
         border: 0;
         border-radius: 9px;
@@ -57,8 +57,7 @@
         color: white;
     }
     .tab:is(:focus-visible, [data-pin="focus"]) {
-        outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
-        outline-offset: 2px;
+        box-shadow: var(--shadow-focus);
     }
     .tab:disabled {
         opacity: 0.5;

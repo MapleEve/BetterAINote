@@ -2320,7 +2320,11 @@ export function Workstation({
             : "";
     const syncPillDetail =
         syncButtonState === "error"
-            ? syncSummary
+            ? partialSyncErrorCount > 0
+                ? t("activityOverlay.status.partialUpdateRetry", {
+                      count: partialSyncErrorCount,
+                  })
+                : syncSummary
             : nextSyncLabel
               ? t("activityOverlay.status.nextUpdateAt", {
                     time: nextSyncLabel,
@@ -3900,13 +3904,7 @@ export function Workstation({
                 event as CustomEvent<{ action?: string; id?: string }>
             ).detail;
             if (detail?.id !== "source-sync-system") return;
-            if (
-                detail.action === "retry" ||
-                detail.action === "reconnect" ||
-                detail.action === "retry-sync"
-            ) {
-                void runManualSync();
-            }
+            if (detail.action === "retry-sync") void runManualSync();
         };
 
         window.addEventListener(
@@ -4800,7 +4798,7 @@ export function Workstation({
                                     count={
                                         <>
                                             {t("recordingList.totalCount", {
-                                                count: listEntries.length,
+                                                count: filteredRecordings.length,
                                             })}
                                             {source === "all"
                                                 ? null
@@ -5202,32 +5200,6 @@ export function Workstation({
                                                             "sourceReport.copySourceReport",
                                                         )}
                                                     </CopyButton>
-                                                    <Button
-                                                        data-testid="source-report-refresh"
-                                                        disabled={
-                                                            sourceReportState ===
-                                                            "loading"
-                                                        }
-                                                        onClick={() =>
-                                                            void loadSourceReport()
-                                                        }
-                                                        size="sm"
-                                                        status={
-                                                            sourceReportState ===
-                                                            "loading"
-                                                                ? "loading"
-                                                                : "idle"
-                                                        }
-                                                        type="button"
-                                                        variant="ghost"
-                                                    >
-                                                        {t(
-                                                            sourceReportState ===
-                                                                "loading"
-                                                                ? "sourceReport.loadingDetail"
-                                                                : "sourceReport.refresh",
-                                                        )}
-                                                    </Button>
                                                 </>
                                             ) : null
                                         }

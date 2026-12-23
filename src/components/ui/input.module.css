@@ -15,6 +15,7 @@
             box-shadow var(--duration-fast) var(--ease-out);
     }
     .sans {
+        background: var(--bg-elevated);
         font: 500 13px var(--font-sans);
     }
     .title {

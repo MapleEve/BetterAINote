@@ -362,6 +362,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 nextUpdateAt: "下次更新 {time}",
                 partialUpdateFailedTitle: "部分来源更新失败",
                 partialUpdateFailed: "{count} 个来源更新失败，稍后可重试。",
+                partialUpdateRetry: "{count} 个来源可重试",
                 sourceUpdatesScheduled: "来源更新会按计划继续运行。",
                 continuesInBackground: "来源更新会在后台继续。",
                 updateRequestFailed: "更新请求失败",
@@ -618,6 +619,9 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 noAudioTitle: "来源仅同步转写与报告",
                 noAudioDescription:
                     "这条录音没有本地音频，无法播放或运行私有重转写。",
+                audioMissingTitle: "本地没有音频文件",
+                audioMissingDescription:
+                    "音频还没有下载，或文件已经丢失，暂时无法播放和重新转写。",
                 progress: "播放进度",
                 backFiveSeconds: "后退 5 秒",
                 pause: "暂停",
@@ -727,6 +731,10 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             transcriptLoading: "正在加载转写",
             transcriptEmptyTitle: "还没有逐字稿",
             transcriptEmptyDescription: "来源已就绪，转写任务还在排队中。",
+            transcriptIdleDescription:
+                "这条录音还没有转写，可以点「重新转写」生成。",
+            transcriptUnavailableDescription:
+                "这条录音无法在本机转写，来源提供的内容在「来源详情」里。",
             fallbackSpeaker: "说话人 {index}",
             speakerAria: "说话人 {name}",
             speakerEmptyTitle: "转写完成后可查看说话人信息",
@@ -1383,6 +1391,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 waitingForAutoUpdate: "Waiting for automatic updates",
                 nextUpdateAt: "Next around {time}",
                 partialUpdateFailedTitle: "Some sources failed to update",
+                partialUpdateRetry: "{count} to retry",
                 partialUpdateFailed:
                     "{count} sources failed to update. You can retry later.",
                 sourceUpdatesScheduled:
@@ -1674,6 +1683,9 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                     "Only transcripts and reports sync from the source",
                 noAudioDescription:
                     "This recording has no local audio, so it cannot be played or privately re-transcribed.",
+                audioMissingTitle: "No audio file on this device",
+                audioMissingDescription:
+                    "The audio has not been downloaded yet or the file is gone, so it cannot be played or retranscribed for now.",
                 progress: "Playback progress",
                 backFiveSeconds: "Back 5 seconds",
                 pause: "Pause",
@@ -1784,6 +1796,10 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             transcriptEmptyTitle: "No transcript yet",
             transcriptEmptyDescription:
                 "The source is ready and the transcription job is still queued.",
+            transcriptIdleDescription:
+                "This recording has not been transcribed. Use Retranscribe to start.",
+            transcriptUnavailableDescription:
+                "This recording cannot be transcribed here. See Source for what the source provides.",
             fallbackSpeaker: "Speaker {index}",
             speakerAria: "Speaker {name}",
             speakerEmptyTitle:

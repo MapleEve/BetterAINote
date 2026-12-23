@@ -60,7 +60,7 @@
         background: color-mix(in srgb, var(--fg-primary) 8%, transparent);
     }
     .search:is(:focus-visible, [data-pin="focus"]) {
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+        box-shadow: var(--shadow-focus);
     }
     .search svg {
         width: 12px;
@@ -96,7 +96,7 @@
         transform: scale(1.04);
     }
     .avatar:focus-visible {
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+        box-shadow: var(--shadow-focus);
     }
     :global([data-theme="dark"]) .titlebar {
         border-bottom-color: oklch(0.355 0.016 255 / 0.35);

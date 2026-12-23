@@ -65,7 +65,7 @@
         color: var(--fg-primary);
     }
     .action:focus-visible {
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+        box-shadow: var(--shadow-focus);
     }
     .action.connect {
         border-color: color-mix(in srgb, var(--accent) 35%, transparent);

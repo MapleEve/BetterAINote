@@ -12,6 +12,7 @@ import {
 import { useLanguage } from "@/components/language-provider";
 import type { BadgeTone } from "@/components/ui/badge";
 import { useRecordingPlayback } from "@/hooks/use-recording-playback";
+import { getRecordingCapabilityState } from "@/lib/data-sources/catalog";
 import { getSourceProviderLabel } from "@/lib/data-sources/presentation";
 import { formatRecordingDuration } from "@/lib/format-date";
 import type { RecordingTag } from "@/lib/recording-tags";
@@ -57,6 +58,13 @@ export function RecordingPlayer({
     } = useRecordingPlayback({ audioUrl: recording.audioUrl, onEnded });
 
     const disabled = !recording.hasAudio || !audioSrc;
+    // Some sources never hand over audio. For the others it should be here.
+    const noAudioReason = getRecordingCapabilityState({
+        hasAudio: recording.hasAudio,
+        sourceProvider: recording.sourceProvider,
+    }).providerSupportsAudioDownload
+        ? "audioMissing"
+        : "noAudio";
     const canSeek = !disabled && duration > 0;
 
     useEffect(() => {
@@ -94,9 +102,11 @@ export function RecordingPlayer({
                 disabled
                     ? {
                           description: t(
-                              "recordingDetail.player.noAudioDescription",
+                              `recordingDetail.player.${noAudioReason}Description`,
                           ),
-                          title: t("recordingDetail.player.noAudioTitle"),
+                          title: t(
+                              `recordingDetail.player.${noAudioReason}Title`,
+                          ),
                       }
                     : null
             }
