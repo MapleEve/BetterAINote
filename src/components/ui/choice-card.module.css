@@ -1,0 +1,85 @@
+@layer components {
+    .group {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+    }
+    .stacked {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+    .card {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        min-width: 0;
+        padding: 12px 14px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 10px;
+        background: var(--bg-elevated);
+        text-align: left;
+        cursor: pointer;
+        outline: none;
+        transition:
+            border-color var(--duration-fast) var(--ease-out),
+            box-shadow var(--duration-fast) var(--ease-out);
+    }
+    .stacked .card {
+        align-items: center;
+    }
+    .text {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+    }
+    .stacked .text {
+        gap: 2px;
+    }
+    .title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        color: var(--fg-primary);
+        font: 600 13px var(--font-sans);
+    }
+    .description {
+        color: var(--fg-tertiary);
+        font: 500 11.5px / 1.5 var(--font-sans);
+    }
+    .badge {
+        padding: 2px 6px;
+        border: 1px solid var(--line-hairline);
+        border-radius: 4px;
+        background: var(--bg-recessed);
+        color: var(--fg-tertiary);
+        font: 600 10px var(--font-mono);
+        letter-spacing: 0.04em;
+    }
+    .accent {
+        border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+        background: color-mix(in srgb, var(--accent) 14%, transparent);
+        color: var(--accent);
+    }
+    .card:is(:hover, [data-pin="hover"]):not([data-state="on"]) {
+        border-color: var(--line-strong);
+    }
+    .card[data-state="on"] {
+        border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+    }
+    .card:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow: var(--shadow-focus);
+    }
+    .card:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+    :global([data-theme="dark"]) .card {
+        background: rgb(255 255 255 / 0.04);
+    }
+    :global([data-theme="dark"]) .card:not([data-state="on"], :hover) {
+        border-color: var(--glass-border);
+    }
+}

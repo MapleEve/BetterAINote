@@ -1,0 +1,58 @@
+@layer components {
+    .pane {
+        min-width: 0;
+        min-height: 0;
+        padding: 22px 26px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--fg-tertiary) 40%, transparent)
+            transparent;
+    }
+    .title {
+        margin: 0 0 18px;
+        color: var(--fg-primary);
+        font: 600 18px var(--font-display);
+        letter-spacing: -0.012em;
+    }
+    .lead {
+        max-width: 56ch;
+        margin: -4px 0 14px;
+        color: var(--fg-tertiary);
+        font: 12px / 1.5 var(--font-sans);
+    }
+    .section {
+        margin-bottom: 22px;
+    }
+    .head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+    }
+    .headText {
+        min-width: 0;
+    }
+    .divider {
+        height: 1px;
+        margin: 12px 0;
+        background: var(--line-hairline);
+    }
+    .skeletonRow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 13px 0;
+        border-bottom: 1px solid var(--line-hairline);
+    }
+    .skeletonRow:last-child {
+        border-bottom: 0;
+    }
+    :global([data-theme="dark"]) .divider {
+        background: var(--glass-border-soft);
+    }
+    :global([data-theme="dark"]) .skeletonRow {
+        border-bottom-color: var(--glass-border-soft);
+    }
+}

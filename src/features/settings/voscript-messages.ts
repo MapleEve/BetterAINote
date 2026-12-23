@@ -40,6 +40,14 @@ const VOSCRIPT_MESSAGES: Record<string, { en: string; zh: string }> = {
         en: "Saved speakers could not be read from this device. Try again.",
         zh: "本地说话人档案读取失败，请重试。",
     },
+    "Speaker profile not found": {
+        en: "This speaker no longer exists. Refresh and try again.",
+        zh: "这个说话人已不存在，请刷新后重试。",
+    },
+    "displayName is required": {
+        en: "Speaker name is required",
+        zh: "必须填写说话人名称",
+    },
     "Failed to fetch remote voiceprints": {
         en: "VoScript did not respond. Retry, or check the service connection above.",
         zh: "VoScript 没有响应。点击重试或先检查上面的服务连接。",

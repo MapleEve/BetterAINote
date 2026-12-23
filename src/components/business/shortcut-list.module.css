@@ -1,0 +1,22 @@
+@layer components {
+    .list {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px 14px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 0;
+        border-bottom: 1px dashed var(--line-hairline);
+        color: var(--fg-primary);
+        font: 500 12.5px var(--font-sans);
+    }
+    :global([data-theme="dark"]) .item {
+        border-bottom-color: var(--glass-border-soft);
+    }
+}

@@ -11,6 +11,7 @@ export type ButtonVariant =
     | "glass"
     | "ghost"
     | "danger"
+    | "ghost-danger"
     | "link";
 export type ButtonSize = "md" | "sm";
 export type ButtonStatus = "idle" | "loading" | "success" | "error";

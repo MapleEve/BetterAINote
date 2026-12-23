@@ -1,0 +1,124 @@
+@layer components {
+    .scrim {
+        position: fixed;
+        inset: 0;
+        z-index: var(--z-modal);
+        background: var(--modal-scrim-bg);
+        backdrop-filter: blur(6px) saturate(120%);
+        -webkit-app-region: no-drag;
+    }
+    .dialog {
+        position: fixed;
+        inset: 0;
+        z-index: var(--z-modal);
+        display: flex;
+        flex-direction: column;
+        margin: auto;
+        overflow: hidden;
+        border: 1px solid var(--line-hairline);
+        background: var(--bg-elevated);
+        color: var(--fg-primary);
+        outline: none;
+        -webkit-app-region: no-drag;
+    }
+    .sm {
+        width: 440px;
+        max-width: calc(100vw - 32px);
+        height: fit-content;
+        max-height: calc(100svh - 32px);
+        border-radius: 14px;
+        box-shadow: var(--shadow-lg);
+    }
+    /* A fixed height keeps the shell still while its sections change. */
+    .lg {
+        width: 920px;
+        max-width: calc(100vw - 40px);
+        height: min(94svh, 980px);
+        max-height: calc(100svh - 1rem);
+        border-radius: 16px;
+        box-shadow: var(--shadow-xl);
+    }
+    :global([data-theme="dark"]) .lg {
+        border-color: var(--glass-border);
+    }
+    .scrim[data-state="open"] {
+        animation: scrim-in 220ms var(--ease-out);
+    }
+    .scrim[data-state="closed"] {
+        animation: scrim-out 220ms var(--ease-out) forwards;
+    }
+    .dialog[data-state="open"] {
+        animation: dialog-in 280ms var(--ease-out);
+    }
+    .dialog[data-state="closed"] {
+        pointer-events: none;
+        animation: dialog-out 220ms var(--ease-out) forwards;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .scrim[data-state],
+        .dialog[data-state] {
+            animation: none;
+        }
+    }
+
+    .header {
+        flex: none;
+        padding: 18px 20px 4px;
+    }
+    .title {
+        margin: 0 0 4px;
+        color: var(--fg-primary);
+        font: 600 16px var(--font-display);
+        letter-spacing: -0.012em;
+    }
+    .description {
+        margin: 0;
+        color: var(--fg-secondary);
+        font: 13px / 1.55 var(--font-sans);
+    }
+    .body {
+        min-height: 0;
+        overflow-y: auto;
+        padding: 12px 20px 4px;
+        color: var(--fg-secondary);
+        font: 13px / 1.55 var(--font-sans);
+    }
+    .footer {
+        display: flex;
+        flex: none;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 12px;
+        padding: 16px 20px;
+        border-top: 1px solid var(--line-hairline);
+        background: var(--bg-recessed);
+    }
+
+    /* Menus opened from a dialog live in their own portal, above it. */
+    :global(:root):has(.dialog) {
+        --z-dropdown: 620;
+    }
+}
+@keyframes scrim-in {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes dialog-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.985);
+    }
+}
+/* Radix waits for the closing animation only when its name differs. */
+@keyframes scrim-out {
+    to {
+        opacity: 0;
+    }
+}
+@keyframes dialog-out {
+    to {
+        opacity: 0;
+        transform: translateY(8px) scale(0.985);
+    }
+}

@@ -11,6 +11,11 @@
         color: var(--avatar-c);
         font: 600 12px / 1 var(--font-sans);
     }
+    .row {
+        width: 30px;
+        height: 30px;
+        font: 700 11px / 1 var(--font-sans);
+    }
     .steel {
         --avatar-c: var(--steel-500);
         color: var(--steel-700);

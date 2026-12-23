@@ -1,0 +1,13 @@
+@layer components {
+    .label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--fg-primary);
+        font: 600 13px var(--font-sans);
+        user-select: none;
+    }
+    [data-disabled="true"] > .label {
+        opacity: 0.5;
+    }
+}

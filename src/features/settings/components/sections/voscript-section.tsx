@@ -2,26 +2,24 @@
 
 import { AlertCircle } from "lucide-react";
 import { type ComponentProps, type Ref, useState } from "react";
+import { SettingsButton } from "@/components/business/settings-actions";
+import {
+    SettingsPane,
+    SettingsSection,
+} from "@/components/business/settings-pane";
 import { useLanguage } from "@/components/language-provider";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Banner } from "@/components/ui/banner";
+import { FieldNote, FieldRow } from "@/components/ui/field-row";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
 import { SpeakerProfilesPanel } from "@/features/settings/components/sections/speaker-profiles-panel";
 import { useSettingsSectionBusy } from "@/features/settings/components/settings-busy-context";
-import {
-    SettingsActionButton,
-    SettingsActions,
-    SettingsGroup,
-    SettingsLoadError,
-    SettingsPanel,
-    SettingsRow,
-    useSettingsSave,
-} from "@/features/settings/components/settings-section-primitives";
-import { SettingsSectionSkeleton } from "@/features/settings/components/settings-skeletons";
+import { SettingsLoadError } from "@/features/settings/components/settings-load-error";
+import { SettingsSaveActions } from "@/features/settings/components/settings-save";
+import { SettingsSectionSkeleton } from "@/features/settings/components/settings-section-skeleton";
+import { useSettingsSave } from "@/features/settings/use-settings-save";
 import { localizeVoScriptMessage } from "@/features/settings/voscript-messages";
 import { useVoScriptSettingsStore } from "@/features/settings/voscript-settings-store";
-import { cn } from "@/lib/utils";
 import { PUBLIC_VOICEPRINT_AUTH_ERROR } from "@/lib/voice-transcribe/public-errors";
 import type {
     VoScriptDenoiseModel,
@@ -123,7 +121,7 @@ function ParamInput({
         <Input
             id={id}
             type="number"
-            className="h-[30px] w-[120px] max-w-full px-2.5 font-mono text-xs md:text-xs"
+            className="w-[187px]"
             aria-describedby={describedBy(
                 `${id}-description`,
                 error && `${id}-error`,
@@ -143,25 +141,22 @@ function UnavailableBanner({
     testError: string | null;
 }) {
     return (
-        <Alert
+        <Banner
             id="voscript-connection-status"
-            variant={testError ? "destructiveSoft" : "default"}
-            density="comfortable"
-            role={testError ? "alert" : "status"}
             aria-live={testError ? "assertive" : "polite"}
-            className={cn("mb-3.5", !testError && "bg-muted")}
-        >
-            <AlertCircle aria-hidden="true" />
-            <AlertTitle className="text-[12.5px] font-semibold">
-                {isZh ? "VoScript 当前不可用" : "VoScript is unavailable"}
-            </AlertTitle>
-            <AlertDescription className="text-xs">
-                {testError ??
-                    (isZh
-                        ? "服务地址或 API key 缺失，列表中将无法触发新转写。填好下面字段并保存后会自动重试。"
-                        : "The service URL or API key is missing. New transcription jobs cannot start until you fill these fields and save.")}
-            </AlertDescription>
-        </Alert>
+            className="mb-3.5"
+            description={
+                testError ??
+                (isZh
+                    ? "服务地址或 API key 缺失，列表中将无法触发新转写。填好下面字段并保存后会自动重试。"
+                    : "The service URL or API key is missing. New transcription jobs cannot start until you fill these fields and save.")
+            }
+            icon={<AlertCircle />}
+            role={testError ? "alert" : "status"}
+            title={isZh ? "VoScript 当前不可用" : "VoScript is unavailable"}
+            tone={testError ? "err" : "neutral"}
+            variant="notice"
+        />
     );
 }
 
@@ -388,6 +383,8 @@ function VoScriptSettingsForm({
     const paramsTarget = isZh
         ? "转录运行参数"
         : "transcription runtime parameters";
+    // The field itself says what is wrong.
+    const notSavedLabel = isZh ? "还没有保存" : "Not saved yet";
     const getSaveErrorLabel = (error: string | null) =>
         localizeVoScriptMessage(
             error ?? "Failed to update VoScript settings",
@@ -395,11 +392,16 @@ function VoScriptSettingsForm({
         );
 
     return (
-        <SettingsPanel busy={busy} scrollRef={scrollRef} title={title}>
+        <SettingsPane
+            ref={scrollRef}
+            aria-busy={busy}
+            aria-label={title}
+            title={title}
+        >
             {showBanner ? (
                 <UnavailableBanner isZh={isZh} testError={testError} />
             ) : null}
-            <SettingsGroup
+            <SettingsSection
                 description={
                     isZh
                         ? "BetterAINote 会把录音提交到这里，并自动跟进处理进度。"
@@ -407,70 +409,24 @@ function VoScriptSettingsForm({
                 }
                 headingId="voscript-service-connection-heading"
                 title={isZh ? "服务连接" : "Service Connection"}
-                footer={
-                    <SettingsActions
-                        disabled={busy}
-                        errorLabel={getSaveErrorLabel(connectionSave.saveError)}
-                        label={
-                            isZh
-                                ? `${connectionTarget}操作`
-                                : `${connectionTarget} actions`
-                        }
-                        onSave={saveConnection}
-                        saveLabel={getSaveLabel(
-                            connectionSave.saveState,
-                            connectionTarget,
-                            isZh,
-                        )}
-                        state={connectionSave.saveState}
-                    >
-                        <SettingsActionButton
-                            aria-busy={isTesting}
-                            aria-describedby={bannerId}
-                            aria-label={testLabel}
-                            disabled={busy}
-                            onClick={() => void testConnection()}
-                        >
-                            {isTesting ? (
-                                <Spinner size="xs" aria-hidden="true" />
-                            ) : null}
-                            {isTesting
-                                ? isZh
-                                    ? "正在测试…"
-                                    : "Testing…"
-                                : connectionTest.status === "success"
-                                  ? isZh
-                                      ? "连接正常"
-                                      : "Ready"
-                                  : isZh
-                                    ? "测试连接"
-                                    : "Test connection"}
-                        </SettingsActionButton>
-                        <output className="sr-only">
-                            {connectionTest.status === "success"
-                                ? isZh
-                                    ? `连接正常 · ${connectionTest.voiceprintCount} 个声纹`
-                                    : `Connection ready · ${connectionTest.voiceprintCount} voiceprints`
-                                : ""}
-                        </output>
-                    </SettingsActions>
-                }
             >
-                <SettingsRow
-                    wide
-                    controlId="voscript-base-url"
+                <FieldRow
+                    variant="setting"
+                    htmlFor="voscript-base-url"
+                    descriptionId="voscript-base-url-description"
                     description={
                         isZh
                             ? "私有部署的 VoScript 实例 URL"
                             : "Privately deployed VoScript instance URL"
                     }
                     error={baseUrlError}
-                    label={isZh ? "VoScript 服务地址" : "VoScript service URL"}
+                    errorId="voscript-base-url-error"
+                    name={isZh ? "VoScript 服务地址" : "VoScript service URL"}
                 >
                     <Input
                         id="voscript-base-url"
                         type="url"
-                        className="h-[30px] px-2.5 font-mono text-xs md:text-xs sm:w-60"
+                        className="w-60"
                         aria-describedby={describedBy(
                             "voscript-base-url-description",
                             baseUrlError && "voscript-base-url-error",
@@ -484,10 +440,11 @@ function VoScriptSettingsForm({
                             editConnection({ baseUrl: event.target.value })
                         }
                     />
-                </SettingsRow>
-                <SettingsRow
-                    wide
-                    controlId="voscript-api-key"
+                </FieldRow>
+                <FieldRow
+                    variant="setting"
+                    htmlFor="voscript-api-key"
+                    descriptionId="voscript-api-key-description"
                     description={
                         hasStoredApiKey
                             ? isZh
@@ -497,21 +454,18 @@ function VoScriptSettingsForm({
                               ? "输入私有 VoScript 服务的 API key。"
                               : "Enter the API key for the private VoScript service."
                     }
-                    label={isZh ? "VoScript API Key" : "VoScript API key"}
+                    name={isZh ? "VoScript API Key" : "VoScript API key"}
                 >
                     {hasStoredApiKey ? (
-                        <output
-                            id="voscript-api-key-status"
-                            className="flex-none text-[11.5px] font-medium text-muted-foreground"
-                        >
+                        <FieldNote id="voscript-api-key-status" role="status">
                             {isZh ? "已存储" : "Stored"}
-                        </output>
+                        </FieldNote>
                     ) : null}
                     <Input
                         id="voscript-api-key"
                         type="password"
                         autoComplete="new-password"
-                        className="h-[30px] px-2.5 font-mono text-xs md:text-xs sm:w-60"
+                        className="w-60"
                         aria-describedby={describedBy(
                             "voscript-api-key-description",
                             hasStoredApiKey && "voscript-api-key-status",
@@ -529,22 +483,24 @@ function VoScriptSettingsForm({
                             editConnection({ apiKey: event.target.value })
                         }
                     />
-                </SettingsRow>
+                </FieldRow>
                 {hasStoredApiKey ? (
-                    <SettingsRow
-                        controlId="voscript-api-key-mode"
+                    <FieldRow
+                        variant="setting"
+                        htmlFor="voscript-api-key-mode"
+                        descriptionId="voscript-api-key-mode-description"
                         description={
                             isZh
                                 ? "需要移除已保存密钥时选择清除。"
                                 : "Choose clear only when removing the saved key."
                         }
-                        label={isZh ? "密钥操作" : "Key action"}
+                        name={isZh ? "密钥操作" : "Key action"}
                     >
                         <Select
                             id="voscript-api-key-mode"
                             aria-label={isZh ? "密钥操作" : "Key action"}
                             aria-describedby="voscript-api-key-mode-description"
-                            className="h-[30px] px-2.5 text-xs"
+                            className="w-auto"
                             disabled={busy}
                             onValueChange={(mode) =>
                                 editConnection({ apiKeyMode: mode })
@@ -565,10 +521,57 @@ function VoScriptSettingsForm({
                             ]}
                             value={apiKeyMode}
                         />
-                    </SettingsRow>
+                    </FieldRow>
                 ) : null}
-            </SettingsGroup>
-            <SettingsGroup
+                <SettingsSaveActions
+                    disabled={busy}
+                    errorLabel={
+                        baseUrlError
+                            ? notSavedLabel
+                            : getSaveErrorLabel(connectionSave.saveError)
+                    }
+                    label={
+                        isZh
+                            ? `${connectionTarget}操作`
+                            : `${connectionTarget} actions`
+                    }
+                    onSave={saveConnection}
+                    saveLabel={getSaveLabel(
+                        connectionSave.saveState,
+                        connectionTarget,
+                        isZh,
+                    )}
+                    state={connectionSave.saveState}
+                >
+                    <SettingsButton
+                        busy={isTesting}
+                        aria-describedby={bannerId}
+                        aria-label={testLabel}
+                        disabled={busy}
+                        onClick={() => void testConnection()}
+                    >
+                        {isTesting
+                            ? isZh
+                                ? "正在测试…"
+                                : "Testing…"
+                            : connectionTest.status === "success"
+                              ? isZh
+                                  ? "连接正常"
+                                  : "Ready"
+                              : isZh
+                                ? "测试连接"
+                                : "Test connection"}
+                    </SettingsButton>
+                    <output className="sr-only">
+                        {connectionTest.status === "success"
+                            ? isZh
+                                ? `连接正常 · ${connectionTest.voiceprintCount} 个声纹`
+                                : `Connection ready · ${connectionTest.voiceprintCount} voiceprints`
+                            : ""}
+                    </output>
+                </SettingsSaveActions>
+            </SettingsSection>
+            <SettingsSection
                 description={
                     isZh
                         ? "这些参数会随每个转录任务一起发送给 VoScript。0 通常表示交给服务自行判断。"
@@ -578,30 +581,15 @@ function VoScriptSettingsForm({
                 title={
                     isZh ? "转录运行参数" : "Transcription Runtime Parameters"
                 }
-                footer={
-                    <SettingsActions
-                        disabled={busy}
-                        errorLabel={getSaveErrorLabel(paramsSave.saveError)}
-                        label={
-                            isZh
-                                ? `${paramsTarget}操作`
-                                : `${paramsTarget} actions`
-                        }
-                        onSave={saveParams}
-                        saveLabel={getSaveLabel(
-                            paramsSave.saveState,
-                            paramsTarget,
-                            isZh,
-                        )}
-                        state={paramsSave.saveState}
-                    />
-                }
             >
-                <SettingsRow
-                    controlId="voscript-min-speakers"
+                <FieldRow
+                    variant="setting"
+                    htmlFor="voscript-min-speakers"
+                    descriptionId="voscript-min-speakers-description"
                     description={isZh ? "0 为自动" : "0 means automatic"}
                     error={paramErrors.minSpeakers}
-                    label={isZh ? "最少说话人数" : "Minimum speakers"}
+                    errorId="voscript-min-speakers-error"
+                    name={isZh ? "最少说话人数" : "Minimum speakers"}
                 >
                     <ParamInput
                         id="voscript-min-speakers"
@@ -613,16 +601,19 @@ function VoScriptSettingsForm({
                             editParams({ minSpeakers })
                         }
                     />
-                </SettingsRow>
-                <SettingsRow
-                    controlId="voscript-max-speakers"
+                </FieldRow>
+                <FieldRow
+                    variant="setting"
+                    htmlFor="voscript-max-speakers"
+                    descriptionId="voscript-max-speakers-description"
                     description={
                         isZh
                             ? "0 为自动 · 必须 ≥ 最少说话人数"
                             : "0 means automatic · must be ≥ minimum speakers"
                     }
                     error={paramErrors.maxSpeakers}
-                    label={isZh ? "最多说话人数" : "Maximum speakers"}
+                    errorId="voscript-max-speakers-error"
+                    name={isZh ? "最多说话人数" : "Maximum speakers"}
                 >
                     <ParamInput
                         id="voscript-max-speakers"
@@ -634,21 +625,23 @@ function VoScriptSettingsForm({
                             editParams({ maxSpeakers })
                         }
                     />
-                </SettingsRow>
-                <SettingsRow
-                    controlId="voscript-denoise-model"
+                </FieldRow>
+                <FieldRow
+                    variant="setting"
+                    htmlFor="voscript-denoise-model"
+                    descriptionId="voscript-denoise-model-description"
                     description={
                         isZh
                             ? "提交前对音频应用的降噪策略"
                             : "Denoise strategy applied before submission"
                     }
-                    label={isZh ? "降噪模型" : "Denoise model"}
+                    name={isZh ? "降噪模型" : "Denoise model"}
                 >
                     <Select
                         id="voscript-denoise-model"
                         aria-label={isZh ? "降噪模型" : "Denoise model"}
                         aria-describedby="voscript-denoise-model-description"
-                        className="h-[30px] px-2.5 text-xs"
+                        className="w-[140px]"
                         disabled={busy}
                         onValueChange={(value) =>
                             editParams({
@@ -665,15 +658,17 @@ function VoScriptSettingsForm({
                         ]}
                         value={params.denoiseModel}
                     />
-                </SettingsRow>
-                <SettingsRow
-                    controlId="voscript-snr-threshold"
+                </FieldRow>
+                <FieldRow
+                    variant="setting"
+                    htmlFor="voscript-snr-threshold"
+                    descriptionId="voscript-snr-threshold-description"
                     description={
                         isZh
                             ? "留空使用服务默认"
                             : "Leave blank to use the service default"
                     }
-                    label={isZh ? "SNR 阈值" : "SNR threshold"}
+                    name={isZh ? "SNR 阈值" : "SNR threshold"}
                 >
                     <ParamInput
                         id="voscript-snr-threshold"
@@ -685,16 +680,19 @@ function VoScriptSettingsForm({
                             editParams({ snrThreshold })
                         }
                     />
-                </SettingsRow>
-                <SettingsRow
-                    controlId="voscript-no-repeat-ngram"
+                </FieldRow>
+                <FieldRow
+                    variant="setting"
+                    htmlFor="voscript-no-repeat-ngram"
+                    descriptionId="voscript-no-repeat-ngram-description"
                     description={
                         isZh
                             ? "0 表示关闭；只有 3 及以上的值才会发送给服务"
                             : "0 disables suppression; only values 3 and above are sent to the service."
                     }
                     error={paramErrors.noRepeatNgram}
-                    label={isZh ? "重复抑制 n-gram" : "No-repeat n-gram"}
+                    errorId="voscript-no-repeat-ngram-error"
+                    name={isZh ? "重复抑制 n-gram" : "No-repeat n-gram"}
                 >
                     <ParamInput
                         id="voscript-no-repeat-ngram"
@@ -707,16 +705,19 @@ function VoScriptSettingsForm({
                             editParams({ noRepeatNgram })
                         }
                     />
-                </SettingsRow>
-                <SettingsRow
-                    controlId="voscript-max-inflight-jobs"
+                </FieldRow>
+                <FieldRow
+                    variant="setting"
+                    htmlFor="voscript-max-inflight-jobs"
+                    descriptionId="voscript-max-inflight-jobs-description"
                     description={
                         isZh
                             ? "只控制 BetterAINote 同时处理多少个 VoScript 任务，不会改动 VoScript 服务器本身。0 为不限制"
                             : "Only controls how many VoScript jobs BetterAINote handles concurrently. 0 means unlimited."
                     }
                     error={paramErrors.maxInflightJobs}
-                    label={
+                    errorId="voscript-max-inflight-jobs-error"
+                    name={
                         isZh ? "本地调度活跃任务上限" : "Local active job limit"
                     }
                 >
@@ -731,10 +732,28 @@ function VoScriptSettingsForm({
                             editParams({ maxInflightJobs })
                         }
                     />
-                </SettingsRow>
-            </SettingsGroup>
+                </FieldRow>
+                <SettingsSaveActions
+                    disabled={busy}
+                    errorLabel={
+                        Object.values(paramErrors).some(Boolean)
+                            ? notSavedLabel
+                            : getSaveErrorLabel(paramsSave.saveError)
+                    }
+                    label={
+                        isZh ? `${paramsTarget}操作` : `${paramsTarget} actions`
+                    }
+                    onSave={saveParams}
+                    saveLabel={getSaveLabel(
+                        paramsSave.saveState,
+                        paramsTarget,
+                        isZh,
+                    )}
+                    state={paramsSave.saveState}
+                />
+            </SettingsSection>
             <SpeakerProfilesPanel connectionRevision={connectionRevision} />
-        </SettingsPanel>
+        </SettingsPane>
     );
 }
 
@@ -792,5 +811,5 @@ function VoScriptSectionSkeleton({
 }) {
     useSettingsSectionBusy("voscript", true);
 
-    return <SettingsSectionSkeleton fieldsPerCard={2} scrollRef={scrollRef} />;
+    return <SettingsSectionSkeleton scrollRef={scrollRef} />;
 }

@@ -14,8 +14,11 @@ export type BannerProps = Omit<
     icon?: React.ReactNode;
     title: React.ReactNode;
     tone?: BannerTone;
-    /** `card` floats in a pane, `strip` spans a panel, `compact` is a single line. */
-    variant?: "card" | "strip" | "compact";
+    /**
+     * `card` floats in a pane, `strip` spans a panel, `compact` is a single
+     * line. `notice` and `detail` open a settings pane and a provider detail.
+     */
+    variant?: "card" | "strip" | "compact" | "notice" | "detail";
 };
 
 export function Banner({

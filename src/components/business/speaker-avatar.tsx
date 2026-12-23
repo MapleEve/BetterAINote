@@ -19,10 +19,13 @@ export function speakerInitial(name: string, fallback = "?") {
 export function SpeakerAvatar({
     fallback,
     name,
+    size = "md",
     tone = "steel",
 }: {
     fallback?: string;
     name: string;
+    /** `row` is the bolder one in a list of saved speakers. */
+    size?: "md" | "row";
     tone?: SpeakerTone;
 }) {
     return (
@@ -30,7 +33,11 @@ export function SpeakerAvatar({
             aria-hidden="true"
             data-slot="speaker-avatar"
             data-tone={tone}
-            className={cn(styles.avatar, styles[tone])}
+            className={cn(
+                styles.avatar,
+                styles[tone],
+                size === "row" && styles.row,
+            )}
         >
             {speakerInitial(name, fallback)}
         </span>

@@ -9,6 +9,7 @@ import { FeedbackSections } from "./sections/feedback";
 import { LibrarySections } from "./sections/library";
 import { NavigationSections } from "./sections/navigation";
 import { PrimitiveSections } from "./sections/primitives";
+import { SettingsSections } from "./sections/settings";
 import { WindowSections } from "./sections/window";
 
 const CONTENTS: { items: [id: string, title: string][]; label: string }[] = [
@@ -57,6 +58,16 @@ const CONTENTS: { items: [id: string, title: string][]; label: string }[] = [
         ],
         label: "录音详情",
     },
+    {
+        items: [
+            ["srail", "SettingsRailItem"],
+            ["pcard", "ProviderCard"],
+            ["pdetail", "ProviderDetail"],
+            ["profiles", "SpeakerProfileRow"],
+            ["setctl", "Settings controls"],
+        ],
+        label: "设置与引导",
+    },
     { items: [["window", "WindowTitlebar / Topbar"]], label: "窗口" },
 ];
 
@@ -68,9 +79,6 @@ const PENDING = [
     "ConfirmDialog",
     "Toast",
     "Drawer",
-    "SettingsRailItem",
-    "ProviderCard",
-    "ProviderDetail",
 ];
 
 export function ComponentGallery() {
@@ -129,6 +137,7 @@ export function ComponentGallery() {
                 <LibrarySections />
                 <FeedbackSections />
                 <DetailSections />
+                <SettingsSections />
                 <WindowSections />
                 <section className={styles.section}>
                     <header className={styles.sectionHead}>

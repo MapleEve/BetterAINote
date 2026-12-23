@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { SourceProvider } from "@/lib/data-sources/catalog";
+import {
+    DATA_SOURCE_CATALOG,
+    type SourceProvider,
+} from "@/lib/data-sources/catalog";
 
 const locale = vi.hoisted(() => ({ language: "zh-CN" as "zh-CN" | "en" }));
 
@@ -50,16 +52,29 @@ vi.mock("@/lib/platform/browser-router", () => ({
     useBrowserRouteController: () => ({}),
 }));
 
-type OnboardingModule =
-    typeof import("@/features/onboarding/components/onboarding-form");
-let OnboardingForm: OnboardingModule["OnboardingForm"];
-let TranscriptionStep: OnboardingModule["TranscriptionStep"];
-let SpeakersStep: OnboardingModule["SpeakersStep"];
-let FinishStep: OnboardingModule["FinishStep"];
+type FinishStepProps = React.ComponentProps<
+    typeof import("@/features/onboarding/components/finish-step")["FinishStep"]
+>;
+let OnboardingForm: typeof import("@/features/onboarding/components/onboarding-form")["OnboardingForm"];
+let SourceStep: typeof import("@/features/onboarding/components/source-step")["SourceStep"];
+let TranscriptionStep: typeof import("@/features/onboarding/components/transcription-step")["TranscriptionStep"];
+let SpeakersStep: typeof import("@/features/onboarding/components/speakers-step")["SpeakersStep"];
+let FinishStep: typeof import("@/features/onboarding/components/finish-step")["FinishStep"];
 
 beforeAll(async () => {
-    ({ OnboardingForm, TranscriptionStep, SpeakersStep, FinishStep } =
-        await import("@/features/onboarding/components/onboarding-form"));
+    [
+        { OnboardingForm },
+        { SourceStep },
+        { TranscriptionStep },
+        { SpeakersStep },
+        { FinishStep },
+    ] = await Promise.all([
+        import("@/features/onboarding/components/onboarding-form"),
+        import("@/features/onboarding/components/source-step"),
+        import("@/features/onboarding/components/transcription-step"),
+        import("@/features/onboarding/components/speakers-step"),
+        import("@/features/onboarding/components/finish-step"),
+    ]);
 });
 
 afterEach(() => {
@@ -67,6 +82,38 @@ afterEach(() => {
 });
 
 const noop = () => {};
+
+function renderSourceStep(isSaving = false) {
+    return renderToStaticMarkup(
+        React.createElement(SourceStep, {
+            connectedProviders: ["ticnote"],
+            currentDraft: {
+                authMode: "bearer",
+                baseUrl: "https://example.invalid",
+                config: {},
+                secrets: {},
+            },
+            currentProviderCatalog: DATA_SOURCE_CATALOG.plaud,
+            isConnecting: false,
+            isSaving,
+            notices: null,
+            onNext: noop,
+            paneProps: { title: "连接来源" },
+            provider: "plaud",
+            providerFields: [],
+            providerOptions: [
+                { label: "Plaud", provider: "plaud" },
+                { label: "TicNote", provider: "ticnote" },
+            ],
+            selectProvider: noop,
+            setAuthMode: noop,
+            setBaseUrl: noop,
+            sourceLabel: "Plaud",
+            updateField: noop,
+            usesCustomServerSelector: true,
+        }),
+    );
+}
 
 function renderTranscriptionStep(connectedProviders: SourceProvider[]) {
     return renderToStaticMarkup(
@@ -101,9 +148,7 @@ function renderSpeakersStep(
     );
 }
 
-function renderFinishStep(
-    props: Partial<React.ComponentProps<OnboardingModule["FinishStep"]>> = {},
-) {
+function renderFinishStep(props: Partial<FinishStepProps> = {}) {
     return renderToStaticMarkup(
         React.createElement(FinishStep, {
             connectedSource: null,
@@ -131,14 +176,24 @@ describe("onboarding runtime render", () => {
         expect(html).toContain('aria-busy="true"');
         expect(html).toContain('aria-label="上手步骤"');
         expect(html).toContain('aria-current="step"');
-        expect(html).toContain("第 1 步 · 连接来源");
+        expect(html).toContain('aria-label="第 1 步 · 连接来源"');
         expect(html).toContain("正在读取现有配置");
-        expect(html).toContain("<fieldset");
-        expect(html).toContain('aria-label="来源选项"');
-        expect(html).toContain('aria-pressed="true"');
         // Loading the saved setup is not the same as connecting a source.
         expect(html).not.toContain("连接中...");
+    });
+
+    it("lists every source beside the fields of the chosen one", () => {
+        const html = renderSourceStep();
+
+        expect(html).toContain('aria-label="来源选项"');
+        expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+        expect(html.match(/aria-pressed="false"/g)).toHaveLength(1);
+        expect(html).toContain('aria-label="TicNote: 已连接"');
+        expect(html).not.toContain('aria-label="Plaud: 已连接"');
         expect(html).toContain("下一步");
+        expect(renderSourceStep(true)).toMatch(
+            /<button(?=[^>]*data-slot="provider-card")(?=[^>]*disabled="")/,
+        );
     });
 
     it("only offers connected sources as the default transcript source", () => {
@@ -213,36 +268,6 @@ describe("onboarding runtime render", () => {
         const html = renderToStaticMarkup(React.createElement(OnboardingForm));
 
         expect(html).toContain('type="button"');
-        expect(html).toContain('tabindex="-1"');
         expect(html).not.toContain(["data", "sot"].join("-"));
-    });
-});
-
-describe("onboarding forbidden implementation delta", () => {
-    it("does not reintroduce private visual maps, wrappers, or test attributes", () => {
-        const source = readFileSync(
-            new URL(
-                "../features/onboarding/components/onboarding-form.tsx",
-                import.meta.url,
-            ),
-            "utf8",
-        );
-
-        for (const forbidden of [
-            ["onboardingCard", "Class", "Names"].join(""),
-            "DEFAULT_SOURCE_SWATCH_CLASS_NAMES",
-            ["Class", "Names"].join(""),
-            "CLASS_NAME",
-            "Styles",
-            ["data", "sot"].join("-"),
-            "style=",
-            "PROVIDER_ICONS",
-            "PROVIDER_ASSETS",
-            "OnboardingFieldRow",
-            "MatrixRow",
-            "WizardActions",
-        ]) {
-            expect(source).not.toContain(forbidden);
-        }
     });
 });

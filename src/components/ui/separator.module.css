@@ -1,0 +1,15 @@
+@layer components {
+    .separator {
+        flex: none;
+        width: 100%;
+        height: 1px;
+        background: var(--line-hairline);
+    }
+    .separator[data-orientation="vertical"] {
+        width: 1px;
+        height: 100%;
+    }
+    :global([data-theme="dark"]) .separator {
+        background: var(--glass-border-soft);
+    }
+}

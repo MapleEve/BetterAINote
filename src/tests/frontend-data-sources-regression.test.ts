@@ -4,17 +4,17 @@ import { fileURLToPath } from "node:url";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { LanguageProvider } from "@/components/language-provider";
-import {
-    TranscriptionPanel,
-    type TranscriptionPanelTab,
-} from "@/features/dashboard/components/transcription-panel";
 import {
     DashboardSourceReportState,
     SourceReportCopyButton,
     SourceReportPane,
     SourceReportSection,
 } from "@/components/business/source-report";
+import { LanguageProvider } from "@/components/language-provider";
+import {
+    TranscriptionPanel,
+    type TranscriptionPanelTab,
+} from "@/features/dashboard/components/transcription-panel";
 
 type SegmentedTabsCapture = {
     items: Array<{
@@ -218,7 +218,7 @@ describe("frontend data-source routing regression", () => {
         const dataSourcesSection = readFileSync(
             path.join(
                 ROOT,
-                "features/settings/components/sections/data-sources-section.tsx",
+                "features/settings/components/sections/source-provider-detail.tsx",
             ),
             "utf8",
         );
@@ -239,10 +239,7 @@ describe("frontend data-source routing regression", () => {
 
     it("keeps onboarding on the unified data-sources flow", () => {
         const onboardingForm = readFileSync(
-            path.join(
-                ROOT,
-                "features/onboarding/components/onboarding-form.tsx",
-            ),
+            path.join(ROOT, "features/onboarding/use-onboarding.ts"),
             "utf8",
         );
         const onboardingPage = readFileSync(
@@ -340,10 +337,8 @@ describe("frontend data-source routing regression", () => {
         expect(dataSourcesSection).toContain(
             "const [selectedProvider, setSelectedProvider]",
         );
-        expect(dataSourcesSection).toContain("testSourceSettings(source)");
-        expect(dataSourcesSection).toContain(
-            "aria-labelledby={providerDetailTitleId}",
-        );
+        expect(dataSourcesSection).toContain("<SourceProviderDetail");
+        expect(dataSourcesSection).toContain("aria-labelledby={titleId}");
         expect(settingsContent).not.toContain(
             "getSupportedSourceCapabilityDisplayItems",
         );
@@ -386,13 +381,6 @@ describe("frontend data-source routing regression", () => {
             ),
             "utf8",
         );
-        const settingFieldControl = readFileSync(
-            path.join(
-                ROOT,
-                "features/settings/components/setting-field-control.tsx",
-            ),
-            "utf8",
-        );
         const textareaPrimitive = readFileSync(
             path.join(ROOT, "components/ui/textarea.tsx"),
             "utf8",
@@ -404,42 +392,19 @@ describe("frontend data-source routing regression", () => {
         expect(textareaPrimitive).not.toContain("data-sot-privacy-boundary");
         expect(fieldControl).toContain("isSensitiveProviderField");
         expect(fieldControl).toMatch(
-            /type=\{\s*renderedField\.sensitive\s*\?\s*"password"\s*:\s*"text"/,
+            /type=\{\s*sensitive\s*\?\s*"password"\s*:\s*"text"/,
         );
         expect(fieldControl).toContain(
-            'field.kind === "textarea" && !renderedField.sensitive',
+            'field.kind === "textarea" && !sensitive',
         );
         expect(fieldControl).toContain('field.target === "secret"');
         expect(fieldControl).toContain("header");
         expect(fieldControl).toContain("payload");
         expect(fieldControl).toContain("password");
-        expect(fieldControl).toContain("sensitive: sensitiveTextField");
         expect(fieldControl).toContain("onPaste={");
         expect(fieldControl).toContain('event.clipboardData.getData("text")');
-        expect(fieldControl).toContain("masked: readOnlyMaskedDisplay");
-        expect(fieldControl).not.toContain('"mask"');
-        expect(settingFieldControl).toContain("masked?: boolean");
-        expect(settingFieldControl).toContain(
-            "sensitiveTextareaPasswordFallback?: boolean",
-        );
-        expect(settingFieldControl).toContain(
-            'field.kind === "textarea" && !field.sensitive',
-        );
-        expect(settingFieldControl).toContain("<FieldLabel htmlFor={fieldId}>");
-        expect(settingFieldControl).toMatch(
-            /type=\{\s*field\.sensitive\s*\?\s*"password"/,
-        );
-        expect(settingFieldControl).toContain("disabled={disabled}");
-        expect(settingFieldControl).toContain("readOnly={field.readOnly}");
-        expect(settingFieldControl).toContain(
-            'field.masked && "tracking-widest"',
-        );
-        expect(settingFieldControl).not.toContain("data-sot-mask");
-        expect(settingFieldControl).not.toContain("data-sot-privacy-boundary");
-        expect(settingFieldControl).toContain("onPaste");
-        expect(settingFieldControl).toContain("clipboardData.getData");
-        expect(settingFieldControl).toContain('"text"');
-        expect(settingFieldControl).toContain("preventDefault");
+        expect(fieldControl).toContain("preventDefault");
+        expect(fieldControl).toContain("readOnly={field.readOnly}");
     });
 
     it("renders and switches to the source-detail tab through accessible controls", () => {

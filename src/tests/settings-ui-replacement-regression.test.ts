@@ -13,7 +13,7 @@ const harness = vi.hoisted(() => {
         selects: [] as CapturedProps[],
         sliders: [] as CapturedProps[],
         switches: [] as CapturedProps[],
-        toggleGroups: [] as CapturedProps[],
+        segments: [] as CapturedProps[],
     };
 
     return {
@@ -195,18 +195,20 @@ vi.mock("@/components/ui/switch", async (importOriginal) => {
     };
 });
 
-vi.mock("@/components/ui/toggle-group", async (importOriginal) => {
+vi.mock("@/components/ui/segmented-control", async (importOriginal) => {
     const actual =
-        await importOriginal<typeof import("@/components/ui/toggle-group")>();
+        await importOriginal<
+            typeof import("@/components/ui/segmented-control")
+        >();
     const ReactModule = await import("react");
 
     return {
         ...actual,
-        ToggleGroup(props: React.ComponentProps<typeof actual.ToggleGroup>) {
-            harness.captures.toggleGroups.push(
-                props as unknown as CapturedProps,
-            );
-            return ReactModule.createElement(actual.ToggleGroup, props);
+        SegmentedControl(
+            props: React.ComponentProps<typeof actual.SegmentedControl>,
+        ) {
+            harness.captures.segments.push(props as unknown as CapturedProps);
+            return ReactModule.createElement(actual.SegmentedControl, props);
         },
     };
 });
@@ -242,7 +244,7 @@ vi.mock("@/components/ui/dialog", async (importOriginal) => {
                 onOpenAutoFocus: _onOpenAutoFocus,
                 overlayProps: _overlayProps,
                 portalWrapperProps: _portalWrapperProps,
-                showCloseButton: _showCloseButton,
+                size: _size,
                 ...domProps
             } = props;
             return ReactModule.createElement("section", domProps, children);
@@ -301,19 +303,16 @@ vi.mock("@/features/data-sources/use-data-sources-settings", () => ({
 
 import { LanguageProvider } from "@/components/language-provider";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
+import { DataSourceFieldControl } from "@/features/data-sources/data-source-field-control";
 import { DataSourcesSection } from "@/features/settings/components/sections/data-sources-section";
 import { SpeakerProfilesPanel } from "@/features/settings/components/sections/speaker-profiles-panel";
 import { VoScriptSection } from "@/features/settings/components/sections/voscript-section";
-import { SettingFieldControl } from "@/features/settings/components/setting-field-control";
 import { SettingsContent } from "@/features/settings/components/settings-content";
 import {
     normalizeSettingsSection,
     SettingsDialog,
 } from "@/features/settings/components/settings-dialog";
-import {
-    SettingsListSkeleton,
-    SettingsSectionSkeleton,
-} from "@/features/settings/components/settings-skeletons";
+import { SettingsSectionSkeleton } from "@/features/settings/components/settings-section-skeleton";
 import { DATA_SOURCE_CATALOG } from "@/lib/data-sources/catalog";
 import {
     type DataSourceDisplayState,
@@ -607,7 +606,7 @@ describe("settings replacement runtime regressions", () => {
         );
         expect(settingsDialogContent).toMatchObject({
             "aria-label": "设置",
-            showCloseButton: false,
+            size: "lg",
         });
         expect(html).toContain('aria-label="转录设置"');
         expect(html).toContain('aria-busy="true"');
@@ -719,79 +718,6 @@ describe("settings replacement runtime regressions", () => {
         }
     });
 
-    it("renders all three setting field variants with their distinct SSR geometry", () => {
-        const field = {
-            description: "控制说明",
-            id: "runtime-choice",
-            kind: "text" as const,
-            label: "运行选项",
-            value: "one",
-        };
-        const defaultHtml = render(
-            React.createElement(SettingFieldControl, {
-                field,
-                fieldId: "runtime-choice-default",
-                onValueChange: vi.fn(),
-            }),
-        );
-        const settingsHtml = render(
-            React.createElement(SettingFieldControl, {
-                field,
-                fieldId: "runtime-choice-settings",
-                onValueChange: vi.fn(),
-                variant: "settings",
-            }),
-        );
-        const sourceDetailHtml = render(
-            React.createElement(SettingFieldControl, {
-                field: {
-                    ...field,
-                    id: "runtime-choice-source",
-                },
-                fieldId: "runtime-choice-source",
-                onValueChange: vi.fn(),
-                variant: "sourceProviderDetail",
-            }),
-        );
-
-        expect(defaultHtml).toContain('data-slot="field-group"');
-        expect(defaultHtml).toContain('data-orientation="horizontal"');
-        expect(defaultHtml).toContain("gap-[18px] py-2");
-        expect(defaultHtml).not.toContain("min-w-60 max-w-full");
-        expect(defaultHtml).not.toContain("w-full max-w-[15rem]");
-
-        expect(settingsHtml).toContain('data-slot="field-group"');
-        expect(settingsHtml).toContain('data-orientation="responsive"');
-        expect(settingsHtml).toContain("@md/field-group:gap-4");
-        expect(settingsHtml).toContain("min-w-0 gap-1");
-        expect(settingsHtml).toContain(
-            "flex min-w-0 flex-wrap items-center justify-end gap-2",
-        );
-        expect(settingsHtml).toContain("min-w-60 max-w-full");
-
-        expect(sourceDetailHtml).not.toContain('data-slot="field-group"');
-        expect(sourceDetailHtml).toContain('data-orientation="horizontal"');
-        expect(sourceDetailHtml).toContain(
-            "border-b border-border py-3 last:border-b-0",
-        );
-        expect(sourceDetailHtml).not.toContain("@md/field-group:gap-4");
-        expect(sourceDetailHtml).toContain("sm:w-60");
-
-        resetCaptures();
-        const miscHtml = renderSettings("misc");
-        const skeletonHtml = render(
-            React.createElement(SettingsSectionSkeleton, {
-                cards: 1,
-                fieldsPerCard: 1,
-            }),
-        );
-
-        expect(miscHtml).toContain('data-slot="slider"');
-        expect(harness.captures.sliders).toHaveLength(1);
-        expect(skeletonHtml).toContain('aria-busy="true"');
-        expect(skeletonHtml).toContain('data-slot="skeleton"');
-    });
-
     it("uses the monitor glyph for the local deployment header badge", () => {
         const html = render(
             React.createElement(SettingsDialog, {
@@ -841,31 +767,30 @@ describe("settings replacement runtime regressions", () => {
     });
 
     it("keeps dialog close and navigation controls accessible at runtime", () => {
-        render(
+        const html = render(
             React.createElement(SettingsDialog, {
                 onOpenChange: vi.fn(),
                 open: true,
             }),
         );
-        const closeButton = findCaptured(
-            harness.captures.buttons,
-            (props) => capturedLabel(props) === "关闭设置",
-        );
-        const currentNav = findCaptured(
-            harness.captures.buttons,
-            (props) => props["aria-current"] === "page",
+        const close = html.match(
+            /<button[^>]*aria-label="关闭设置"[^>]*>/,
+        )?.[0];
+        const items =
+            html.match(/<button[^>]*data-slot="settings-rail-item"[^>]*>/g) ??
+            [];
+        const current = items.filter((tag) =>
+            tag.includes('aria-current="page"'),
         );
 
-        expect(closeButton).toMatchObject({
-            disabled: false,
-            type: "button",
-        });
-        expect(currentNav).toMatchObject({
-            disabled: false,
-            tabIndex: 0,
-            type: "button",
-        });
-        expect(currentNav.onKeyDown).toBeTypeOf("function");
+        expect(close).toContain('type="button"');
+        expect(close).not.toContain("disabled");
+        expect(items).toHaveLength(6);
+        expect(current).toHaveLength(1);
+        expect(current[0]).toContain('tabindex="0"');
+        expect(
+            items.filter((tag) => tag.includes('tabindex="-1"')),
+        ).toHaveLength(5);
     });
 
     it("keeps the data-source list and detail panes present together", () => {
@@ -1018,16 +943,17 @@ describe("settings replacement runtime regressions", () => {
             harness.captures.buttons,
             (props) => capturedLabel(props) === "测试连接",
         );
-        const plaudTile = findCaptured(harness.captures.buttons, (props) =>
-            capturedLabel(props).includes("Plaud"),
-        );
+        const plaudCard = html.match(
+            /<button[^>]*data-slot="provider-card"[^>]*aria-pressed="false"[^>]*>/,
+        )?.[0];
 
         expect(saveButton).toMatchObject({
             "aria-busy": true,
             disabled: true,
         });
         expect(testButton.disabled).toBe(true);
-        expect(plaudTile.disabled).toBeFalsy();
+        expect(plaudCard).toBeDefined();
+        expect(plaudCard).not.toContain("disabled");
         expect(html).toContain('aria-label="TicNote: 保存中"');
         expect(html).toContain('aria-label="Plaud 云端: 已连接"');
     });
@@ -1115,24 +1041,6 @@ describe("settings replacement runtime regressions", () => {
         ]);
     });
 
-    it("renders standard primitive slots without a settings-only framework contract", () => {
-        const sourceHtml = render(React.createElement(DataSourcesSection));
-        const appearanceHtml = renderSettings("appearance");
-
-        for (const slot of [
-            "button",
-            "field",
-            "badge",
-            "select-trigger",
-            "toggle-group",
-        ]) {
-            expect(`${sourceHtml}${appearanceHtml}`).toContain(
-                `data-slot="${slot}"`,
-            );
-        }
-        expect(`${sourceHtml}${appearanceHtml}`).not.toContain("data-sot");
-    });
-
     it("keeps data-source P0 rows explicit and wired to real action handlers", async () => {
         vi.stubGlobal("window", {
             setTimeout: vi.fn(),
@@ -1193,17 +1101,17 @@ describe("settings replacement runtime regressions", () => {
     it("renders only user-facing source copy and masks sensitive field values", () => {
         const onValueChange = vi.fn();
         const html = render(
-            React.createElement(SettingFieldControl, {
+            React.createElement(DataSourceFieldControl, {
                 field: {
                     id: "connection-credential",
+                    key: "connectionCredential",
+                    target: "secret",
                     kind: "textarea",
                     label: "连接凭据",
-                    sensitive: true,
                     value: "not-rendered-in-plain-text",
                 },
                 fieldId: "connection-credential",
                 onValueChange,
-                variant: "settings",
             }),
         );
 
@@ -1236,7 +1144,8 @@ describe("settings replacement runtime regressions", () => {
         ).toHaveBeenCalledWith(
             expect.objectContaining({ autoGenerateTitle: true }),
         );
-        expect(titleHtml).toContain('id="title-generation-save-status"');
+        // An idle block has nothing to report.
+        expect(titleHtml).not.toContain('id="title-generation-save-status"');
 
         resetCaptures();
         renderSettings("transcription");
@@ -1316,9 +1225,11 @@ describe("settings replacement runtime regressions", () => {
 
     it("keeps setting labels, descriptions, and controls associated at runtime", () => {
         const html = render(
-            React.createElement(SettingFieldControl, {
+            React.createElement(DataSourceFieldControl, {
                 field: {
                     description: "用于验证可访问关联",
+                    key: "associatedField",
+                    target: "config",
                     id: "associated-field",
                     kind: "text",
                     label: "关联字段",
@@ -1326,28 +1237,29 @@ describe("settings replacement runtime regressions", () => {
                 },
                 fieldId: "associated-field",
                 onValueChange: vi.fn(),
-                variant: "settings",
             }),
         );
 
         expect(html).toContain('for="associated-field"');
         expect(html).toContain('id="associated-field"');
         expect(html).toContain("用于验证可访问关联");
-        expect(html).toContain('data-slot="field-control"');
+        expect(html).toContain(
+            'aria-describedby="associated-field-description"',
+        );
     });
 
     it("keeps appearance segmented controls interactive without changing saved values", () => {
         renderSettings("appearance");
         const theme = findCaptured(
-            harness.captures.toggleGroups,
+            harness.captures.segments,
             (props) => props["aria-label"] === "主题",
         );
         const density = findCaptured(
-            harness.captures.toggleGroups,
+            harness.captures.segments,
             (props) => props["aria-label"] === "信息密度",
         );
         const dateTime = findCaptured(
-            harness.captures.toggleGroups,
+            harness.captures.segments,
             (props) => props["aria-label"] === "时间显示",
         );
 
@@ -1376,16 +1288,12 @@ describe("settings replacement runtime regressions", () => {
         expect(html).toContain('aria-busy="true"');
         for (const control of [
             ...harness.captures.selects,
-            ...harness.captures.toggleGroups,
+            ...harness.captures.segments,
             ...harness.captures.inputs,
         ]) {
             expect(control.disabled).toBe(true);
         }
-        expect(
-            harness.captures.toggleGroups.every(
-                (props) => props["aria-disabled"] === "true",
-            ),
-        ).toBe(true);
+        expect(html.match(/role="radio"[^>]*disabled=""/g)?.length).toBe(7);
     });
 
     it("blocks a negative VoScript job limit instead of saving it as unlimited", () => {
@@ -1578,17 +1486,17 @@ describe("settings replacement runtime regressions", () => {
                 "div",
                 null,
                 React.createElement(SettingsSectionSkeleton, {
-                    cards: 2,
-                    fieldsPerCard: 2,
+                    rows: 2,
+                    sections: 2,
                 }),
-                React.createElement(SettingsListSkeleton, { rows: 3 }),
             ),
         );
 
         expect(html).toContain('aria-busy="true"');
-        expect(html).toContain('aria-label="正在加载设置"');
+        expect(html).toContain("正在加载设置");
         expect(html).toContain('aria-live="polite"');
-        expect(html.match(/data-slot="field"/g)).toHaveLength(7);
+        // One scroll container: nothing inside the pane scrolls on its own.
+        expect(html.match(/data-slot="settings-pane"/g)).toHaveLength(1);
         expect(html).toContain('data-slot="skeleton"');
         expect(html).not.toContain("data-sot");
     });

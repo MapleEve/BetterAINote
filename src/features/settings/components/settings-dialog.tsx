@@ -1,18 +1,15 @@
 "use client";
 
-import {
-    Cpu,
-    Database,
-    FileText,
-    type LucideIcon,
-    Monitor,
-    SlidersHorizontal,
-    Sparkles,
-    X,
-} from "lucide-react";
+import { Cpu, Database, FileText, Monitor, X } from "lucide-react";
 import * as React from "react";
+import { SettingsFrame } from "@/components/business/settings-frame";
+import {
+    SettingsRail,
+    SettingsRailGroup,
+    SettingsRailItem,
+} from "@/components/business/settings-rail";
+import { SlidersGlyph, SparklePlusGlyph } from "@/components/icons/glyphs";
 import { useLanguage } from "@/components/language-provider";
-import { Button } from "@/components/ui/button";
 import {
     Dialog,
     DialogClose,
@@ -53,7 +50,7 @@ interface SettingsUserSummary {
 interface SettingsNavItem {
     labelKey: string;
     id: CanonicalSettingsSection;
-    icon: LucideIcon;
+    icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
 }
 
 interface SettingsNavGroup {
@@ -70,7 +67,7 @@ const settingsNav: SettingsNavItem[] = [
     {
         labelKey: "settingsDialog.sections.titleGeneration",
         id: "title-generation",
-        icon: Sparkles,
+        icon: SparklePlusGlyph,
     },
     {
         labelKey: "settingsDialog.sections.voscript",
@@ -90,7 +87,7 @@ const settingsNav: SettingsNavItem[] = [
     {
         labelKey: "settingsDialog.sections.misc",
         id: "misc",
-        icon: SlidersHorizontal,
+        icon: SlidersGlyph,
     },
 ];
 
@@ -199,8 +196,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
     const busyFocusRef = React.useRef<HTMLElement | null>(null);
     const contentFocusRef = React.useRef<HTMLElement | null>(null);
 
-    const settingsUserName = t("settingsDialog.localDeployment");
-    const settingsUserSubtitle = t("settingsDialog.singleUserSelfHosted");
     const isSettingsBusy = Object.keys(busySections).length > 0;
 
     const setSettingsSectionBusy = React.useCallback(
@@ -403,6 +398,28 @@ export function SettingsDialog(props: SettingsDialogProps) {
         resetSettingsScroll,
     ]);
 
+    const renderNavItem = (item: SettingsNavItem) => {
+        const itemIndex = getSettingsSectionIndex(item.id);
+        return (
+            <SettingsRailItem
+                key={item.id}
+                ref={(node) => {
+                    navButtonRefs.current[itemIndex] = node;
+                }}
+                disabled={isSettingsBusy}
+                icon={<item.icon aria-hidden="true" />}
+                label={t(item.labelKey)}
+                onClick={() => {
+                    if (!isSettingsBusy) applyActiveSettingsSection(item.id);
+                }}
+                onFocus={() => setRovingIndex(itemIndex)}
+                onKeyDown={(event) => handleNavKeyDown(event, itemIndex)}
+                selected={activeSection === item.id}
+                tabIndex={rovingIndex === itemIndex ? 0 : -1}
+            />
+        );
+    };
+
     return (
         <Dialog open={props.open} onOpenChange={handleDialogOpenChange}>
             {props.trigger ? (
@@ -411,7 +428,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
             <DialogContent
                 aria-label={t("settingsDialog.title")}
                 aria-busy={isSettingsBusy}
-                className="box-border flex h-[min(94svh,980px)] max-h-[calc(100svh_-_1rem)] w-[920px] max-w-[calc(100vw_-_40px)] flex-col gap-0 overflow-hidden border-border bg-card p-0 sm:max-w-[min(920px,calc(100vw_-_40px))] max-[899px]:w-[calc(100vw_-_32px)] max-[899px]:max-w-[calc(100vw_-_32px)] max-[639px]:top-0 max-[639px]:left-0 max-[639px]:h-[100svh] max-[639px]:max-h-[100svh] max-[639px]:w-full max-[639px]:max-w-none max-[639px]:translate-x-0 max-[639px]:translate-y-0 max-[639px]:rounded-none max-[639px]:border-0"
+                size="lg"
                 onFocusCapture={(event) => {
                     const target = event.target as HTMLElement;
                     if (scrollBodyRef.current?.contains(target)) {
@@ -441,51 +458,28 @@ export function SettingsDialog(props: SettingsDialogProps) {
                         event.preventDefault();
                     }
                 }}
-                showCloseButton={false}
             >
                 <DialogTitle className="sr-only">
                     {t("settingsDialog.title")}
                 </DialogTitle>
                 <DialogDescription className="sr-only">
-                    {settingsUserSubtitle}
+                    {t("settingsDialog.singleUserSelfHosted")}
                 </DialogDescription>
                 <SettingsBusyProvider value={busyContextValue}>
-                    <header className="flex flex-none items-center gap-3 border-b border-border px-5 py-[18px] max-[639px]:px-4 max-[639px]:py-3">
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
-                            <span
-                                aria-hidden="true"
-                                className="grid size-9 flex-none place-items-center rounded-full border border-border bg-muted text-muted-foreground"
-                            >
-                                <Monitor className="size-4" />
-                            </span>
-                            <div className="min-w-0">
-                                <div className="m-0 truncate font-sans text-sm leading-normal font-semibold tracking-normal text-foreground">
-                                    {settingsUserName}
-                                </div>
-                                <div className="mt-0.5 mb-0 truncate font-mono text-xs leading-normal font-medium tracking-normal text-muted-foreground">
-                                    {settingsUserSubtitle}
-                                </div>
-                            </div>
-                        </div>
-
-                        <DialogClose asChild>
-                            <IconButton
-                                aria-label={t("settingsDialog.close")}
-                                className="size-[30px] shrink-0"
-                                disabled={isSettingsBusy}
-                                type="button"
-                            >
-                                <X
-                                    className="size-4"
-                                    data-icon="inline-start"
-                                    aria-hidden="true"
-                                />
-                            </IconButton>
-                        </DialogClose>
-                    </header>
-
-                    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] min-[900px]:grid-cols-[200px_minmax(0,1fr)] min-[900px]:grid-rows-1">
-                        <div className="border-b border-border bg-muted/30 px-4 py-3 min-[900px]:hidden">
+                    <SettingsFrame
+                        actions={
+                            <DialogClose asChild>
+                                <IconButton
+                                    aria-label={t("settingsDialog.close")}
+                                    disabled={isSettingsBusy}
+                                    size="dialog"
+                                >
+                                    <X aria-hidden="true" />
+                                </IconButton>
+                            </DialogClose>
+                        }
+                        badge={<Monitor />}
+                        compactNavigation={
                             <Select
                                 id={SETTINGS_SECTION_SELECT_ID}
                                 aria-label={t("settingsDialog.title")}
@@ -503,96 +497,29 @@ export function SettingsDialog(props: SettingsDialogProps) {
                                     }
                                 }}
                             />
-                        </div>
-                        <nav
-                            className="hidden min-h-0 flex-col gap-[2px] overflow-x-hidden overflow-y-auto border-r border-border bg-muted/50 px-2 py-3.5 [overscroll-behavior:contain] [writing-mode:horizontal-tb] min-[900px]:flex"
-                            aria-label={t("settingsDialog.title")}
-                        >
-                            {settingsNavGroups.map((group) => {
-                                return (
-                                    <fieldset
+                        }
+                        navigation={
+                            <SettingsRail
+                                aria-label={t("settingsDialog.title")}
+                            >
+                                {settingsNavGroups.map((group) => (
+                                    <SettingsRailGroup
                                         key={group.labelKey}
-                                        className="flex w-full min-w-0 flex-col items-stretch gap-[2px] border-0 p-0 [&+&]:mt-2.5"
+                                        label={t(group.labelKey)}
                                     >
-                                        <legend className="block w-full truncate px-2.5 pt-2.5 pb-1 font-sans text-[10px] leading-normal font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-                                            {t(group.labelKey)}
-                                        </legend>
-                                        {group.items.map((item) => {
-                                            const itemIndex =
-                                                orderedSettingsNav.findIndex(
-                                                    (entry) =>
-                                                        entry.id === item.id,
-                                                );
-                                            const isActive =
-                                                activeSection === item.id;
-
-                                            return (
-                                                <Button
-                                                    key={item.id}
-                                                    ref={(node) => {
-                                                        navButtonRefs.current[
-                                                            itemIndex
-                                                        ] = node;
-                                                    }}
-                                                    variant={
-                                                        isActive
-                                                            ? "glass"
-                                                            : "ghost"
-                                                    }
-                                                    className="h-[34px] w-full min-w-0 justify-start gap-2.5 truncate rounded-lg px-2.5 text-left text-[13px] font-medium text-[var(--fg-secondary)] hover:text-foreground aria-[current=page]:text-foreground"
-                                                    onClick={() => {
-                                                        if (!isSettingsBusy) {
-                                                            applyActiveSettingsSection(
-                                                                item.id,
-                                                            );
-                                                        }
-                                                    }}
-                                                    onFocus={() => {
-                                                        setRovingIndex(
-                                                            itemIndex,
-                                                        );
-                                                    }}
-                                                    onKeyDown={(event) => {
-                                                        handleNavKeyDown(
-                                                            event,
-                                                            itemIndex,
-                                                        );
-                                                    }}
-                                                    disabled={isSettingsBusy}
-                                                    aria-current={
-                                                        isActive
-                                                            ? "page"
-                                                            : undefined
-                                                    }
-                                                    tabIndex={
-                                                        rovingIndex ===
-                                                        itemIndex
-                                                            ? 0
-                                                            : -1
-                                                    }
-                                                    type="button"
-                                                >
-                                                    <item.icon
-                                                        data-icon="inline-start"
-                                                        aria-hidden="true"
-                                                        className="size-3.5"
-                                                    />
-                                                    <span className="min-w-0 truncate">
-                                                        {t(item.labelKey)}
-                                                    </span>
-                                                </Button>
-                                            );
-                                        })}
-                                    </fieldset>
-                                );
-                            })}
-                        </nav>
-
+                                        {group.items.map(renderNavItem)}
+                                    </SettingsRailGroup>
+                                ))}
+                            </SettingsRail>
+                        }
+                        subtitle={t("settingsDialog.singleUserSelfHosted")}
+                        title={t("settingsDialog.localDeployment")}
+                    >
                         <SettingsContent
                             activeSection={activeSection}
                             scrollRef={scrollBodyRef}
                         />
-                    </div>
+                    </SettingsFrame>
                 </SettingsBusyProvider>
             </DialogContent>
         </Dialog>

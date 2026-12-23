@@ -1,0 +1,88 @@
+@layer components {
+    .list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-height: 0;
+        padding: 16px 14px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--fg-tertiary) 40%, transparent)
+            transparent;
+        border-right: 1px solid var(--line-hairline);
+        background: color-mix(in srgb, var(--bg-recessed) 55%, transparent);
+    }
+    .title {
+        padding: 4px 8px 8px;
+        color: var(--fg-tertiary);
+        font: 600 11px var(--font-mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+    .card {
+        display: grid;
+        grid-template-columns: 28px minmax(0, 1fr) auto;
+        flex: none;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 10px;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+        outline: none;
+        transition:
+            background var(--duration-fast) var(--ease-out),
+            border-color var(--duration-fast) var(--ease-out);
+    }
+    .card:is(:hover, [data-pin="hover"]) {
+        background: color-mix(in srgb, var(--fg-primary) 5%, transparent);
+    }
+    .card[aria-pressed="true"] {
+        border-color: var(--line-hairline);
+        background: var(--bg-elevated);
+        box-shadow: var(--shadow-xs);
+    }
+    .card:is(:focus-visible, [data-pin="focus"]) {
+        box-shadow: var(--shadow-focus);
+    }
+    .card:disabled {
+        cursor: not-allowed;
+    }
+    .dimmed,
+    .card:disabled {
+        opacity: 0.55;
+    }
+    .meta {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+    .name {
+        overflow: hidden;
+        color: var(--fg-primary);
+        font: 600 13px var(--font-sans);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .hint {
+        color: var(--fg-tertiary);
+        font: 500 11.5px var(--font-mono);
+    }
+    :global([data-theme="dark"]) .list {
+        border-right-color: var(--glass-border-soft);
+        background: rgb(0 0 0 / 0.08);
+    }
+    :global([data-theme="dark"]) .card[aria-pressed="true"] {
+        border-color: var(--glass-border);
+        background: rgb(255 255 255 / 0.06);
+    }
+    :global([data-theme="dark"])
+        .card[aria-pressed="true"]:not(:focus-visible, [data-pin="focus"]) {
+        box-shadow: none;
+    }
+}

@@ -1,0 +1,39 @@
+@layer components {
+    .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 18px;
+    }
+    .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        color: var(--fg-tertiary);
+        font: 500 11.5px var(--font-sans);
+    }
+    .status::before {
+        content: "";
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--signal-success);
+    }
+    .saving::before {
+        background: var(--signal-info);
+        animation: bpulse 1.2s ease-in-out infinite;
+    }
+    .saved {
+        color: var(--signal-success);
+    }
+    .error {
+        color: var(--signal-danger);
+    }
+    .error::before {
+        background: var(--signal-danger);
+    }
+}

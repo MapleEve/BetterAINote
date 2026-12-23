@@ -1,19 +1,20 @@
 "use client";
 
 import type { Ref } from "react";
+import {
+    SettingsPane,
+    SettingsSection,
+} from "@/components/business/settings-pane";
 import { useLanguage } from "@/components/language-provider";
+import { FieldRow } from "@/components/ui/field-row";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useSettingsSectionBusy } from "@/features/settings/components/settings-busy-context";
-import {
-    SettingsGroup,
-    SettingsLoadError,
-    SettingsPanel,
-    SettingsRow,
-    useSettingsSave,
-} from "@/features/settings/components/settings-section-primitives";
-import { SettingsSectionSkeleton } from "@/features/settings/components/settings-skeletons";
+import { SettingsLoadError } from "@/features/settings/components/settings-load-error";
+import { SettingsSaveStatus } from "@/features/settings/components/settings-save";
+import { SettingsSectionSkeleton } from "@/features/settings/components/settings-section-skeleton";
 import { useTranscriptionSettingsStore } from "@/features/settings/transcription-settings-store";
+import { useSettingsSave } from "@/features/settings/use-settings-save";
 
 const TRANSCRIPTION_LANGUAGES = [
     { en: "Auto detect", value: "", zh: "自动检测" },
@@ -52,9 +53,7 @@ export function TranscriptionSection({
     useSettingsSectionBusy("transcription", busy);
 
     if (isLoading && !hasLoaded) {
-        return (
-            <SettingsSectionSkeleton fieldsPerCard={2} scrollRef={scrollRef} />
-        );
+        return <SettingsSectionSkeleton scrollRef={scrollRef} />;
     }
 
     if (loadError && !hasLoaded) {
@@ -76,25 +75,31 @@ export function TranscriptionSection({
     }
 
     return (
-        <SettingsPanel busy={busy} scrollRef={scrollRef} title={title}>
-            <SettingsGroup
+        <SettingsPane
+            ref={scrollRef}
+            aria-busy={busy}
+            aria-label={title}
+            title={title}
+        >
+            <SettingsSection
                 description={
                     isZh
                         ? "只控制 BetterAINote 的公共转录策略。具体上游录音平台请去「数据源」，具体私有服务请去「VoScript 服务」或「AI 重命名服务」。"
                         : "Only controls BetterAINote shared transcription policy. Upstream recording platforms live under Data Sources; private services live under VoScript Service or AI Rename Service."
                 }
                 headingId="shared-transcription-behavior-heading"
-                saveState={saveState}
+                trailing={<SettingsSaveStatus state={saveState} />}
                 title={isZh ? "公共转录行为" : "Shared Transcription Behavior"}
             >
-                <SettingsRow
-                    controlId="transcription-auto-transcribe"
+                <FieldRow
+                    variant="setting"
+                    htmlFor="transcription-auto-transcribe"
                     description={
                         isZh
                             ? "录音从数据源同步下来后自动进入本地转录队列"
                             : "After recordings sync from data sources, automatically add them to the local transcription queue."
                     }
-                    label={
+                    name={
                         isZh
                             ? "自动转录新录音"
                             : "Auto-transcribe new recordings"
@@ -110,15 +115,16 @@ export function TranscriptionSection({
                             )
                         }
                     />
-                </SettingsRow>
-                <SettingsRow
-                    controlId="transcription-language"
+                </FieldRow>
+                <FieldRow
+                    variant="setting"
+                    htmlFor="transcription-language"
                     description={
                         isZh
                             ? "指定 BetterAINote 期望传给转录服务的语言偏好，自动检测会省略 language 字段"
                             : "Language preference passed to transcription services. Auto detect omits the language field."
                     }
-                    label={
+                    name={
                         isZh ? "默认转录语言" : "Default transcription language"
                     }
                 >
@@ -129,7 +135,7 @@ export function TranscriptionSection({
                                 ? "默认转录语言"
                                 : "Default transcription language"
                         }
-                        className="h-[30px] px-2.5 text-xs"
+                        className="w-auto"
                         disabled={busy}
                         onValueChange={(value) =>
                             trackSave(
@@ -145,8 +151,8 @@ export function TranscriptionSection({
                         }))}
                         value={settings.defaultTranscriptionLanguage ?? ""}
                     />
-                </SettingsRow>
-            </SettingsGroup>
-        </SettingsPanel>
+                </FieldRow>
+            </SettingsSection>
+        </SettingsPane>
     );
 }

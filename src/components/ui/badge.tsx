@@ -6,7 +6,8 @@ import styles from "./badge.module.css";
 export type BadgeTone = "neu" | "ok" | "warn" | "err" | "info";
 
 export type BadgeProps = React.ComponentProps<"span"> & {
-    size?: "md" | "lg";
+    /** `xs` sits in a provider card, `sm` in a list row, `detail` in a heading. */
+    size?: "xs" | "sm" | "md" | "detail" | "lg";
     tone?: BadgeTone;
 };
 
@@ -23,7 +24,7 @@ export function Badge({
             className={cn(
                 styles.badge,
                 styles[tone],
-                size === "lg" && styles.lg,
+                size !== "md" && styles[size],
                 className,
             )}
             {...props}
@@ -33,15 +34,19 @@ export function Badge({
 
 /** A badge that reports the state of a recording, a sync or a job. */
 export function StatusPill({
+    busy,
     children,
     className,
     tone = "neu",
     ...props
-}: BadgeProps) {
+}: BadgeProps & {
+    /** Pulses the dot. Left out, warnings pulse because they mean waiting. */
+    busy?: boolean;
+}) {
     return (
         <Badge
             tone={tone}
-            className={cn(tone === "warn" && styles.pulse, className)}
+            className={cn((busy ?? tone === "warn") && styles.pulse, className)}
             {...props}
         >
             <span aria-hidden="true" className={styles.dot} />

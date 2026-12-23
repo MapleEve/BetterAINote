@@ -55,6 +55,29 @@
         width: 48px;
         height: 48px;
     }
+    .well {
+        gap: 6px;
+        padding: 28px 18px;
+        border: 1px dashed var(--line-hairline);
+        border-radius: 10px;
+        background: var(--bg-recessed);
+    }
+    .well .icon {
+        width: 36px;
+        height: 36px;
+        margin-bottom: 0;
+        background: var(--bg-elevated);
+    }
+    .well .icon svg {
+        width: 16px;
+        height: 16px;
+        stroke-width: 1.8;
+    }
+    .hint {
+        padding: 18px;
+        border: 1px dashed var(--line-hairline);
+        border-radius: 10px;
+    }
     .title {
         color: var(--fg-primary);
         font: 600 13px / 1.35 var(--font-sans);
@@ -66,6 +89,13 @@
         max-width: 360px;
         color: var(--fg-tertiary);
         font: 500 12px / 1.55 var(--font-sans);
+    }
+    .well .description {
+        max-width: 320px;
+        line-height: 1.5;
+    }
+    .hint .description {
+        font: 12px / 1.5 var(--font-sans);
     }
     .actions {
         display: flex;
@@ -80,6 +110,9 @@
     .danger.inset {
         border-color: color-mix(in srgb, var(--signal-danger) 26%, transparent);
         background: color-mix(in srgb, var(--signal-danger) 6%, transparent);
+    }
+    .danger.well .icon {
+        background: color-mix(in srgb, var(--signal-danger) 14%, transparent);
     }
     .danger .icon {
         border-color: color-mix(in srgb, var(--signal-danger) 28%, transparent);
