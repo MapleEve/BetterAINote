@@ -278,8 +278,9 @@ export function ComposedSections() {
                                 update: { rawLabels: ["Speaker 4"] },
                             },
                         ]}
-                        defaultOpen
                         onMerge={noop}
+                        onOpenChange={noop}
+                        open
                     />
                 </Demo>
             </Section>
