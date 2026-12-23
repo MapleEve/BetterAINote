@@ -96,7 +96,7 @@ export function RecordingListGroup({
     return (
         <section
             aria-labelledby={id}
-            className="flex flex-col gap-0.5"
+            className={cn(styles.group, "flex flex-col gap-0.5")}
             data-group="recording-list"
         >
             <div className={styles.day}>
