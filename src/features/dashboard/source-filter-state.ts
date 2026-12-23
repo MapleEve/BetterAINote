@@ -254,7 +254,7 @@ export type SourceRowModel = ReturnType<typeof buildSourceRows>[number];
 export function sourceFilterStackState(
     source: DashboardSourceFilter,
     row: SourceRowModel | null,
-) {
+): SourceStatus | "idle" | "active" {
     if (source === "all") return "idle";
     if (row?.status === "sync-error") return "sync-error";
     if (row?.status === "no-results") return "no-results";

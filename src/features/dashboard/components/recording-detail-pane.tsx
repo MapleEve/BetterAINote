@@ -1,0 +1,177 @@
+"use client";
+
+import { Music } from "lucide-react";
+import type { ComponentProps, Ref } from "react";
+import { useLanguage } from "@/components/language-provider";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Scrim } from "@/components/ui/scrim";
+import {
+    RecordingDetailHeader,
+    type RecordingDetailHeaderProps,
+} from "@/features/dashboard/components/recording-detail-header";
+import {
+    SourceCopyActions,
+    SourceReportPane,
+    type SourceReportPaneProps,
+} from "@/features/dashboard/components/source-report-pane";
+import { TranscriptionPanel } from "@/features/dashboard/components/transcription-panel";
+import type { useCopyActions } from "@/features/dashboard/use-copy-actions";
+import type { useTranscriptContent } from "@/features/dashboard/use-transcript-content";
+import type { useTranscriptionJobs } from "@/features/dashboard/use-transcription-jobs";
+import { RecordingPlayer } from "@/features/recordings/components/recording-player";
+import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
+import { formatTimeAgo } from "@/lib/format-date";
+import type { Recording } from "@/types/recording";
+
+type RecordingDetailPaneProps = {
+    recording: Recording | null;
+    panelRef: Ref<HTMLElement>;
+    onClose: () => void;
+    header: Omit<RecordingDetailHeaderProps, "recording">;
+    player: Omit<
+        ComponentProps<typeof RecordingPlayer>,
+        "recording" | "tagManagerPanel"
+    >;
+    tagManager: Omit<ComponentProps<typeof RecordingTagManager>, "recording">;
+    transcript: {
+        activeTab: ComponentProps<typeof TranscriptionPanel>["activeTab"];
+        onActiveTabChange: ComponentProps<
+            typeof TranscriptionPanel
+        >["onActiveTabChange"];
+        turns: ComponentProps<typeof TranscriptionPanel>["turns"];
+        language: ComponentProps<
+            typeof TranscriptionPanel
+        >["transcriptLanguage"];
+        copyState: ComponentProps<typeof TranscriptionPanel>["localCopyState"];
+        content: ReturnType<typeof useTranscriptContent>;
+        retx: ReturnType<typeof useTranscriptionJobs>;
+    };
+    source: Omit<SourceReportPaneProps, "recording" | "hidden">;
+    copy: ReturnType<typeof useCopyActions>;
+};
+
+/** The open recording; on a narrow page it covers the list. */
+export function RecordingDetailPane({
+    recording,
+    panelRef,
+    onClose,
+    header,
+    player,
+    tagManager,
+    transcript,
+    source,
+    copy,
+}: RecordingDetailPaneProps) {
+    const { language, t } = useLanguage();
+    const { content, retx } = transcript;
+    const retxBusy = retx.state === "queued" || retx.state === "running";
+    return (
+        <>
+            <Scrim
+                aria-label={t("recordingDetail.shell.closeDetail")}
+                className="pointer-events-none z-(--z-sheet-scrim) hidden max-[861px]:group-data-[detail-state=open]/dashboard-workstation:pointer-events-auto max-[861px]:group-data-[detail-state=open]/dashboard-workstation:block"
+                data-control="dashboard-detail-scrim"
+                onClick={onClose}
+            />
+            <section
+                className="flex min-h-0 min-w-0 flex-col gap-(--workspace-gap) max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-(--z-sheet) max-[861px]:hidden max-[861px]:overflow-y-auto max-[861px]:p-4 max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex"
+                data-empty={recording ? "false" : "true"}
+                data-panel="dashboard-detail"
+                ref={panelRef}
+                tabIndex={-1}
+            >
+                {recording ? (
+                    <>
+                        <RecordingDetailHeader
+                            {...header}
+                            recording={recording}
+                        />
+
+                        <RecordingPlayer
+                            {...player}
+                            recording={recording}
+                            tagManagerPanel={
+                                <RecordingTagManager
+                                    {...tagManager}
+                                    recording={recording}
+                                />
+                            }
+                        />
+
+                        <TranscriptionPanel
+                            activeTab={transcript.activeTab}
+                            isCopyingLocal={
+                                copy.copyingAction === "local-transcript"
+                            }
+                            isTranscriptLoading={content.isTranscriptLoading}
+                            key={recording.id}
+                            localCopyFeedback={copy.copyFeedbackFor(
+                                "local-transcript",
+                            )}
+                            localCopyState={transcript.copyState}
+                            onActiveTabChange={transcript.onActiveTabChange}
+                            onCopyLocal={copy.copyLocalTranscript}
+                            onRetryTranscript={async () => {
+                                await content.loadRecordingTranscription(
+                                    recording.id,
+                                );
+                            }}
+                            onSpeakersChanged={content.handleSpeakersChanged}
+                            recording={recording}
+                            retranscription={{
+                                description: retx.copy.description,
+                                disabled: !recording.audioUrl || retxBusy,
+                                disabledReason: t(
+                                    "recordingDetail.retx.unavailable",
+                                ),
+                                onDismiss: () => retx.dismiss(recording.id),
+                                onRequest: retx.retranscribe,
+                                onRetry: retx.retranscribe,
+                                refreshedLabel: retx.job?.completedAt
+                                    ? t("transcriptionPanel.refreshedAt", {
+                                          time: formatTimeAgo(
+                                              retx.job.completedAt,
+                                              language,
+                                              t(
+                                                  "transcriptionPanel.refreshedJustNow",
+                                              ),
+                                          ),
+                                      })
+                                    : null,
+                                state: retx.state,
+                                title: retx.copy.title,
+                            }}
+                            sourceActions={
+                                transcript.activeTab === "source" ? (
+                                    <SourceCopyActions
+                                        copy={copy}
+                                        view={source.source.view}
+                                    />
+                                ) : null
+                            }
+                            sourcePane={
+                                <SourceReportPane
+                                    {...source}
+                                    hidden={transcript.activeTab !== "source"}
+                                    recording={recording}
+                                />
+                            }
+                            transcriptError={content.transcriptLoadError}
+                            transcriptLanguage={transcript.language}
+                            turns={transcript.turns}
+                        />
+                    </>
+                ) : (
+                    <EmptyState
+                        data-detail-empty=""
+                        data-panel="dashboard-detail-empty"
+                        description={t("recordingDetail.emptyDescription")}
+                        icon={<Music />}
+                        title={t("recordingDetail.emptyTitle")}
+                        variant="panel"
+                    />
+                )}
+            </section>
+        </>
+    );
+}

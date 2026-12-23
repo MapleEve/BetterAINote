@@ -8,6 +8,7 @@ import {
     countTimeline,
     getRecordingListStatus,
     libraryTotal,
+    recordingAfter,
     resolveListState,
     uniqueRecordings,
     withEmptyTagOption,
@@ -384,6 +385,12 @@ describe("recording list view", () => {
                 t,
             ).tone,
         ).toBe("info");
+    });
+
+    it("plays on with the next recording of the page", () => {
+        expect(recordingAfter([a, b], "A")).toBe(b);
+        expect(recordingAfter([a, b], "B")).toBeUndefined();
+        expect(recordingAfter([a, b], "Z")).toBeUndefined();
     });
 
     it("maps the rows of a page", () => {

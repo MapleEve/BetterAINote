@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { CanonicalSettingsSection } from "@/types/settings";
+
+const SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY =
+    "settings-data-source-provider";
 
 /**
  * Which popover or dialog of the page is open. Opening the settings dialog
@@ -40,5 +44,97 @@ export function useDashboardOverlays({
         setMoreOpen,
         tagOpen,
         setTagOpen,
+    };
+}
+
+/**
+ * Who makes way for whom. Kept apart from the state above, because the rename
+ * preview needs to know whether the settings are open.
+ */
+export function overlayActions({
+    overlays: {
+        setSearchOpen,
+        setSettingsOpen,
+        setMoreOpen,
+        tagOpen,
+        setTagOpen,
+    },
+    activity: { setActivityOpen, toggleActivity },
+    ai,
+    setDrawerOpen,
+    setTagFilterOpen,
+}: {
+    overlays: ReturnType<typeof useDashboardOverlays>;
+    activity: {
+        setActivityOpen: (open: boolean) => void;
+        toggleActivity: () => void;
+    };
+    ai: { hide: () => void; dismiss: () => void };
+    setDrawerOpen: (open: boolean) => void;
+    setTagFilterOpen: (open: boolean) => void;
+}) {
+    /** What closes when the detail pane changes or one of its menus opens. */
+    function closePopovers() {
+        setSearchOpen(false);
+        setActivityOpen(false);
+        setMoreOpen(false);
+        setTagOpen(false);
+        ai.hide();
+    }
+
+    function openSettings(section: CanonicalSettingsSection) {
+        setSearchOpen(false);
+        setActivityOpen(false);
+        setDrawerOpen(false);
+        setMoreOpen(false);
+        setTagOpen(false);
+        setTagFilterOpen(false);
+        ai.dismiss();
+        window.history.replaceState(null, "", `/dashboard#${section}`);
+        setSettingsOpen(true);
+    }
+
+    return {
+        closePopovers,
+        openSettings,
+        /** The data sources settings, with this source already picked. */
+        openSourceSettings(provider: string) {
+            window.localStorage.setItem(
+                SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY,
+                provider,
+            );
+            openSettings("data-sources");
+        },
+        changeSearchOpen(open: boolean) {
+            if (open) {
+                setActivityOpen(false);
+                setMoreOpen(false);
+                setTagOpen(false);
+                ai.hide();
+                setDrawerOpen(false);
+            }
+            setSearchOpen(open);
+        },
+        toggleNotices() {
+            setSearchOpen(false);
+            setMoreOpen(false);
+            setTagOpen(false);
+            ai.hide();
+            toggleActivity();
+        },
+        openDrawer() {
+            setSearchOpen(false);
+            setActivityOpen(false);
+            setDrawerOpen(true);
+        },
+        changeMoreOpen(open: boolean) {
+            if (open) closePopovers();
+            setMoreOpen(open);
+        },
+        toggleTagManager() {
+            const nextOpen = !tagOpen;
+            closePopovers();
+            setTagOpen(nextOpen);
+        },
     };
 }

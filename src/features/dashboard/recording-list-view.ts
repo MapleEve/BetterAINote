@@ -430,3 +430,14 @@ export function buildListGroups(
         })),
     }));
 }
+
+/** What plays next: the one after it on this page, if any. */
+export function recordingAfter(
+    recordings: readonly Recording[],
+    recordingId: string,
+) {
+    const index = recordings.findIndex(
+        (recording) => recording.id === recordingId,
+    );
+    return index >= 0 ? recordings[index + 1] : undefined;
+}
