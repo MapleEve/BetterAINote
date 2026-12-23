@@ -8,7 +8,9 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `auth-registration.test.ts`
 - `backend-boundary-regression.test.ts`
 - `ci-integrations.test.ts`
+- `dashboard-activity-cross-page.test.ts`
 - `dashboard-search-ui-regression.test.ts`
+- `dashboard-transcription-activity.test.ts`
 - `dashboard-transcription-polling.test.ts`
 - `dashboard-ui-foundation.test.ts`
 - `data-source-utils.test.ts`
@@ -94,6 +96,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `title-generation-config.test.ts`
 - `title-generation-settings-store.test.ts`
 - `transcribe-route.test.ts`
+- `transcription-activity-route.test.ts`
 - `transcription-jobs.test.ts`
 - `transcription-settings-store.test.ts`
 - `transcription.test.ts`

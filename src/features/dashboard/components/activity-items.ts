@@ -292,15 +292,20 @@ export function buildActivityItems(input: {
 /**
  * Dismissals that no longer apply because the condition behind them ended or
  * restarted, so the next occurrence notifies again. An item that is merely
- * absent (another list page, a filter) keeps its dismissal. Sync outcomes
- * expire with each new result instead; see the workstation.
+ * absent keeps its dismissal. Sync outcomes expire with each new result
+ * instead; see the workstation.
+ *
+ * With the run a transcription notice was dismissed for (`requestedAt`), only
+ * that decides: a later run notifies again, also one that failed between two
+ * status requests, and an older snapshot changes nothing.
  */
 export function getExpiredActivityDismissals(
-    dismissedIds: ReadonlySet<string>,
+    dismissedIds: Pick<ReadonlySet<string>, "has">,
     input: {
         isSyncing: boolean;
         workerHealthy: boolean;
         liveJobs: ReadonlyMap<string, PublicTranscriptionJob>;
+        dismissedRuns?: ReadonlyMap<string, string | undefined>;
     },
 ): string[] {
     const expired: string[] = [];
@@ -313,11 +318,23 @@ export function getExpiredActivityDismissals(
         expire("source-sync-queued");
     }
     for (const [recordingId, job] of input.liveJobs) {
-        if (isActiveTranscriptionJob(job)) {
-            expire(`transcription-failed-${recordingId}`);
-            expire(`transcription-resolved-${recordingId}`);
-        } else {
-            expire(`transcription-active-${recordingId}`);
+        const active = isActiveTranscriptionJob(job);
+        const activeId = `transcription-active-${recordingId}`;
+        for (const id of [
+            activeId,
+            `transcription-failed-${recordingId}`,
+            `transcription-resolved-${recordingId}`,
+        ]) {
+            const stateEnded = id === activeId ? !active : active;
+            const run = input.dismissedRuns?.get(id);
+            if (!run || !job.requestedAt) {
+                if (stateEnded) expire(id);
+            } else if (
+                job.requestedAt > run ||
+                (job.requestedAt === run && id === activeId && stateEnded)
+            ) {
+                expire(id);
+            }
         }
     }
     return expired;

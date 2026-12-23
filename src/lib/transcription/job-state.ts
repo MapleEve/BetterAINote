@@ -47,6 +47,20 @@ export interface PublicTranscriptionJob {
     failureReason?: TranscriptionFailureReason;
 }
 
+/** One recording's run as the notices need it, on any list page. */
+export interface TranscriptionActivityEntry {
+    recordingId: string;
+    title: string;
+    canRetranscribe: boolean;
+    job: PublicTranscriptionJob;
+}
+
+export interface TranscriptionActivityResponse {
+    /** Server time of this answer. */
+    checkedAt: string;
+    entries: TranscriptionActivityEntry[];
+}
+
 export interface PublicTranscriptionTranscript {
     text: string;
     detectedLanguage: string | null;
