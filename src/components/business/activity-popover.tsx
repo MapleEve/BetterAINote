@@ -1,27 +1,34 @@
 "use client";
 
-import type { ReactNode, Ref } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 
 import {
     Popover,
     PopoverAnchor,
     PopoverContent,
 } from "@/components/ui/popover";
+import { popoverDismissal } from "@/components/ui/popover-dismissal";
 import { useHeldValue } from "@/components/ui/use-held-value";
 import { ActivityPanel, type ActivityPanelProps } from "./activity-panel";
 import styles from "./overlay-size.module.css";
 
-/** Notices below the title bar. The caller owns opening, closing and focus. */
+/**
+ * Notices below the title bar. The caller owns what is open and where the focus
+ * goes.
+ */
 export function ActivityPopover({
     anchorRef,
     contentRef,
+    onLeave,
     open,
     state,
     trigger,
     ...panel
 }: ActivityPanelProps & {
-    anchorRef: Ref<HTMLDivElement>;
+    anchorRef: RefObject<HTMLDivElement | null>;
     contentRef: Ref<HTMLDivElement>;
+    /** Escape or a press outside; the latter does not restore the focus. */
+    onLeave: (restoreFocus: boolean) => void;
     open: boolean;
     state: string;
     trigger: ReactNode;
@@ -46,7 +53,12 @@ export function ActivityPopover({
                 collisionPadding={16}
                 data-activity-state={state}
                 data-panel="dashboard-activity"
-                onCloseAutoFocus={(event) => event.preventDefault()}
+                {...popoverDismissal({
+                    isInsideOpener: (target) =>
+                        anchorRef.current?.contains(target) ?? false,
+                    onClose: onLeave,
+                    open,
+                })}
                 onOpenAutoFocus={(event) => {
                     // The panel itself, so no button looks chosen.
                     event.preventDefault();

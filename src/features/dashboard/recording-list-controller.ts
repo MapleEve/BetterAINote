@@ -176,6 +176,15 @@ export function buildRecordingListQueryParams(input: RecordingListQueryInput) {
     return params;
 }
 
+/** The filters next to the source when none of them hides anything. */
+export const WIDEST_LIST_FILTER = {
+    favorite: "all",
+    libraryFilter: null,
+    listMode: "timeline",
+    selectedTagFilter: "all",
+    timeline: "all",
+} as const satisfies Partial<RecordingListQueryInput>;
+
 /** Whether list query params leave out part of the library. */
 export function hasRecordingListFilter(params: URLSearchParams) {
     return [

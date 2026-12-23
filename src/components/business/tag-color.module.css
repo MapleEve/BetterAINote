@@ -1,0 +1,21 @@
+/* The only place that ties a tag colour to its token. */
+@layer components {
+    .blue {
+        --tag-c: var(--tag-blue);
+    }
+    .purple {
+        --tag-c: var(--tag-violet);
+    }
+    .red {
+        --tag-c: var(--tag-rose);
+    }
+    .orange {
+        --tag-c: var(--tag-amber);
+    }
+    .green {
+        --tag-c: var(--tag-green);
+    }
+    .slate {
+        --tag-c: var(--tag-slate);
+    }
+}

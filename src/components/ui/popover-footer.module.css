@@ -8,11 +8,6 @@
         border-top: 1px solid var(--line-hairline);
         background: var(--bg-recessed);
     }
-    .footer button svg {
-        width: 11px;
-        height: 11px;
-        stroke-width: 2;
-    }
     .spacer {
         flex: 1;
     }

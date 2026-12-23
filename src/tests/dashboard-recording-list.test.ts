@@ -13,6 +13,7 @@ import {
     hasRecordingListFilter,
     reconcileRecordingSelection,
     sortRecordings,
+    WIDEST_LIST_FILTER,
 } from "@/features/dashboard/recording-list-controller";
 import {
     isRecordingListUrlCurrent,
@@ -185,6 +186,22 @@ describe("dashboard recording list controller", () => {
         });
         expect(tags.get("untagged")).toBe("1");
         expect(tags.has("timeline")).toBe(false);
+    });
+
+    it("widens to everything the source has, whatever was narrowing it", () => {
+        const base = {
+            page: 1,
+            pageSize: 10,
+            sort: "newest",
+            source: "ticnote",
+        } as const;
+        const widest = buildRecordingListQueryParams({
+            ...base,
+            ...WIDEST_LIST_FILTER,
+        });
+        expect(widest.get("source")).toBe("ticnote");
+        widest.delete("source");
+        expect(hasRecordingListFilter(widest)).toBe(false);
     });
 
     it("goes back to the whole list once an applied search filter is removed", () => {

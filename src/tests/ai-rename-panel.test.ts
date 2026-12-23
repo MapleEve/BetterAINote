@@ -11,10 +11,11 @@ const run = (label: string, busy = false) => ({ busy, label, onRun: vi.fn() });
 function props(change: Partial<AiRenamePanelProps> = {}): AiRenamePanelProps {
     return {
         apply: run("应用"),
-        cancel: run("取消"),
-        close: run("关闭预览"),
+        cancelLabel: "取消",
+        closeLabel: "关闭预览",
         label: "建议标题",
         message: "说明",
+        onClose: vi.fn(),
         regenerate: run("重新生成"),
         review: {
             newLabel: "新标题",
@@ -93,10 +94,7 @@ describe("AI rename panel", () => {
     });
 
     it("takes one press as one step", () => {
-        const footer = (
-            AiRenamePanel(props()).props as { children: ReactNode[] }
-        ).children;
-        const apply = findApply(footer);
+        const apply = findApply(AiRenamePanel(props()));
         const press = (repeat: boolean) => {
             const preventDefault = vi.fn();
             (apply?.onKeyDown as (event: unknown) => void)({

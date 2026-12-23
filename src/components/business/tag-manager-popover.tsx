@@ -1,12 +1,16 @@
 "use client";
 
-import { type ReactNode, type Ref, useRef } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import {
     Popover,
     PopoverAnchor,
     PopoverContent,
 } from "@/components/ui/popover";
+import {
+    type PopoverDismissal,
+    popoverDismissal,
+} from "@/components/ui/popover-dismissal";
 import styles from "./overlay-size.module.css";
 
 /** Places the tag manager under the tags of a recording. */
@@ -19,30 +23,13 @@ export function TagManagerPopover({
     onClose,
     onEscape,
     open,
-}: {
+}: PopoverDismissal & {
     children: ReactNode;
-    /** The opener toggles the popover itself. */
-    isInsideOpener: (target: Element) => boolean;
-    /** Keeps the popover open, for example while a save is running. */
-    isLocked: () => boolean;
     labelledBy: string;
-    nameInputRef: Ref<HTMLInputElement> & { current: HTMLInputElement | null };
-    /** `restoreFocus` is false when the user went on to something else. */
-    onClose: (restoreFocus: boolean) => void;
-    /** Returns true when a step inside the popover used the key. */
-    onEscape: () => boolean;
-    open: boolean;
+    nameInputRef: RefObject<HTMLInputElement | null>;
 }) {
-    const outsideRef = useRef(false);
     return (
-        <Popover
-            modal={false}
-            onOpenChange={(next) => {
-                if (next) return;
-                onClose(!outsideRef.current);
-            }}
-            open={open}
-        >
+        <Popover modal={false} open={open}>
             <PopoverAnchor asChild>
                 <span
                     aria-hidden="true"
@@ -56,24 +43,15 @@ export function TagManagerPopover({
                 className={styles.tags}
                 collisionPadding={12}
                 data-control="recording-tag-manager-popover"
-                onCloseAutoFocus={(event) => event.preventDefault()}
-                onEscapeKeyDown={(event) => {
-                    outsideRef.current = false;
-                    if (event.isComposing || onEscape()) event.preventDefault();
-                }}
-                onInteractOutside={(event) => {
-                    const target = event.target;
-                    outsideRef.current = true;
-                    if (
-                        isLocked() ||
-                        (target instanceof Element && isInsideOpener(target))
-                    ) {
-                        event.preventDefault();
-                    }
-                }}
+                {...popoverDismissal({
+                    isInsideOpener,
+                    isLocked,
+                    onClose,
+                    onEscape,
+                    open,
+                })}
                 onOpenAutoFocus={(event) => {
                     event.preventDefault();
-                    outsideRef.current = false;
                     nameInputRef.current?.focus();
                 }}
                 padding="none"

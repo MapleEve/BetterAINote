@@ -184,12 +184,16 @@ function findElement(
     return undefined;
 }
 
-function renderLibrarySearch(props: Parameters<typeof LibrarySearch>[0] & { query?: string }) {
+function renderLibrarySearch(
+    props: Parameters<typeof LibrarySearch>[0] & { query?: string },
+) {
     const { query = "" } = props;
     let tree: ReactElement;
+    let leave: (restoreFocus: boolean) => void;
     const render = () => {
         reactHarness.beginRender();
-        const { open, trigger, ...panel } = LibrarySearch(props).props;
+        const { onClose, open, trigger, ...panel } = LibrarySearch(props).props;
+        leave = onClose;
         tree = createElement(
             "div",
             null,
@@ -209,6 +213,8 @@ function renderLibrarySearch(props: Parameters<typeof LibrarySearch>[0] & { quer
     };
     if (query) type(query);
     return {
+        /** Escape restores the focus, a press outside does not. */
+        leave: (restoreFocus: boolean) => leave(restoreFocus),
         type,
         get tree() {
             return tree;
@@ -536,6 +542,11 @@ describe("library search runtime interaction regression", () => {
         expect(fetchMock.mock.calls[1][0]).toBe(fetchMock.mock.calls[0][0]);
 
         (clear?.props.onClick as () => void)();
+        view.rerender();
+        expect(
+            findElement(view.tree, (props) => props.role === "combobox")?.props
+                .value,
+        ).toBe("");
     });
 
     function renderOpenable(open: boolean, query = "") {
@@ -571,7 +582,7 @@ describe("library search runtime interaction regression", () => {
                 .value,
         ).toBe("");
         view.type("weekly");
-        pressKey("Escape");
+        view.leave(true);
 
         expect(props.onApplyFilter).not.toHaveBeenCalled();
         expect(props.onOpenRecording).not.toHaveBeenCalled();
@@ -600,16 +611,15 @@ describe("library search runtime interaction regression", () => {
         expect(props.onOpenChange).toHaveBeenLastCalledWith(false);
     });
 
-    it("returns focus to the opener on Escape, but not while composing text", () => {
+    it("returns focus to the opener on Escape, not after a press outside", () => {
         const opener = new TestElement();
         testDocument.activeElement = opener;
-        const { props } = renderOpenable(true);
+        const { props, view } = renderOpenable(true);
 
-        pressKey("Escape", { isComposing: true });
-        expect(props.onOpenChange).not.toHaveBeenCalled();
-
-        pressKey("Escape");
+        view.leave(false);
         expect(props.onOpenChange).toHaveBeenCalledWith(false);
+        expect(opener.focus).not.toHaveBeenCalled();
+        view.leave(true);
         expect(opener.focus).toHaveBeenCalledOnce();
     });
 
@@ -691,6 +701,8 @@ describe("library search runtime interaction regression", () => {
         expect(props.onOpenRecording).not.toHaveBeenCalled();
         press("Enter");
         expect(props.onOpenRecording).toHaveBeenCalledWith("rec-2");
+        // The next search starts empty.
+        expect(input()?.value).toBe("");
     });
 
     it("locks the search and reports progress while the index is rebuilt", async () => {

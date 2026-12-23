@@ -149,18 +149,6 @@
     align-items: center;
     min-height: 360px;
 }
-.search {
-    width: 436px;
-}
-.activity {
-    width: 380px;
-}
-.tags {
-    width: 320px;
-}
-.airename {
-    width: 360px;
-}
 .dialog {
     display: grid;
     justify-content: center;

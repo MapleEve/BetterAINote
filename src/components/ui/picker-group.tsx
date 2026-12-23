@@ -13,6 +13,7 @@ export type PickerGroupProps<T extends string> = Omit<
     disabled?: boolean;
     /** `color` paints a swatch, `icon` fills a tile. */
     items: {
+        className?: string;
         color?: string;
         icon?: React.ReactNode;
         label: string;
@@ -49,7 +50,10 @@ export function PickerGroup<T extends string>({
             {items.map((item) => (
                 <ToggleGroupPrimitive.Item
                     aria-label={item.label}
-                    className={item.color ? styles.swatch : styles.tile}
+                    className={cn(
+                        item.color ? styles.swatch : styles.tile,
+                        item.className,
+                    )}
                     data-value={item.value}
                     key={item.value}
                     style={

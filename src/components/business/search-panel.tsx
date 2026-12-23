@@ -119,25 +119,26 @@ export function SearchPanel<Scope extends string>({
                     </IconButton>
                 ) : null}
             </div>
-            <FilterChipGroup
-                aria-label={labels.scope}
-                className={styles.scopes}
-                data-control="library-search-scope"
-                onValueChange={onScopeChange}
-                value={scope}
-            >
-                {scopes.map((item) => (
-                    <FilterChip
-                        data-scope={item.value}
-                        disabled={busy}
-                        key={item.value}
-                        value={item.value}
-                        variant="pill"
-                    >
-                        {item.label}
-                    </FilterChip>
-                ))}
-            </FilterChipGroup>
+            <div className={styles.scopes}>
+                <FilterChipGroup
+                    aria-label={labels.scope}
+                    data-control="library-search-scope"
+                    onValueChange={onScopeChange}
+                    value={scope}
+                >
+                    {scopes.map((item) => (
+                        <FilterChip
+                            data-scope={item.value}
+                            disabled={busy}
+                            key={item.value}
+                            value={item.value}
+                            variant="pill"
+                        >
+                            {item.label}
+                        </FilterChip>
+                    ))}
+                </FilterChipGroup>
+            </div>
             <div className={styles.results}>
                 {state === "results" ? (
                     <div aria-label={labels.results} id={listId} role="listbox">

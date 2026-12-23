@@ -1,8 +1,8 @@
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { IconButton } from "@/components/ui/icon-button";
+import { PopoverHeader } from "@/components/ui/popover-header";
 import { ActivityItem, type ActivityItemProps } from "./activity-item";
 import styles from "./activity-panel.module.css";
 
@@ -37,23 +37,12 @@ export function ActivityPanel({
 }: ActivityPanelProps) {
     return (
         <div className={styles.panel}>
-            <header
-                className={styles.head}
-                data-part="dashboard-activity-header"
-            >
-                <div className={styles.headText}>
-                    <span className={styles.title}>{title}</span>
-                    <span className={styles.count}>{count}</span>
-                </div>
-                <IconButton
-                    aria-label={labels.close}
-                    data-control="dashboard-activity-close"
-                    onClick={onClose}
-                    size="panel"
-                >
-                    <X aria-hidden="true" />
-                </IconButton>
-            </header>
+            <PopoverHeader
+                closeLabel={labels.close}
+                onClose={onClose}
+                subtitle={count}
+                title={title}
+            />
             <output
                 className={styles.status}
                 data-part="dashboard-activity-status"

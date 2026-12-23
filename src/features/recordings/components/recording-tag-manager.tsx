@@ -3,17 +3,24 @@
 import {
     type MutableRefObject,
     type RefObject,
+    useEffect,
     useId,
     useMemo,
     useRef,
     useState,
 } from "react";
+import { TagDeleteView } from "@/components/business/tag-delete-view";
 import {
-    TagManagerPanel,
-    type TagManagerPanelLabels,
-} from "@/components/business/tag-manager-panel";
+    TagEditView,
+    type TagEditViewProps,
+} from "@/components/business/tag-edit-view";
+import {
+    TagManageView,
+    type TagManageViewProps,
+} from "@/components/business/tag-manage-view";
 import { TagManagerPopover } from "@/components/business/tag-manager-popover";
 import { useLanguage } from "@/components/language-provider";
+import { useHeldValue } from "@/components/ui/use-held-value";
 import {
     adjustRecordingTagCounts,
     isDuplicateRecordingTagName,
@@ -111,10 +118,13 @@ const DEFAULT_DRAFT: RecordingTagDraft = {
     name: "",
 };
 
+type TagManagerLabels = TagManageViewProps["labels"] &
+    TagEditViewProps["labels"];
+
 function tagManagerLabels(
     t: ReturnType<typeof useLanguage>["t"],
     selectedCount: number,
-): TagManagerPanelLabels {
+): TagManagerLabels {
     const text = (key: string, values?: Record<string, string | number>) =>
         t(`recordingTagManager.${key}`, values);
     return {
@@ -129,7 +139,7 @@ function tagManagerLabels(
                 color,
                 text(`colors.${color}`),
             ]),
-        ) as TagManagerPanelLabels["colors"],
+        ) as TagManagerLabels["colors"],
         deleteTag: text("deleteTag"),
         editCatalog: text("editCatalog"),
         editTag: (name) => text("editTag", { name }),
@@ -139,7 +149,7 @@ function tagManagerLabels(
         icon: text("icon"),
         icons: Object.fromEntries(
             RECORDING_TAG_ICONS.map((icon) => [icon, text(`icons.${icon}`)]),
-        ) as TagManagerPanelLabels["icons"],
+        ) as TagManagerLabels["icons"],
         name: text("name"),
         namePlaceholder: text("namePlaceholder"),
         newTag: text("newTag"),
@@ -159,8 +169,18 @@ type RecordingTagManagerPanelProps = RecordingTagManagerProps & {
     busyRef?: MutableRefObject<boolean>;
     /** The name field of the open step. */
     nameInputRef?: RefObject<HTMLInputElement | null>;
+    /** False while the popover fades out; a late save must not take the focus. */
+    open?: boolean;
     titleId?: string;
 };
+
+/**
+ * The recording a save belongs to, taken when the save starts. The user can
+ * open another recording before the requests are done.
+ */
+type TagSession = { recordingId: string; tags: RecordingTag[] };
+
+/** Manages the tags of one recording; mount it again for another one. */
 
 export function RecordingTagManagerPanel({
     recording,
@@ -172,6 +192,7 @@ export function RecordingTagManagerPanel({
     escapeHandlerRef,
     busyRef,
     nameInputRef,
+    open = true,
     titleId,
 }: RecordingTagManagerPanelProps) {
     const { t } = useLanguage();
@@ -190,6 +211,27 @@ export function RecordingTagManagerPanel({
     const recordingTagsRef = useRef(recording.tags);
     catalogRef.current = availableTags;
     recordingTagsRef.current = recording.tags;
+    const openRef = useRef(open);
+    openRef.current = open;
+    const mountedRef = useRef(false);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            // The next recording starts unlocked while this save finishes.
+            if (busyRef) busyRef.current = false;
+        };
+    }, [busyRef]);
+    const startSession = (): TagSession => ({
+        recordingId: recording.id,
+        tags: recordingTagsRef.current,
+    });
+    const focusNameField = (select = false) =>
+        requestAnimationFrame(() => {
+            if (!mountedRef.current || !openRef.current) return;
+            inputRef.current?.focus();
+            if (select) inputRef.current?.select();
+        });
 
     const selectedTags = useMemo(
         () =>
@@ -224,7 +266,7 @@ export function RecordingTagManagerPanel({
 
     const finish = () => {
         inFlightRef.current = false;
-        if (busyRef) busyRef.current = false;
+        if (busyRef && mountedRef.current) busyRef.current = false;
         setPending(null);
     };
 
@@ -244,23 +286,22 @@ export function RecordingTagManagerPanel({
     };
 
     const saveAssignments = async (
+        session: TagSession,
         tagIds: string[],
         touchedTagId: string | null,
     ) => {
         begin({ tagId: touchedTagId, type: "assignment" });
         clearError();
-        const previousIds = recordingTagsRef.current.map((tag) => tag.id);
         try {
             const tags = await saveRecordingTagAssignments(
-                recording.id,
+                session.recordingId,
                 tagIds,
             );
-            recordingTagsRef.current = tags;
-            onRecordingTagsChange(recording.id, tags);
+            onRecordingTagsChange(session.recordingId, tags);
             emitCatalog(
                 adjustRecordingTagCounts(
                     catalogRef.current,
-                    previousIds,
+                    session.tags.map((tag) => tag.id),
                     tags.map((tag) => tag.id),
                 ),
             );
@@ -277,9 +318,11 @@ export function RecordingTagManagerPanel({
 
     const toggleTag = (tag: RecordingTag) => {
         if (inFlightRef.current) return;
+        const session = startSession();
         void saveAssignments(
+            session,
             toggleRecordingTagId(
-                recordingTagsRef.current.map((item) => item.id),
+                session.tags.map((item) => item.id),
                 tag.id,
             ),
             tag.id,
@@ -295,6 +338,7 @@ export function RecordingTagManagerPanel({
         }
 
         const payload = { ...input, name };
+        const session = startSession();
         begin({ type: "create" });
         clearError();
         let created: RecordingTag;
@@ -315,10 +359,11 @@ export function RecordingTagManagerPanel({
         ]);
         setDraft((current) => ({ ...current, name: "" }));
         await saveAssignments(
-            [...recordingTagsRef.current.map((tag) => tag.id), created.id],
+            session,
+            [...session.tags.map((tag) => tag.id), created.id],
             created.id,
         );
-        requestAnimationFrame(() => inputRef.current?.focus());
+        focusNameField();
     };
 
     const submitUpdate = async (
@@ -333,6 +378,7 @@ export function RecordingTagManagerPanel({
         }
 
         const payload = { ...input, name };
+        const session = startSession();
         begin({ tagId: tag.id, type: "update" });
         clearError();
         try {
@@ -350,8 +396,8 @@ export function RecordingTagManagerPanel({
             );
             const { recordingCount: _count, ...visual } = updated;
             onRecordingTagsChange(
-                recording.id,
-                recordingTagsRef.current.map((item) =>
+                session.recordingId,
+                session.tags.map((item) =>
                     item.id === updated.id ? visual : item,
                 ),
             );
@@ -369,6 +415,7 @@ export function RecordingTagManagerPanel({
 
     const confirmDelete = async (tag: RecordingTag) => {
         if (inFlightRef.current) return;
+        const session = startSession();
         begin({ tagId: tag.id, type: "delete" });
         clearError();
         try {
@@ -377,8 +424,8 @@ export function RecordingTagManagerPanel({
                 catalogRef.current.filter((item) => item.id !== tag.id),
             );
             onRecordingTagsChange(
-                recording.id,
-                recordingTagsRef.current.filter((item) => item.id !== tag.id),
+                session.recordingId,
+                session.tags.filter((item) => item.id !== tag.id),
             );
             showManage();
         } catch (error) {
@@ -394,7 +441,11 @@ export function RecordingTagManagerPanel({
     const retry = () => {
         if (!retryAction || inFlightRef.current) return;
         if (retryAction.type === "assignment") {
-            void saveAssignments(retryAction.tagIds, retryAction.touchedTagId);
+            void saveAssignments(
+                startSession(),
+                retryAction.tagIds,
+                retryAction.touchedTagId,
+            );
         } else if (retryAction.type === "create") {
             void submitCreate(retryAction.draft);
         } else if (retryAction.type === "update") {
@@ -408,15 +459,12 @@ export function RecordingTagManagerPanel({
         clearError();
         setEditDraft({ color: tag.color, icon: tag.icon, name: tag.name });
         setView({ tag, type: "edit" });
-        requestAnimationFrame(() => {
-            inputRef.current?.focus();
-            inputRef.current?.select();
-        });
+        focusNameField(true);
     };
 
     const showManage = () => {
         setView({ type: "manage" });
-        requestAnimationFrame(() => inputRef.current?.focus());
+        focusNameField();
     };
 
     const backToManage = () => {
@@ -454,26 +502,25 @@ export function RecordingTagManagerPanel({
               }
             : null,
         labels: tagManagerLabels(t, selectedTags.length),
-        maxNameLength: MAX_RECORDING_TAG_NAME_LENGTH,
-        nameInputRef: inputRef,
         onClose: close,
-        pending: pending && {
-            submitting: pending.type !== "assignment",
-            tagId: "tagId" in pending ? pending.tagId : null,
-        },
         state,
         title,
         titleId,
     };
 
+    const nameField = {
+        maxNameLength: MAX_RECORDING_TAG_NAME_LENGTH,
+        nameInputRef: inputRef,
+    };
+
     if (view.type === "manage") {
         return (
-            <TagManagerPanel
+            <TagManageView
                 {...common}
+                {...nameField}
                 available={availableTags}
                 draft={draft}
                 editingCatalog={catalogEditing}
-                onCancel={close}
                 onDraftChange={(change) => {
                     setDraft((current) => ({ ...current, ...change }));
                     if (change.name !== undefined) clearDuplicateError();
@@ -482,16 +529,22 @@ export function RecordingTagManagerPanel({
                 onSubmit={() => void submitCreate(draft)}
                 onToggleEditing={() => setCatalogEditing((value) => !value)}
                 onToggleTag={toggleTag}
+                pending={
+                    pending && {
+                        submitting: pending.type !== "assignment",
+                        tagId: "tagId" in pending ? pending.tagId : null,
+                    }
+                }
                 selected={selectedTags}
                 submittable={canCreate}
-                view="manage"
             />
         );
     }
     if (view.type === "edit") {
         return (
-            <TagManagerPanel
+            <TagEditView
                 {...common}
+                {...nameField}
                 draft={editDraft}
                 onCancel={backToManage}
                 onDelete={() => {
@@ -503,8 +556,8 @@ export function RecordingTagManagerPanel({
                     if (change.name !== undefined) clearDuplicateError();
                 }}
                 onSubmit={() => void submitUpdate(view.tag, editDraft)}
+                saving={busy}
                 submittable={canSaveEdit}
-                view="edit"
             />
         );
     }
@@ -513,18 +566,15 @@ export function RecordingTagManagerPanel({
         view.tag.recordingCount ??
         0;
     return (
-        <TagManagerPanel
+        <TagDeleteView
             {...common}
-            deleteName={view.tag.name}
-            deleteText={t("recordingTagManager.deleteDescription", {
+            deleting={busy}
+            description={t("recordingTagManager.deleteDescription", {
                 count: affected,
             })}
-            draft={editDraft}
+            name={view.tag.name}
             onCancel={() => openEdit(view.tag)}
-            onDraftChange={() => {}}
             onSubmit={() => void confirmDelete(view.tag)}
-            submittable={!busy}
-            view="delete"
         />
     );
 }
@@ -534,6 +584,9 @@ export function RecordingTagManager({
     ...props
 }: RecordingTagManagerProps & { open?: boolean }) {
     const titleId = useId();
+    // While the popover fades out it keeps the recording it was opened for,
+    // even if another one is already open behind it.
+    const shown = useHeldValue(open, props);
     const escapeHandlerRef = useRef<(() => boolean) | null>(null);
     const busyRef = useRef(false);
     const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -570,11 +623,13 @@ export function RecordingTagManager({
             open={open}
         >
             <RecordingTagManagerPanel
-                {...props}
+                {...shown}
                 busyRef={busyRef}
                 escapeHandlerRef={escapeHandlerRef}
+                key={shown.recording.id}
                 nameInputRef={nameInputRef}
                 onClose={() => close(true)}
+                open={open}
                 titleId={titleId}
             />
         </TagManagerPopover>

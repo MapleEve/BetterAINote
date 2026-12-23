@@ -261,7 +261,6 @@ export function LibrarySearch({
     const [searchRetry, setSearchRetry] = useState(0);
     const searchTriggerRef = useRef<HTMLButtonElement | null>(null);
     const searchOverlayRef = useRef<HTMLDivElement | null>(null);
-    const searchPanelRef = useRef<HTMLDivElement | null>(null);
     const searchInputRef = useRef<HTMLInputElement | null>(null);
     const returnFocusRef = useRef<HTMLElement | null>(null);
 
@@ -361,34 +360,6 @@ export function LibrarySearch({
         return () => document.removeEventListener("keydown", handleShortcut);
     }, [closeAndRestoreFocus, onOpenChange, open]);
 
-    useEffect(() => {
-        if (!open) return;
-
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== "Escape" || event.isComposing) return;
-            event.preventDefault();
-            closeAndRestoreFocus();
-        };
-
-        const handlePointerDown = (event: PointerEvent) => {
-            const target = event.target;
-            if (!(target instanceof Node)) return;
-            if (
-                !searchOverlayRef.current?.contains(target) &&
-                !searchPanelRef.current?.contains(target)
-            ) {
-                onOpenChange(false);
-            }
-        };
-
-        document.addEventListener("keydown", handleKeyDown);
-        document.addEventListener("pointerdown", handlePointerDown);
-        return () => {
-            document.removeEventListener("keydown", handleKeyDown);
-            document.removeEventListener("pointerdown", handlePointerDown);
-        };
-    }, [closeAndRestoreFocus, onOpenChange, open]);
-
     function focusSearchInput() {
         window.setTimeout(() => {
             searchInputRef.current?.focus({ preventScroll: true });
@@ -446,7 +417,6 @@ export function LibrarySearch({
         <SearchPopover
             activeIndex={activeSearchIndex}
             anchorRef={searchOverlayRef}
-            contentRef={searchPanelRef}
             groups={groupedSearchResults.map(({ results, type }) => ({
                 items: results.map(({ result }) =>
                     searchPanelItem(result, query, language, t),
@@ -509,6 +479,10 @@ export function LibrarySearch({
             onSelect={(index) => {
                 const selected = flatSearchResults[index]?.result;
                 if (selected) applyLibrarySearchResult(selected);
+            }}
+            onClose={(restoreFocus) => {
+                if (restoreFocus) closeAndRestoreFocus();
+                else onOpenChange(false);
             }}
             open={open}
             query={query}

@@ -22,6 +22,8 @@ export type ButtonProps = React.ComponentProps<"button"> & {
     block?: boolean;
     /** Monospace label for short numeric values such as playback speed. */
     mono?: boolean;
+    /** `sm` keeps the icon behind a short label, as in a popover footer. */
+    iconSize?: "md" | "sm";
     size?: ButtonSize;
     status?: ButtonStatus;
     variant?: ButtonVariant;
@@ -32,6 +34,7 @@ export function Button({
     block = false,
     children,
     className,
+    iconSize = "md",
     mono = false,
     size = "md",
     status = "idle",
@@ -51,6 +54,7 @@ export function Button({
                 styles[variant],
                 size !== "md" && styles[size],
                 block && styles.block,
+                iconSize === "sm" && styles.smallIcon,
                 mono && styles.mono,
                 status === "success" && styles.success,
                 status === "error" && styles.error,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     aiRenameApplyStep,
+    aiRenameButtonStep,
     aiRenameFailureFromResponse,
     isSameAiRenameSession,
     nextTitleGenerationConfigured,
@@ -61,5 +62,17 @@ describe("AI rename flow", () => {
                 titleGenerationApiKeySet: true,
             }),
         ).toBe(true);
+    });
+
+    it("keeps the button from leaving a title that is being saved", () => {
+        expect(aiRenameButtonStep({ applying: true, open: true })).toBe(
+            "ignore",
+        );
+        expect(aiRenameButtonStep({ applying: false, open: true })).toBe(
+            "close",
+        );
+        expect(aiRenameButtonStep({ applying: false, open: false })).toBe(
+            "generate",
+        );
     });
 });

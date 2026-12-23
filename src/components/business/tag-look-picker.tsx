@@ -5,17 +5,9 @@ import {
     type RecordingTagColor,
     type RecordingTagIcon,
 } from "@/lib/recording-tags";
+import tagColors from "./tag-color.module.css";
 import styles from "./tag-look-picker.module.css";
 import { UserTagIcon } from "./user-tag-icon";
-
-const COLORS: Record<RecordingTagColor, string> = {
-    blue: "var(--tag-blue)",
-    green: "var(--tag-green)",
-    orange: "var(--tag-amber)",
-    purple: "var(--tag-violet)",
-    red: "var(--tag-rose)",
-    slate: "var(--tag-slate)",
-};
 
 export type TagLookPickerProps = {
     color: RecordingTagColor;
@@ -52,7 +44,8 @@ export function TagLookPicker({
                     aria-label={labels.color}
                     disabled={disabled}
                     items={RECORDING_TAG_COLORS.map((value) => ({
-                        color: COLORS[value],
+                        color: "var(--tag-c)",
+                        className: tagColors[value],
                         label: labels.colors[value],
                         value,
                     }))}

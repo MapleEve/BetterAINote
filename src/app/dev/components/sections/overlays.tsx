@@ -10,16 +10,21 @@ import {
     AiRenamePanel,
     type AiRenamePanelProps,
 } from "@/components/business/ai-rename-panel";
+import sizes from "@/components/business/overlay-size.module.css";
 import {
     SearchPanel,
     type SearchPanelProps,
 } from "@/components/business/search-panel";
+import { TagDeleteView } from "@/components/business/tag-delete-view";
 import {
-    type TagDraft,
-    TagManagerPanel,
-    type TagManagerPanelLabels,
-    type TagManagerPanelProps,
-} from "@/components/business/tag-manager-panel";
+    TagEditView,
+    type TagEditViewProps,
+} from "@/components/business/tag-edit-view";
+import {
+    TagManageView,
+    type TagManageViewProps,
+} from "@/components/business/tag-manage-view";
+import type { TagDraft } from "@/components/business/tag-name-field";
 import { TitlebarSearchButton } from "@/components/business/window-titlebar";
 import { BellGlyph } from "@/components/icons/glyphs";
 import { Button } from "@/components/ui/button";
@@ -113,7 +118,7 @@ function SearchPreview({
     const [text, setText] = useState(query);
     return (
         <Demo stage="overlay" state={props.state} title={demo}>
-            <PopoverSurface className={styles.search} padding="none">
+            <PopoverSurface className={sizes.search} padding="none">
                 <SearchPanel<Scope>
                     activeIndex={0}
                     groups={[]}
@@ -303,7 +308,7 @@ const ACTIVITY: {
     },
 ];
 
-const TAG_LABELS: TagManagerPanelLabels = {
+const TAG_LABELS: TagManageViewProps["labels"] & TagEditViewProps["labels"] = {
     add: "添加",
     addAria: "添加标签",
     allTags: "全部标签",
@@ -352,77 +357,70 @@ const TAG_LABELS: TagManagerPanelLabels = {
 
 const CATALOG = [TAGS.weekly, TAGS.oneOnOne, TAGS.customer, TAGS.followUp];
 
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
-    ? Omit<T, K>
-    : never;
-
 function TagPreview({
+    available = CATALOG,
     demo,
+    editingCatalog = false,
+    error,
     name = "",
-    ...props
-}: {
+    pending,
+    view = "manage",
+}: Partial<
+    Pick<
+        TagManageViewProps,
+        "available" | "editingCatalog" | "error" | "pending"
+    >
+> & {
     demo: string;
     name?: string;
-} & Pick<TagManagerPanelProps, "error" | "pending"> &
-    (
-        | {
-              available?: typeof CATALOG;
-              editingCatalog?: boolean;
-              view: "manage";
-          }
-        | { view: "edit" }
-        | { view: "delete" }
-    )) {
+    view?: "manage" | "edit" | "delete";
+}) {
     const [draft, setDraft] = useState<TagDraft>({
-        color: props.view === "edit" ? "blue" : "purple",
+        color: view === "edit" ? "blue" : "purple",
         icon: "grid",
         name,
     });
-    const common: Omit<
-        DistributiveOmit<TagManagerPanelProps, "view">,
-        "title"
-    > = {
+    const frame = { error, labels: TAG_LABELS, onClose: noop };
+    const form = {
         draft,
-        error: props.error,
-        labels: TAG_LABELS,
         maxNameLength: 40,
-        onCancel: noop,
-        onClose: noop,
-        onDraftChange: (change) =>
+        onDraftChange: (change: Partial<TagDraft>) =>
             setDraft((current) => ({ ...current, ...change })),
         onSubmit: noop,
-        pending: props.pending,
-        submittable: Boolean(draft.name) || props.view === "delete",
+        submittable: Boolean(draft.name),
     };
     return (
-        <Demo stage="overlay" state={props.view} title={demo}>
-            <PopoverSurface className={styles.tags} padding="none">
-                {props.view === "manage" ? (
-                    <TagManagerPanel
-                        {...common}
-                        available={props.available ?? CATALOG}
-                        editingCatalog={props.editingCatalog ?? false}
+        <Demo stage="overlay" state={view} title={demo}>
+            <PopoverSurface className={sizes.tags} padding="none">
+                {view === "manage" ? (
+                    <TagManageView
+                        {...frame}
+                        {...form}
+                        available={available}
+                        editingCatalog={editingCatalog}
                         onEditTag={noop}
                         onToggleEditing={noop}
                         onToggleTag={noop}
+                        pending={pending}
                         selected={[TAGS.weekly, TAGS.oneOnOne]}
                         title="管理标签"
-                        view="manage"
                     />
-                ) : props.view === "edit" ? (
-                    <TagManagerPanel
-                        {...common}
+                ) : view === "edit" ? (
+                    <TagEditView
+                        {...frame}
+                        {...form}
+                        onCancel={noop}
                         onDelete={noop}
                         title="编辑标签"
-                        view="edit"
                     />
                 ) : (
-                    <TagManagerPanel
-                        {...common}
-                        deleteName="重要客户"
-                        deleteText="将从 7 条录音上移除。标签本身会从所有录音和筛选中消失，无法撤销。"
+                    <TagDeleteView
+                        {...frame}
+                        description="将从 7 条录音上移除。标签本身会从所有录音和筛选中消失，无法撤销。"
+                        name="重要客户"
+                        onCancel={noop}
+                        onSubmit={noop}
                         title="删除标签 · 重要客户"
-                        view="delete"
                     />
                 )}
             </PopoverSurface>
@@ -430,10 +428,8 @@ function TagPreview({
     );
 }
 
-const AI: (Partial<AiRenamePanelProps> & {
-    demo: string;
-    state: AiRenamePanelProps["state"];
-})[] = [
+const AI: (Partial<AiRenamePanelProps> &
+    Pick<AiRenamePanelProps, "message" | "state"> & { demo: string })[] = [
     {
         demo: "Loading",
         message: "正在根据转写生成标题…",
@@ -570,7 +566,7 @@ export function OverlaySections() {
                         title={demo}
                     >
                         <PopoverSurface
-                            className={styles.activity}
+                            className={sizes.activity}
                             padding="none"
                         >
                             <ActivityPanel
@@ -595,16 +591,11 @@ export function OverlaySections() {
                 id="tagmgr"
                 title="TagManagerPopover"
             >
-                <TagPreview demo="Default" view="manage" />
-                <TagPreview
-                    available={[]}
-                    demo="Empty · no tags yet"
-                    view="manage"
-                />
+                <TagPreview demo="Default" />
+                <TagPreview available={[]} demo="Empty · no tags yet" />
                 <TagPreview
                     demo="Saving · busy"
                     pending={{ submitting: false, tagId: TAGS.weekly.id }}
-                    view="manage"
                 />
                 <TagPreview
                     demo="Error"
@@ -612,22 +603,14 @@ export function OverlaySections() {
                         message: "保存失败 · 请稍后再试",
                         onRetry: noop,
                     }}
-                    view="manage"
                 />
                 <TagPreview
                     demo="Create · color + icon picker"
                     name="季度规划"
                     view="edit"
                 />
-                <TagPreview
-                    demo="Toggle · on/off per recording"
-                    view="manage"
-                />
-                <TagPreview
-                    demo="Catalogue · editing"
-                    editingCatalog
-                    view="manage"
-                />
+                <TagPreview demo="Toggle · on/off per recording" />
+                <TagPreview demo="Catalogue · editing" editingCatalog />
                 <TagPreview demo="Remove · delete-confirm" view="delete" />
             </Section>
             <Section
@@ -644,7 +627,7 @@ export function OverlaySections() {
                         title={demo}
                     >
                         <PopoverSurface
-                            className={styles.airename}
+                            className={sizes.title}
                             padding="none"
                             surface="card"
                         >
@@ -654,8 +637,9 @@ export function OverlaySections() {
                                     label: "应用",
                                     onRun: noop,
                                 }}
-                                cancel={{ label: "取消", onRun: noop }}
-                                close={{ label: "关闭预览", onRun: noop }}
+                                cancelLabel="取消"
+                                closeLabel="关闭预览"
+                                onClose={noop}
                                 label="建议标题"
                                 regenerate={{
                                     busy: false,

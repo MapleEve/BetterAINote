@@ -24,6 +24,10 @@
         border: 1.6px solid currentColor;
         border-top-color: transparent;
     }
+    .accent {
+        border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+        border-top-color: var(--accent);
+    }
     @media (prefers-reduced-motion: reduce) {
         .spinner {
             animation: none;

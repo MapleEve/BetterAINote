@@ -37,7 +37,6 @@
     }
     .scopes {
         flex: none;
-        gap: 6px;
         padding: 8px 12px;
         border-bottom: 1px solid var(--line-hairline);
         background: var(--bg-recessed);

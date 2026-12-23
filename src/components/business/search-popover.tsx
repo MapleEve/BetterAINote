@@ -1,33 +1,34 @@
 "use client";
 
-import type { ReactNode, Ref } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import {
     Popover,
     PopoverAnchor,
     PopoverContent,
 } from "@/components/ui/popover";
+import { popoverDismissal } from "@/components/ui/popover-dismissal";
 import { useHeldValue } from "@/components/ui/use-held-value";
 import styles from "./overlay-size.module.css";
 import { SearchPanel, type SearchPanelProps } from "./search-panel";
 
 /**
- * Search below the title bar. The caller owns opening, closing and focus; this
- * only places the panel next to its trigger and animates it.
+ * Search below the title bar. The caller owns what is open and where the focus
+ * goes; this places the panel next to its trigger and tells how it was left.
  */
 export function SearchPopover<Scope extends string>({
     anchorRef,
-    contentRef,
     id,
     label,
+    onClose,
     open,
     trigger,
     ...panel
 }: SearchPanelProps<Scope> & {
-    anchorRef: Ref<HTMLDivElement>;
-    contentRef: Ref<HTMLDivElement>;
+    anchorRef: RefObject<HTMLDivElement | null>;
     id: string;
     label: string;
+    onClose: (restoreFocus: boolean) => void;
     open: boolean;
     trigger: ReactNode;
 }) {
@@ -51,10 +52,14 @@ export function SearchPopover<Scope extends string>({
                 data-panel="library-search"
                 data-search-state={shown.state}
                 id={id}
-                onCloseAutoFocus={(event) => event.preventDefault()}
+                {...popoverDismissal({
+                    isInsideOpener: (target) =>
+                        anchorRef.current?.contains(target) ?? false,
+                    onClose,
+                    open,
+                })}
                 onOpenAutoFocus={(event) => event.preventDefault()}
                 padding="none"
-                ref={contentRef}
                 sideOffset={8}
             >
                 <SearchPanel {...shown} />

@@ -4,6 +4,9 @@
         flex-wrap: wrap;
         gap: 4px;
     }
+    .group:has(> .pill) {
+        gap: 6px;
+    }
     .group[hidden] {
         display: none;
     }

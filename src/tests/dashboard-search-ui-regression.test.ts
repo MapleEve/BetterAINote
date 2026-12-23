@@ -10,6 +10,7 @@ import { ActivityCenter } from "@/features/dashboard/components/activity-center"
 import {
     buildActivityItems,
     countPendingActivityItems,
+    failedActivitySources,
     getActivityPanelState,
     getExpiredActivityDismissals,
     hasActivityProblem,
@@ -281,7 +282,8 @@ describe("dashboard search semantic regression", () => {
             t,
             language: "zh-CN" as const,
             open: true,
-            anchorRef: null,
+            anchorRef: { current: null },
+            onLeave: () => {},
             panelRef: null,
             triggerRef: null,
             pendingCount: 0,
@@ -452,6 +454,38 @@ describe("dashboard search semantic regression", () => {
         );
     });
 
+    it("does not blame a paused source for the last sync", () => {
+        type Sources = Parameters<typeof failedActivitySources>[0];
+        const source = (change: Partial<Sources[number]>) =>
+            ({
+                enabled: true,
+                lastSyncError: "failed",
+                lastSyncFinishedAt: null,
+                provider: "plaud",
+                ...change,
+            }) as Sources[number];
+        expect(
+            failedActivitySources(
+                [
+                    source({ enabled: false }),
+                    source({ lastSyncError: null, provider: "dingtalk-a1" }),
+                    source({
+                        lastSyncError: "permission-denied",
+                        provider: "ticnote",
+                    }),
+                ],
+                "zh-CN",
+            ),
+        ).toEqual([
+            {
+                finishedAt: null,
+                name: "TicNote",
+                permissionDenied: true,
+                provider: "ticnote",
+            },
+        ]);
+    });
+
     it("lets a dismissed item return only when its condition recurs", () => {
         const job = (
             status: PublicTranscriptionJob["status"],
@@ -510,7 +544,8 @@ describe("dashboard search semantic regression", () => {
             t,
             language: "zh-CN",
             open: true,
-            anchorRef: null,
+            anchorRef: { current: null },
+            onLeave: () => {},
             panelRef: null,
             triggerRef: null,
             items: [failedItem],
@@ -583,7 +618,8 @@ describe("dashboard search semantic regression", () => {
                 t: makeTranslator(),
                 language: "zh-CN",
                 open: true,
-                anchorRef: null,
+                anchorRef: { current: null },
+                onLeave: () => {},
                 panelRef: null,
                 triggerRef: null,
                 pendingCount: 1,
@@ -615,33 +651,5 @@ describe("dashboard search semantic regression", () => {
         expect(renderAction("busy")).toContain('disabled=""');
         expect(renderAction("done")).toContain('data-state="idle"');
         expect(renderAction("done")).not.toContain('disabled=""');
-    });
-
-    it("shares Escape and pointer dismissal behavior across dashboard overlays", () => {
-        const workstation = readSource("features/dashboard/workstation.tsx");
-
-        expect(workstation).toContain(
-            "if (!drawerOpen && !activityOpen) return;",
-        );
-        expect(workstation).toContain('if (event.key !== "Escape") return;');
-        expect(workstation).toContain(
-            "closeActivityOverlay({ restoreFocus: true });",
-        );
-        expect(workstation).toContain("setDrawerOpen(false);");
-        expect(workstation).toContain(
-            "!activityOverlayRef.current.contains(target)",
-        );
-        expect(workstation).toContain(
-            'document.addEventListener("keydown", handleKeyDown)',
-        );
-        expect(workstation).toContain(
-            'document.addEventListener("pointerdown", handlePointerDown)',
-        );
-        expect(workstation).toContain(
-            'document.removeEventListener("keydown", handleKeyDown)',
-        );
-        expect(workstation).toContain(
-            'document.removeEventListener("pointerdown", handlePointerDown)',
-        );
     });
 });

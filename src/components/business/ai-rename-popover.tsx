@@ -7,6 +7,7 @@ import {
     PopoverAnchor,
     PopoverContent,
 } from "@/components/ui/popover";
+import { popoverDismissal } from "@/components/ui/popover-dismissal";
 import { useHeldValue } from "@/components/ui/use-held-value";
 import { AiRenamePanel, type AiRenamePanelProps } from "./ai-rename-panel";
 import styles from "./overlay-size.module.css";
@@ -16,25 +17,35 @@ import styles from "./overlay-size.module.css";
  * same positioned element: that button gets the focus back.
  */
 export function AiRenamePopover({
+    onClose,
     open,
     ...panel
-}: Omit<AiRenamePanelProps, "subtitleId" | "titleId"> & { open: boolean }) {
+}: Omit<AiRenamePanelProps, "onClose" | "subtitleId" | "titleId"> & {
+    /** `restoreFocus` is false when the user went on to something else. */
+    onClose: (restoreFocus: boolean) => void;
+    open: boolean;
+}) {
     const titleId = useId();
     const subtitleId = useId();
     const anchorRef = useRef<HTMLSpanElement | null>(null);
     const contentRef = useRef<HTMLDivElement | null>(null);
+    const leftByPressRef = useRef(false);
     const shown = useHeldValue(open, panel);
-    const leave = panel.cancel ?? panel.close;
-    const dismiss = () => {
-        if (!panel.apply?.busy) leave?.onRun();
+    const close = (restoreFocus: boolean) => {
+        leftByPressRef.current = !restoreFocus;
+        onClose(restoreFocus);
     };
-    const opener = () =>
-        anchorRef.current?.parentElement?.querySelector("button") ?? null;
 
     useEffect(() => {
-        if (open) return;
+        if (open) {
+            leftByPressRef.current = false;
+            return;
+        }
         // The panel is still there, fading out, and would take the focus along.
-        if (contentRef.current?.contains(document.activeElement)) {
+        if (
+            !leftByPressRef.current &&
+            contentRef.current?.contains(document.activeElement)
+        ) {
             anchorRef.current?.parentElement
                 ?.querySelector("button")
                 ?.focus({ preventScroll: true });
@@ -58,27 +69,19 @@ export function AiRenamePopover({
                 collisionPadding={16}
                 data-control="ai-rename-preview"
                 data-preview-state={shown.state}
-                onCloseAutoFocus={(event) => event.preventDefault()}
-                onEscapeKeyDown={(event) => {
-                    event.preventDefault();
-                    if (event.isComposing || panel.apply?.busy) return;
-                    dismiss();
-                }}
-                // The menu that can open this gives its focus back afterwards.
-                onFocusOutside={(event) => event.preventDefault()}
+                {...popoverDismissal({
+                    isInsideOpener: (target) =>
+                        anchorRef.current?.parentElement?.contains(target) ??
+                        false,
+                    isLocked: () => panel.apply.busy,
+                    onClose: close,
+                    open,
+                })}
                 onOpenAutoFocus={(event) => {
                     event.preventDefault();
                     if (event.currentTarget instanceof HTMLElement) {
                         event.currentTarget.focus({ preventScroll: true });
                     }
-                }}
-                onPointerDownOutside={(event) => {
-                    event.preventDefault();
-                    const { target } = event;
-                    if (target instanceof Node && opener()?.contains(target)) {
-                        return;
-                    }
-                    dismiss();
                 }}
                 padding="none"
                 ref={contentRef}
@@ -87,6 +90,7 @@ export function AiRenamePopover({
             >
                 <AiRenamePanel
                     {...shown}
+                    onClose={() => close(true)}
                     subtitleId={subtitleId}
                     titleId={titleId}
                 />

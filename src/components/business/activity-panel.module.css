@@ -5,15 +5,6 @@
         min-height: 0;
         max-height: inherit;
     }
-    .head {
-        display: flex;
-        flex: none;
-        align-items: center;
-        gap: 10px;
-        padding: 12px 14px;
-        border-bottom: 1px solid var(--line-hairline);
-    }
-    .headText,
     .statusText {
         display: flex;
         flex: 1;
@@ -21,11 +12,6 @@
         gap: 2px;
         min-width: 0;
     }
-    .title {
-        color: var(--fg-primary);
-        font: 600 13px var(--font-sans);
-    }
-    .count,
     .sub {
         color: var(--fg-tertiary);
         font: 500 11px var(--font-mono);
@@ -66,11 +52,8 @@
         padding: 4px;
         list-style: none;
     }
-    :global([data-theme="dark"]) .head,
     :global([data-theme="dark"]) .status {
         border-bottom-color: var(--glass-border-soft);
-    }
-    :global([data-theme="dark"]) .status {
         background: rgb(255 255 255 / 0.03);
     }
 }

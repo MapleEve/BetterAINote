@@ -1,3 +1,8 @@
+import {
+    type DataSourceDisplayState,
+    getSourceProviderLabel,
+} from "@/lib/data-sources/presentation";
+import type { UiLanguage } from "@/lib/i18n";
 import { getTranscriptionJobStateLabelKey } from "@/lib/transcription/job-display";
 import {
     isActiveTranscriptionJob,
@@ -49,6 +54,21 @@ export interface ActivityFailedSource {
     name: string;
     permissionDenied: boolean;
     provider: string;
+}
+
+/** A paused source keeps its old error; it did not fail this time. */
+export function failedActivitySources(
+    sources: readonly DataSourceDisplayState[],
+    language: UiLanguage,
+): ActivityFailedSource[] {
+    return sources
+        .filter((source) => source.enabled && source.lastSyncError)
+        .map((source) => ({
+            finishedAt: source.lastSyncFinishedAt,
+            name: getSourceProviderLabel(source.provider, language),
+            permissionDenied: source.lastSyncError === "permission-denied",
+            provider: source.provider,
+        }));
 }
 
 export function sourceSyncFailedActivityId(provider: string) {

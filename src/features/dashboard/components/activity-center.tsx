@@ -1,6 +1,6 @@
 "use client";
 
-import type { Ref } from "react";
+import type { Ref, RefObject } from "react";
 import type { ActivityItemProps } from "@/components/business/activity-item";
 import { ActivityPopover } from "@/components/business/activity-popover";
 import { BellGlyph } from "@/components/icons/glyphs";
@@ -57,7 +57,7 @@ export interface ActivityCenterProps {
     t: Translator;
     language: UiLanguage;
     open: boolean;
-    anchorRef: Ref<HTMLDivElement>;
+    anchorRef: RefObject<HTMLDivElement | null>;
     panelRef: Ref<HTMLDivElement>;
     triggerRef: Ref<HTMLButtonElement>;
     items: readonly ActivityItem[];
@@ -75,6 +75,8 @@ export interface ActivityCenterProps {
     itemActionStates: ReadonlyMap<string, ActivityActionState>;
     onToggle: () => void;
     onClose: () => void;
+    /** Left with Escape or by a press outside; only the first restores focus. */
+    onLeave: (restoreFocus: boolean) => void;
     onSync: () => void;
     /** The item's button: sync, settings, view or retry. */
     onItemAction: (item: ActivityItem) => void;
@@ -92,6 +94,7 @@ export function ActivityCenter({
     onClose,
     onDismissItem,
     onItemAction,
+    onLeave,
     onOpenItem,
     onSync,
     onToggle,
@@ -194,6 +197,7 @@ export function ActivityCenter({
                 list: t("activityOverlay.title"),
             }}
             onClose={onClose}
+            onLeave={onLeave}
             onSync={onSync}
             open={open}
             state={panelState}

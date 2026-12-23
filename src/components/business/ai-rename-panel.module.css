@@ -5,32 +5,6 @@
         min-height: 0;
         max-height: inherit;
     }
-    .head {
-        display: flex;
-        flex: none;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 12px 14px 8px;
-        border-bottom: 1px solid var(--line-hairline);
-    }
-    .headText {
-        display: flex;
-        flex: 1;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
-        overflow-wrap: anywhere;
-    }
-    .title {
-        color: var(--fg-secondary);
-        font: 600 11px var(--font-sans);
-        letter-spacing: 0.02em;
-    }
-    .subtitle {
-        color: var(--fg-tertiary);
-        font: 500 11px var(--font-sans);
-    }
     .body {
         display: flex;
         flex: 1;
@@ -43,11 +17,6 @@
     }
     .body > * {
         flex: none;
-    }
-    .spinner {
-        margin: 0 auto 6px;
-        border-color: color-mix(in srgb, var(--accent) 36%, transparent);
-        border-top-color: var(--accent);
     }
     .message,
     .hint {
@@ -147,8 +116,5 @@
     .panel[data-state="unavailable"] .failedIcon {
         background: color-mix(in srgb, var(--signal-warning) 14%, transparent);
         color: var(--signal-warning);
-    }
-    :global([data-theme="dark"]) .head {
-        border-bottom-color: var(--glass-border-soft);
     }
 }

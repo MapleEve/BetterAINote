@@ -1,5 +1,4 @@
 @layer components {
-    .selected,
     .choice {
         display: inline-flex;
         align-items: center;
@@ -10,7 +9,6 @@
         background: var(--bg-recessed);
         white-space: nowrap;
     }
-    .selected > svg,
     .choice > svg {
         width: 11px;
         height: 11px;
@@ -20,13 +18,6 @@
     .name {
         overflow: hidden;
         text-overflow: ellipsis;
-    }
-    .selected {
-        height: 22px;
-        padding: 0 4px 0 8px;
-        box-shadow: var(--shadow-xs);
-        color: var(--fg-primary);
-        font: 600 11px var(--font-sans);
     }
     .choice {
         height: 24px;
@@ -70,28 +61,5 @@
         width: 9px;
         height: 9px;
         stroke-width: 3;
-    }
-    .blue {
-        --tag-c: var(--tag-blue);
-    }
-    .purple {
-        --tag-c: var(--tag-violet);
-    }
-    .red {
-        --tag-c: var(--tag-rose);
-    }
-    .orange {
-        --tag-c: var(--tag-amber);
-    }
-    .green {
-        --tag-c: var(--tag-green);
-    }
-    .slate {
-        --tag-c: var(--tag-slate);
-    }
-    :global([data-theme="dark"]) .selected {
-        border-color: color-mix(in srgb, var(--tag-c) 36%, transparent);
-        background: color-mix(in srgb, var(--tag-c) 18%, transparent);
-        color: color-mix(in srgb, var(--tag-c) 30%, var(--fg-primary));
     }
 }
