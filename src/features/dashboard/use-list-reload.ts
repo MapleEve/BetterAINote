@@ -19,5 +19,12 @@ export function useListReload() {
         setRequestVersion((version) => version + 1);
     }, []);
 
-    return { requestVersion, quietReloadRef, reload, reloadQuietly };
+    /** Whether a quiet reload was asked for since the last read; only once. */
+    const takeQuietRequest = useCallback(() => {
+        const asked = quietReloadRef.current;
+        quietReloadRef.current = false;
+        return asked;
+    }, []);
+
+    return { requestVersion, takeQuietRequest, reload, reloadQuietly };
 }

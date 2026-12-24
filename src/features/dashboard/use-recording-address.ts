@@ -83,6 +83,24 @@ export function useRecordingAddress(initialRecordingId: string) {
         return () => window.removeEventListener("popstate", handlePopState);
     }, [hydrated, updateRequestedRecordingId]);
 
+    // What the list reads and notes without drawing again. Each call reads the
+    // value of that moment, and none changes between renders.
+    const shownRecordingId = useCallback(() => selectedIdRef.current, []);
+    const askedRecordingId = useCallback(
+        () => requestedRecordingIdRef.current,
+        [],
+    );
+    /** The first row of the list, where "back" returns to without an address. */
+    const noteFirstListed = useCallback((recordingId: string) => {
+        firstListedIdRef.current = recordingId;
+    }, []);
+    /** Whether a search asked for this recording; says so only once. */
+    const takeSearchResult = useCallback((recordingId: string) => {
+        if (searchResultRecordingIdRef.current !== recordingId) return false;
+        searchResultRecordingIdRef.current = null;
+        return true;
+    }, []);
+
     function writeHistory(
         next: { detailOpen: boolean; page: number; recordingId: string | null },
         mode: "push" | "replace",
@@ -135,12 +153,12 @@ export function useRecordingAddress(initialRecordingId: string) {
         detailOpen,
         selectedId,
         setSelectedId,
-        selectedIdRef,
-        firstListedIdRef,
+        shownRecordingId,
+        askedRecordingId,
+        noteFirstListed,
+        takeSearchResult,
         requestedRecordingId,
-        requestedRecordingIdRef,
         missingRequestedRecordingId,
-        searchResultRecordingIdRef,
         updateRequestedRecordingId,
         settleMissingRequestedRecordingId,
         showPage,

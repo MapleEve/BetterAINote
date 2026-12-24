@@ -50,7 +50,7 @@ export function useRecordingList({
     displaySettings,
     reload: {
         requestVersion,
-        quietReloadRef,
+        takeQuietRequest,
         reload: reloadRecordingList,
         reloadQuietly: reloadRecordingListQuietly,
     },
@@ -85,9 +85,10 @@ export function useRecordingList({
         settleMissingRequestedRecordingId,
     } = address;
     const {
-        requestedRecordingIdRef,
-        searchResultRecordingIdRef,
-        selectedIdRef,
+        shownRecordingId,
+        askedRecordingId,
+        noteFirstListed,
+        takeSearchResult,
     } = address;
     const filters = useListFilters({ hydrated });
     const {
@@ -133,7 +134,7 @@ export function useRecordingList({
     const previousRecordingQueryResetKeyRef = useRef<string | null>(null);
     useEffect(() => {
         syncRecordings(recordings);
-        const requestedId = requestedRecordingIdRef.current;
+        const requestedId = askedRecordingId();
         const recordingIds = recordings.map((recording) => recording.id);
         setSelectedId(
             (currentId) =>
@@ -143,7 +144,7 @@ export function useRecordingList({
                     requestedId,
                 }) ?? "",
         );
-    }, [recordings, requestedRecordingIdRef, syncRecordings, setSelectedId]);
+    }, [recordings, askedRecordingId, syncRecordings, setSelectedId]);
 
     useEffect(() => {
         syncTranscriptions(transcriptions);
@@ -211,15 +212,15 @@ export function useRecordingList({
         });
 
         const listQuery = params.toString();
+        const quietAsked = takeQuietRequest();
         const quiet =
-            quietReloadRef.current &&
+            quietAsked &&
             !recordingListPendingRef.current &&
             loadedRecordingListQueryRef.current === listQuery;
-        quietReloadRef.current = false;
         loadedRecordingListQueryRef.current = listQuery;
         // A quiet reload must not swap the open recording for another one.
         const heldRecordingId =
-            quiet && !requestedRecordingId ? selectedIdRef.current : "";
+            quiet && !requestedRecordingId ? shownRecordingId() : "";
         if (heldRecordingId) params.set("anchorRecordingId", heldRecordingId);
         if (!quiet) {
             recordingListPendingRef.current = true;
@@ -241,7 +242,7 @@ export function useRecordingList({
                 const payload =
                     (await response.json()) as RecordingQueryResponse;
                 if (controller.signal.aborted) return;
-                const openRecordingId = selectedIdRef.current;
+                const openRecordingId = shownRecordingId();
                 if (
                     heldRecordingId &&
                     typeof payload.anchorPage === "number" &&
@@ -261,7 +262,7 @@ export function useRecordingList({
                 setRecordingPage(payload.pagination);
                 showFacets(adaptRecordingListFacets(payload.facets));
                 setListPage(payload.pagination.page);
-                const requestedId = requestedRecordingIdRef.current;
+                const requestedId = askedRecordingId();
                 const recordingIds = payload.recordings.map(
                     (recording) => recording.id,
                 );
@@ -272,12 +273,11 @@ export function useRecordingList({
                     updateRequestedRecordingId(null);
                 } else if (requestedId && payload.anchorPage === null) {
                     if (
-                        searchResultRecordingIdRef.current === requestedId &&
-                        hasRecordingListFilter(params)
+                        hasRecordingListFilter(params) &&
+                        takeSearchResult(requestedId)
                     ) {
                         // Search covers the whole library, so the filters hide
                         // this result: drop them and look for it again.
-                        searchResultRecordingIdRef.current = null;
                         clearRecordingListFilters();
                     } else {
                         settleMissingRequestedRecordingId(requestedId);
@@ -321,10 +321,10 @@ export function useRecordingList({
         displaySettings.recordingListSortOrder,
         settleMissingRequestedRecordingId,
         updateRequestedRecordingId,
-        quietReloadRef,
-        requestedRecordingIdRef,
-        searchResultRecordingIdRef,
-        selectedIdRef,
+        takeQuietRequest,
+        shownRecordingId,
+        askedRecordingId,
+        takeSearchResult,
         setListPage,
         setSelectedId,
         showFacets,
@@ -402,7 +402,7 @@ export function useRecordingList({
         [listEntries],
     );
 
-    address.firstListedIdRef.current = listEligibleRecordings[0]?.id ?? "";
+    noteFirstListed(listEligibleRecordings[0]?.id ?? "");
     const requestedRecordingMissing = Boolean(
         detailOpen &&
             (missingRequestedRecordingId ||
