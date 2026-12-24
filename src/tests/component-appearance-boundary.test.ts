@@ -54,7 +54,8 @@ export function findAppearance(fileName: string, code: string) {
         code,
         ts.ScriptTarget.Latest,
         true,
-        ts.ScriptKind.TSX,
+        // A generic in a .ts file is not the start of a JSX element.
+        fileName.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.TSX,
     );
     const found: string[] = [];
     const report = (node: ts.Node, what: string) => {
@@ -158,11 +159,11 @@ export function findAppearance(fileName: string, code: string) {
 function pageFiles() {
     // Files directly in src/components are page frames and providers.
     const shell = readdirSync(SHELL)
-        .filter((file) => file.endsWith(".tsx"))
+        .filter((file) => /\.tsx?$/.test(file))
         .map((file) => path.posix.join(SHELL, file));
     return ROOTS.flatMap((root) =>
         readdirSync(root, { recursive: true, encoding: "utf8" })
-            .filter((file) => file.endsWith(".tsx"))
+            .filter((file) => /\.tsx?$/.test(file))
             .map((file) => path.posix.join(root, file)),
     )
         .concat(shell)
@@ -182,6 +183,15 @@ describe("appearance stays inside components", () => {
             .filter(([file]) => !PENDING.includes(file))
             .flatMap(([, found]) => found);
         expect(leaks).toEqual([]);
+    });
+
+    it("reads the hooks and helpers of the page layer too", () => {
+        expect([...results.keys()]).toContain(
+            "src/features/dashboard/use-source-rows.ts",
+        );
+        expect(
+            findAppearance("x.ts", 'export const ROW = "rounded-lg";'),
+        ).toEqual(["x.ts:1 rounded-lg"]);
     });
 
     it("keeps style sheets out of the page layer", () => {
