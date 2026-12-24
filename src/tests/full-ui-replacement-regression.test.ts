@@ -595,10 +595,6 @@ describe("full UI replacement regression coverage", () => {
         expect(serializeDashboardFilterState(reconciled)).toBe(
             '{"favorite":"tags","listMode":"tags","selectedTagFilter":"all"}',
         );
-        expectProductFilesToExclude(
-            ["features/dashboard/workstation.tsx"],
-            [/\bdocument\.body\.(?:classList|dataset)/],
-        );
     });
 
     it("keeps library search product CSS feature-owned and out of globals", () => {

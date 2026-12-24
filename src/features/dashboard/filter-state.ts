@@ -1,3 +1,4 @@
+import type { Translator } from "@/features/dashboard/translator";
 export const DASHBOARD_FILTER_STATE_STORAGE_KEY =
     "dashboard-recording-filter-state";
 
@@ -184,4 +185,26 @@ export function resolveSelectedTagFilterAvailability(
     const tagId = selectedTagFilter.slice(4);
     const tag = catalog.find((entry) => entry.id === tagId);
     return tag ? { kind: "empty", label: tag.name } : { kind: "missing" };
+}
+
+export function tagFilterValue(tagId: string): DashboardTagFilter {
+    return `tag:${tagId}`;
+}
+
+export function tagIdFromFilter(value: DashboardTagFilter) {
+    return value.startsWith("tag:") ? value.slice(4) : null;
+}
+
+export function getFavoriteLabel(
+    value: DashboardFavoriteFilter,
+    t: Translator,
+) {
+    switch (value) {
+        case "all":
+            return t("dashboardFavorites.allRecordings");
+        case "transcribed":
+            return t("dashboardFavorites.transcribed");
+        case "tags":
+            return t("dashboardFavorites.tags");
+    }
 }

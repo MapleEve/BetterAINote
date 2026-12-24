@@ -2,7 +2,6 @@
     .player {
         flex: none;
         padding: var(--player-pad);
-        overflow: visible;
         container-type: inline-size;
     }
     .date {

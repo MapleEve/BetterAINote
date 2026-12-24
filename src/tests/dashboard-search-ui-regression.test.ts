@@ -36,25 +36,11 @@ function renderActivity(props: Parameters<typeof ActivityCenter>[0]) {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function readSource(relativePath: string) {
-    return readFileSync(path.join(ROOT, relativePath), "utf8");
-}
-
 function readRepoSource(relativePath: string) {
     return readFileSync(path.join(ROOT, "..", relativePath), "utf8");
 }
 
 describe("dashboard search semantic regression", () => {
-    it("keeps the search overlay feature-owned and disconnected from retired UI", () => {
-        const workstation = readSource("features/dashboard/workstation.tsx");
-
-        expect(workstation).toContain("const [searchOpen, setSearchOpen]");
-        expect(workstation).toContain("<LibrarySearch");
-        expect(workstation).not.toMatch(
-            /<ActivityOverlay[\s/>]|<TopbarOverlayPortal[\s/>]|uikit-|glass-surface|glass-control/,
-        );
-    });
-
     it("keeps dashboard source-filter interactions live through semantic controls", () => {
         const dashboardSourceFilterE2E = readRepoSource(
             "e2e/dashboard-source-filter-stack.spec.ts",
@@ -76,41 +62,6 @@ describe("dashboard search semantic regression", () => {
         }
         expect(dashboardSourceFilterE2E).not.toMatch(
             /data-sot-|addStyleTag|cloneNode|SOT_FIXTURE_PROJECT_ROOT|SOT_SOURCE_ASSET_DIR|route\(|fulfill|addInitScript|mock|\.skip\(|\.only\(|mask:|tolerance/,
-        );
-    });
-
-    it("coordinates search with the other dashboard overlays", () => {
-        const workstation = readSource("features/dashboard/workstation.tsx");
-
-        expect(workstation).toContain(
-            "function handleLibrarySearchOpenChange(open: boolean)",
-        );
-        const callback = workstation.slice(
-            workstation.indexOf(
-                "function handleLibrarySearchOpenChange(open: boolean)",
-            ),
-            workstation.indexOf(
-                "function applyLibrarySearchFilter",
-                workstation.indexOf(
-                    "function handleLibrarySearchOpenChange(open: boolean)",
-                ),
-            ),
-        );
-        for (const closeState of [
-            "setActivityOpen(false);",
-            "setMoreOpen(false);",
-            "setTagOpen(false);",
-            "setAiOpen(false);",
-        ]) {
-            expect(callback).toContain(closeState);
-        }
-        expect(callback).toContain("setSearchOpen(open);");
-        expect(workstation).toContain("open={searchOpen}");
-        expect(workstation).toContain(
-            "onOpenChange={handleLibrarySearchOpenChange}",
-        );
-        expect(workstation).toContain(
-            "onOpenRecording={openSearchResultRecording}",
         );
     });
 

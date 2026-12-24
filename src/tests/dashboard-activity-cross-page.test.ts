@@ -1,4 +1,3 @@
-import { isValidElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The real workstation, run without a DOM: its notice callbacks are pressed and
@@ -35,6 +34,7 @@ import { DetailActions } from "@/features/dashboard/components/detail-actions";
 import { Workstation } from "@/features/dashboard/workstation";
 import type { TranscriptionActivityEntry } from "@/lib/transcription/job-state";
 import type { Recording } from "@/types/recording";
+import { elements } from "./helpers/dashboard-page";
 import { hooks, settle } from "./helpers/hook-store";
 
 const RUN = "2026-05-01T10:00:00.000Z";
@@ -69,13 +69,6 @@ function failedElsewhere(canRetranscribe = true): TranscriptionActivityEntry {
             failureReason: "service-failed",
         },
     };
-}
-
-/** Every element of the tree, also those handed over as props. */
-function elements(node: unknown): ReactElement<Record<string, unknown>>[] {
-    if (Array.isArray(node)) return node.flatMap(elements);
-    if (!isValidElement<Record<string, unknown>>(node)) return [];
-    return [node, ...Object.values(node.props).flatMap(elements)];
 }
 
 let requests: Array<{ method: string; url: string }>;
