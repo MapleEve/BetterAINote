@@ -1,12 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-    adaptRecordingListFacets,
-    buildRecordingListQueryParams,
-    hasRecordingListFilter,
-    reconcileRecordingSelection,
-} from "@/features/dashboard/recording-list-controller";
+import { useEffect, useMemo } from "react";
+import { reconcileRecordingSelection } from "@/features/dashboard/recording-list-controller";
 import {
     buildListEntries,
     buildListGroups,
@@ -30,6 +25,7 @@ import {
     useRecordingAddressSync,
 } from "@/features/dashboard/use-recording-address";
 import { useRecordingChange } from "@/features/dashboard/use-recording-change";
+import { useRecordingQuery } from "@/features/dashboard/use-recording-query";
 import { useRecordingRows } from "@/features/dashboard/use-recording-rows";
 import { useTagFilterOptions } from "@/features/dashboard/use-tag-filter-options";
 import type { UiLanguage } from "@/lib/i18n";
@@ -81,15 +77,8 @@ export function useRecordingList({
         setSelectedId,
         requestedRecordingId,
         missingRequestedRecordingId,
-        updateRequestedRecordingId,
-        settleMissingRequestedRecordingId,
     } = address;
-    const {
-        shownRecordingId,
-        askedRecordingId,
-        noteFirstListed,
-        takeSearchResult,
-    } = address;
+    const { askedRecordingId, noteFirstListed } = address;
     const filters = useListFilters({ hydrated });
     const {
         favorite,
@@ -115,23 +104,11 @@ export function useRecordingList({
         liveTranscriptions,
         liveJobs,
         facets: recordingFacets,
-        showFacets,
         syncRecordings,
         syncTranscriptions,
         syncJobs,
-        showRows,
         dropRow,
     } = rows;
-    const [recordingPage, setRecordingPage] = useState({
-        page: pagination?.page ?? 1,
-        pageSize: itemsPerPage,
-        total: pagination?.total ?? recordings.length,
-    });
-    const [recordingListLoading, setRecordingListLoading] = useState(false);
-    const [recordingListError, setRecordingListError] = useState(false);
-    const recordingListPendingRef = useRef(false);
-    const loadedRecordingListQueryRef = useRef<string | null>(null);
-    const previousRecordingQueryResetKeyRef = useRef<string | null>(null);
     useEffect(() => {
         syncRecordings(recordings);
         const requestedId = askedRecordingId();
@@ -154,182 +131,37 @@ export function useRecordingList({
         syncJobs(transcriptionJobs);
     }, [transcriptionJobs, syncJobs]);
 
-    const recordingQueryResetKey = useMemo(
-        () =>
-            [
-                favorite,
-                source,
-                librarySearchFilter?.type ?? "",
-                librarySearchFilter?.label ?? "",
-                listMode,
-                selectedTagFilter,
-                timelineFilter,
-                itemsPerPage,
-                displaySettings.recordingListSortOrder,
-            ].join("\u0001"),
-        [
+    const query = useRecordingQuery({
+        hydrated,
+        displaySettingsLoaded,
+        criteria: {
             favorite,
-            itemsPerPage,
             librarySearchFilter,
             listMode,
             selectedTagFilter,
             source,
             timelineFilter,
-            displaySettings.recordingListSortOrder,
-        ],
-    );
-
-    useEffect(() => {
-        if (!hydrated || !displaySettingsLoaded) return;
-        if (previousRecordingQueryResetKeyRef.current === null) {
-            previousRecordingQueryResetKeyRef.current = recordingQueryResetKey;
-            return;
-        }
-        if (
-            previousRecordingQueryResetKeyRef.current === recordingQueryResetKey
-        ) {
-            return;
-        }
-        previousRecordingQueryResetKeyRef.current = recordingQueryResetKey;
-        setListPage(1);
-    }, [displaySettingsLoaded, hydrated, recordingQueryResetKey, setListPage]);
-
-    useEffect(() => {
-        if (!hydrated || !displaySettingsLoaded) return;
-
-        const controller = new AbortController();
-        const params = buildRecordingListQueryParams({
-            anchorRecordingId: requestedRecordingId,
-            favorite,
-            libraryFilter: librarySearchFilter,
-            listMode,
-            page: listPage,
-            pageSize: itemsPerPage,
-            selectedTagFilter,
-            sort: displaySettings.recordingListSortOrder,
-            source,
-            timeline: timelineFilter,
-        });
-
-        const listQuery = params.toString();
-        const quietAsked = takeQuietRequest();
-        const quiet =
-            quietAsked &&
-            !recordingListPendingRef.current &&
-            loadedRecordingListQueryRef.current === listQuery;
-        loadedRecordingListQueryRef.current = listQuery;
-        // A quiet reload must not swap the open recording for another one.
-        const heldRecordingId =
-            quiet && !requestedRecordingId ? shownRecordingId() : "";
-        if (heldRecordingId) params.set("anchorRecordingId", heldRecordingId);
-        if (!quiet) {
-            recordingListPendingRef.current = true;
-            setRecordingListLoading(true);
-            setRecordingListError(false);
-        }
-        void (async () => {
-            try {
-                const response = await fetch(
-                    `/api/recordings/query?${params.toString()}`,
-                    {
-                        signal: controller.signal,
-                        cache: requestVersion > 0 ? "no-store" : "default",
-                    },
-                );
-                if (!response.ok) {
-                    throw new Error("Failed to load recordings");
-                }
-                const payload =
-                    (await response.json()) as RecordingQueryResponse;
-                if (controller.signal.aborted) return;
-                const openRecordingId = shownRecordingId();
-                if (
-                    heldRecordingId &&
-                    typeof payload.anchorPage === "number" &&
-                    (payload.anchorPage !== listPage ||
-                        !payload.recordings.some(
-                            (recording) => recording.id === openRecordingId,
-                        ))
-                ) {
-                    // It moved to another page: keep the rows, refresh totals.
-                    setRecordingListError(false);
-                    setRecordingPage({ ...payload.pagination, page: listPage });
-                    showFacets(adaptRecordingListFacets(payload.facets));
-                    return;
-                }
-                showRows(payload.recordings);
-                setRecordingListError(false);
-                setRecordingPage(payload.pagination);
-                showFacets(adaptRecordingListFacets(payload.facets));
-                setListPage(payload.pagination.page);
-                const requestedId = askedRecordingId();
-                const recordingIds = payload.recordings.map(
-                    (recording) => recording.id,
-                );
-                const requestedIdFound = Boolean(
-                    requestedId && recordingIds.includes(requestedId),
-                );
-                if (requestedId && requestedIdFound) {
-                    updateRequestedRecordingId(null);
-                } else if (requestedId && payload.anchorPage === null) {
-                    if (
-                        hasRecordingListFilter(params) &&
-                        takeSearchResult(requestedId)
-                    ) {
-                        // Search covers the whole library, so the filters hide
-                        // this result: drop them and look for it again.
-                        clearRecordingListFilters();
-                    } else {
-                        settleMissingRequestedRecordingId(requestedId);
-                    }
-                }
-                setSelectedId((currentId) =>
-                    requestedId && !requestedIdFound
-                        ? currentId
-                        : (reconcileRecordingSelection({
-                              currentId,
-                              recordingIds,
-                              requestedId,
-                          }) ?? ""),
-                );
-            } catch {
-                if (controller.signal.aborted || quiet) return;
-                setRecordingListError(true);
-            } finally {
-                if (!controller.signal.aborted && !quiet) {
-                    recordingListPendingRef.current = false;
-                    setRecordingListLoading(false);
-                }
-            }
-        })();
-
-        return () => controller.abort();
-    }, [
-        clearRecordingListFilters,
-        displaySettingsLoaded,
-        favorite,
-        hydrated,
-        itemsPerPage,
-        librarySearchFilter,
-        listMode,
+            itemsPerPage,
+            sortOrder: displaySettings.recordingListSortOrder,
+        },
         listPage,
-        selectedTagFilter,
-        source,
-        timelineFilter,
-        requestVersion,
-        requestedRecordingId,
-        displaySettings.recordingListSortOrder,
-        settleMissingRequestedRecordingId,
-        updateRequestedRecordingId,
-        takeQuietRequest,
-        shownRecordingId,
-        askedRecordingId,
-        takeSearchResult,
         setListPage,
-        setSelectedId,
-        showFacets,
-        showRows,
-    ]);
+        initialPage: {
+            page: pagination?.page ?? 1,
+            pageSize: itemsPerPage,
+            total: pagination?.total ?? recordings.length,
+        },
+        requestedRecordingId,
+        address,
+        rows,
+        reload: { requestVersion, takeQuietRequest },
+        onHiddenByFilters: clearRecordingListFilters,
+    });
+    const {
+        page: recordingPage,
+        loading: recordingListLoading,
+        failed: recordingListError,
+    } = query;
 
     const sourceCounts = useMemo(
         () => countSources(recordingFacets, liveRecordings),
