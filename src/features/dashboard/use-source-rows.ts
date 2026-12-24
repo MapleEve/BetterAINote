@@ -7,45 +7,33 @@ import {
     sourceFilterStackState,
 } from "@/features/dashboard/source-filter-state";
 import type { Translator } from "@/features/dashboard/translator";
-import type { useDashboardSync } from "@/features/dashboard/use-dashboard-sync";
-import type { useRecordingList } from "@/features/dashboard/use-recording-list";
 import type { UiLanguage } from "@/lib/i18n";
 
 /** The sidebar's source rows and what the selected one has to say. */
 export function useSourceRows({
-    sync: {
-        dataSources,
-        dataSourcesLoading,
-        isAutoSyncing,
-        hasError: syncHasError,
-    },
-    list: {
-        sourceCounts,
-        filteredRecordings,
-        loading,
-        failed,
-        filters: {
-            favorite,
-            listMode,
-            selectedTagFilter,
-            source,
-            timelineFilter,
-            librarySearchFilter,
-        },
-    },
+    dataSources,
+    dataSourcesLoading,
+    isAutoSyncing,
+    hasSyncError,
+    sourceCounts,
+    currentResultCount,
+    settled,
+    source,
+    hasNarrowingFilter,
     language,
     t,
-}: {
-    sync: ReturnType<typeof useDashboardSync>;
-    list: ReturnType<typeof useRecordingList>;
-    language: UiLanguage;
-    t: Translator;
-}) {
-    const hasSourceNarrowingFilter =
-        favorite !== "all" ||
-        librarySearchFilter !== null ||
-        (listMode === "tags" && selectedTagFilter !== "all") ||
-        (listMode === "timeline" && timelineFilter !== "all");
+}: Pick<
+    Parameters<typeof buildSourceRows>[0],
+    | "dataSources"
+    | "dataSourcesLoading"
+    | "isAutoSyncing"
+    | "hasSyncError"
+    | "sourceCounts"
+    | "currentResultCount"
+    | "settled"
+    | "source"
+    | "hasNarrowingFilter"
+> & { language: UiLanguage; t: Translator }) {
     const sourceRows = useMemo(
         () =>
             buildSourceRows({
@@ -54,23 +42,22 @@ export function useSourceRows({
                 sourceCounts,
                 source,
                 isAutoSyncing,
-                hasSyncError: syncHasError,
-                currentResultCount: filteredRecordings.length,
-                hasNarrowingFilter: hasSourceNarrowingFilter,
-                settled: !loading && !failed,
+                hasSyncError,
+                currentResultCount,
+                hasNarrowingFilter,
+                settled,
                 language,
                 t,
             }),
         [
             dataSourcesLoading,
             dataSources,
-            filteredRecordings.length,
-            syncHasError,
-            hasSourceNarrowingFilter,
+            currentResultCount,
+            hasSyncError,
+            hasNarrowingFilter,
             isAutoSyncing,
             language,
-            failed,
-            loading,
+            settled,
             source,
             sourceCounts,
             t,

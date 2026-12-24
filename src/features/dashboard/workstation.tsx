@@ -152,6 +152,7 @@ export function Workstation({
         applyLibrarySearchFilter,
         widenListFilters,
         clearRecordingListFilters,
+        hasNarrowingFilter,
     } = list.filters;
     const overlays = useDashboardOverlays({
         closeActivity: closeActivityOverlay,
@@ -172,7 +173,19 @@ export function Workstation({
         selectedRow: selectedSourceRow,
         stackState,
         stackMessage,
-    } = useSourceRows({ sync, list, language, t });
+    } = useSourceRows({
+        dataSources: sync.dataSources,
+        dataSourcesLoading: sync.dataSourcesLoading,
+        isAutoSyncing: sync.isAutoSyncing,
+        hasSyncError: sync.hasError,
+        sourceCounts: list.sourceCounts,
+        currentResultCount: filteredRecordings.length,
+        settled: list.settled,
+        source,
+        hasNarrowingFilter,
+        language,
+        t,
+    });
     const tags = useRecordingTags({
         managerOpen: tagOpen,
         applyTagCatalog: list.applyTagCatalog,

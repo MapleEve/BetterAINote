@@ -316,8 +316,8 @@ export function useRecordingList({
         totalPages,
         total: recordingPage.total,
         loadedCount,
-        loading: recordingListLoading,
-        failed: recordingListError,
+        /** The list has answered, so that no result means none. */
+        settled: !recordingListLoading && !recordingListError,
 
         facets: recordingFacets,
         sourceCounts,

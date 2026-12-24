@@ -89,6 +89,13 @@ export function useListFilters({ hydrated }: { hydrated: boolean }) {
         selectTagFilter("all");
     }, [selectFavorite, selectSource, selectTagFilter]);
 
+    /** Whether something besides the source narrows the list. */
+    const hasNarrowingFilter =
+        favorite !== "all" ||
+        librarySearchFilter !== null ||
+        (listMode === "tags" && selectedTagFilter !== "all") ||
+        (listMode === "timeline" && timelineFilter !== "all");
+
     function applyListMode(mode: DashboardListMode) {
         if (listMode !== mode) {
             updateDashboardFilterState({ type: "list-mode", value: mode });
@@ -177,6 +184,7 @@ export function useListFilters({ hydrated }: { hydrated: boolean }) {
         source,
         timelineFilter,
         librarySearchFilter,
+        hasNarrowingFilter,
         tagFilterOpen,
         tagFilterRef,
         selectFavorite,
