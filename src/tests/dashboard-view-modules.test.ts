@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { activityActions } from "@/features/dashboard/activity-actions";
+import type { ActivityItem } from "@/features/dashboard/components/activity-items";
 import {
     buildListEntries,
     buildListGroups,
@@ -13,6 +15,7 @@ import {
     uniqueRecordings,
     withEmptyTagOption,
 } from "@/features/dashboard/recording-list-view";
+import { readResponseError } from "@/features/dashboard/response-error";
 import {
     dropRetxProgress,
     getRetxStateFromActiveJob,
@@ -36,6 +39,9 @@ import {
     transcriptTurns,
 } from "@/features/dashboard/transcript-data";
 import type { Recording } from "@/types/recording";
+
+const toast = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 
 const t = (key: string, replacements?: Record<string, string | number>) =>
     replacements ? `${key} ${JSON.stringify(replacements)}` : key;
@@ -484,5 +490,85 @@ describe("sync description", () => {
             pillTitle: "activityOverlay.status.partialUpdateFailedTitle",
             pillDetail: 'activityOverlay.status.partialUpdateRetry {"count":2}',
         });
+    });
+});
+
+describe("notice actions", () => {
+    const item = (changes: object) =>
+        ({ id: "n", recordingId: "A", ...changes }) as ActivityItem;
+    function actions(canRetranscribe = true, queued = true) {
+        const did = {
+            openRecording: vi.fn(),
+            locateRecording: vi.fn(),
+            dismiss: vi.fn(),
+            closePanel: vi.fn(),
+            sync: vi.fn(async () => undefined),
+            openSourceSettings: vi.fn(),
+            canRetranscribe: vi.fn(() => canRetranscribe),
+            markUnavailable: vi.fn(),
+            retranscribe: vi.fn(async () => queued),
+            setActionState: vi.fn(),
+        };
+        return { did, ...activityActions({ listedIds: ["A"], t, ...did }) };
+    }
+
+    it("opens a listed recording here and another one by looking for it", () => {
+        const { did, open } = actions();
+        open(item({ dismissOnOpen: true }));
+        open(item({ recordingId: "far" }));
+        open(item({ recordingId: undefined }));
+
+        expect(did.openRecording.mock.calls).toEqual([["A"]]);
+        expect(did.locateRecording.mock.calls).toEqual([["far"]]);
+        expect(did.dismiss).toHaveBeenCalledOnce();
+        expect(did.closePanel).toHaveBeenCalledTimes(2);
+    });
+
+    it("runs what the button of an entry says", async () => {
+        const { did, run } = actions();
+        await run(item({ action: "sync" }));
+        await run(item({ action: "settings" }));
+        await run(item({ action: "open" }));
+
+        expect(did.sync).toHaveBeenCalledOnce();
+        expect(did.openSourceSettings).toHaveBeenCalledOnce();
+        expect(did.openRecording).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        [true, "done"],
+        [false, "error"],
+    ])("shows a retry that was queued: %s", async (queued, state) => {
+        const { did, run } = actions(true, queued);
+        await run(item({ action: "retry-transcription" }));
+
+        expect(did.setActionState.mock.calls).toEqual([
+            ["n", "busy"],
+            ["n", state],
+        ]);
+    });
+
+    it("does not retry a recording without audio", async () => {
+        const { did, run } = actions(false);
+        await run(item({ action: "retry-transcription" }));
+
+        expect(did.markUnavailable).toHaveBeenCalledWith("A");
+        expect(toast.error).toHaveBeenCalledWith(
+            "recordingDetail.retx.noAudio",
+        );
+        expect(did.retranscribe).not.toHaveBeenCalled();
+    });
+});
+
+describe("error answers", () => {
+    it.each([
+        [Response.json({ error: "no access" }), "no access"],
+        [Response.json({ error: "  " }), "fallback"],
+        [Response.json({ error: 7 }), "fallback"],
+        [new Response("<html>"), "fallback"],
+    ])("reads the reason or falls back", async (response, expected) => {
+        await expect(readResponseError(response, "fallback")).resolves.toBe(
+            expected,
+        );
     });
 });

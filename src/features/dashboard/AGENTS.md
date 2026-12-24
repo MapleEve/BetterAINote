@@ -33,6 +33,7 @@
 - `use-recording-address.ts`
 - `use-recording-change.ts`
 - `use-recording-list.ts`
+- `use-recording-query.ts`
 - `use-recording-rows.ts`
 - `use-recording-tags.ts`
 - `use-rename-title.ts`
@@ -50,8 +51,9 @@
 
 ## 组织方式
 - `workstation.tsx` 只做组合：取数据、接回调、排布。
-- `use-*.ts` 各自管自己的状态和 effect，只返回别人要用的数据和回调；不做装下全部状态的 hook 或 context。
-- 其余 `.ts` 是纯函数和类型，按主题放置，配单元测试。
+- `use-*.ts` 各自管自己的状态和 effect，返回别人要用的数据和回调，按读者分组；不交出 ref 和 setter，写入通过有名字的方法；不做装下全部状态的 hook 或 context。
+- 其余 `.ts` 是纯函数和类型，按主题放置，配单元测试。例外：`retranscription-runs.ts` 里同时有读它的 hook `useReplacedTranscript`。
+- 组件自己声明需要的数据和回调类型，不用某个 hook 的返回类型当属性类型。
 - effect 的先后由 hook 的调用顺序决定：同步状态要在录音列表之前，换录音的复位要在依赖它的加载之前。
 
 ## 可改范围
