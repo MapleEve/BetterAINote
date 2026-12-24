@@ -330,7 +330,6 @@ export function useRecordingList({
         locateRecording: address.locateRecording,
         hideDetail,
         reload: reloadRecordingList,
-        reloadQuietly: reloadRecordingListQuietly,
         applyRecordingTags: rows.applyRecordingTags,
         applyTagCatalog: rows.applyTagCatalog,
         retitleRecording: rows.retitleRecording,
