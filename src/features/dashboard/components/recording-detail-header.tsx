@@ -7,16 +7,41 @@ import { RenameEditor } from "@/components/business/rename-editor";
 import { useLanguage } from "@/components/language-provider";
 import { IconButton } from "@/components/ui/icon-button";
 import { DetailActions } from "@/features/dashboard/components/detail-actions";
-import type { useAiRename } from "@/features/dashboard/use-ai-rename";
-import type { useRenameTitle } from "@/features/dashboard/use-rename-title";
+import type { AiRenameState } from "@/features/recordings/ai-rename-flow";
 import { AiRenamePreview } from "@/features/recordings/components/ai-rename-preview";
 import type { Recording } from "@/types/recording";
+
+/** The title being edited, and the button the focus goes back to. */
+type TitleEditor = {
+    editing: boolean;
+    draft: string;
+    saving: boolean;
+    error: string | null;
+    triggerRef: Ref<HTMLButtonElement>;
+    onCancel: () => void;
+    onChange: (value: string) => void;
+    onSubmit: () => void;
+};
+
+/** The suggested title and the button that asks for it. */
+type TitlePreview = {
+    open: boolean;
+    state: AiRenameState;
+    suggestion: string;
+    failure: string;
+    applying: boolean;
+    unavailableReason: string;
+    onPress: () => void;
+    onApply: () => void;
+    onClose: () => void;
+    onRegenerate: () => void;
+};
 
 export type RecordingDetailHeaderProps = {
     recording: Recording;
     back: { ref: Ref<HTMLButtonElement>; onBack: () => void };
-    rename: ReturnType<typeof useRenameTitle>;
-    ai: ReturnType<typeof useAiRename>;
+    rename: TitleEditor;
+    ai: TitlePreview;
     menu: {
         open: boolean;
         triggerRef: Ref<HTMLButtonElement>;
@@ -65,9 +90,9 @@ export function RecordingDetailHeader({
                     saving: t("recordingDetail.rename.saving"),
                 }}
                 leading={backButton}
-                onCancel={rename.cancel}
-                onChange={rename.change}
-                onSubmit={() => void rename.submit()}
+                onCancel={rename.onCancel}
+                onChange={rename.onChange}
+                onSubmit={rename.onSubmit}
                 saving={rename.saving}
                 value={rename.draft}
             />
@@ -81,15 +106,15 @@ export function RecordingDetailHeader({
             actions={
                 <DetailActions
                     aiRename={{
-                        onRun: ai.press,
+                        onRun: ai.onPress,
                         open: ai.open,
                         panel: (
                             <AiRenamePreview
                                 applying={ai.applying}
                                 failure={ai.failure}
-                                onApply={() => void ai.apply()}
-                                onClose={ai.close}
-                                onRegenerate={() => void ai.preview()}
+                                onApply={ai.onApply}
+                                onClose={ai.onClose}
+                                onRegenerate={ai.onRegenerate}
                                 open={ai.open}
                                 originalTitle={recording.filename}
                                 state={ai.state}

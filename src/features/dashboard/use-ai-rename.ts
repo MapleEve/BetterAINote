@@ -247,16 +247,19 @@ export function useAiRename({
     }
 
     return {
-        open: aiOpen,
-        state: aiState,
-        suggestion: aiPreviewTitle,
-        failure: aiError,
-        applying: aiApplying,
-        unavailableReason: aiUnavailableReason,
-        press,
-        preview,
-        apply,
-        close,
+        /** What the preview and its button need. */
+        panel: {
+            open: aiOpen,
+            state: aiState,
+            suggestion: aiPreviewTitle,
+            failure: aiError,
+            applying: aiApplying,
+            unavailableReason: aiUnavailableReason,
+            onPress: press,
+            onApply: () => void apply(),
+            onClose: close,
+            onRegenerate: () => void preview(),
+        },
         /** Another overlay takes over; a preview on its way still arrives. */
         hide: () => setAiOpen(false),
         /** As `hide`, and no longer shows as writing. */

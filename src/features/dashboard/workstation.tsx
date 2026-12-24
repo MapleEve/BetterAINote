@@ -333,7 +333,7 @@ export function Workstation({
         listedIds: listEligibleRecordings.map((recording) => recording.id),
         openRecording: selectRecording,
         locateRecording: openSearchResultRecording,
-        dismiss: notices.dismiss,
+        dismiss: notices.panel.onDismissItem,
         closePanel: () => setActivityOpen(false),
         sync: runManualSync,
         openSourceSettings: () => chrome.openSettings("data-sources"),
@@ -403,8 +403,8 @@ export function Workstation({
         >
             <DashboardTitlebar
                 activity={{
-                    focus: activityFocus,
-                    notices,
+                    ...notices.panel,
+                    ...activityFocus.panel,
                     onItemAction: (item) => void notice.run(item),
                     onOpenItem: notice.open,
                     onToggle: chrome.toggleNotices,
@@ -422,7 +422,7 @@ export function Workstation({
                     triggerRef: activityFocus.settingsTriggerRef,
                     userName: getUserDisplayName(user),
                 }}
-                sync={sync}
+                sync={sync.panel}
             />
 
             <div
@@ -434,7 +434,6 @@ export function Workstation({
                 )}
             >
                 <DashboardSidebar
-                    collapsed={sidebarCollapsed}
                     drawerRef={sourceDrawerRef}
                     favorites={{
                         counts: list.facets?.favorites ?? undefined,
@@ -449,9 +448,11 @@ export function Workstation({
                             selectSource(key);
                             setDrawerOpen(false);
                         },
+                        loadFailed: sync.dataSourcesFailed,
                         rows: sourceRows,
                     }}
-                    sync={sync}
+                    folded={sidebarCollapsed}
+                    sync={sync.pill}
                 />
 
                 <main
@@ -540,7 +541,7 @@ export function Workstation({
                         <RecordingDetailPane
                             copy={copy}
                             header={{
-                                ai,
+                                ai: ai.panel,
                                 back: {
                                     onBack: () => closeRecordingDetail(),
                                     ref: detailBackRef,
@@ -560,7 +561,7 @@ export function Workstation({
                                     setTagOpen(false);
                                     rename.start();
                                 },
-                                rename,
+                                rename: rename.editor,
                                 retranscribeBusy:
                                     retx.state === "queued" ||
                                     retx.state === "running",
@@ -580,7 +581,7 @@ export function Workstation({
                                     chrome.closePopovers();
                                     setActivityOpen(true);
                                 },
-                                source: sourceReport,
+                                report: sourceReport,
                             }}
                             tagManager={{
                                 availableTags: tags.availableTags,
@@ -599,7 +600,7 @@ export function Workstation({
                                     setDetailTab(value);
                                     chrome.closePopovers();
                                 },
-                                retx,
+                                retranscription: retx.banner,
                                 turns,
                             }}
                         />

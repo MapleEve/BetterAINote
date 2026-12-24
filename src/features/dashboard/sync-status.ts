@@ -170,12 +170,27 @@ export function describeSync({
                 })
               : errorText;
 
+    const pillState: "syncing" | "error" | "ok" | "paused" = busy
+        ? "syncing"
+        : buttonState === "error"
+          ? "error"
+          : autoSyncEnabled
+            ? "ok"
+            : "paused";
+
     return {
         buttonState,
         busy,
         errorText,
         hasError,
         pillDetail,
+        pillState,
         pillTitle,
+        /** The status line at the top of the notices. */
+        status: {
+            line: pillTitle,
+            state: buttonState,
+            sub: buttonState === "error" ? errorText : pillDetail,
+        },
     };
 }

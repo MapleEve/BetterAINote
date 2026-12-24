@@ -421,14 +421,21 @@ export function useTranscriptionJobs({
 
     return {
         state: dashboardRetxState,
-        copy: dashboardRetxCopy,
+        /** What the banner of the open recording shows and offers. */
+        banner: {
+            state: dashboardRetxState,
+            title: dashboardRetxCopy.title,
+            description: dashboardRetxCopy.description,
+            completedAt: selectedJob?.completedAt,
+            onDismiss: dismissRetranscriptionOutcome,
+            onRequest: retranscribe,
+        },
         /** The job of the open recording, if it has one. */
         job: selectedJob,
         /** Recordings whose run finished while this page was open. */
         resolvedIds: resolvedTranscriptionIds,
         run: runRecordingTranscription,
         retranscribe,
-        dismiss: dismissRetranscriptionOutcome,
         markUnavailable,
     };
 }

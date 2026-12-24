@@ -1,7 +1,7 @@
 "use client";
 
 import { MessageSquare, Mic } from "lucide-react";
-import type { ComponentType, Ref } from "react";
+import type { ComponentProps, ComponentType, Ref } from "react";
 import { FavoriteNavItem } from "@/components/business/favorite-nav-item";
 import { Sidebar, SidebarSection } from "@/components/business/sidebar";
 import { SourceRow } from "@/components/business/source-row";
@@ -18,7 +18,6 @@ import {
     sourceActionKind,
     sourceRowDisabled,
 } from "@/features/dashboard/source-filter-state";
-import type { useDashboardSync } from "@/features/dashboard/use-dashboard-sync";
 
 const FAVORITES: {
     value: DashboardFavoriteFilter;
@@ -30,9 +29,13 @@ const FAVORITES: {
 ];
 
 type DashboardSidebarProps = {
-    collapsed: boolean;
+    /** Whether it shows as its icons only. */
+    folded: boolean;
     drawerRef: Ref<HTMLElement>;
-    sync: ReturnType<typeof useDashboardSync>;
+    sync: Pick<
+        ComponentProps<typeof SyncPill>,
+        "busy" | "detail" | "state" | "title"
+    > & { onSync: () => void };
     favorites: {
         selected: DashboardFavoriteFilter;
         counts?: Partial<Record<DashboardFavoriteFilter, number>>;
@@ -40,6 +43,7 @@ type DashboardSidebarProps = {
     };
     sources: {
         rows: SourceRowModel[];
+        loadFailed: boolean;
         onSelect: (key: SourceRowModel["key"]) => void;
         onOpenSettings: (key: SourceRowModel["key"]) => void;
     };
@@ -47,37 +51,24 @@ type DashboardSidebarProps = {
 
 /** Favorites, sources and the sync status; a drawer on a narrow page. */
 export function DashboardSidebar({
-    collapsed,
+    folded,
     drawerRef,
     sync,
     favorites,
     sources,
 }: DashboardSidebarProps) {
     const { t } = useLanguage();
-    const onSync = () => void sync.runManualSync();
     return (
         <>
             <Sidebar
                 className="max-[861px]:hidden max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:fixed max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:inset-y-0 max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:left-0 max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:z-(--z-drawer) max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:flex max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:w-[min(320px,calc(100vw-32px))]"
-                collapsed={collapsed}
+                collapsed={folded}
                 data-panel="dashboard-sidebar"
                 footer={
                     <SyncPill
                         actionLabel={t("recordingDetail.shell.sync")}
-                        busy={sync.busy}
-                        collapsed={collapsed}
-                        detail={sync.pillDetail}
-                        onSync={onSync}
-                        state={
-                            sync.busy
-                                ? "syncing"
-                                : sync.buttonState === "error"
-                                  ? "error"
-                                  : sync.autoSyncEnabled
-                                    ? "ok"
-                                    : "paused"
-                        }
-                        title={sync.pillTitle}
+                        collapsed={folded}
+                        {...sync}
                     />
                 }
                 navLabel={t("recordingDetail.shell.recordingFilters")}
@@ -85,12 +76,12 @@ export function DashboardSidebar({
                 subtitle={t("recordingDetail.shell.privateWorkspace")}
             >
                 <SidebarSection
-                    collapsed={collapsed}
+                    collapsed={folded}
                     label={t("recordingDetail.shell.favorites")}
                 >
                     {FAVORITES.map(({ icon: Icon, value }) => (
                         <FavoriteNavItem
-                            collapsed={collapsed}
+                            collapsed={folded}
                             count={favorites.counts?.[value]}
                             data-control="dashboard-favorite"
                             data-favorite={value}
@@ -100,18 +91,16 @@ export function DashboardSidebar({
                             onClick={() => favorites.onSelect(value)}
                             selected={favorites.selected === value}
                             title={
-                                collapsed
-                                    ? getFavoriteLabel(value, t)
-                                    : undefined
+                                folded ? getFavoriteLabel(value, t) : undefined
                             }
                         />
                     ))}
                 </SidebarSection>
                 <SidebarSection
-                    collapsed={collapsed}
+                    collapsed={folded}
                     data-list="dashboard-sources"
                     error={
-                        sync.dataSourcesFailed
+                        sources.loadFailed
                             ? t("recordingDetail.dataSourcesLoadFailed")
                             : ""
                     }
@@ -143,7 +132,7 @@ export function DashboardSidebar({
                                               label: actionLabel,
                                               onRun: () =>
                                                   kind === "retry"
-                                                      ? onSync()
+                                                      ? sync.onSync()
                                                       : sources.onOpenSettings(
                                                             item.key,
                                                         ),
@@ -151,7 +140,7 @@ export function DashboardSidebar({
                                         : null
                                 }
                                 aria-label={description}
-                                collapsed={collapsed}
+                                collapsed={folded}
                                 count={
                                     item.status === "no-results" || disabled
                                         ? 0
@@ -169,7 +158,7 @@ export function DashboardSidebar({
                                     item.status,
                                     item.active,
                                 )}
-                                title={collapsed ? description : undefined}
+                                title={folded ? description : undefined}
                             />
                         );
                     })}

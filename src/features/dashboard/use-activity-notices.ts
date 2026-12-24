@@ -143,15 +143,19 @@ export function useActivityNotices({
     );
 
     return {
-        items: visibleActivityItems,
-        pendingCount: countPendingActivityItems(visibleActivityItems),
-        hasProblem: hasActivityProblem(activityItems),
-        panelState: getActivityPanelState(
-            visibleActivityItems,
-            buttonState,
-            isActivityWorkerDown(activityItems),
-        ),
-        itemActionStates,
+        /** What the panel and the bell show. */
+        panel: {
+            items: visibleActivityItems,
+            pendingCount: countPendingActivityItems(visibleActivityItems),
+            hasProblem: hasActivityProblem(activityItems),
+            panelState: getActivityPanelState(
+                visibleActivityItems,
+                buttonState,
+                isActivityWorkerDown(activityItems),
+            ),
+            itemActionStates,
+            onDismissItem: dismissActivityItem,
+        },
         setItemActionState,
         dismiss: dismissActivityItem,
         canRetranscribe: activity.canRetranscribe,

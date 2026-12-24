@@ -10,18 +10,39 @@ import {
     type RecordingDetailHeaderProps,
 } from "@/features/dashboard/components/recording-detail-header";
 import {
+    type CopyActions,
     SourceCopyActions,
     SourceReportPane,
     type SourceReportPaneProps,
 } from "@/features/dashboard/components/source-report-pane";
 import { TranscriptionPanel } from "@/features/dashboard/components/transcription-panel";
-import type { useCopyActions } from "@/features/dashboard/use-copy-actions";
-import type { useTranscriptContent } from "@/features/dashboard/use-transcript-content";
-import type { useTranscriptionJobs } from "@/features/dashboard/use-transcription-jobs";
 import { RecordingPlayer } from "@/features/recordings/components/recording-player";
 import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
 import { formatTimeAgo } from "@/lib/format-date";
 import type { Recording } from "@/types/recording";
+
+/** Reading the full transcript of a recording and saving its speakers. */
+type TranscriptContent = {
+    isTranscriptLoading: boolean;
+    transcriptLoadError: string | null;
+    loadRecordingTranscription: (recordingId: string) => Promise<unknown>;
+    handleSpeakersChanged: (
+        recordingId: string,
+        speakerMap: Record<string, string>,
+    ) => void;
+};
+
+/** The banner of a transcription run. */
+type Retranscription = {
+    state: ComponentProps<
+        typeof TranscriptionPanel
+    >["retranscription"]["state"];
+    title: string;
+    description: string;
+    completedAt?: string | null;
+    onDismiss: (recordingId: string) => void;
+    onRequest: () => Promise<void>;
+};
 
 type RecordingDetailPaneProps = {
     recording: Recording | null;
@@ -43,11 +64,11 @@ type RecordingDetailPaneProps = {
             typeof TranscriptionPanel
         >["transcriptLanguage"];
         copyState: ComponentProps<typeof TranscriptionPanel>["localCopyState"];
-        content: ReturnType<typeof useTranscriptContent>;
-        retx: ReturnType<typeof useTranscriptionJobs>;
+        content: TranscriptContent;
+        retranscription: Retranscription;
     };
     source: Omit<SourceReportPaneProps, "recording" | "hidden">;
-    copy: ReturnType<typeof useCopyActions>;
+    copy: CopyActions;
 };
 
 /** The open recording; on a narrow page it covers the list. */
@@ -63,8 +84,10 @@ export function RecordingDetailPane({
     copy,
 }: RecordingDetailPaneProps) {
     const { language, t } = useLanguage();
-    const { content, retx } = transcript;
-    const retxBusy = retx.state === "queued" || retx.state === "running";
+    const { content, retranscription } = transcript;
+    const retxBusy =
+        retranscription.state === "queued" ||
+        retranscription.state === "running";
     return (
         <>
             <Scrim
@@ -119,18 +142,19 @@ export function RecordingDetailPane({
                             onSpeakersChanged={content.handleSpeakersChanged}
                             recording={recording}
                             retranscription={{
-                                description: retx.copy.description,
+                                description: retranscription.description,
                                 disabled: !recording.audioUrl || retxBusy,
                                 disabledReason: t(
                                     "recordingDetail.retx.unavailable",
                                 ),
-                                onDismiss: () => retx.dismiss(recording.id),
-                                onRequest: retx.retranscribe,
-                                onRetry: retx.retranscribe,
-                                refreshedLabel: retx.job?.completedAt
+                                onDismiss: () =>
+                                    retranscription.onDismiss(recording.id),
+                                onRequest: retranscription.onRequest,
+                                onRetry: retranscription.onRequest,
+                                refreshedLabel: retranscription.completedAt
                                     ? t("transcriptionPanel.refreshedAt", {
                                           time: formatTimeAgo(
-                                              retx.job.completedAt,
+                                              retranscription.completedAt,
                                               language,
                                               t(
                                                   "transcriptionPanel.refreshedJustNow",
@@ -138,14 +162,14 @@ export function RecordingDetailPane({
                                           ),
                                       })
                                     : null,
-                                state: retx.state,
-                                title: retx.copy.title,
+                                state: retranscription.state,
+                                title: retranscription.title,
                             }}
                             sourceActions={
                                 transcript.activeTab === "source" ? (
                                     <SourceCopyActions
                                         copy={copy}
-                                        view={source.source.view}
+                                        view={source.report.view}
                                     />
                                 ) : null
                             }

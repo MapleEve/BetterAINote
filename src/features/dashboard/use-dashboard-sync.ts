@@ -156,10 +156,27 @@ export function useDashboardSync({
             );
     }, [runManualSync]);
 
+    const onSync = () => void runManualSync();
+
     return {
-        ...sync,
-        actionState,
-        autoSyncEnabled,
+        /** For the title bar and the head of the notices. */
+        panel: {
+            busy: sync.busy,
+            onSync,
+            status: sync.status,
+            actionState,
+        },
+        /** For the status line at the foot of the sidebar. */
+        pill: {
+            busy: sync.busy,
+            onSync,
+            detail: sync.pillDetail,
+            title: sync.pillTitle,
+            state: sync.pillState,
+        },
+        busy: sync.busy,
+        buttonState: sync.buttonState,
+        hasError: sync.hasError,
         isAutoSyncing,
         lastSyncResult,
         workerStatus,

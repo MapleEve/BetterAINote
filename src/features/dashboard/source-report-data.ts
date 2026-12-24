@@ -523,3 +523,5 @@ function visualStateOf(
 ): Exclude<SourceReportViewState, "idle"> | "empty" {
     return state === "idle" ? "empty" : state;
 }
+
+export type SourceReportViewModel = ReturnType<typeof buildSourceReportView>;

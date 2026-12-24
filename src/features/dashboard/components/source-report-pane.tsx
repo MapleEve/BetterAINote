@@ -3,21 +3,41 @@
 import { CopyButton } from "@/components/business/copy-button";
 import { useLanguage } from "@/components/language-provider";
 import { SourceReportView } from "@/features/dashboard/components/source-report-view";
-import type { useCopyActions } from "@/features/dashboard/use-copy-actions";
-import type { useSourceReport } from "@/features/dashboard/use-source-report";
+import type { SourceReportViewModel } from "@/features/dashboard/source-report-data";
+import type { DashboardCopyAction } from "@/features/dashboard/use-copy-actions";
 import { formatRecordingDuration } from "@/lib/format-date";
 import type { Recording } from "@/types/recording";
 
-type Copy = ReturnType<typeof useCopyActions>;
-type SourceReport = ReturnType<typeof useSourceReport>;
+/** The copy buttons of the detail pane: one at a time, with their outcome. */
+export type CopyActions = {
+    copyingAction: DashboardCopyAction | null;
+    copyFeedbackFor: (action: DashboardCopyAction) => "ok" | "err" | null;
+    copyLocalTranscript: () => Promise<void>;
+    copySourceMaterial: (
+        kind: "source-transcript" | "source-report",
+    ) => Promise<void>;
+};
+
+/** The report of the open recording's source and what may be done with it. */
+export type SourceReport = {
+    view: SourceReportViewModel;
+    load: () => Promise<void>;
+    openSource: () => void;
+    repull: () => Promise<void>;
+    repullState: {
+        disabled: boolean;
+        loading: boolean;
+        failure: { message: string; reason: string | null } | null;
+    };
+};
 
 /** The two copy buttons of the source tab. */
 export function SourceCopyActions({
     copy,
     view,
 }: {
-    copy: Copy;
-    view: SourceReport["view"];
+    copy: CopyActions;
+    view: SourceReportViewModel;
 }) {
     const { t } = useLanguage();
     return (
@@ -59,7 +79,7 @@ export function SourceCopyActions({
 export type SourceReportPaneProps = {
     recording: Recording;
     hidden: boolean;
-    source: SourceReport;
+    report: SourceReport;
     onViewLog: () => void;
 };
 
@@ -67,7 +87,7 @@ export type SourceReportPaneProps = {
 export function SourceReportPane({
     recording,
     hidden,
-    source: { view, load, openSource, repull, repullState },
+    report: { view, load, openSource, repull, repullState },
     onViewLog,
 }: SourceReportPaneProps) {
     return (

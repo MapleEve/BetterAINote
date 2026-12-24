@@ -107,16 +107,19 @@ export function useRenameTitle({
     }
 
     return {
-        editing,
-        draft,
+        /** What the title editor and its trigger need. */
+        editor: {
+            editing,
+            draft,
+            saving,
+            error,
+            triggerRef,
+            onCancel: cancel,
+            onChange: change,
+            onSubmit: () => void submit(),
+        },
         setDraft,
-        saving,
-        error,
-        triggerRef,
         start,
-        cancel,
-        change,
         close,
-        submit,
     };
 }

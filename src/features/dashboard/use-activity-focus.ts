@@ -104,13 +104,18 @@ export function useActivityFocus() {
     }, [activityOpen]);
 
     return {
-        activityOpen,
         setActivityOpen,
         toggleActivity,
         closeActivityOverlay,
-        activityTriggerRef,
         settingsTriggerRef,
-        activityOverlayRef,
-        activityPanelRef,
+        /** Where the panel hangs, and how it closes. */
+        panel: {
+            anchorRef: activityOverlayRef,
+            onClose: (restoreFocus?: boolean) =>
+                closeActivityOverlay({ restoreFocus }),
+            open: activityOpen,
+            panelRef: activityPanelRef,
+            triggerRef: activityTriggerRef,
+        },
     };
 }
