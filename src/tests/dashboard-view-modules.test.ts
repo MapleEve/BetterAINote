@@ -28,6 +28,7 @@ import { buildSourceReportView } from "@/features/dashboard/source-report-data";
 import { describeSync } from "@/features/dashboard/sync-status";
 import {
     areTranscriptionsEqual,
+    hasTranscriptContent,
     localTranscriptCopyStateOf,
     localTranscriptTextOf,
     mergeTranscriptionData,
@@ -101,6 +102,14 @@ describe("transcript data", () => {
             { text: "two" },
         ]);
         expect(transcriptTurns(undefined)).toEqual([]);
+    });
+
+    it("counts a whole text or any spoken segment as a transcript", () => {
+        expect(hasTranscriptContent({ text: " x " })).toBe(true);
+        expect(hasTranscriptContent({ segments: [{ text: "x" }] })).toBe(true);
+        expect(hasTranscriptContent({ segments: [{ text: " " }] })).toBe(false);
+        expect(hasTranscriptContent({ text: "  " })).toBe(false);
+        expect(hasTranscriptContent(undefined)).toBe(false);
     });
 
     it("says what the copy button can take", () => {

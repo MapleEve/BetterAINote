@@ -59,7 +59,6 @@ import { DetailHeader } from "@/components/business/detail-header";
 import { RenameEditor } from "@/components/business/rename-editor";
 import { SourceRow } from "@/components/business/source-row";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Scrim } from "@/components/ui/scrim";
 import { ActivityCenter } from "@/features/dashboard/components/activity-center";
 import { DetailActions } from "@/features/dashboard/components/detail-actions";
 import { LibrarySearch } from "@/features/dashboard/components/library-search";
@@ -215,10 +214,13 @@ async function open({
     };
 }
 
+const defaultDisplaySettings = settings.display.settings;
+
 beforeEach(() => {
     hooks.reset();
     vi.clearAllMocks();
     settings.display.hasLoaded = true;
+    settings.display.settings = defaultDisplaySettings;
     sync.state = syncState();
 });
 
@@ -238,6 +240,29 @@ describe("a recording asked for by the address", () => {
         settings.display.hasLoaded = true;
         await page.update();
         expect(page.listQueries()[0]?.get("anchorRecordingId")).toBe("C");
+    });
+
+    it("keeps its page while the display settings are late", async () => {
+        start("/dashboard?page=2");
+        settings.display.hasLoaded = false;
+        // Never answered: the answer would put the page back by itself.
+        server.answer(({ url }) =>
+            url.startsWith("/api/recordings/query")
+                ? new Promise<Response>(() => undefined)
+                : undefined,
+        );
+        const page = await open({ serveList: false });
+
+        settings.display = {
+            hasLoaded: true,
+            settings: { ...defaultDisplaySettings, itemsPerPage: 10 },
+        };
+        await page.update();
+
+        expect(page.listQueries().map((query) => query.get("page"))).toEqual([
+            "2",
+        ]);
+        expect(server.location.search).toContain("page=2");
     });
 
     it("stays open, not replaced by another, until the list has answered", async () => {
@@ -291,19 +316,59 @@ describe("a recording asked for by the address", () => {
         expect(page.listQueries().at(-1)?.has("anchorRecordingId")).toBe(false);
     });
 
-    it("keeps the missing state while the list reloads or fails", async () => {
-        start("/dashboard?recording=C");
+    it("is not shown from older rows while the list loads or has failed", async () => {
+        start("/dashboard?recording=A");
+        const answer = held();
         server.answer(({ url }) =>
             url.startsWith("/api/recordings/query")
-                ? Response.json({}, { status: 500 })
+                ? answer.promise
                 : undefined,
         );
         const page = await open({ serveList: false });
 
+        // The page already holds a row for it.
+        expect(page.listQueries()).toHaveLength(1);
         expect(page.shown()).toBeNull();
-        expect(page.props<{ "aria-label": string }>(Scrim)["aria-label"]).toBe(
-            "recordingDetail.shell.closeDetail",
+
+        answer.give(Response.json({}, { status: 500 }));
+        await page.update();
+        expect(page.shown()).toBeNull();
+        expect(page.has(EmptyState)).toBe(true);
+    });
+});
+
+describe("when the filters hide the selected recording", () => {
+    it("stays with the one it fell back to", async () => {
+        start();
+        const page = await open({
+            recordings: [
+                recording("A"),
+                recording("B"),
+                recording("P", { sourceProvider: "plaud" }),
+            ],
+        });
+        page.props<{ onSelect: (id: string) => void }>(RecordingList).onSelect(
+            "B",
         );
+        await page.update();
+        // Later reads never answer: only the page's own filtering shows.
+        server.answer(({ url }) =>
+            url.startsWith("/api/recordings/query")
+                ? new Promise<Response>(() => undefined)
+                : undefined,
+        );
+
+        page.all<{ provider: string; onClick: () => void }>(SourceRow)
+            .find((row) => row.provider === "plaud")
+            ?.onClick();
+        await page.update();
+        expect(page.shown()).toBe("P");
+
+        (
+            page.find("data-favorite", "all") as { onClick: () => void }
+        ).onClick();
+        await page.update();
+        expect(page.shown()).toBe("P");
     });
 });
 
@@ -431,42 +496,53 @@ describe("renaming the open recording", () => {
 });
 
 describe("the other overlays", () => {
-    it("closes them when the search opens", async () => {
+    type Page = Awaited<ReturnType<typeof open>>;
+    const overlays: Array<
+        [string, (page: Page) => void, (page: Page) => boolean]
+    > = [
+        [
+            "the notices",
+            (page) =>
+                page.props<{ onToggle: () => void }>(ActivityCenter).onToggle(),
+            (page) => page.props<{ open: boolean }>(ActivityCenter).open,
+        ],
+        [
+            "the more menu",
+            (page) => page.props<Actions>(DetailActions).onMenuOpenChange(true),
+            (page) => page.props<Actions>(DetailActions).menuOpen,
+        ],
+        [
+            "the tag manager",
+            (page) =>
+                page
+                    .props<{ onToggleTagManager: () => void }>(RecordingPlayer)
+                    .onToggleTagManager(),
+            (page) =>
+                page.props<{ isTagManagerOpen: boolean }>(RecordingPlayer)
+                    .isTagManagerOpen,
+        ],
+        [
+            "the title preview",
+            (page) => page.props<Actions>(DetailActions).aiRename.onRun(),
+            (page) => page.props<Actions>(DetailActions).aiRename.open,
+        ],
+    ];
+
+    it.each(
+        overlays,
+    )("closes %s when the search opens", async (_name, show, isOpen) => {
         start();
         const page = await open();
         expect(page.props<Search>(LibrarySearch).open).toBe(false);
-
-        page.props<{ onToggle: () => void }>(ActivityCenter).onToggle();
-        page.render();
-        page.props<Actions>(DetailActions).aiRename.onRun();
-        page.props<Actions>(DetailActions).onMenuOpenChange(true);
-        page.props<{ onToggleTagManager: () => void }>(
-            RecordingPlayer,
-        ).onToggleTagManager();
-        page.render();
-        const openState = () => ({
-            activity: page.props<{ open: boolean }>(ActivityCenter).open,
-            ai: page.props<Actions>(DetailActions).aiRename.open,
-            menu: page.props<Actions>(DetailActions).menuOpen,
-            tags: page.props<{ isTagManagerOpen: boolean }>(RecordingPlayer)
-                .isTagManagerOpen,
-        });
-        // The tag manager closes the menu and the preview, not the notices'
-        // state once opened again.
-        page.props<{ onToggle: () => void }>(ActivityCenter).onToggle();
-        page.render();
-        expect(openState().activity).toBe(true);
+        show(page);
+        await page.update();
+        expect(isOpen(page)).toBe(true);
 
         page.props<Search>(LibrarySearch).onOpenChange(true);
         await page.update();
 
         expect(page.props<Search>(LibrarySearch).open).toBe(true);
-        expect(openState()).toEqual({
-            activity: false,
-            ai: false,
-            menu: false,
-            tags: false,
-        });
+        expect(isOpen(page)).toBe(false);
     });
 
     it("locates a recording picked in the search results", async () => {
@@ -544,6 +620,28 @@ describe("the transcript of the open recording", () => {
         expect(page.props<Panel>(TranscriptionPanel).turns).toBe(turns);
     });
 
+    it("counts segments without a whole text as a transcript", async () => {
+        start();
+        server.answer(({ url }) =>
+            url === "/api/recordings/A"
+                ? Response.json({
+                      transcription: { segments: [{ text: "only segments" }] },
+                  })
+                : undefined,
+        );
+        const page = await open();
+        const status = () =>
+            page.props<{
+                groups: { entries: { status: { tone: string } }[] }[];
+            }>(RecordingList).groups[0]?.entries[0]?.status.tone;
+        expect(status()).toBe("neu");
+
+        await page.props<Panel>(TranscriptionPanel).onRetryTranscript();
+        await page.update();
+
+        expect(status()).toBe("ok");
+    });
+
     it("does not wipe a transcript with an answer that has none", async () => {
         start();
         server.answer(({ url }) =>
@@ -610,6 +708,52 @@ describe("a running transcription", () => {
         expect(panel().turns.map((turn) => turn.text)).toEqual(["done"]);
         // The totals are read again in place.
         expect(page.listQueries().length).toBeGreaterThan(reads);
+    });
+
+    const unchanged = {
+        status: "processing",
+        requestedAt: JOB_RUN,
+    };
+    const rows = (page: Awaited<ReturnType<typeof open>>) =>
+        page.props<{ groups: unknown }>(RecordingList).groups;
+
+    it("leaves the rows alone when a status answer says nothing new", async () => {
+        start();
+        server.answer(({ url }) =>
+            url === "/api/recordings/A/transcribe"
+                ? Response.json({ job: unchanged, transcript: null })
+                : undefined,
+        );
+        const page = await open({ jobs: running() });
+        const before = rows(page);
+
+        server.runTimers();
+        await page.update();
+
+        expect(server.sent("/api/recordings/A/transcribe")).toHaveLength(2);
+        expect(rows(page)).toBe(before);
+    });
+
+    it("leaves the rows alone when a submission answers with the same job", async () => {
+        start();
+        server.answer(({ url, method }) => {
+            if (url !== "/api/recordings/A/transcribe") return undefined;
+            return method === "POST"
+                ? Response.json({ queued: false, job: unchanged })
+                : new Promise<Response>(() => undefined);
+        });
+        const page = await open({ jobs: running() });
+        const before = rows(page);
+
+        await page
+            .props<{ retranscription: { onRetry: () => Promise<void> } }>(
+                TranscriptionPanel,
+            )
+            .retranscription.onRetry();
+        await page.update();
+
+        expect(server.sent("/transcribe", "POST")).toHaveLength(1);
+        expect(rows(page)).toBe(before);
     });
 
     it("is not reported as failed when only the status request fails", async () => {

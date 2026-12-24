@@ -36,10 +36,6 @@ function renderActivity(props: Parameters<typeof ActivityCenter>[0]) {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function _readSource(relativePath: string) {
-    return readFileSync(path.join(ROOT, relativePath), "utf8");
-}
-
 function readRepoSource(relativePath: string) {
     return readFileSync(path.join(ROOT, "..", relativePath), "utf8");
 }
