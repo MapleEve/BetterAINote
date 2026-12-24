@@ -1,20 +1,10 @@
 "use client";
 
-import {
-    type Dispatch,
-    type SetStateAction,
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { readResponseError } from "@/features/dashboard/response-error";
-import {
-    areTranscriptionsEqual,
-    hasTranscriptContent,
-    mergeTranscriptionData,
-    type TranscriptionData,
-    type TranscriptionPollTranscriptData,
+import type {
+    TranscriptionData,
+    TranscriptionPollTranscriptData,
 } from "@/features/dashboard/transcript-data";
 import type { Translator } from "@/features/dashboard/translator";
 
@@ -25,12 +15,20 @@ import type { Translator } from "@/features/dashboard/translator";
 export function useTranscriptContent({
     recordingId: selectedRecordingId,
     transcription: selectedTranscription,
-    setTranscriptions,
+    recordReadTranscript,
+    renameSpeakers,
     t,
 }: {
     recordingId: string | null;
     transcription: TranscriptionData | undefined;
-    setTranscriptions: Dispatch<SetStateAction<Map<string, TranscriptionData>>>;
+    recordReadTranscript: (
+        recordingId: string,
+        transcription: TranscriptionPollTranscriptData | null | undefined,
+    ) => void;
+    renameSpeakers: (
+        recordingId: string,
+        speakerMap: Record<string, string>,
+    ) => void;
     t: Translator;
 }) {
     const loadingTranscriptIdsRef = useRef<Set<string>>(new Set());
@@ -98,45 +96,8 @@ export function useTranscriptContent({
                     transcription?: TranscriptionPollTranscriptData | null;
                 };
                 const transcription = data.transcription;
-                if (!transcription) {
-                    setTranscriptions((previous) => {
-                        const current = previous.get(recordingId);
-                        if (hasTranscriptContent(current)) {
-                            return previous;
-                        }
-                        const next = new Map(previous);
-                        next.set(recordingId, {
-                            ...current,
-                            hasTranscript: false,
-                            text: null,
-                            segments: null,
-                        });
-                        return next;
-                    });
-                    return null;
-                }
-
-                setTranscriptions((previous) => {
-                    const current = previous.get(recordingId);
-                    const merged = mergeTranscriptionData(current, {
-                        hasTranscript:
-                            hasTranscriptContent({
-                                text: transcription.text,
-                                segments: transcription.segments,
-                            }) || Boolean(current?.hasTranscript),
-                        text: transcription.text ?? null,
-                        language: transcription.detectedLanguage ?? null,
-                        speakerMap: transcription.speakerMap ?? null,
-                        segments: transcription.segments ?? null,
-                    });
-                    if (areTranscriptionsEqual(current, merged)) {
-                        return previous;
-                    }
-                    const next = new Map(previous);
-                    next.set(recordingId, merged);
-                    return next;
-                });
-                return transcription;
+                recordReadTranscript(recordingId, transcription);
+                return transcription || null;
             } catch (error) {
                 const message =
                     error instanceof Error && error.message.trim()
@@ -153,7 +114,12 @@ export function useTranscriptContent({
                 clearTranscriptLoading(recordingId);
             }
         },
-        [clearTranscriptLoading, markTranscriptLoading, setTranscriptions, t],
+        [
+            clearTranscriptLoading,
+            markTranscriptLoading,
+            recordReadTranscript,
+            t,
+        ],
     );
 
     useEffect(() => {
@@ -173,31 +139,6 @@ export function useTranscriptContent({
         selectedTranscription,
     ]);
 
-    const handleSpeakersChanged = useCallback(
-        (recordingId: string, speakerMap: Record<string, string>) => {
-            // Keyed by the saved recording, which may no longer be selected.
-            setTranscriptions((previous) => {
-                const current = previous.get(recordingId);
-                if (!current) {
-                    return previous;
-                }
-                const next = new Map(previous);
-                next.set(recordingId, {
-                    ...current,
-                    speakerMap,
-                    segments: current.segments?.map((segment) => ({
-                        ...segment,
-                        displaySpeaker:
-                            speakerMap[segment.speakerLabel ?? ""]?.trim() ||
-                            segment.speakerLabel,
-                    })),
-                });
-                return next;
-            });
-        },
-        [setTranscriptions],
-    );
-
     return {
         isTranscriptLoading: selectedRecordingId
             ? loadingTranscriptIds.has(selectedRecordingId)
@@ -206,6 +147,6 @@ export function useTranscriptContent({
             ? (transcriptLoadErrors.get(selectedRecordingId) ?? null)
             : null,
         loadRecordingTranscription,
-        handleSpeakersChanged,
+        handleSpeakersChanged: renameSpeakers,
     };
 }

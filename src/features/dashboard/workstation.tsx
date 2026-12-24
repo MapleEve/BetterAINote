@@ -129,9 +129,7 @@ export function Workstation({
         selectedRecordingId,
         liveRecordings,
         liveTranscriptions,
-        setLiveTranscriptions,
         liveJobs,
-        setLiveJobs,
         filteredRecordings,
         listEligibleRecordings,
     } = list;
@@ -198,8 +196,8 @@ export function Workstation({
         transcription: selectedTranscription,
         jobs: liveJobs,
         transcriptions: liveTranscriptions,
-        setJobs: setLiveJobs,
-        setTranscriptions: setLiveTranscriptions,
+        setJob: list.setJob,
+        mergeTranscript: list.mergeTranscript,
         hydrated,
         reloadQuietly: reload.reloadQuietly,
         confirm,
@@ -229,7 +227,8 @@ export function Workstation({
     const content = useTranscriptContent({
         recordingId: selectedRecordingId,
         transcription: selectedTranscription,
-        setTranscriptions: setLiveTranscriptions,
+        recordReadTranscript: list.recordReadTranscript,
+        renameSpeakers: list.renameSpeakers,
         t,
     });
     const sourceReport = useSourceReport({

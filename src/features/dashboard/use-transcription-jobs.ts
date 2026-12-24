@@ -1,13 +1,6 @@
 "use client";
 
-import {
-    type Dispatch,
-    type SetStateAction,
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -24,11 +17,9 @@ import {
     type RetxState,
     resolveRetxState,
 } from "@/features/dashboard/retranscription-state";
-import {
-    areTranscriptionsEqual,
-    mergeTranscriptionData,
-    type TranscriptionData,
-    type TranscriptionJobData,
+import type {
+    TranscriptionData,
+    TranscriptionJobData,
 } from "@/features/dashboard/transcript-data";
 import type { Translator } from "@/features/dashboard/translator";
 import {
@@ -39,10 +30,6 @@ import {
     getRetranscriptionBannerCopy,
     isActiveTranscriptionJob,
 } from "@/lib/transcription/job-display";
-import {
-    arePublicTranscriptionJobsEqual,
-    type PublicTranscriptionJob,
-} from "@/lib/transcription/job-state";
 import {
     pollRecordingTranscription,
     queueRecordingTranscription,
@@ -58,8 +45,8 @@ export function useTranscriptionJobs({
     transcription,
     jobs,
     transcriptions,
-    setJobs,
-    setTranscriptions,
+    setJob,
+    mergeTranscript,
     hydrated,
     reloadQuietly,
     confirm,
@@ -69,8 +56,8 @@ export function useTranscriptionJobs({
     transcription: TranscriptionData | undefined;
     jobs: Map<string, TranscriptionJobData>;
     transcriptions: Map<string, TranscriptionData>;
-    setJobs: Dispatch<SetStateAction<Map<string, TranscriptionJobData>>>;
-    setTranscriptions: Dispatch<SetStateAction<Map<string, TranscriptionData>>>;
+    setJob: (recordingId: string, job: TranscriptionJobData | null) => void;
+    mergeTranscript: (recordingId: string, incoming: TranscriptionData) => void;
     hydrated: boolean;
     reloadQuietly: () => void;
     confirm: ReturnType<typeof useConfirmDialog>;
@@ -191,49 +178,19 @@ export function useTranscriptionJobs({
                     }
 
                     if (snapshot.transcript) {
-                        setTranscriptions((previous) => {
-                            const current = previous.get(recordingId);
-                            const merged = mergeTranscriptionData(current, {
-                                hasTranscript: Boolean(
-                                    snapshot.transcript?.text.trim(),
-                                ),
-                                text: snapshot.transcript?.text ?? null,
-                                language:
-                                    snapshot.transcript?.detectedLanguage ??
-                                    null,
-                                speakerMap:
-                                    snapshot.transcript?.speakerMap ?? null,
-                                segments: snapshot.transcript?.segments ?? null,
-                            });
-                            if (areTranscriptionsEqual(current, merged)) {
-                                return previous;
-                            }
-                            const next = new Map(previous);
-                            next.set(recordingId, merged);
-                            return next;
+                        mergeTranscript(recordingId, {
+                            hasTranscript: Boolean(
+                                snapshot.transcript.text.trim(),
+                            ),
+                            text: snapshot.transcript.text ?? null,
+                            language:
+                                snapshot.transcript.detectedLanguage ?? null,
+                            speakerMap: snapshot.transcript.speakerMap ?? null,
+                            segments: snapshot.transcript.segments ?? null,
                         });
                     }
 
-                    setJobs((previous) => {
-                        const current = previous.get(recordingId);
-                        if (!snapshot.job) {
-                            if (!current) return previous;
-                            const next = new Map(previous);
-                            next.delete(recordingId);
-                            return next;
-                        }
-                        if (
-                            arePublicTranscriptionJobsEqual(
-                                current as PublicTranscriptionJob | undefined,
-                                snapshot.job,
-                            )
-                        ) {
-                            return previous;
-                        }
-                        const next = new Map(previous);
-                        next.set(recordingId, snapshot.job);
-                        return next;
-                    });
+                    setJob(recordingId, snapshot.job ?? null);
 
                     if (snapshot.state === "completed") {
                         // This poll only runs for active jobs, so reaching
@@ -265,12 +222,7 @@ export function useTranscriptionJobs({
                         // The status request failed, not the job: drop the
                         // stale snapshot instead of reporting a failed job, so
                         // a later submission can resubscribe.
-                        setJobs((previous) => {
-                            if (!previous.has(recordingId)) return previous;
-                            const next = new Map(previous);
-                            next.delete(recordingId);
-                            return next;
-                        });
+                        setJob(recordingId, null);
                         setRecordingRetxState(recordingId, "idle");
                         toast.error(t("transcription.statusUnavailable"));
                     }
@@ -288,8 +240,8 @@ export function useTranscriptionJobs({
         reloadQuietly,
         setRecordingRetxState,
         t,
-        setJobs,
-        setTranscriptions,
+        setJob,
+        mergeTranscript,
     ]);
 
     useEffect(() => {
@@ -331,42 +283,19 @@ export function useTranscriptionJobs({
             }
 
             if (data.transcript) {
-                setTranscriptions((previous) => {
-                    const current = previous.get(recordingId);
-                    const merged = mergeTranscriptionData(current, {
-                        hasTranscript: Boolean(data.transcript?.text.trim()),
-                        text: data.transcript?.text ?? null,
-                        language: data.transcript?.detectedLanguage ?? null,
-                        speakerMap: data.transcript?.speakerMap ?? null,
-                        segments: data.transcript?.segments ?? null,
-                    });
-                    if (areTranscriptionsEqual(current, merged)) {
-                        return previous;
-                    }
-                    const next = new Map(previous);
-                    next.set(recordingId, merged);
-                    return next;
+                mergeTranscript(recordingId, {
+                    hasTranscript: Boolean(data.transcript.text.trim()),
+                    text: data.transcript.text ?? null,
+                    language: data.transcript.detectedLanguage ?? null,
+                    speakerMap: data.transcript.speakerMap ?? null,
+                    segments: data.transcript.segments ?? null,
                 });
                 reloadQuietly();
             }
 
             const nextJob = data.job;
             if (nextJob) {
-                setJobs((jobs) => {
-                    if (
-                        arePublicTranscriptionJobsEqual(
-                            jobs.get(recordingId) as
-                                | PublicTranscriptionJob
-                                | undefined,
-                            nextJob,
-                        )
-                    ) {
-                        return jobs;
-                    }
-                    const next = new Map(jobs);
-                    next.set(recordingId, nextJob);
-                    return next;
-                });
+                setJob(recordingId, nextJob);
             }
             setRecordingRetxState(
                 recordingId,

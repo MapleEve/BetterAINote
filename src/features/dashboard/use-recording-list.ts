@@ -10,7 +10,6 @@ import {
 import {
     buildListEntries,
     buildListGroups,
-    buildPagedRecordingMaps,
     countSources,
     countTimeline,
     filterBySource,
@@ -19,10 +18,9 @@ import {
     resolveListState,
     uniqueRecordings,
 } from "@/features/dashboard/recording-list-view";
-import {
-    reconcileTranscriptionMaps,
-    type TranscriptionData,
-    type TranscriptionJobData,
+import type {
+    TranscriptionData,
+    TranscriptionJobData,
 } from "@/features/dashboard/transcript-data";
 import type { Translator } from "@/features/dashboard/translator";
 import { useListFilters } from "@/features/dashboard/use-list-filters";
@@ -113,13 +111,14 @@ export function useRecordingList({
     });
     const {
         liveRecordings,
-        setLiveRecordings,
         liveTranscriptions,
-        setLiveTranscriptions,
         liveJobs,
-        setLiveJobs,
         facets: recordingFacets,
-        setFacets: setRecordingFacets,
+        showFacets,
+        syncRecordings,
+        syncTranscriptions,
+        syncJobs,
+        showRows,
         dropRow,
     } = rows;
     const [recordingPage, setRecordingPage] = useState({
@@ -133,7 +132,7 @@ export function useRecordingList({
     const loadedRecordingListQueryRef = useRef<string | null>(null);
     const previousRecordingQueryResetKeyRef = useRef<string | null>(null);
     useEffect(() => {
-        setLiveRecordings(recordings);
+        syncRecordings(recordings);
         const requestedId = requestedRecordingIdRef.current;
         const recordingIds = recordings.map((recording) => recording.id);
         setSelectedId(
@@ -144,17 +143,15 @@ export function useRecordingList({
                     requestedId,
                 }) ?? "",
         );
-    }, [recordings, requestedRecordingIdRef, setLiveRecordings, setSelectedId]);
+    }, [recordings, requestedRecordingIdRef, syncRecordings, setSelectedId]);
 
     useEffect(() => {
-        setLiveTranscriptions((current) =>
-            reconcileTranscriptionMaps(current, transcriptions),
-        );
-    }, [transcriptions, setLiveTranscriptions]);
+        syncTranscriptions(transcriptions);
+    }, [transcriptions, syncTranscriptions]);
 
     useEffect(() => {
-        setLiveJobs(transcriptionJobs);
-    }, [transcriptionJobs, setLiveJobs]);
+        syncJobs(transcriptionJobs);
+    }, [transcriptionJobs, syncJobs]);
 
     const recordingQueryResetKey = useMemo(
         () =>
@@ -256,23 +253,13 @@ export function useRecordingList({
                     // It moved to another page: keep the rows, refresh totals.
                     setRecordingListError(false);
                     setRecordingPage({ ...payload.pagination, page: listPage });
-                    setRecordingFacets(
-                        adaptRecordingListFacets(payload.facets),
-                    );
+                    showFacets(adaptRecordingListFacets(payload.facets));
                     return;
                 }
-                const {
-                    transcriptions: nextTranscriptions,
-                    transcriptionJobs: nextJobs,
-                } = buildPagedRecordingMaps(payload.recordings);
-                setLiveRecordings(payload.recordings);
-                setLiveTranscriptions((current) =>
-                    reconcileTranscriptionMaps(current, nextTranscriptions),
-                );
-                setLiveJobs(nextJobs);
+                showRows(payload.recordings);
                 setRecordingListError(false);
                 setRecordingPage(payload.pagination);
-                setRecordingFacets(adaptRecordingListFacets(payload.facets));
+                showFacets(adaptRecordingListFacets(payload.facets));
                 setListPage(payload.pagination.page);
                 const requestedId = requestedRecordingIdRef.current;
                 const recordingIds = payload.recordings.map(
@@ -340,10 +327,8 @@ export function useRecordingList({
         selectedIdRef,
         setListPage,
         setSelectedId,
-        setLiveRecordings,
-        setLiveTranscriptions,
-        setLiveJobs,
-        setRecordingFacets,
+        showFacets,
+        showRows,
     ]);
 
     const sourceCounts = useMemo(
@@ -485,9 +470,11 @@ export function useRecordingList({
 
         liveRecordings,
         liveTranscriptions,
-        setLiveTranscriptions,
         liveJobs,
-        setLiveJobs,
+        mergeTranscript: rows.mergeTranscript,
+        recordReadTranscript: rows.recordReadTranscript,
+        renameSpeakers: rows.renameSpeakers,
+        setJob: rows.setJob,
 
         state: listState,
         groups,
