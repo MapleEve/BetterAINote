@@ -1,11 +1,9 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import { useLanguage } from "@/components/language-provider";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { activityActions } from "@/features/dashboard/activity-actions";
-import type { ActivityItem } from "@/features/dashboard/components/activity-items";
 import { DashboardSidebar } from "@/features/dashboard/components/dashboard-sidebar";
 import { DashboardTitlebar } from "@/features/dashboard/components/dashboard-titlebar";
 import { DashboardTopbar } from "@/features/dashboard/components/dashboard-topbar";
@@ -13,10 +11,7 @@ import { RecordingDetailPane } from "@/features/dashboard/components/recording-d
 import { RecordingListPane } from "@/features/dashboard/components/recording-list-pane";
 import type { RecordingListEmptyKind } from "@/features/dashboard/components/recording-list-state";
 import { SystemBanner } from "@/features/dashboard/components/system-banner";
-import {
-    type DashboardFavoriteFilter,
-    getFavoriteLabel,
-} from "@/features/dashboard/filter-state";
+import { getFavoriteLabel } from "@/features/dashboard/filter-state";
 import {
     getRecordingListStatus,
     type RecordingQueryResponse,
@@ -143,6 +138,7 @@ export function Workstation({
         tagFilterOpen,
         tagFilterRef,
         selectFavorite,
+        selectSidebarFavorite,
         selectSource,
         selectTagFilter,
         setTimelineFilter,
@@ -315,20 +311,6 @@ export function Workstation({
         list.locateRecording(recordingId);
     }
 
-    async function retryActivityTranscription(
-        item: ActivityItem,
-        recordingId: string,
-    ) {
-        if (!notices.canRetranscribe(recordingId)) {
-            retx.markUnavailable(recordingId);
-            toast.error(t("recordingDetail.retx.noAudio"));
-            return;
-        }
-        notices.setItemActionState(item.id, "busy");
-        const queued = await retx.run(recordingId);
-        notices.setItemActionState(item.id, queued ? "done" : "error");
-    }
-
     const notice = activityActions({
         listedIds: listEligibleRecordings.map((recording) => recording.id),
         openRecording: selectRecording,
@@ -337,15 +319,17 @@ export function Workstation({
         closePanel: () => setActivityOpen(false),
         sync: runManualSync,
         openSourceSettings: () => chrome.openSettings("data-sources"),
-        retranscribe: retryActivityTranscription,
+        canRetranscribe: notices.canRetranscribe,
+        markUnavailable: retx.markUnavailable,
+        retranscribe: retx.run,
+        setActionState: notices.setItemActionState,
+        t,
     });
 
     async function deleteRecording() {
         if (!selectedRecording || !localDeleteAvailable) return;
         moreTriggerRef.current?.focus({ preventScroll: true });
-        setMoreOpen(false);
-        setTagOpen(false);
-        ai.hide();
+        chrome.makeWayForDelete();
         if (!(await deleteLocalRecording(selectedRecording))) return;
         const deletedId = selectedRecording.id;
         notices.forget(deletedId);
@@ -372,13 +356,6 @@ export function Workstation({
         },
         "timeline-empty": () => setTimelineFilter("all"),
     };
-
-    function selectFavoriteFromSidebar(value: DashboardFavoriteFilter) {
-        selectFavorite(value);
-        if (value === "all" && listMode === "timeline") {
-            selectSource("all");
-        }
-    }
 
     return (
         <div
@@ -437,7 +414,7 @@ export function Workstation({
                     drawerRef={sourceDrawerRef}
                     favorites={{
                         counts: list.facets?.favorites ?? undefined,
-                        onSelect: selectFavoriteFromSidebar,
+                        onSelect: selectSidebarFavorite,
                         selected: favorite,
                     }}
                     sources={{
@@ -557,8 +534,7 @@ export function Workstation({
                                 },
                                 onRetranscribe: () => void retx.retranscribe(),
                                 onStartRename: () => {
-                                    ai.hide();
-                                    setTagOpen(false);
+                                    chrome.makeWayForRename();
                                     rename.start();
                                 },
                                 rename: rename.editor,
@@ -577,10 +553,7 @@ export function Workstation({
                             }}
                             recording={selectedRecording}
                             source={{
-                                onViewLog: () => {
-                                    chrome.closePopovers();
-                                    setActivityOpen(true);
-                                },
+                                onViewLog: chrome.openNotices,
                                 report: sourceReport,
                             }}
                             tagManager={{

@@ -81,6 +81,14 @@ export function useListFilters({ hydrated }: { hydrated: boolean }) {
         [updateDashboardFilterState],
     );
 
+    /** "All recordings" in the timeline also leaves the source. */
+    function selectSidebarFavorite(value: DashboardFavoriteFilter) {
+        selectFavorite(value);
+        if (value === "all" && listMode === "timeline") {
+            selectSource("all");
+        }
+    }
+
     const clearRecordingListFilters = useCallback(() => {
         selectFavorite("all");
         selectSource("all");
@@ -188,6 +196,7 @@ export function useListFilters({ hydrated }: { hydrated: boolean }) {
         tagFilterOpen,
         tagFilterRef,
         selectFavorite,
+        selectSidebarFavorite,
         selectSource,
         selectTagFilter,
         setTimelineFilter,

@@ -131,6 +131,20 @@ export function overlayActions({
             if (open) closePopovers();
             setMoreOpen(open);
         },
+        openNotices() {
+            closePopovers();
+            setActivityOpen(true);
+        },
+        /** The title editor opens where the preview and the tags hang. */
+        makeWayForRename() {
+            ai.hide();
+            setTagOpen(false);
+        },
+        makeWayForDelete() {
+            setMoreOpen(false);
+            setTagOpen(false);
+            ai.hide();
+        },
         toggleTagManager() {
             const nextOpen = !tagOpen;
             closePopovers();
