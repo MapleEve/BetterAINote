@@ -9,19 +9,19 @@ import { formatRecordingDuration } from "@/lib/format-date";
 import type { UiLanguage } from "@/lib/i18n";
 import type { Recording } from "@/types/recording";
 
-export type SourceReportViewState = "idle" | "loading" | "loaded" | "error";
-export type SourceReportCopyState = "ready" | "missing" | "loading" | "error";
-export type SourceReportSegmentData = {
+type SourceReportViewState = "idle" | "loading" | "loaded" | "error";
+type SourceReportCopyState = "ready" | "missing" | "loading" | "error";
+type SourceReportSegmentData = {
     speaker?: string | null;
     startMs?: number | null;
     endMs?: number | null;
     text?: string | null;
 };
-export type SourceActionAvailability = {
+type SourceActionAvailability = {
     available?: boolean;
     reason?: string | null;
 };
-export type SourceOpenAction = SourceActionAvailability & {
+type SourceOpenAction = SourceActionAvailability & {
     url?: string | null;
 };
 export type SourceReportData = {
@@ -50,7 +50,7 @@ export type SourceReportSnapshot = {
     error: string;
 };
 
-export function sourceOpenLabel(
+function sourceOpenLabel(
     provider: string | null | undefined,
     language: UiLanguage,
     t: Translator,
@@ -63,7 +63,7 @@ export function sourceOpenLabel(
     return t("sourceReport.openInProvider", { provider: label });
 }
 
-export function sourceReportDetailText(
+function sourceReportDetailText(
     detail: Record<string, unknown> | null | undefined,
     keys: string[],
 ) {
@@ -79,7 +79,7 @@ export function sourceReportDetailText(
     return null;
 }
 
-export function sourceReportSummaryLines(markdown: string) {
+function sourceReportSummaryLines(markdown: string) {
     return markdown
         .split(/\r?\n/)
         .map((line) =>
@@ -91,14 +91,14 @@ export function sourceReportSummaryLines(markdown: string) {
         .filter(Boolean);
 }
 
-export function formatSourceReportDate(value: string | null | undefined) {
+function formatSourceReportDate(value: string | null | undefined) {
     if (!value) return "--";
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
-export function formatSourceTimestamp(valueMs: number | null | undefined) {
+function formatSourceTimestamp(valueMs: number | null | undefined) {
     if (valueMs == null || !Number.isFinite(valueMs)) {
         return null;
     }
@@ -117,9 +117,7 @@ export function formatSourceTimestamp(valueMs: number | null | undefined) {
     return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
-export function formatSourceReportTimestamp(
-    valueMs: number | null | undefined,
-) {
+function formatSourceReportTimestamp(valueMs: number | null | undefined) {
     const timestamp = formatSourceTimestamp(valueMs);
     if (!timestamp) return null;
     const parts = timestamp.split(":");
@@ -129,7 +127,7 @@ export function formatSourceReportTimestamp(
     return timestamp;
 }
 
-export function buildSourceTranscriptCopyText(report: SourceReportData | null) {
+function buildSourceTranscriptCopyText(report: SourceReportData | null) {
     const transcript = report?.transcript;
     if (!transcript) {
         return "";
@@ -156,7 +154,7 @@ export function buildSourceTranscriptCopyText(report: SourceReportData | null) {
         .join("\n\n");
 }
 
-export function getSourceReportSubState(
+function getSourceReportSubState(
     transcriptAvailable: boolean,
     reportAvailable: boolean,
 ): SourceReportSubState {
@@ -166,14 +164,14 @@ export function getSourceReportSubState(
     return "summary-missing";
 }
 
-export type SourceReportReadinessState =
+type SourceReportReadinessState =
     | "ready"
     | "failed"
     | "generating"
     | "missing"
     | "unknown";
 
-export function sourceReportReadinessState(
+function sourceReportReadinessState(
     readiness: boolean | string | null | undefined,
     hasReadableContent: boolean,
 ): SourceReportReadinessState {
@@ -212,7 +210,7 @@ export function sourceReportReadinessState(
     return "unknown";
 }
 
-export function sourceReportReadinessLabel(
+function sourceReportReadinessLabel(
     state: SourceReportReadinessState,
     t: Translator,
 ) {
@@ -230,7 +228,7 @@ export function sourceReportReadinessLabel(
     }
 }
 
-export function sourceReportReadinessTone(
+function sourceReportReadinessTone(
     state: SourceReportReadinessState,
 ): SourceReportTone {
     if (state === "ready") return "ok";
@@ -239,14 +237,14 @@ export function sourceReportReadinessTone(
     return "neu";
 }
 
-export type SourceReportSyncState =
+type SourceReportSyncState =
     | "synced"
     | "syncing"
     | "pending"
     | "failed"
     | "unknown";
 
-export function sourceReportSyncState(
+function sourceReportSyncState(
     detail: Record<string, unknown> | null | undefined,
 ): SourceReportSyncState {
     const rawState = sourceReportDetailText(detail, [
@@ -275,10 +273,7 @@ export function sourceReportSyncState(
     return "unknown";
 }
 
-export function sourceReportSyncLabel(
-    state: SourceReportSyncState,
-    t: Translator,
-) {
+function sourceReportSyncLabel(state: SourceReportSyncState, t: Translator) {
     switch (state) {
         case "synced":
             return t("sourceReport.synced");
@@ -293,16 +288,14 @@ export function sourceReportSyncLabel(
     }
 }
 
-export function sourceReportSyncTone(
-    state: SourceReportSyncState,
-): SourceReportTone {
+function sourceReportSyncTone(state: SourceReportSyncState): SourceReportTone {
     if (state === "synced") return "ok";
     if (state === "failed") return "err";
     if (state === "syncing" || state === "pending") return "warn";
     return "neu";
 }
 
-export function getSourceCopyState(
+function getSourceCopyState(
     sourceState: SourceReportViewState,
     available: boolean,
 ): SourceReportCopyState {

@@ -51,13 +51,12 @@ export type RecordingQueryResponse = {
     };
 };
 
-export type TimelineFilter = RecordingListTimelineFilter;
 export type RecordingListViewState =
     | "loading"
     | "ready"
     | RecordingListEmptyKind;
 
-export type RecordingListStatus = {
+type RecordingListStatus = {
     label: string;
     tone: BadgeTone;
 };
@@ -120,7 +119,7 @@ export function buildPagedRecordingMaps(recordings: QueriedRecording[]) {
     return { transcriptions, transcriptionJobs };
 }
 
-export type RecordingListEntry = {
+type RecordingListEntry = {
     groupId: string;
     groupLabel: string;
     recording: Recording;

@@ -19,7 +19,7 @@ export type CopyActions = {
 };
 
 /** The report of the open recording's source and what may be done with it. */
-export type SourceReport = {
+type SourceReport = {
     view: SourceReportViewModel;
     load: () => Promise<void>;
     openSource: () => void;

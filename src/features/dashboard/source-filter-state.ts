@@ -80,7 +80,7 @@ export function hasSourceSyncFailed(
         : runFailed;
 }
 
-export type SourceStatus =
+type SourceStatus =
     | "loading"
     | "connected"
     | "connected-empty"
@@ -137,7 +137,7 @@ export function sourceActionKind(status: SourceStatus) {
     return null;
 }
 
-export function getSourceStatusLabel(status: SourceStatus, t: Translator) {
+function getSourceStatusLabel(status: SourceStatus, t: Translator) {
     switch (status) {
         case "loading":
             return t("sourceProviderRows.status.loading");

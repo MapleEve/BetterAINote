@@ -8,7 +8,7 @@ export type TranscriptionData = {
     segments?: TranscriptSegmentData[] | null;
 };
 
-export type TranscriptSegmentData = {
+type TranscriptSegmentData = {
     text?: string | null;
     speakerLabel?: string | null;
     displaySpeaker?: string | null;
@@ -16,7 +16,7 @@ export type TranscriptSegmentData = {
     endMs?: number | null;
 };
 
-export type TranscriptTurn = {
+type TranscriptTurn = {
     text: string;
     speakerName?: string | null;
     startMs?: number | null;
@@ -70,7 +70,7 @@ export function mergeTranscriptionData(
     };
 }
 
-export function areSpeakerMapsEqual(
+function areSpeakerMapsEqual(
     left: Record<string, string> | null | undefined,
     right: Record<string, string> | null | undefined,
 ) {
@@ -86,7 +86,7 @@ export function areSpeakerMapsEqual(
     );
 }
 
-export function areTranscriptSegmentsEqual(
+function areTranscriptSegmentsEqual(
     left: TranscriptSegmentData[] | null | undefined,
     right: TranscriptSegmentData[] | null | undefined,
 ) {
@@ -196,7 +196,7 @@ export function hasTranscriptContent(
     );
 }
 
-export type TranscriptCopyState = "ready" | "missing" | "loading" | "error";
+type TranscriptCopyState = "ready" | "missing" | "loading" | "error";
 
 /** The text the copy button takes: the saved text, or what the turns say. */
 export function localTranscriptTextOf(

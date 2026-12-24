@@ -3,14 +3,9 @@ import type { SyncWorkerErrorReason } from "@/hooks/use-auto-sync";
 import { formatTimeAgo, formatTimeUntil } from "@/lib/format-date";
 import type { UiLanguage } from "@/lib/i18n";
 
-export type SyncButtonState =
-    | "idle"
-    | "queued"
-    | "running"
-    | "success"
-    | "error";
+type SyncButtonState = "idle" | "queued" | "running" | "success" | "error";
 
-export function syncStateLabel(state: SyncButtonState, t: Translator) {
+function syncStateLabel(state: SyncButtonState, t: Translator) {
     switch (state) {
         case "queued":
             return t("activityOverlay.actions.queued");
