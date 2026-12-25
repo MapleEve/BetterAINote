@@ -94,5 +94,6 @@ export function useActivityDismissals({
         dismissActivityItem,
         dismissedActivityIds,
         restoreDismissedActivity,
+        storageLoaded,
     };
 }

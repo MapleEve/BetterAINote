@@ -303,8 +303,9 @@ export function buildActivityItems(input: {
 /**
  * Dismissals that no longer apply because the condition behind them ended or
  * restarted, so the next occurrence notifies again. An item that is merely
- * absent keeps its dismissal. Sync outcomes expire with each new result
- * instead; see the workstation.
+ * absent keeps its dismissal. When `currentItems` is provided, sync outcomes,
+ * per-source sync failures, and worker outages expire whenever their occurrence
+ * fingerprint advances to a new round.
  *
  * With the run a transcription notice was dismissed for (`requestedAt`), only
  * that decides: a later run notifies again, also one that failed between two

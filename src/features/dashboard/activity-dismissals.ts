@@ -114,7 +114,7 @@ export function serializePersistedActivityDismissals(
     maxEntries = MAX_PERSISTED_ACTIVITY_DISMISSALS,
 ): string {
     const trimmed = trimActivityDismissals(entries, maxEntries);
-    const record: Record<string, string | null> = {};
+    const record: Record<string, string | null> = Object.create(null);
     for (const [id, fingerprint] of trimmed) {
         record[id] = fingerprint ?? null;
     }

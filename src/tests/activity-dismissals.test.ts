@@ -22,6 +22,7 @@ import {
     WORKER_UNAVAILABLE_ACTIVITY_ID,
 } from "@/features/dashboard/components/activity-items";
 import { useActivityDismissals } from "@/features/dashboard/use-activity-dismissals";
+import { useActivityNotices } from "@/features/dashboard/use-activity-notices";
 import type { PublicTranscriptionJob } from "@/lib/transcription/job-state";
 import { hooks } from "./helpers/hook-store";
 
@@ -162,6 +163,18 @@ describe("activity dismissals persistence helpers", () => {
             true,
         );
     });
+
+    it("serializes prototype-like keys without mutating Object.prototype", () => {
+        const serialized = serializePersistedActivityDismissals(
+            new Map([
+                ["__proto__", RUN_1],
+                ["constructor", SYNC_1],
+            ]),
+        );
+        expect(serialized).toContain('"__proto__"');
+        expect(serialized).toContain('"constructor"');
+        expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    });
 });
 
 describe("useActivityDismissals persistence and re-notification", () => {
@@ -170,7 +183,11 @@ describe("useActivityDismissals persistence and re-notification", () => {
     beforeEach(() => {
         hooks.reset();
         mem = createMemoryStorage();
-        vi.stubGlobal("window", { localStorage: mem.storage });
+        vi.stubGlobal("window", {
+            clearInterval: () => undefined,
+            localStorage: mem.storage,
+            setInterval: () => 0,
+        });
     });
 
     afterEach(() => {
@@ -627,5 +644,131 @@ describe("useActivityDismissals persistence and re-notification", () => {
                 WORKER_UNAVAILABLE_ACTIVITY_ID,
             ),
         ).toBe(false);
+    });
+
+    it("persists dismissed transcription-resolved and source-sync-success notices and re-notifies on a newer run or sync", () => {
+        let jobs = new Map<string, PublicTranscriptionJob>([
+            ["rec-done", makeJob("succeeded", RUN_1, RUN_1)],
+        ]);
+        let lastSyncResult: ActivitySyncResult | null = {
+            finishedAt: new Date(SYNC_1),
+            newRecordings: 3,
+            success: true,
+        };
+
+        const buildItems = () =>
+            buildActivityItems({
+                failedSources: [],
+                isAutoSyncing: false,
+                lastSyncResult,
+                liveJobs: jobs,
+                recordingNameById: new Map([["rec-done", "Finished note"]]),
+                resolvedRecordingIds: new Set(["rec-done"]),
+                t,
+                workerStatus: null,
+            });
+
+        const renderHook = () => {
+            const items = buildItems();
+            return hooks.render(() =>
+                useActivityDismissals({
+                    isSyncing: false,
+                    items,
+                    jobs,
+                    workerHealthy: true,
+                }),
+            );
+        };
+
+        renderHook();
+        const initial = buildItems();
+        expect(initial.map((item) => item.id)).toEqual([
+            "source-sync-success",
+            "transcription-resolved-rec-done",
+        ]);
+        for (const item of initial) {
+            renderHook().dismissActivityItem(item);
+        }
+        renderHook();
+
+        // Restart with the same succeeded run and sync result -> both stay dismissed
+        hooks.reset();
+        renderHook();
+        renderHook();
+        expect(
+            renderHook().dismissedActivityIds.has(
+                "transcription-resolved-rec-done",
+            ),
+        ).toBe(true);
+        expect(
+            renderHook().dismissedActivityIds.has("source-sync-success"),
+        ).toBe(true);
+
+        // Newer transcription run and newer sync success -> both re-notify
+        jobs = new Map<string, PublicTranscriptionJob>([
+            ["rec-done", makeJob("succeeded", RUN_2, RUN_2)],
+        ]);
+        lastSyncResult = {
+            finishedAt: new Date(SYNC_2),
+            newRecordings: 1,
+            success: true,
+        };
+        renderHook();
+        renderHook();
+        expect(
+            renderHook().dismissedActivityIds.has(
+                "transcription-resolved-rec-done",
+            ),
+        ).toBe(false);
+        expect(
+            renderHook().dismissedActivityIds.has("source-sync-success"),
+        ).toBe(false);
+    });
+
+    it("gates initial notice items and bell badge until persisted dismissals load from storage", () => {
+        vi.stubGlobal("fetch", async () =>
+            Response.json({ checkedAt: RUN_1, entries: [] }),
+        );
+        mem.store.set(
+            ACTIVITY_DISMISSALS_STORAGE_KEY,
+            JSON.stringify({ "transcription-failed-rec-ssr": RUN_1 }),
+        );
+
+        const liveJobs = new Map([
+            ["rec-ssr", makeJob("failed", RUN_1, RUN_1)],
+            ["rec-live", makeJob("failed", RUN_1, RUN_1)],
+        ]);
+        const renderNotices = () =>
+            hooks.render(() =>
+                useActivityNotices({
+                    language: "zh-CN",
+                    liveJobs,
+                    liveRecordings: [],
+                    onListBehind: vi.fn(),
+                    resolvedRecordingIds: new Set(),
+                    sync: {
+                        buttonState: "idle",
+                        dataSources: [],
+                        isAutoSyncing: false,
+                        lastSyncResult: null,
+                        syncFinishedAt: undefined,
+                        workerStatus: null,
+                    },
+                    t,
+                }),
+            );
+
+        // First render (SSR & hydration pass) must stay empty so dismissed SSR
+        // failures never flash on the bell before localStorage is read.
+        const firstPass = renderNotices();
+        expect(firstPass.panel.items).toEqual([]);
+        expect(firstPass.panel.pendingCount).toBe(0);
+
+        // After mount effect hydrates localStorage, only the non-dismissed notice shows.
+        const hydrated = renderNotices();
+        expect(hydrated.panel.items.map((item) => item.id)).toEqual([
+            "transcription-failed-rec-live",
+        ]);
+        expect(hydrated.panel.pendingCount).toBe(1);
     });
 });

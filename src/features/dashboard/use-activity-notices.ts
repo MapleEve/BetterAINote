@@ -29,7 +29,6 @@ type SyncNoticeSnapshot = {
     lastSyncResult: ActivitySyncResult | null;
     workerStatus: ActivityWorkerStatus | null;
     syncFinishedAt: number | null | undefined;
-    lastFinishedAt: number | null;
 };
 
 /**
@@ -108,17 +107,18 @@ export function useActivityNotices({
             workerStatus?.isRunning ||
             workerStatus?.manualTriggerRequestedAt,
     );
-    const { dismissActivityItem, dismissedActivityIds } = useActivityDismissals(
-        {
+    const { dismissActivityItem, dismissedActivityIds, storageLoaded } =
+        useActivityDismissals({
             isSyncing: activityIsSyncing,
             items: activityItems,
             jobs: activity.jobs,
             workerHealthy: workerStatus?.healthy === true,
-        },
-    );
-    const visibleActivityItems = activityItems.filter(
-        (item) => !dismissedActivityIds.has(item.id),
-    );
+        });
+    // Persisted dismissals are only known in the browser after mount; wait for
+    // them so dismissed SSR notices never flash on the bell before hiding.
+    const visibleActivityItems = storageLoaded
+        ? activityItems.filter((item) => !dismissedActivityIds.has(item.id))
+        : [];
     const activityItemIdsKey = activityItems.map((item) => item.id).join("\n");
     useEffect(() => {
         // A retried failure leaves the list while the job runs; if it fails

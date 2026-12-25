@@ -1,7 +1,7 @@
 # src/features/settings/components 分层指南
 
 ## 目录职责
-设置页面共享组件和容器。
+设置弹窗共享组件和容器。
 
 ## 真实文件
 - `display-preferences-provider.tsx`
