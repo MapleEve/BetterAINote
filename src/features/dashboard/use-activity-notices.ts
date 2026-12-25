@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { SOURCE_PROVIDER_MARKS } from "@/components/business/source-providers";
 import {
     type ActivityActionState,
     type ActivitySyncResult,
@@ -13,7 +12,6 @@ import {
     getActivityPanelState,
     hasActivityProblem,
     isActivityWorkerDown,
-    sourceSyncFailedActivityId,
 } from "@/features/dashboard/components/activity-items";
 import type { TranscriptionJobData } from "@/features/dashboard/transcript-data";
 import type { Translator } from "@/features/dashboard/translator";
@@ -46,7 +44,6 @@ export function useActivityNotices({
         lastSyncResult,
         workerStatus,
         syncFinishedAt,
-        lastFinishedAt,
     },
     liveJobs,
     liveRecordings,
@@ -111,15 +108,14 @@ export function useActivityNotices({
             workerStatus?.isRunning ||
             workerStatus?.manualTriggerRequestedAt,
     );
-    const {
-        dismissActivityItem,
-        dismissedActivityIds,
-        restoreDismissedActivity,
-    } = useActivityDismissals({
-        isSyncing: activityIsSyncing,
-        jobs: activity.jobs,
-        workerHealthy: workerStatus?.healthy === true,
-    });
+    const { dismissActivityItem, dismissedActivityIds } = useActivityDismissals(
+        {
+            isSyncing: activityIsSyncing,
+            items: activityItems,
+            jobs: activity.jobs,
+            workerHealthy: workerStatus?.healthy === true,
+        },
+    );
     const visibleActivityItems = activityItems.filter(
         (item) => !dismissedActivityIds.has(item.id),
     );
@@ -138,22 +134,6 @@ export function useActivityNotices({
             return next;
         });
     }, [activityItemIdsKey]);
-    // Dismissing a sync outcome covers that outcome only, so each new result
-    // notifies again. Results are compared by identity and finish time because
-    // a short background sync can fall between two status polls.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: a new result is the trigger
-    useEffect(() => {
-        restoreDismissedActivity(["source-sync-error", "source-sync-success"]);
-    }, [lastSyncResult, restoreDismissedActivity]);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: a finished sync is the trigger
-    useEffect(() => {
-        restoreDismissedActivity([
-            "source-sync-summary",
-            ...SOURCE_PROVIDER_MARKS.map(({ key }) =>
-                sourceSyncFailedActivityId(key),
-            ),
-        ]);
-    }, [lastFinishedAt, restoreDismissedActivity]);
 
     const setItemActionState = useCallback(
         (itemId: string, state: ActivityActionState) => {

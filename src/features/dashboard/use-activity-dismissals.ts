@@ -2,33 +2,60 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+    activityDismissalFingerprint,
+    mergeActivityDismissals,
+    readPersistedActivityDismissals,
+    recordActivityDismissal,
+    writePersistedActivityDismissals,
+} from "@/features/dashboard/activity-dismissals";
+import {
     type ActivityItem,
     getExpiredActivityDismissals,
 } from "@/features/dashboard/components/activity-items";
 import type { PublicTranscriptionJob } from "@/lib/transcription/job-state";
 
 /**
- * Which notices the user dismissed, kept until the page is closed. A dismissal
- * of a transcription notice remembers its run, so only a later run notifies
- * again.
+ * Which notices the user dismissed, persisted across reloads and restarts.
+ * Each dismissal stores an occurrence fingerprint so the same notice stays
+ * hidden while a later transcription run, sync round, or worker outage
+ * notifies again.
  */
 export function useActivityDismissals({
     isSyncing,
+    items = [],
     jobs,
     workerHealthy,
 }: {
     isSyncing: boolean;
+    items?: readonly ActivityItem[];
     jobs: ReadonlyMap<string, PublicTranscriptionJob>;
     workerHealthy: boolean;
 }) {
-    // Item id to the run it was about, if it was about one.
+    // Item id to the occurrence fingerprint it was dismissed for.
     const [dismissedActivityIds, setDismissedActivityIds] = useState<
         ReadonlyMap<string, string | undefined>
     >(() => new Map());
+    const [storageLoaded, setStorageLoaded] = useState(false);
+
+    useEffect(() => {
+        const persisted = readPersistedActivityDismissals();
+        if (persisted.size > 0) {
+            setDismissedActivityIds((current) =>
+                mergeActivityDismissals(persisted, current),
+            );
+        }
+        setStorageLoaded(true);
+    }, []);
+
+    useEffect(() => {
+        if (!storageLoaded) return;
+        writePersistedActivityDismissals(dismissedActivityIds);
+    }, [dismissedActivityIds, storageLoaded]);
 
     // A key instead of `jobs`: that map can be rebuilt on every render, and an
     // effect that sets state on each new one would never settle.
     const expiredKey = getExpiredActivityDismissals(dismissedActivityIds, {
+        currentItems: items,
         dismissedRuns: dismissedActivityIds,
         isSyncing,
         liveJobs: jobs,
@@ -49,12 +76,15 @@ export function useActivityDismissals({
 
     const dismissActivityItem = useCallback(
         (item: ActivityItem) => {
+            const fingerprint = activityDismissalFingerprint(item, jobs);
             setDismissedActivityIds((current) => {
-                if (current.has(item.id)) return current;
-                const run = item.recordingId
-                    ? jobs.get(item.recordingId)?.requestedAt
-                    : undefined;
-                return new Map(current).set(item.id, run);
+                if (
+                    current.has(item.id) &&
+                    current.get(item.id) === fingerprint
+                ) {
+                    return current;
+                }
+                return recordActivityDismissal(current, item.id, fingerprint);
             });
         },
         [jobs],
