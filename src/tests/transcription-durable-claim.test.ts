@@ -79,6 +79,9 @@ vi.mock("@/server/modules/settings", () => ({
     getConfiguredPrivateTranscriptionBaseUrl: (
         settings: { privateTranscriptionBaseUrl?: string | null } | null,
     ) => settings?.privateTranscriptionBaseUrl ?? null,
+    getConfiguredTranscriptionEngine: (
+        settings: { transcriptionEngine?: string | null } | null,
+    ) => (settings?.transcriptionEngine === "vstream" ? "vstream" : "voscript"),
     listTranscriptionRuntimeSettingsForUsers: vi.fn(async (userIds: string[]) =>
         userIds.map((userId) => ({
             userId,

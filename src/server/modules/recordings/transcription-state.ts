@@ -71,6 +71,7 @@ function serializeSavedTranscript(
         text: savedTranscription.text,
         detectedLanguage: savedTranscription.detectedLanguage ?? null,
         transcriptionType: savedTranscription.transcriptionType ?? null,
+        supportsSpeakers: savedTranscription.provider !== "vstream",
         speakerMap,
         segments: savedTranscription.providerPayload
             ? buildPublicProviderPayloadSegments(

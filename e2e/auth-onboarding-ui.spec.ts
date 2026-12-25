@@ -592,16 +592,8 @@ function onboardingProvider(page: Page, name: string | RegExp) {
     return sotList(page, "provider-cards").getByRole("radio", { name });
 }
 
-function onboardingDefaultSource(page: Page, name: string | RegExp) {
-    return sotList(page, "onboarding-default-sources").getByRole("radio", {
-        name,
-    });
-}
-
 function sotList(page: Page, list: string) {
     switch (list) {
-        case "onboarding-default-sources":
-            return page.getByRole("radiogroup", { name: "默认转写来源" });
         case "finish-summary":
             return page.getByRole("region", { name: "配置摘要" });
         case "provider-cards":
@@ -621,10 +613,9 @@ function sotPanel(page: Page, panel: string) {
 }
 
 const ONBOARDING_STEPS = {
-    finish: { index: 4, title: "完成" },
+    finish: { index: 3, title: "完成" },
     source: { index: 1, title: "连接来源" },
-    speakers: { index: 3, title: "说话人档案" },
-    transcription: { index: 2, title: "选一个默认转写来源" },
+    speakers: { index: 2, title: "说话人设置" },
 } as const;
 
 function onboardingStep(page: Page, state: keyof typeof ONBOARDING_STEPS) {
@@ -730,7 +721,7 @@ async function goToOnboardingState(
 ) {
     const activeHeading = page.locator("#onboarding-step-title");
     const actionName =
-        (await activeHeading.textContent())?.includes("说话人档案")
+        (await activeHeading.textContent())?.includes("说话人设置")
             ? "保存并继续"
             : "下一步";
     await page.getByRole("button", { exact: true, name: actionName }).click();
@@ -1697,7 +1688,7 @@ test("SOT onboarding fits the usual and the smallest window in both themes", asy
     }
 });
 
-test("SOT onboarding exposes source, default transcription, speaker, and finish states", async ({
+test("SOT onboarding exposes three steps: source, speakers, and finish states", async ({
     page,
 }) => {
     await ensureSignedIn(page);
@@ -1714,12 +1705,15 @@ test("SOT onboarding exposes source, default transcription, speaker, and finish 
     await expect(panel).toBeVisible();
     await expect(page.locator(".sidebar, .panel")).toHaveCount(0);
     await expect(sotPanel(page, "onboarding-steps")).toBeVisible();
-    await expect(sotPanel(page, "onboarding-steps").getByRole("button")).toHaveCount(4);
+    await expect(
+        sotPanel(page, "onboarding-steps").getByRole("button"),
+    ).toHaveCount(3);
     await expectOnboardingState(page, "source");
     await expect(sotList(page, "provider-cards")).toBeVisible();
-    await expect(
-        onboardingProvider(page, "Plaud"),
-    ).toHaveAttribute("aria-checked", "true");
+    await expect(onboardingProvider(page, "Plaud")).toHaveAttribute(
+        "aria-checked",
+        "true",
+    );
 
     const feishuProvider = onboardingProvider(page, "飞书妙记");
     await feishuProvider.click();
@@ -1731,36 +1725,21 @@ test("SOT onboarding exposes source, default transcription, speaker, and finish 
     await expect(ticnoteProvider).toHaveAttribute("aria-checked", "true");
     await page.locator("#source-secret").fill(ONBOARDING_BACKEND_TICNOTE_TOKEN);
 
-    await goToOnboardingState(page, "transcription");
-    await expect(sotList(page, "onboarding-default-sources")).toBeVisible();
-    const ticnoteDefaultSource = onboardingDefaultSource(page, /TicNote/);
-    const feishuDefaultSource = onboardingDefaultSource(page, /飞书妙记/);
-    await expect(ticnoteDefaultSource).toBeFocused();
-    await expect(ticnoteDefaultSource).toHaveAttribute("aria-checked", "false");
-    await expect(ticnoteDefaultSource).toBeEnabled();
-    await expect(feishuDefaultSource).toBeDisabled();
-    await ticnoteDefaultSource.click();
-    await expect(
-        ticnoteDefaultSource,
-    ).toHaveAttribute("aria-checked", "true");
+    await goToOnboardingState(page, "speakers");
+    await expect(sotControl(page, "speaker-name")).toBeFocused();
+    await expect(sotControl(page, "speaker-name")).toBeEditable();
 
-    const transcriptionBack = page.getByRole("button", {
+    const speakersBack = page.getByRole("button", {
         exact: true,
         name: "返回",
     });
-    await transcriptionBack.focus();
-    await expect(transcriptionBack).toBeFocused();
+    await speakersBack.focus();
+    await expect(speakersBack).toBeFocused();
     await page.keyboard.press("Enter");
     await expectOnboardingState(page, "source");
     await expect(ticnoteProvider).toHaveAttribute("aria-checked", "true");
 
-    await goToOnboardingState(page, "transcription");
-    await expect(
-        ticnoteDefaultSource,
-    ).toHaveAttribute("aria-checked", "true");
-
     await goToOnboardingState(page, "speakers");
-    await expect(sotControl(page, "speaker-name")).toBeEditable();
     await sotControl(page, "speaker-name").fill("林梅");
     await sotControl(page, "speaker-voiceprint").fill("voiceprint-playwright");
 
@@ -1769,7 +1748,7 @@ test("SOT onboarding exposes source, default transcription, speaker, and finish 
     await expect(sotList(page, "finish-summary")).toContainText("林梅");
 });
 
-test("SOT onboarding save connects source, transcription defaults, and speaker profile APIs", async ({
+test("SOT onboarding save connects source and speaker profile APIs in three steps", async ({
     page,
 }) => {
     await ensureSignedIn(page);
@@ -1806,27 +1785,17 @@ test("SOT onboarding save connects source, transcription defaults, and speaker p
     const authorizationInput = page.locator("#source-secret");
     await expect(authorizationInput).toBeEditable();
     await authorizationInput.fill(ONBOARDING_BACKEND_TICNOTE_TOKEN);
-    await expect(authorizationInput).toHaveValue(ONBOARDING_BACKEND_TICNOTE_TOKEN);
+    await expect(authorizationInput).toHaveValue(
+        ONBOARDING_BACKEND_TICNOTE_TOKEN,
+    );
 
     const sourceResponsePromise = page.waitForResponse(
         (response) =>
             response.url().includes("/api/data-sources") &&
             response.request().method() === "PUT",
     );
-    await goToOnboardingState(page, "transcription");
-    expect((await sourceResponsePromise).ok()).toBe(true);
-    const ticnoteDefaultSource = onboardingDefaultSource(page, /TicNote/);
-    await expect(ticnoteDefaultSource).toBeEnabled();
-    await ticnoteDefaultSource.click();
-    await expect(ticnoteDefaultSource).toHaveAttribute("aria-checked", "true");
-
-    const transcriptionResponsePromise = page.waitForResponse(
-        (response) =>
-            response.url().includes("/api/settings/transcription") &&
-            response.request().method() === "PUT",
-    );
     await goToOnboardingState(page, "speakers");
-    expect((await transcriptionResponsePromise).ok()).toBe(true);
+    expect((await sourceResponsePromise).ok()).toBe(true);
     await sotControl(page, "speaker-name").fill("林梅");
     await sotControl(page, "speaker-voiceprint").fill("voiceprint-playwright");
 
@@ -1854,45 +1823,14 @@ test("SOT onboarding save connects source, transcription defaults, and speaker p
             bearerToken: ONBOARDING_BACKEND_TICNOTE_TOKEN,
         },
     });
-    expect(transcriptionPayload).toMatchObject({
-        autoTranscribe: true,
-        defaultTranscriptionLanguage: "zh",
-        defaultTranscriptionProvider: "ticnote",
-    });
+    expect(transcriptionPayload).toBeNull();
     expect(speakerPayload).toMatchObject({
         displayName: "林梅",
         voiceprintRef: "voiceprint-playwright",
     });
 });
 
-test("SOT onboarding starts without a default and exposes only connected transcription sources", async ({
-    page,
-}) => {
-    await ensureSignedIn(page);
-    const userId = await getPlaywrightUserId();
-    await resetOnboardingBackendPersistenceState(userId);
-    const initialSettings = await page.request.get(
-        "/api/settings/transcription",
-    );
-    expect(initialSettings.ok()).toBe(true);
-    await expect(initialSettings.json()).resolves.toMatchObject({
-        defaultTranscriptionProvider: null,
-    });
-    await seedTicnoteFallbackConnectionForOnboarding(userId);
-
-    await gotoOnboardingPage(page);
-    await onboardingProvider(page, "TicNote").click();
-    await page.locator("#source-secret").fill(ONBOARDING_BACKEND_TICNOTE_TOKEN);
-    await goToOnboardingState(page, "transcription");
-
-    const ticnoteSource = onboardingDefaultSource(page, /TicNote/);
-    await expect(ticnoteSource).toHaveAttribute("aria-checked", "false");
-    await expect(ticnoteSource).toBeEnabled();
-    await expect(onboardingDefaultSource(page, /钉钉 闪记/)).toBeDisabled();
-    await expect(onboardingDefaultSource(page, /飞书妙记/)).toBeDisabled();
-});
-
-test("SOT onboarding first connection saves a current-draft default through API, SQLite, and reload", async ({
+test("SOT onboarding first connection saves source and speaker through API, SQLite, and reload", async ({
     page,
 }) => {
     await ensureSignedIn(page);
@@ -1939,7 +1877,7 @@ test("SOT onboarding first connection saves a current-draft default through API,
             response.url().includes("/api/data-sources") &&
             response.request().method() === "PUT",
     );
-    await goToOnboardingState(page, "transcription");
+    await goToOnboardingState(page, "speakers");
     const dataSourceResponse = await dataSourceResponsePromise;
     expect(dataSourceResponse.ok()).toBe(true);
     expect(dataSourceResponse.request().postDataJSON()).toMatchObject({
@@ -1948,27 +1886,6 @@ test("SOT onboarding first connection saves a current-draft default through API,
         secrets: {
             bearerToken: ONBOARDING_BACKEND_TICNOTE_TOKEN,
         },
-    });
-    const ticnoteDefaultSource = onboardingDefaultSource(page, /TicNote/);
-    await expect(ticnoteDefaultSource).toContainText("TicNote · 已连接");
-    await expect(ticnoteDefaultSource).toHaveAttribute("aria-checked", "false");
-    await expect(onboardingDefaultSource(page, /钉钉 闪记/)).toBeDisabled();
-    await expect(onboardingDefaultSource(page, /飞书妙记/)).toBeDisabled();
-    await ticnoteDefaultSource.click();
-    await expect(
-        ticnoteDefaultSource,
-    ).toHaveAttribute("aria-checked", "true");
-
-    const transcriptionResponsePromise = page.waitForResponse(
-        (response) =>
-            response.url().includes("/api/settings/transcription") &&
-            response.request().method() === "PUT",
-    );
-    await goToOnboardingState(page, "speakers");
-    const transcriptionResponse = await transcriptionResponsePromise;
-    expect(transcriptionResponse.ok()).toBe(true);
-    expect(transcriptionResponse.request().postDataJSON()).toMatchObject({
-        defaultTranscriptionProvider: "ticnote",
     });
     await sotControl(page, "speaker-name").fill(
         ONBOARDING_BACKEND_PERSISTENCE_SPEAKER,
@@ -2014,16 +1931,6 @@ test("SOT onboarding first connection saves a current-draft default through API,
         ONBOARDING_BACKEND_TICNOTE_TOKEN,
     );
 
-    const transcriptionReadback = await page.request.get(
-        "/api/settings/transcription",
-    );
-    expect(transcriptionReadback.ok()).toBe(true);
-    await expect(transcriptionReadback.json()).resolves.toMatchObject({
-        autoTranscribe: true,
-        defaultTranscriptionLanguage: "zh",
-        defaultTranscriptionProvider: "ticnote",
-    });
-
     const speakerReadback = await page.request.get("/api/speakers/profiles");
     expect(speakerReadback.ok()).toBe(true);
     await expect(speakerReadback.json()).resolves.toMatchObject({
@@ -2037,9 +1944,7 @@ test("SOT onboarding first connection saves a current-draft default through API,
 
     const rows = await readOnboardingBackendPersistenceRows(userId, "ticnote");
     const persistedSource = rows.source as Record<string, unknown>;
-    const persistedSettings = rows.settings as Record<string, unknown>;
     expect(persistedSource).toBeTruthy();
-    expect(persistedSettings).toBeTruthy();
     expect(persistedSource.provider).toBe("ticnote");
     expect(Number(persistedSource.enabled)).toBe(1);
     expect(persistedSource.auth_mode).toBe("bearer");
@@ -2051,9 +1956,6 @@ test("SOT onboarding first connection saves a current-draft default through API,
         ONBOARDING_BACKEND_TICNOTE_TOKEN,
     );
     expect(JSON.parse(String(persistedSource.config))).toEqual(seededConfig);
-    expect(Number(persistedSettings.auto_transcribe)).toBe(1);
-    expect(persistedSettings.default_transcription_language).toBe("zh");
-    expect(persistedSettings.default_transcription_provider).toBe("ticnote");
     expect(rows.speakers).toEqual(
         expect.arrayContaining([
             expect.objectContaining({
@@ -2065,13 +1967,6 @@ test("SOT onboarding first connection saves a current-draft default through API,
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/dashboard/);
-    const reloadedTranscriptionReadback = await page.request.get(
-        "/api/settings/transcription",
-    );
-    expect(reloadedTranscriptionReadback.ok()).toBe(true);
-    await expect(reloadedTranscriptionReadback.json()).resolves.toMatchObject({
-        defaultTranscriptionProvider: "ticnote",
-    });
     const reloadedDataSourcesReadback = await page.request.get(
         "/api/data-sources",
     );
@@ -2096,8 +1991,6 @@ test("SOT onboarding speaker draft recovers the same Next server after a real SQ
     await seedTicnoteFallbackConnectionForOnboarding(userId, true);
 
     await gotoOnboardingPage(page);
-    await expectOnboardingState(page, "transcription");
-    await page.getByRole("button", { exact: true, name: "跳过" }).click();
     await expectOnboardingState(page, "speakers");
     await sotControl(page, "speaker-name").fill(
         "Locked onboarding speaker",
@@ -2242,29 +2135,18 @@ test("onboarding follows the saved English language on first paint", async ({
     expect(onboarding).not.toContain("上手步骤");
 });
 
-test("onboarding never offers an unconnected draft and saves newly typed credentials", async ({
+test("onboarding saves newly typed credentials when another source is already connected", async ({
     page,
 }) => {
     await resetAuthUsers();
     await ensureSignedIn(page);
     const userId = await getPlaywrightUserId();
     await resetOnboardingBackendPersistenceState(userId);
-    await gotoOnboardingPage(page);
-    await onboardingProvider(page, "TicNote").click();
-
-    // Jumping ahead with the step bar leaves TicNote an unsaved draft.
-    await onboardingStep(page, "transcription").click();
-    await expectOnboardingState(page, "transcription");
-    const ticnote = onboardingDefaultSource(page, /TicNote/);
-    await expect(ticnote).toContainText("TicNote · 未连接");
-    await expect(ticnote).toBeDisabled();
-    await expect(
-        page.getByText("还没有连接任何来源。可以先继续，之后在设置里连接。"),
-    ).toBeVisible();
 
     // With one source connected, credentials for another one are saved too.
     await seedConnectedDingTalk(page, userId);
     await gotoOnboardingPage(page);
+    await expectOnboardingState(page, "speakers");
     await onboardingStep(page, "source").click();
     await expectOnboardingState(page, "source");
     await onboardingProvider(page, "TicNote").click();
@@ -2318,9 +2200,7 @@ test("onboarding keeps a saved speaker's voice profile and saves what the step b
     });
 
     await gotoOnboardingPage(page);
-    await expectOnboardingState(page, "transcription");
-    await onboardingDefaultSource(page, /TicNote/).click();
-    // Leave the choice unsaved and go on with the step bar.
+    await expectOnboardingState(page, "finish");
     await onboardingStep(page, "speakers").click();
     await expectOnboardingState(page, "speakers");
     const name = sotControl(page, "speaker-name");
@@ -2338,10 +2218,6 @@ test("onboarding keeps a saved speaker's voice profile and saves what the step b
     await sotControl(page, "save-enter").click();
     await expect(page).toHaveURL(/\/dashboard/);
 
-    const settings = await page.request.get("/api/settings/transcription");
-    expect(await settings.json()).toMatchObject({
-        defaultTranscriptionProvider: "ticnote",
-    });
     expect(await profiles()).toEqual(
         expect.arrayContaining([
             expect.objectContaining({
@@ -2357,7 +2233,7 @@ test("onboarding keeps a saved speaker's voice profile and saves what the step b
     );
 });
 
-test("onboarding finish saves a newly typed source, a cleared default, and keeps a skipped speaker", async ({
+test("onboarding finish saves a newly typed source and keeps a skipped speaker", async ({
     page,
 }) => {
     await resetAuthUsers();
@@ -2365,20 +2241,16 @@ test("onboarding finish saves a newly typed source, a cleared default, and keeps
     const userId = await getPlaywrightUserId();
     await resetOnboardingBackendPersistenceState(userId);
     await seedConnectedDingTalk(page, userId);
-    for (const [method, path, data] of [
-        [
-            "put",
-            "/api/settings/transcription",
-            { defaultTranscriptionProvider: "dingtalk-a1" },
-        ],
-        [
-            "post",
-            "/api/speakers/profiles",
-            { displayName: "林梅", voiceprintRef: "voiceprint-saved" },
-        ],
-    ] as const) {
-        expect((await page.request[method](path, { data })).ok()).toBe(true);
-    }
+    expect(
+        (
+            await page.request.post("/api/speakers/profiles", {
+                data: {
+                    displayName: "林梅",
+                    voiceprintRef: "voiceprint-saved",
+                },
+            })
+        ).ok(),
+    ).toBe(true);
 
     await gotoOnboardingPage(page);
     await expectOnboardingState(page, "finish");
@@ -2390,8 +2262,6 @@ test("onboarding finish saves a newly typed source, a cleared default, and keeps
     await expect(sotList(page, "finish-summary")).toContainText("林梅");
     await expect(sotList(page, "finish-summary")).not.toContainText("待保存");
 
-    await onboardingStep(page, "transcription").click();
-    await onboardingDefaultSource(page, /钉钉/).click();
     await onboardingStep(page, "source").click();
     await onboardingProvider(page, "TicNote").click();
     await page.locator("#source-secret").fill(ONBOARDING_BACKEND_TICNOTE_TOKEN);
@@ -2402,9 +2272,6 @@ test("onboarding finish saves a newly typed source, a cleared default, and keeps
 
     const read = async (path: string) =>
         (await page.request.get(path)).json();
-    expect(await read("/api/settings/transcription")).toMatchObject({
-        defaultTranscriptionProvider: null,
-    });
     const { sources } = (await read("/api/data-sources")) as {
         sources: Array<{ connected: boolean; provider: string }>;
     };

@@ -36,8 +36,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `generate-title.test.ts`
 - `iflyrec-provider.test.ts`
 - `network-errors.test.ts`
-- `onboarding-transcription-defaults.test.ts`
-- `onboarding-transcription-flow.test.ts`
+- `onboarding-flow.test.ts`
 - `onboarding-ui-replacement-regression.test.ts`
 - `platform-runtime.test.ts`
 - `plaud.integration.test.ts`
@@ -112,6 +111,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `voscript-messages.test.ts`
 - `voscript-settings-store.test.ts`
 - `voscript-test-route.test.ts`
+- `vstream-provider.test.ts`
 - `word-artifacts.test.ts`
 - `worker-state.test.ts`
 

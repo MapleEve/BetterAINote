@@ -3,6 +3,8 @@ import type { userSettings } from "@/db/schema/core";
 export type TranscriptionRuntimeSettings = Pick<
     typeof userSettings.$inferSelect,
     | "defaultTranscriptionLanguage"
+    | "transcriptionEngine"
+    | "vstreamModuleSpecifier"
     | "speakerDiarization"
     | "diarizationSpeakers"
     | "privateTranscriptionBaseUrl"

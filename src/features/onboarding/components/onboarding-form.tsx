@@ -17,7 +17,6 @@ import {
 import { FinishStep } from "./finish-step";
 import { SourceStep } from "./source-step";
 import { SpeakersStep } from "./speakers-step";
-import { TranscriptionStep } from "./transcription-step";
 
 const TITLE_ID = "onboarding-step-title";
 
@@ -98,24 +97,6 @@ export function OnboardingForm({ onConnected }: { onConnected?: () => void }) {
                             isSaving={controlsLocked}
                             onNext={() => void flow.connectSourceAndContinue()}
                         />
-                    ) : activeStep === "transcription" ? (
-                        <TranscriptionStep
-                            connectedProviders={source.connectedProviders}
-                            defaultTranscriptionSource={
-                                flow.defaultTranscriptionSource
-                            }
-                            isSaving={controlsLocked}
-                            onBack={flow.goBack}
-                            onNext={() =>
-                                void flow.continueFromTranscription(false)
-                            }
-                            onSkip={() =>
-                                void flow.continueFromTranscription(true)
-                            }
-                            setDefaultTranscriptionSource={
-                                flow.setDefaultTranscriptionSource
-                            }
-                        />
                     ) : activeStep === "speakers" ? (
                         <SpeakersStep
                             isSaving={controlsLocked}
@@ -131,9 +112,6 @@ export function OnboardingForm({ onConnected }: { onConnected?: () => void }) {
                     ) : (
                         <FinishStep
                             connectedSource={flow.connectedSource}
-                            defaultTranscriptionSource={
-                                flow.defaultTranscriptionSource
-                            }
                             finishError={flow.finishError}
                             isFinishing={flow.isFinishing}
                             isSaving={controlsLocked}
@@ -142,7 +120,6 @@ export function OnboardingForm({ onConnected }: { onConnected?: () => void }) {
                             pendingSources={source.unsavedProviders}
                             speakerName={flow.speakerName}
                             speakerState={flow.speakerState}
-                            transcriptionChanged={flow.transcriptionChanged}
                         />
                     )}
                 </SetupCard>

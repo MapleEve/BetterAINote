@@ -101,6 +101,15 @@ const harness = vi.hoisted(() => {
                 autoTranscribe: true,
                 defaultTranscriptionLanguage: null,
                 defaultTranscriptionProvider: null,
+                transcriptionEngine: "voscript" as "voscript" | "vstream",
+                vstreamModuleSpecifier: null as string | null,
+                vstreamPluginStatus: {
+                    ready: false,
+                    reason: "not-installed" as
+                        | "ready"
+                        | "not-installed"
+                        | "invalid",
+                },
             },
             updateTranscriptionSettings: vi.fn(),
         },
@@ -523,6 +532,12 @@ beforeEach(() => {
         autoTranscribe: true,
         defaultTranscriptionLanguage: null,
         defaultTranscriptionProvider: null,
+        transcriptionEngine: "voscript",
+        vstreamModuleSpecifier: null,
+        vstreamPluginStatus: {
+            ready: false,
+            reason: "not-installed",
+        },
     };
 
     harness.sync.hasLoaded = true;
@@ -1172,6 +1187,28 @@ describe("settings replacement runtime regressions", () => {
         expect(
             harness.transcription.updateTranscriptionSettings,
         ).toHaveBeenCalledWith({ autoTranscribe: false });
+
+        const engineSelect = findById(
+            harness.captures.selects,
+            "transcription-engine",
+        );
+        invoke(engineSelect, "onValueChange", "vstream");
+        expect(
+            harness.transcription.updateTranscriptionSettings,
+        ).toHaveBeenCalledWith({ transcriptionEngine: "vstream" });
+
+        resetCaptures();
+        harness.transcription.settings = {
+            ...harness.transcription.settings,
+            transcriptionEngine: "vstream",
+            vstreamPluginStatus: {
+                ready: true,
+                reason: "ready",
+            },
+        };
+        const vstreamHtml = renderSettings("transcription");
+        expect(vstreamHtml).toContain("不包含说话人识别与声纹");
+        expect(vstreamHtml).toContain("已就绪");
 
         resetCaptures();
         const miscHtml = renderSettings("misc");

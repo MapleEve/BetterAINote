@@ -52,6 +52,7 @@ describe("transcription browser service", () => {
                 text: "hello",
                 detectedLanguage: "en",
                 transcriptionType: "private",
+                supportsSpeakers: true,
                 speakerMap: { "Speaker 1": "Alex" },
                 segments: [
                     {

@@ -69,6 +69,10 @@ function normalizeTranscript(
             typeof candidate.transcriptionType === "string"
                 ? candidate.transcriptionType
                 : null,
+        supportsSpeakers:
+            typeof candidate.supportsSpeakers === "boolean"
+                ? candidate.supportsSpeakers
+                : true,
         speakerMap:
             candidate.speakerMap && typeof candidate.speakerMap === "object"
                 ? (candidate.speakerMap as Record<string, string>)

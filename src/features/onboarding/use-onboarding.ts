@@ -3,44 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { useOnboardingDataSource } from "@/features/data-sources/use-onboarding-data-source";
-import {
-    canSeedTranscriptionSettings,
-    getTranscriptionDefaultsUpdate,
-} from "@/features/onboarding/transcription-defaults";
 import type { SourceProvider } from "@/lib/data-sources/catalog";
 import {
     navigateAndRefreshBrowserRoute,
     useBrowserRouteController,
 } from "@/lib/platform/browser-router";
-import type { TranscriptionSettings } from "@/services/transcription-settings";
 
 const ONBOARDING_DATA_SOURCES_ENDPOINT = "/api/data-sources";
 
-export const ONBOARDING_STEPS = [
-    "source",
-    "transcription",
-    "speakers",
-    "finish",
-] as const;
+export const ONBOARDING_STEPS = ["source", "speakers", "finish"] as const;
 
 export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number];
 export type ConnectedSource = { provider: SourceProvider; authMode?: string };
-export type DefaultTranscriptionSource =
-    | "dingtalk-a1"
-    | "ticnote"
-    | "feishu-minutes";
-
-export const DEFAULT_TRANSCRIPTION_SOURCES = [
-    "dingtalk-a1",
-    "ticnote",
-    "feishu-minutes",
-] as const satisfies readonly DefaultTranscriptionSource[];
-
-function isDefaultTranscriptionSource(
-    provider: SourceProvider,
-): provider is DefaultTranscriptionSource {
-    return DEFAULT_TRANSCRIPTION_SOURCES.some((id) => id === provider);
-}
 
 export function getStepIndex(step: OnboardingStepId) {
     return ONBOARDING_STEPS.indexOf(step);
@@ -57,18 +31,12 @@ export function useOnboarding(onConnected?: () => void) {
     const [connectedSource, setConnectedSource] =
         useState<ConnectedSource | null>(null);
     const [activeStep, setActiveStep] = useState<OnboardingStepId>("source");
-    const [defaultTranscriptionSource, setDefaultTranscriptionSource] =
-        useState<DefaultTranscriptionSource | null>(null);
     const [speakerName, setSpeakerName] = useState("");
     const [speakerVoiceprint, setSpeakerVoiceprint] = useState("");
     const [voiceprintEdited, setVoiceprintEdited] = useState(false);
     const [speakerState, setSpeakerState] = useState<SpeakerSaveState>("idle");
     const [finishError, setFinishError] = useState<string | null>(null);
     const [isFinishing, setIsFinishing] = useState(false);
-    // What the server has, to tell unsaved edits apart.
-    const [savedTranscriptionSource, setSavedTranscriptionSource] =
-        useState<DefaultTranscriptionSource | null>(null);
-    const [canSeedTranscription, setCanSeedTranscription] = useState(false);
     const [savedSpeaker, setSavedSpeaker] = useState<{
         name: string;
         voiceprint: string;
@@ -94,18 +62,12 @@ export function useOnboarding(onConnected?: () => void) {
         setRestoreFailed(false);
 
         try {
-            const [sourcesResponse, transcriptionResponse, speakersResponse] =
-                await Promise.all([
-                    fetch(ONBOARDING_DATA_SOURCES_ENDPOINT),
-                    fetch("/api/settings/transcription"),
-                    fetch("/api/speakers/profiles"),
-                ]);
+            const [sourcesResponse, speakersResponse] = await Promise.all([
+                fetch(ONBOARDING_DATA_SOURCES_ENDPOINT),
+                fetch("/api/speakers/profiles"),
+            ]);
 
-            if (
-                !sourcesResponse.ok ||
-                !transcriptionResponse.ok ||
-                !speakersResponse.ok
-            ) {
+            if (!sourcesResponse.ok || !speakersResponse.ok) {
                 throw new Error("Failed to load the current setup");
             }
 
@@ -116,27 +78,21 @@ export function useOnboarding(onConnected?: () => void) {
                     provider?: SourceProvider;
                 }>;
             };
-            const transcriptionPayload =
-                (await transcriptionResponse.json()) as Partial<TranscriptionSettings>;
             const speakersPayload = (await speakersResponse.json()) as {
                 profiles?: Array<{
                     displayName?: string;
                     voiceprintRef?: string | null;
                 }>;
             };
-            const savedProvider =
-                transcriptionPayload.defaultTranscriptionProvider;
             const savedSource = sourcesPayload.sources?.find(
-                (source) => source.connected && source.provider,
+                (item) => item.connected && item.provider,
             );
             const hasConnectedSource = Boolean(savedSource);
             const hasSpeaker = Boolean(speakersPayload.profiles?.length);
 
             setConnectedProviders(
-                (sourcesPayload.sources ?? []).flatMap((source) =>
-                    source.connected && source.provider
-                        ? [source.provider]
-                        : [],
+                (sourcesPayload.sources ?? []).flatMap((item) =>
+                    item.connected && item.provider ? [item.provider] : [],
                 ),
             );
             setConnectedSource(
@@ -146,17 +102,6 @@ export function useOnboarding(onConnected?: () => void) {
                           authMode: savedSource.authMode,
                       }
                     : null,
-            );
-
-            if (savedProvider && isDefaultTranscriptionSource(savedProvider)) {
-                setDefaultTranscriptionSource(savedProvider);
-                setSavedTranscriptionSource(savedProvider);
-            }
-            setCanSeedTranscription(
-                canSeedTranscriptionSettings(
-                    transcriptionPayload,
-                    hasConnectedSource,
-                ),
             );
 
             if (hasSpeaker) {
@@ -174,8 +119,6 @@ export function useOnboarding(onConnected?: () => void) {
 
             if (!hasConnectedSource) {
                 setActiveStep("source");
-            } else if (!savedProvider) {
-                setActiveStep("transcription");
             } else if (!hasSpeaker) {
                 setActiveStep("speakers");
             } else {
@@ -199,8 +142,6 @@ export function useOnboarding(onConnected?: () => void) {
 
         const focusTargetByStep: Record<OnboardingStepId, string> = {
             source: '#source-secret, button[aria-checked="true"]:not([disabled])',
-            transcription:
-                'button[aria-checked="true"]:not([disabled]), button[aria-checked="false"]:not([disabled])',
             speakers: "#speaker-name",
             finish: '[data-step-actions="finish"] button:not([disabled])',
         };
@@ -220,7 +161,6 @@ export function useOnboarding(onConnected?: () => void) {
 
         const errorTargetByStep: Record<OnboardingStepId, string> = {
             source: "#source-secret",
-            transcription: "button[aria-checked]:not([disabled])",
             speakers: "#speaker-name",
             finish: 'button[aria-describedby="onboarding-finish-error"]:not([disabled])',
         };
@@ -229,16 +169,6 @@ export function useOnboarding(onConnected?: () => void) {
             ?.focus();
     }, [activeStep, finishError]);
 
-    // The server only accepts connected sources, so a draft cannot be chosen.
-    const selectedDefaultTranscriptionSource =
-        defaultTranscriptionSource &&
-        connectedProviders.includes(defaultTranscriptionSource)
-            ? defaultTranscriptionSource
-            : null;
-    // Compares the stored choice, not the selectable one: a saved source that
-    // is no longer connected must not count as a change.
-    const transcriptionChanged =
-        savedTranscriptionSource !== defaultTranscriptionSource;
     const controlsLocked = isRestoring || isSaving || isFinishing;
     const stepTitle = (step: OnboardingStepId) =>
         t("onboarding.stepTitle", {
@@ -271,57 +201,11 @@ export function useOnboarding(onConnected?: () => void) {
             setFinishError(t("onboarding.source.connectFailed"));
             return;
         }
-        setActiveStep("transcription");
+        setActiveStep("speakers");
     };
 
     const goBack = () =>
         goToStep(ONBOARDING_STEPS[Math.max(getStepIndex(activeStep) - 1, 0)]);
-
-    const saveTranscriptionDefaults = async (
-        choice: DefaultTranscriptionSource | null,
-    ) => {
-        const update = getTranscriptionDefaultsUpdate({
-            canSeed: canSeedTranscription,
-            language,
-            provider: choice,
-            savedProvider: savedTranscriptionSource,
-        });
-        if (!update) return;
-
-        const response = await fetch("/api/settings/transcription", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(update),
-        });
-        if (!response.ok) {
-            throw new Error("Failed to save transcription defaults");
-        }
-
-        setSavedTranscriptionSource(choice);
-    };
-
-    const continueFromTranscription = async (skip: boolean) => {
-        if (!skip && !selectedDefaultTranscriptionSource) {
-            setFinishError(t("onboarding.transcription.required"));
-            return;
-        }
-
-        setFinishError(null);
-        setIsFinishing(true);
-        try {
-            // Skipping keeps what is stored, and drops an unsaved choice.
-            const choice = skip
-                ? savedTranscriptionSource
-                : selectedDefaultTranscriptionSource;
-            await saveTranscriptionDefaults(choice);
-            setDefaultTranscriptionSource(choice);
-            setActiveStep("speakers");
-        } catch {
-            setFinishError(t("onboarding.transcription.saveFailed"));
-        } finally {
-            setIsFinishing(false);
-        }
-    };
 
     const saveSpeakerProfile = async () => {
         const trimmedName = speakerName.trim();
@@ -433,12 +317,6 @@ export function useOnboarding(onConnected?: () => void) {
                 setActiveStep("source");
                 return;
             }
-            if (transcriptionChanged) {
-                errorKey = "onboarding.transcription.saveFailed";
-                await saveTranscriptionDefaults(
-                    selectedDefaultTranscriptionSource,
-                );
-            }
             if (speakerName.trim() && speakerState !== "saved") {
                 errorKey = "onboarding.speakers.saveFailed";
                 await saveSpeakerProfile();
@@ -447,7 +325,6 @@ export function useOnboarding(onConnected?: () => void) {
 
             const responses = await Promise.all([
                 fetch(ONBOARDING_DATA_SOURCES_ENDPOINT),
-                fetch("/api/settings/transcription"),
                 fetch("/api/speakers/profiles"),
             ]);
             if (responses.some((response) => !response.ok)) {
@@ -472,9 +349,7 @@ export function useOnboarding(onConnected?: () => void) {
         connectedSource,
         connectSourceAndContinue,
         continueFromSpeakers,
-        continueFromTranscription,
         controlsLocked,
-        defaultTranscriptionSource: selectedDefaultTranscriptionSource,
         finishError,
         goBack,
         goToStep,
@@ -484,7 +359,6 @@ export function useOnboarding(onConnected?: () => void) {
         renameSpeaker,
         restoreFailed,
         restoreOnboarding,
-        setDefaultTranscriptionSource,
         setSpeakerVoiceprint: (value: string) =>
             // Judged against the name it is typed for, so undoing it is no edit.
             editSpeaker(
@@ -498,6 +372,5 @@ export function useOnboarding(onConnected?: () => void) {
         speakerVoiceprint,
         stepPanelRef,
         stepTitle,
-        transcriptionChanged,
     };
 }

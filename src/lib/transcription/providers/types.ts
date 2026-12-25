@@ -100,4 +100,5 @@ export type ProviderType =
     | "azure"
     | "litellm"
     | "local"
-    | "voice-transcribe";
+    | "voice-transcribe"
+    | "vstream";

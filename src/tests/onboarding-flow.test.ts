@@ -30,24 +30,20 @@ vi.mock("@/components/language-provider", async () => {
 import { SettingsButton } from "@/components/business/settings-actions";
 import { Input } from "@/components/ui/input";
 import { OptionRow, OptionRowGroup } from "@/components/ui/option-row";
+import type { StepProgress } from "@/components/ui/step-progress";
 import { DataSourceFieldControl } from "@/features/data-sources/data-source-field-control";
+import { FinishStep } from "@/features/onboarding/components/finish-step";
 import { OnboardingForm } from "@/features/onboarding/components/onboarding-form";
 import { SourceStep } from "@/features/onboarding/components/source-step";
 import { SpeakersStep } from "@/features/onboarding/components/speakers-step";
-import { TranscriptionStep } from "@/features/onboarding/components/transcription-step";
 import { hooks, settle } from "./helpers/hook-store";
 
 const EXPANDED: unknown[] = [
     DataSourceFieldControl,
+    FinishStep,
     SourceStep,
     SpeakersStep,
-    TranscriptionStep,
 ];
-const FACTORY = {
-    autoTranscribe: true,
-    defaultTranscriptionLanguage: null,
-    defaultTranscriptionProvider: null as string | null,
-};
 
 function flatten(node: ReactNode): ReactElement<Record<string, unknown>>[] {
     return Children.toArray(node).flatMap((child) => {
@@ -70,12 +66,32 @@ const textOf = (node: ReactNode): string =>
 
 function openSetup({
     connected = [] as string[],
-    transcription = FACTORY,
+    profiles = [] as Array<{
+        displayName: string;
+        voiceprintRef?: string | null;
+    }>,
 } = {}) {
-    const requests: Array<{ body: unknown; url: string }> = [];
+    const requests: Array<{ body?: unknown; method: string; url: string }> = [];
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        requests.push({
+            body: init?.body ? JSON.parse(String(init.body)) : undefined,
+            method,
+            url,
+        });
         if (init?.method) {
-            requests.push({ body: JSON.parse(String(init.body)), url });
+            if (url === "/api/speakers/profiles") {
+                const payload = JSON.parse(String(init.body)) as {
+                    displayName: string;
+                    voiceprintRef?: string | null;
+                };
+                return Response.json({
+                    profile: {
+                        displayName: payload.displayName,
+                        voiceprintRef: payload.voiceprintRef ?? null,
+                    },
+                });
+            }
             return Response.json({});
         }
         if (url === "/api/data-sources") {
@@ -86,11 +102,10 @@ function openSetup({
                 })),
             });
         }
-        return Response.json(
-            url === "/api/settings/transcription"
-                ? transcription
-                : { profiles: [] },
-        );
+        if (url === "/api/speakers/profiles") {
+            return Response.json({ profiles });
+        }
+        throw new Error(`Unexpected onboarding fetch: ${url}`);
     });
 
     const page = () => flatten(hooks.render(() => OnboardingForm({})));
@@ -128,28 +143,29 @@ function openSetup({
             await settle();
         },
         requests,
+        steps: () => {
+            const progress = page().find((item) => item.props.progress)?.props
+                .progress as ReactElement<ComponentProps<typeof StepProgress>>;
+            return progress.props.steps;
+        },
         title: () =>
             textOf(
                 page().find((item) => item.props.title)?.props
                     .title as ReactNode,
             ),
-        transcriptionRequests: () =>
-            requests
-                .filter(({ url }) => url === "/api/settings/transcription")
-                .map(({ body }) => body),
-        type(value: string) {
+        typeById(id: string, value: string) {
             find<ComponentProps<typeof Input>>(
                 Input,
-                (props) => props.type === "password",
-            ).onChange?.({ currentTarget: { value } } as never);
+                (props) => props.id === id,
+            ).onChange?.({
+                currentTarget: { value },
+                target: { value },
+            } as never);
         },
     };
 }
 
-/**
- * The setup form without a DOM: the tests press the controls it renders.
- */
-describe("default transcript source, from the page to the request", () => {
+describe("three-step onboarding flow", () => {
     beforeEach(() => {
         hooks.reset();
         vi.stubGlobal("window", {
@@ -161,71 +177,69 @@ describe("default transcript source, from the page to the request", () => {
         vi.unstubAllGlobals();
     });
 
-    it("seeds every default on the first run", async () => {
+    it("walks source -> speakers -> finish in three steps without touching transcription settings", async () => {
         const setup = openSetup();
         await setup.open();
-        expect(setup.title()).toContain("第 1 步");
+
+        expect(setup.steps()).toEqual([
+            "第 1 步 · 连接来源",
+            "第 2 步 · 说话人设置",
+            "第 3 步 · 完成",
+        ]);
+        expect(setup.title()).toBe("第 1 步 · 连接来源");
+
         setup.choose("ticnote");
-        setup.type("Bearer e2e");
-        await setup.press("下一步");
-        expect(setup.title()).toContain("第 2 步");
-        setup.choose("ticnote");
+        setup.typeById("source-secret", "Bearer e2e");
         await setup.press("下一步");
 
-        expect(setup.title()).toContain("第 3 步");
-        expect(setup.requests[0]).toMatchObject({
-            body: { enabled: true, provider: "ticnote" },
-            url: "/api/data-sources",
-        });
-        expect(setup.transcriptionRequests()).toEqual([
-            {
-                autoTranscribe: true,
-                defaultTranscriptionLanguage: "zh",
-                defaultTranscriptionProvider: "ticnote",
-            },
-        ]);
+        expect(setup.title()).toBe("第 2 步 · 说话人设置");
+        setup.typeById("speaker-name", "林梅");
+        await setup.press("保存并继续");
+
+        expect(setup.title()).toBe("第 3 步 · 完成");
+        expect(
+            setup.requests.some(
+                ({ url }) => url === "/api/settings/transcription",
+            ),
+        ).toBe(false);
+        expect(setup.requests.filter(({ method }) => method !== "GET")).toEqual(
+            [
+                {
+                    body: expect.objectContaining({
+                        enabled: true,
+                        provider: "ticnote",
+                    }),
+                    method: "PUT",
+                    url: "/api/data-sources",
+                },
+                {
+                    body: { displayName: "林梅" },
+                    method: "POST",
+                    url: "/api/speakers/profiles",
+                },
+            ],
+        );
     });
 
-    const returning = {
-        connected: ["ticnote", "feishu-minutes"],
-        transcription: {
-            autoTranscribe: false,
-            defaultTranscriptionLanguage: "ja" as never,
-            defaultTranscriptionProvider: "ticnote",
-        },
-    };
-
-    it("sends nothing on skip and drops the unsaved choice", async () => {
-        const setup = openSetup(returning);
+    it("restores a user with a connected source and no speaker directly to step 2", async () => {
+        const setup = openSetup({ connected: ["ticnote"] });
         await setup.open();
-        await setup.press("返回");
-        expect(setup.title()).toContain("第 2 步");
-        setup.choose("feishu-minutes");
+
+        expect(setup.title()).toBe("第 2 步 · 说话人设置");
         await setup.press("跳过");
-
-        expect(setup.title()).toContain("第 3 步");
-        expect(setup.requests).toEqual([]);
-
-        // The stored source is chosen again, so going on sends nothing either.
-        await setup.press("返回");
-        await setup.press("下一步");
-        expect(setup.title()).toContain("第 3 步");
-        expect(setup.requests).toEqual([]);
+        expect(setup.title()).toBe("第 3 步 · 完成");
+        expect(setup.requests.filter(({ method }) => method !== "GET")).toEqual(
+            [],
+        );
     });
 
-    it("sends only the source when a returning user changes it", async () => {
-        const setup = openSetup(returning);
+    it("restores a user with both a connected source and speaker directly to step 3", async () => {
+        const setup = openSetup({
+            connected: ["ticnote"],
+            profiles: [{ displayName: "林梅", voiceprintRef: "vp-1" }],
+        });
         await setup.open();
-        await setup.press("返回");
-        setup.choose("feishu-minutes");
-        await setup.press("下一步");
 
-        expect(setup.title()).toContain("第 3 步");
-        expect(setup.requests).toEqual([
-            {
-                body: { defaultTranscriptionProvider: "feishu-minutes" },
-                url: "/api/settings/transcription",
-            },
-        ]);
+        expect(setup.title()).toBe("第 3 步 · 完成");
     });
 });

@@ -31,6 +31,7 @@ function openingTagWith(markup: string, marker: string) {
 function renderDetailTabs(
     activeTab: TranscriptionPanelTab,
     disabledTabs: readonly TranscriptionPanelTab[] = [],
+    supportsSpeakers = true,
 ) {
     const noop = () => {};
     return renderToStaticMarkup(
@@ -42,6 +43,7 @@ function renderDetailTabs(
                 activeTab,
                 onActiveTabChange: noop,
                 disabledTabs,
+                supportsSpeakers,
                 turns: [
                     {
                         id: "turn-1",
@@ -224,6 +226,24 @@ describe("dashboard SegmentedTabs consumer", () => {
 
         expect(selectedSpeakersTab).toContain('aria-selected="true"');
         expect(selectedSpeakersPane).not.toContain(' hidden=""');
+    });
+
+    it("hides the speakers tab and falls back to transcript when supportsSpeakers is false", () => {
+        const markup = renderDetailTabs("speakers", [], false);
+
+        expect(markup).not.toContain('data-tab-key="speakers"');
+        expect(markup).not.toContain("dashboard-transcription-pane-speakers");
+        const transcriptTab = openingTagWith(
+            markup,
+            'data-tab-key="transcript"',
+        );
+        const transcriptPane = openingTagWith(
+            markup,
+            'id="dashboard-transcription-pane-transcript"',
+        );
+        expect(transcriptTab).toContain('aria-selected="true"');
+        expect(transcriptPane).not.toContain(' hidden=""');
+        expect(markup).toContain('data-tab-key="source-report"');
     });
 
     it("renders the primitive controlled value without invoking change during SSR", () => {

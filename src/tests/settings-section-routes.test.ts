@@ -361,7 +361,162 @@ describe("settings section routes", () => {
             autoTranscribe: true,
             defaultTranscriptionLanguage: null,
             defaultTranscriptionProvider: null,
+            transcriptionEngine: "voscript",
+            vstreamModuleSpecifier: null,
+            vstreamPluginStatus: {
+                ready: expect.any(Boolean),
+                reason: expect.stringMatching(
+                    /^(ready|not-installed|invalid)$/,
+                ),
+            },
         });
+    });
+
+    it("stores and reads back vstream transcription engine and module specifier", async () => {
+        const saveResponse = await putTranscription(
+            makePutRequest("http://localhost/api/settings/transcription", {
+                transcriptionEngine: "vstream",
+                vstreamModuleSpecifier: "@mapleeve/vstream-asr",
+            }),
+        );
+
+        expect(saveResponse.status).toBe(200);
+        expect(upsertUserSettings).toHaveBeenCalledWith("user-1", {
+            transcriptionEngine: "vstream",
+            vstreamModuleSpecifier: "@mapleeve/vstream-asr",
+        });
+
+        (getUserSettingsRow as Mock).mockResolvedValue({
+            autoTranscribe: true,
+            defaultTranscriptionLanguage: "zh",
+            defaultTranscriptionProvider: null,
+            transcriptionEngine: "vstream",
+            vstreamModuleSpecifier: "@mapleeve/vstream-asr",
+        });
+
+        const readResponse = await getTranscription(
+            new Request("http://localhost/api/settings/transcription"),
+        );
+        expect(readResponse.status).toBe(200);
+        const json = await readResponse.json();
+        expect(json).toMatchObject({
+            autoTranscribe: true,
+            defaultTranscriptionLanguage: "zh",
+            defaultTranscriptionProvider: null,
+            transcriptionEngine: "vstream",
+            vstreamModuleSpecifier: "@mapleeve/vstream-asr",
+            vstreamPluginStatus: {
+                ready: expect.any(Boolean),
+                reason: expect.stringMatching(
+                    /^(ready|not-installed|invalid)$/,
+                ),
+            },
+        });
+        expect(JSON.stringify(json)).not.toContain("/Users/");
+    });
+
+    it("rejects an invalid transcriptionEngine value", async () => {
+        const response = await putTranscription(
+            makePutRequest("http://localhost/api/settings/transcription", {
+                transcriptionEngine: "invalid-engine",
+            }),
+        );
+
+        expect(response.status).toBe(400);
+        expect(upsertUserSettings).not.toHaveBeenCalled();
+    });
+
+    it("rejects filesystem paths, relative paths, node: schemes, and malformed vstreamModuleSpecifier values", async () => {
+        const invalidSpecifiers: unknown[] = [
+            "/etc/passwd",
+            "/tmp/plugin.cjs",
+            "./local-plugin.cjs",
+            "../parent-plugin",
+            "pkg/../other",
+            "node:fs",
+            "file:///tmp/plugin.js",
+            "foo\\bar",
+            "pkg with spaces",
+            "UPPERCASE-PKG",
+            "a".repeat(215),
+            123,
+        ];
+
+        for (const specifier of invalidSpecifiers) {
+            vi.clearAllMocks();
+            (getAuthenticatedUserId as Mock).mockResolvedValue("user-1");
+
+            const response = await putTranscription(
+                makePutRequest("http://localhost/api/settings/transcription", {
+                    vstreamModuleSpecifier: specifier,
+                }),
+            );
+
+            expect(response.status, String(specifier)).toBe(400);
+            expect(upsertUserSettings).not.toHaveBeenCalled();
+        }
+    });
+
+    it("only probes vstream plugin status when transcriptionEngine is vstream", async () => {
+        const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+        const { tmpdir } = await import("node:os");
+        const path = await import("node:path");
+        const dir = mkdtempSync(
+            path.join(tmpdir(), "betterainote-vstream-route-"),
+        );
+        const pluginPath = path.join(dir, "mock-vstream.cjs");
+        writeFileSync(
+            pluginPath,
+            "module.exports = { startSession() {}, feedPcm() {}, finalizeSession() {}, closeSession() {} };",
+            "utf8",
+        );
+        const prev = process.env.BETTERAINOTE_VSTREAM_MODULE;
+        process.env.BETTERAINOTE_VSTREAM_MODULE = pluginPath;
+
+        try {
+            (getUserSettingsRow as Mock).mockResolvedValue({
+                autoTranscribe: true,
+                defaultTranscriptionLanguage: null,
+                defaultTranscriptionProvider: null,
+                transcriptionEngine: "voscript",
+                vstreamModuleSpecifier: null,
+            });
+            const voscriptRes = await getTranscription(
+                new Request("http://localhost/api/settings/transcription"),
+            );
+            await expect(voscriptRes.json()).resolves.toMatchObject({
+                transcriptionEngine: "voscript",
+                vstreamPluginStatus: {
+                    ready: false,
+                    reason: "not-installed",
+                },
+            });
+
+            (getUserSettingsRow as Mock).mockResolvedValue({
+                autoTranscribe: true,
+                defaultTranscriptionLanguage: null,
+                defaultTranscriptionProvider: null,
+                transcriptionEngine: "vstream",
+                vstreamModuleSpecifier: null,
+            });
+            const vstreamRes = await getTranscription(
+                new Request("http://localhost/api/settings/transcription"),
+            );
+            await expect(vstreamRes.json()).resolves.toMatchObject({
+                transcriptionEngine: "vstream",
+                vstreamPluginStatus: {
+                    ready: true,
+                    reason: "ready",
+                },
+            });
+        } finally {
+            if (prev === undefined) {
+                delete process.env.BETTERAINOTE_VSTREAM_MODULE;
+            } else {
+                process.env.BETTERAINOTE_VSTREAM_MODULE = prev;
+            }
+            rmSync(dir, { force: true, recursive: true });
+        }
     });
 
     it("respects an explicitly disabled transcription auto-transcribe setting", async () => {
@@ -376,10 +531,11 @@ describe("settings section routes", () => {
         );
 
         expect(response.status).toBe(200);
-        await expect(response.json()).resolves.toEqual({
+        await expect(response.json()).resolves.toMatchObject({
             autoTranscribe: false,
             defaultTranscriptionLanguage: null,
             defaultTranscriptionProvider: "ticnote",
+            transcriptionEngine: "voscript",
         });
     });
 
@@ -416,10 +572,11 @@ describe("settings section routes", () => {
         );
 
         expect(readResponse.status).toBe(200);
-        await expect(readResponse.json()).resolves.toEqual({
+        await expect(readResponse.json()).resolves.toMatchObject({
             autoTranscribe: true,
             defaultTranscriptionLanguage: null,
             defaultTranscriptionProvider: "ticnote",
+            transcriptionEngine: "voscript",
         });
     });
 

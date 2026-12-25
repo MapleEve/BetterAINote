@@ -16,10 +16,12 @@ import {
     pollVoiceTranscribeJob,
     submitVoiceTranscribeJob,
 } from "@/lib/transcription/providers/voice-transcribe-provider";
+import { probeVstreamPluginStatus } from "@/lib/transcription/providers/vstream-provider";
 import { serializePublicTranscriptionJob } from "@/lib/transcription/public-job";
 import { hasAnyTranscriptionCredential } from "@/server/modules/api-credentials/default-transcription";
 import {
     getConfiguredPrivateTranscriptionBaseUrl,
+    getConfiguredTranscriptionEngine,
     getTranscriptionRuntimeSettingsForUser,
     listTranscriptionRuntimeSettingsForUsers,
 } from "@/server/modules/settings";
@@ -138,6 +140,10 @@ export async function hasTranscriptionCapability(userId: string) {
         getTranscriptionRuntimeSettingsForUser(userId),
         hasAnyTranscriptionCredential(userId),
     ]);
+
+    if (getConfiguredTranscriptionEngine(settings) === "vstream") {
+        return probeVstreamPluginStatus(settings?.vstreamModuleSpecifier).ready;
+    }
 
     return Boolean(
         getConfiguredPrivateTranscriptionBaseUrl(settings) || credentials,
@@ -1090,7 +1096,10 @@ async function processTranscriptionJob(
             job.userId,
         );
 
-        if (getConfiguredPrivateTranscriptionBaseUrl(settings)) {
+        if (
+            getConfiguredTranscriptionEngine(settings) !== "vstream" &&
+            getConfiguredPrivateTranscriptionBaseUrl(settings)
+        ) {
             await submitPrivateTranscriptionJob(job, now, controller);
         } else {
             await executeFallbackTranscriptionJob(job, now, controller);
@@ -1216,7 +1225,10 @@ async function selectPendingJobsForProcessing(
         }
 
         const settings = settingsByUser.get(job.userId) ?? null;
-        if (!getConfiguredPrivateTranscriptionBaseUrl(settings)) {
+        if (
+            getConfiguredTranscriptionEngine(settings) === "vstream" ||
+            !getConfiguredPrivateTranscriptionBaseUrl(settings)
+        ) {
             selected.push(job);
             continue;
         }

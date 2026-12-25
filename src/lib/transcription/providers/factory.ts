@@ -3,6 +3,7 @@ import { LiteLLMTranscriptionProvider } from "./litellm-provider";
 import { OpenAITranscriptionProvider } from "./openai-provider";
 import type { ProviderType, TranscriptionProvider } from "./types";
 import { VoiceTranscribeProvider } from "./voice-transcribe-provider";
+import { VstreamTranscriptionProvider } from "./vstream-provider";
 
 export function createTranscriptionProvider(
     providerType: ProviderType,
@@ -29,6 +30,10 @@ export function createTranscriptionProvider(
                 );
             }
             return new VoiceTranscribeProvider(baseURL, apiKey || null);
+        case "vstream":
+            return new VstreamTranscriptionProvider({
+                moduleSpecifier: baseURL,
+            });
         default:
             return new OpenAITranscriptionProvider(apiKey, baseURL);
     }
@@ -44,6 +49,9 @@ export function inferProviderType(
     baseUrl?: string | null,
 ): ProviderType {
     const p = provider.toLowerCase();
+    if (p.includes("vstream")) {
+        return "vstream";
+    }
     if (p.includes("voice-transcribe") || p.includes("private-transcription")) {
         return "voice-transcribe";
     }

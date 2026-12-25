@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { activityActions } from "@/features/dashboard/activity-actions";
@@ -198,6 +198,17 @@ export function Workstation({
     const selectedTranscription = selectedRecording
         ? liveTranscriptions.get(selectedRecording.id)
         : undefined;
+    const selectedSupportsSpeakers =
+        selectedTranscription?.supportsSpeakers !== false;
+    const activeDetailTab: DetailTab =
+        !selectedSupportsSpeakers && detailTab === "speakers"
+            ? "transcript"
+            : detailTab;
+    useEffect(() => {
+        if (!selectedSupportsSpeakers && detailTab === "speakers") {
+            setDetailTab("transcript");
+        }
+    }, [detailTab, selectedSupportsSpeakers]);
     const turns = useMemo(
         () => transcriptTurns(selectedTranscription),
         [selectedTranscription],
@@ -567,16 +578,22 @@ export function Workstation({
                                 open: tagOpen,
                             }}
                             transcript={{
-                                activeTab: detailTab,
+                                activeTab: activeDetailTab,
                                 content,
                                 copyState: localTranscriptCopyState,
                                 language: selectedTranscription?.language,
                                 onActiveTabChange: (value) => {
-                                    setDetailTab(value);
+                                    setDetailTab(
+                                        !selectedSupportsSpeakers &&
+                                            value === "speakers"
+                                            ? "transcript"
+                                            : value,
+                                    );
                                     chrome.closePopovers();
                                 },
                                 onSpeakersChanged: list.renameSpeakers,
                                 retranscription: retx.banner,
+                                supportsSpeakers: selectedSupportsSpeakers,
                                 turns,
                             }}
                         />

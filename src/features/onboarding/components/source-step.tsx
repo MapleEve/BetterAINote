@@ -77,8 +77,8 @@ export function SourceStep({
                         {item.label} ·{" "}
                         {t(
                             connectedProviders.includes(item.provider)
-                                ? "onboarding.transcription.connected"
-                                : "onboarding.transcription.notConnected",
+                                ? "onboarding.source.connected"
+                                : "onboarding.source.notConnected",
                         )}
                     </OptionRow>
                 ))}

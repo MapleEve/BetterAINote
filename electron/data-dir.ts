@@ -60,9 +60,17 @@ export function hasExistingData(paths: DataPaths) {
 /**
  * The whole environment of the server, worker and migration processes. Nothing
  * is inherited, so a variable set on the user's machine cannot redirect the
- * database or replace a key.
+ * database or replace a key. Only explicit optional vstream plugin overrides
+ * are forwarded.
  */
-export function buildServiceEnv(paths: DataPaths, secrets: AppSecrets) {
+export function buildServiceEnv(
+    paths: DataPaths,
+    secrets: AppSecrets,
+    hostEnv: Record<string, string | undefined> = process.env,
+) {
+    const vstreamModule = hostEnv.BETTERAINOTE_VSTREAM_MODULE?.trim();
+    const vstreamAsrModule = hostEnv.VSTREAM_ASR_MODULE?.trim();
+
     return {
         APP_URL: APP_ORIGIN,
         BETTER_AUTH_SECRET: secrets.authSecret,
@@ -72,5 +80,9 @@ export function buildServiceEnv(paths: DataPaths, secrets: AppSecrets) {
         NEXT_TELEMETRY_DISABLED: "1",
         NODE_ENV: "production",
         PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+        ...(vstreamModule
+            ? { BETTERAINOTE_VSTREAM_MODULE: vstreamModule }
+            : {}),
+        ...(vstreamAsrModule ? { VSTREAM_ASR_MODULE: vstreamAsrModule } : {}),
     };
 }
