@@ -20,7 +20,7 @@ export type ActivityPanelProps = {
         busy: boolean;
         line: string;
         sub: string;
-        tone: "error" | "ok" | "syncing";
+        tone: "error" | "ok" | "paused" | "syncing";
     };
     title: string;
 };

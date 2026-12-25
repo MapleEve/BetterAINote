@@ -44,3 +44,17 @@ export function PanelScroll({
         />
     );
 }
+
+/** Detail column on desktop; opaque floating sheet below 861px. */
+export function DetailSheet({
+    className,
+    ...props
+}: React.ComponentProps<"section">) {
+    return (
+        <section
+            data-slot="detail-sheet"
+            className={cn(styles.sheet, className)}
+            {...props}
+        />
+    );
+}

@@ -19,6 +19,7 @@ import {
     type SegmentedTabItem,
     SegmentedTabs,
 } from "@/components/ui/segmented-tabs";
+import { isRetxActive } from "@/features/dashboard/retranscription-state";
 import {
     SpeakerLabelEditor,
     type SpeakerLabelEditorProps,
@@ -200,13 +201,11 @@ export function TranscriptionPanel({
             ? null
             : retranscription.state;
 
-    const emptyDescriptionKey =
-        retranscription.state === "queued" ||
-        retranscription.state === "running"
-            ? "transcriptionPanel.transcriptEmptyDescription"
-            : retranscriptionDisabled || retranscription.state === "unavailable"
-              ? "transcriptionPanel.transcriptUnavailableDescription"
-              : "transcriptionPanel.transcriptIdleDescription";
+    const emptyDescriptionKey = isRetxActive(retranscription.state)
+        ? "transcriptionPanel.transcriptEmptyDescription"
+        : retranscriptionDisabled || retranscription.state === "unavailable"
+          ? "transcriptionPanel.transcriptUnavailableDescription"
+          : "transcriptionPanel.transcriptIdleDescription";
 
     return (
         <Panel
@@ -275,8 +274,7 @@ export function TranscriptionPanel({
                         onClick={() => void retranscription.onRequest()}
                         size="sm"
                         status={
-                            retranscription.state === "queued" ||
-                            retranscription.state === "running"
+                            isRetxActive(retranscription.state)
                                 ? "loading"
                                 : "idle"
                         }

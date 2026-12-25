@@ -184,6 +184,7 @@ export function describeSync({
         /** The status line at the top of the notices. */
         status: {
             line: pillTitle,
+            paused: !autoSyncEnabled,
             state: buttonState,
             sub: buttonState === "error" ? errorText : pillDetail,
         },

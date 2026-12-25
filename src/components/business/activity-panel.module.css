@@ -39,6 +39,9 @@
     .status[data-state="error"] .dot {
         background: var(--signal-danger);
     }
+    .status[data-state="paused"] .dot {
+        background: var(--graphite-400);
+    }
     .line {
         color: var(--fg-primary);
         font: 600 12px var(--font-sans);

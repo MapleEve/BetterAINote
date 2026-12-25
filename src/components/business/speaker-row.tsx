@@ -1,13 +1,20 @@
 "use client";
 
 import { CircleAlert, Play, Plus, Square } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { StatusPill } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+    focusOptionListItem,
+    OptionList,
+    OptionListEmpty,
+    OptionListItem,
+} from "@/components/ui/option-list";
+import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import type { SpeakerSaveRequest } from "@/hooks/use-speaker-review";
@@ -97,18 +104,15 @@ function SpeakerShareBar({ share }: { share: number }) {
     const { t } = useLanguage();
     const label = t("speakerReview.share", { percent: share });
     return (
-        <div
-            aria-label={label}
-            aria-valuemax={100}
-            aria-valuemin={0}
-            aria-valuenow={share}
-            aria-valuetext={label}
+        <Progress
             className={styles.share}
             data-part="speaker-row-share"
-            role="progressbar"
-        >
-            <div className={styles.shareFill} style={{ width: `${share}%` }} />
-        </div>
+            label={label}
+            size="xs"
+            tone="accent"
+            value={share}
+            valueText={label}
+        />
     );
 }
 
@@ -514,6 +518,8 @@ function SpeakerEditRow({
     const { t } = useLanguage();
     // Until something is typed, every saved speaker is offered.
     const [draft, setDraft] = useState<string | null>(null);
+    const optionsRef = useRef<HTMLDivElement | null>(null);
+    const inputRef = useRef<HTMLInputElement | null>(null);
     const inputId = `speaker-name-${encodeURIComponent(group.id)}`;
     const value = draft ?? group.name;
     const name = value.trim();
@@ -558,6 +564,7 @@ function SpeakerEditRow({
                     </FieldLabel>
                     <Input
                         id={inputId}
+                        ref={inputRef}
                         variant="sans"
                         maxLength={100}
                         value={value}
@@ -572,7 +579,25 @@ function SpeakerEditRow({
                             if (event.key === "Escape") event.preventDefault();
                             // Enter also confirms an IME candidate.
                             if (event.nativeEvent.isComposing) return;
-                            if (event.key === "Enter") {
+                            if (event.key === "ArrowDown") {
+                                if (
+                                    focusOptionListItem(
+                                        optionsRef.current,
+                                        "first",
+                                    )
+                                ) {
+                                    event.preventDefault();
+                                }
+                            } else if (event.key === "ArrowUp") {
+                                if (
+                                    focusOptionListItem(
+                                        optionsRef.current,
+                                        "last",
+                                    )
+                                ) {
+                                    event.preventDefault();
+                                }
+                            } else if (event.key === "Enter") {
                                 event.preventDefault();
                                 submit();
                             } else if (event.key === "Escape") {
@@ -597,49 +622,56 @@ function SpeakerEditRow({
                 )
             }
             footer={
-                <div
-                    className={styles.options}
-                    data-list="speaker-name-options"
-                >
-                    {matches.map((profile) => (
-                        <button
-                            className={styles.option}
-                            data-control="speaker-name-option"
-                            key={profile.id}
-                            onClick={() => setDraft(profile.displayName)}
-                            type="button"
-                        >
-                            <span className={styles.optionLabel}>
+                matches.length > 0 || (name && draft != null) ? (
+                    <OptionList
+                        aria-label={t("speakerReview.title")}
+                        data-list="speaker-name-options"
+                        onEscape={onClose}
+                        ref={optionsRef}
+                        surface="inline"
+                    >
+                        {matches.map((profile) => (
+                            <OptionListItem
+                                data-control="speaker-name-option"
+                                key={profile.id}
+                                onClick={() => {
+                                    setDraft(profile.displayName);
+                                    inputRef.current?.focus({
+                                        preventScroll: true,
+                                    });
+                                }}
+                                trailing={
+                                    profile.hasVoiceprint
+                                        ? t("speakerReview.voiceprintReady")
+                                        : t("speakerReview.voiceprintMissing")
+                                }
+                            >
                                 {profile.displayName}
-                            </span>
-                            <span className={styles.hint}>
-                                {profile.hasVoiceprint
-                                    ? t("speakerReview.voiceprintReady")
-                                    : t("speakerReview.voiceprintMissing")}
-                            </span>
-                        </button>
-                    ))}
-                    {matches.length > 0 ? null : name && draft != null ? (
-                        <button
-                            className={styles.option}
-                            data-control="speaker-name-create"
-                            onClick={submit}
-                            type="button"
-                        >
-                            <Plus aria-hidden="true" />
-                            <span className={styles.optionLabel}>
+                            </OptionListItem>
+                        ))}
+                        {matches.length === 0 && name && draft != null ? (
+                            <OptionListItem
+                                data-control="speaker-name-create"
+                                leading={<Plus aria-hidden="true" />}
+                                onClick={submit}
+                            >
                                 {t("speakerReview.createOption", { name })}
-                            </span>
-                        </button>
-                    ) : (
+                            </OptionListItem>
+                        ) : null}
+                    </OptionList>
+                ) : (
+                    <OptionListEmpty
+                        data-list="speaker-name-options"
+                        surface="inline"
+                    >
                         <div className={cn("px-2 py-1.5", styles.hint)}>
                             <strong>
                                 {t("speakerReview.noSavedSpeakers")}
                             </strong>
                             {t("speakerReview.noSavedSpeakersHint")}
                         </div>
-                    )}
-                </div>
+                    </OptionListEmpty>
+                )
             }
         >
             {hasName ? (

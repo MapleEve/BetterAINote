@@ -13,6 +13,10 @@ export type RetxState =
     | "completed"
     | "unavailable";
 
+export function isRetxActive(state: string): boolean {
+    return state === "queued" || state === "running";
+}
+
 export function getRetxStateFromActiveJob(
     job: TranscriptionJobData | null | undefined,
 ): Extract<RetxState, "queued" | "running"> | null {
@@ -32,7 +36,7 @@ export function dropRetxProgress(
     recordingId: string,
 ) {
     const state = states.get(recordingId);
-    if (state !== "queued" && state !== "running") return states;
+    if (!state || !isRetxActive(state)) return states;
     const next = new Map(states);
     next.delete(recordingId);
     return next;

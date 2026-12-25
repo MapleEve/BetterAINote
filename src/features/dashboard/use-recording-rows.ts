@@ -18,6 +18,7 @@ import {
     type TranscriptionData,
     type TranscriptionJobData,
     type TranscriptionPollTranscriptData,
+    transcriptionDataFromPoll,
 } from "@/features/dashboard/transcript-data";
 import {
     applyRecordingTagCatalog,
@@ -205,17 +206,13 @@ export function useRecordingRows({
 
             setLiveTranscriptions((previous) => {
                 const current = previous.get(recordingId);
-                const merged = mergeTranscriptionData(current, {
-                    hasTranscript:
-                        hasTranscriptContent({
-                            text: transcription.text,
-                            segments: transcription.segments,
-                        }) || Boolean(current?.hasTranscript),
-                    text: transcription.text ?? null,
-                    language: transcription.detectedLanguage ?? null,
-                    speakerMap: transcription.speakerMap ?? null,
-                    segments: transcription.segments ?? null,
-                });
+                const merged = mergeTranscriptionData(
+                    current,
+                    transcriptionDataFromPoll(
+                        transcription,
+                        Boolean(current?.hasTranscript),
+                    ),
+                );
                 if (areTranscriptionsEqual(current, merged)) {
                     return previous;
                 }

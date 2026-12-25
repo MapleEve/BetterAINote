@@ -20,6 +20,8 @@ export type PickerGroupProps<T extends string> = Omit<
         value: T;
     }[];
     onValueChange: (value: T) => void;
+    /** `wrap` flows inline, `grid` aligns six icon tiles per row. */
+    layout?: "wrap" | "grid";
     /** `sm` sits in a form row, `md` in a card of its own. */
     size?: "md" | "sm";
     value: T;
@@ -30,6 +32,7 @@ export function PickerGroup<T extends string>({
     className,
     disabled,
     items,
+    layout = "wrap",
     onValueChange,
     size = "sm",
     value,
@@ -38,7 +41,12 @@ export function PickerGroup<T extends string>({
     return (
         <ToggleGroupPrimitive.Root
             data-slot="picker-group"
-            className={cn(styles.group, size === "md" && styles.md, className)}
+            className={cn(
+                styles.group,
+                styles[layout],
+                size === "md" && styles.md,
+                className,
+            )}
             disabled={disabled}
             onValueChange={(next) => {
                 if (next) onValueChange(next as T);

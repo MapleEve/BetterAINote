@@ -30,8 +30,4 @@
         letter-spacing: 0.06em;
         text-transform: uppercase;
     }
-    .grid {
-        display: grid;
-        grid-template-columns: repeat(6, 28px);
-    }
 }

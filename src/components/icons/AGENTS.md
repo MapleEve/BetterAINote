@@ -5,7 +5,6 @@
 
 ## 真实文件
 - `glyphs.tsx`
-- `icons.tsx`
 - `logo.tsx`
 
 ## 下级入口

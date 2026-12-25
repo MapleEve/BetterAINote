@@ -23,6 +23,7 @@
 - `input.tsx`
 - `kbd.tsx`
 - `label.tsx`
+- `option-list.tsx`
 - `option-row.tsx`
 - `panel.tsx`
 - `picker-group.tsx`

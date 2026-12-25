@@ -4,6 +4,7 @@ import { Music } from "lucide-react";
 import type { ComponentProps, Ref } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DetailSheet } from "@/components/ui/panel";
 import { Scrim } from "@/components/ui/scrim";
 import {
     RecordingDetailHeader,
@@ -16,20 +17,17 @@ import {
     type SourceReportPaneProps,
 } from "@/features/dashboard/components/source-report-pane";
 import { TranscriptionPanel } from "@/features/dashboard/components/transcription-panel";
+import { isRetxActive } from "@/features/dashboard/retranscription-state";
 import { RecordingPlayer } from "@/features/recordings/components/recording-player";
 import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
 import { formatTimeAgo } from "@/lib/format-date";
 import type { Recording } from "@/types/recording";
 
-/** Reading the full transcript of a recording and saving its speakers. */
+/** Reading the full transcript of a recording. */
 type TranscriptContent = {
     isTranscriptLoading: boolean;
     transcriptLoadError: string | null;
     loadRecordingTranscription: (recordingId: string) => Promise<unknown>;
-    handleSpeakersChanged: (
-        recordingId: string,
-        speakerMap: Record<string, string>,
-    ) => void;
 };
 
 /** The banner of a transcription run. */
@@ -59,6 +57,10 @@ type RecordingDetailPaneProps = {
         onActiveTabChange: ComponentProps<
             typeof TranscriptionPanel
         >["onActiveTabChange"];
+        onSpeakersChanged: (
+            recordingId: string,
+            speakerMap: Record<string, string>,
+        ) => void;
         turns: ComponentProps<typeof TranscriptionPanel>["turns"];
         language: ComponentProps<
             typeof TranscriptionPanel
@@ -85,9 +87,7 @@ export function RecordingDetailPane({
 }: RecordingDetailPaneProps) {
     const { language, t } = useLanguage();
     const { content, retranscription } = transcript;
-    const retxBusy =
-        retranscription.state === "queued" ||
-        retranscription.state === "running";
+    const retxBusy = isRetxActive(retranscription.state);
     return (
         <>
             <Scrim
@@ -96,8 +96,8 @@ export function RecordingDetailPane({
                 data-control="dashboard-detail-scrim"
                 onClick={onClose}
             />
-            <section
-                className="flex min-h-0 min-w-0 flex-col gap-(--workspace-gap) max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-(--z-sheet) max-[861px]:hidden max-[861px]:overflow-y-auto max-[861px]:p-4 max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex"
+            <DetailSheet
+                className="max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-(--z-sheet) max-[861px]:hidden max-[861px]:overflow-y-auto max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex"
                 data-empty={recording ? "false" : "true"}
                 data-panel="dashboard-detail"
                 ref={panelRef}
@@ -139,7 +139,7 @@ export function RecordingDetailPane({
                                     recording.id,
                                 );
                             }}
-                            onSpeakersChanged={content.handleSpeakersChanged}
+                            onSpeakersChanged={transcript.onSpeakersChanged}
                             recording={recording}
                             retranscription={{
                                 description: retranscription.description,
@@ -195,7 +195,7 @@ export function RecordingDetailPane({
                         variant="panel"
                     />
                 )}
-            </section>
+            </DetailSheet>
         </>
     );
 }

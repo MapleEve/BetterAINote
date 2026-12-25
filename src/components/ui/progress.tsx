@@ -9,7 +9,8 @@ export type ProgressProps = Omit<
 > & {
     label: string;
     max?: number;
-    size?: "md" | "sm";
+    size?: "md" | "sm" | "xs";
+    tone?: "info" | "accent";
     /** Leave it out while the amount is unknown. */
     value?: number;
     /** Spoken instead of the percentage. */
@@ -21,6 +22,7 @@ export function Progress({
     label,
     max = 100,
     size = "md",
+    tone = "info",
     value,
     valueText,
     ...props
@@ -43,6 +45,8 @@ export function Progress({
             className={cn(
                 styles.track,
                 size === "sm" && styles.sm,
+                size === "xs" && styles.xs,
+                tone === "accent" && styles.accent,
                 percent === undefined && styles.indeterminate,
                 className,
             )}

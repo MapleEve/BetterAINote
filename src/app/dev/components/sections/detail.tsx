@@ -262,7 +262,7 @@ const RETRANSCRIBE: [
         "Queued",
         "queued",
         "转写任务已加入队列",
-        "正在等待工作器领取，期间可继续浏览。",
+        "正在排队等待开始转写，期间可继续浏览。",
     ],
     [
         "Running",
@@ -274,7 +274,7 @@ const RETRANSCRIBE: [
         "Failed · with retry / dismiss",
         "failed",
         "本次重新转写失败",
-        "VoScript worker 暂时不可达 · 原稿未被覆盖。",
+        "本地转写服务暂时不可达 · 原稿未被覆盖。",
     ],
     [
         "Completed · refresh marker",

@@ -113,6 +113,10 @@ export function buildActivityItems(input: {
     liveJobs: ReadonlyMap<string, PublicTranscriptionJob>;
     resolvedRecordingIds: ReadonlySet<string>;
     recordingNameById: ReadonlyMap<string, string>;
+    replacesTranscript?: (
+        recordingId: string,
+        job: PublicTranscriptionJob,
+    ) => boolean;
     t: Translator;
 }): ActivityItem[] {
     const {
@@ -121,6 +125,7 @@ export function buildActivityItems(input: {
         lastSyncResult,
         liveJobs,
         recordingNameById,
+        replacesTranscript,
         resolvedRecordingIds,
         t,
         workerStatus,
@@ -273,11 +278,16 @@ export function buildActivityItems(input: {
             job.status === "succeeded" &&
             resolvedRecordingIds.has(recordingId)
         ) {
+            const replaced = replacesTranscript?.(recordingId, job) ?? false;
             items.push({
                 id: `transcription-resolved-${recordingId}`,
                 tone: "success",
                 title: name,
-                body: t("activityOverlay.items.transcriptionResolvedBody"),
+                body: t(
+                    replaced
+                        ? "activityOverlay.items.transcriptionResolvedBody"
+                        : "activityOverlay.items.transcriptionFirstResolvedBody",
+                ),
                 occurredAt: job.completedAt,
                 action: "recording",
                 recordingId,
