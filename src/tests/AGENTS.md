@@ -4,10 +4,12 @@
 Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 
 ## 真实文件
+- `activity-dismissals.test.ts`
 - `audio-format.test.ts`
 - `auth-registration.test.ts`
 - `backend-boundary-regression.test.ts`
 - `ci-integrations.test.ts`
+- `component-appearance-boundary.test.ts`
 - `dashboard-activity-cross-page.test.ts`
 - `dashboard-search-ui-regression.test.ts`
 - `dashboard-transcription-activity.test.ts`

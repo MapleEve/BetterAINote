@@ -30,7 +30,7 @@ const CANONICAL_SOT_SPECS = [
     "e2e/source-report-backend-matrix.spec.ts",
 ] as const;
 const SMOKE_TEST_TITLE =
-    "source report backend-connected matrix drives detail and dashboard readback";
+    "source report backend-connected matrix drives dashboard readback";
 
 type CanonicalSotGateMode = "final" | "inventory" | "smoke";
 

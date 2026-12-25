@@ -5,6 +5,7 @@
 
 ## 真实文件
 - `activity-actions.ts`
+- `activity-dismissals.ts`
 - `filter-state.ts`
 - `recording-list-controller.ts`
 - `recording-list-url-state.ts`

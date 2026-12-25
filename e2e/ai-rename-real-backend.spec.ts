@@ -280,10 +280,13 @@ function aiRenamePanel(page: Page) {
 }
 
 async function openRecording(page: Page, recordingId: string) {
-    await page.goto(`/recordings/${recordingId}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`/dashboard?recording=${recordingId}`, {
+        waitUntil: "domcontentloaded",
+    });
     await expect(
-        page.locator('[data-surface="recording-workstation"]'),
+        page.locator('[data-surface="dashboard-workstation"]'),
     ).toHaveAttribute("data-state", "ready");
+    await expect(aiRenameTrigger(page)).toBeVisible();
 }
 
 test.beforeEach(async ({}, testInfo) => {
@@ -308,7 +311,7 @@ test("AI rename exposes a keyboard-dismissible unavailable panel without a confi
 
     await openRecording(page, UNAVAILABLE_RECORDING_ID);
     const trigger = aiRenameTrigger(page);
-    await expect(trigger).toHaveAttribute("data-state", "unavailable");
+    await expect(trigger).toBeEnabled();
     await trigger.focus();
     await page.keyboard.press("Enter");
 
@@ -344,7 +347,7 @@ test("AI rename surfaces a real unreachable-provider error and retries through t
 
     await openRecording(page, PROVIDER_ERROR_RECORDING_ID);
     const trigger = aiRenameTrigger(page);
-    await expect(trigger).toHaveAttribute("data-state", "idle");
+    await expect(trigger).toBeEnabled();
 
     let autoRenameRequestCount = 0;
     page.on("request", (request) => {
@@ -426,94 +429,88 @@ async function startTitleProvider(title: string) {
     };
 }
 
-for (const surface of ["dashboard", "standalone"] as const) {
-    test(`AI rename on ${surface} saves only after review and survives reload`, async ({
-        page,
-    }) => {
-        const original = "E2E original title";
-        const generated = "E2E generated title";
-        const provider = await startTitleProvider(generated);
+test("AI rename on dashboard saves only after review and survives reload", async ({
+    page,
+}) => {
+    const original = "E2E original title";
+    const generated = "E2E generated title";
+    const provider = await startTitleProvider(generated);
 
-        try {
-            await ensureSignedIn(page);
-            const userId = await getPlaywrightUserId();
-            await cleanupAiRenameSeeds();
-            await seedRecording(userId, APPLY_RECORDING_ID, original);
-            const saved = await putJsonWithRetry(
-                page,
-                "/api/settings/title-generation",
-                {
-                    titleGenerationApiKey: "e2e-local-title-key",
-                    titleGenerationBaseUrl: provider.baseUrl,
-                    titleGenerationModel: "e2e-title-model",
-                },
-            );
-            expect(saved.ok()).toBe(true);
+    try {
+        await ensureSignedIn(page);
+        const userId = await getPlaywrightUserId();
+        await cleanupAiRenameSeeds();
+        await seedRecording(userId, APPLY_RECORDING_ID, original);
+        const saved = await putJsonWithRetry(
+            page,
+            "/api/settings/title-generation",
+            {
+                titleGenerationApiKey: "e2e-local-title-key",
+                titleGenerationBaseUrl: provider.baseUrl,
+                titleGenerationModel: "e2e-title-model",
+            },
+        );
+        expect(saved.ok()).toBe(true);
 
-            const url =
-                surface === "dashboard"
-                    ? `/dashboard?recording=${APPLY_RECORDING_ID}`
-                    : `/recordings/${APPLY_RECORDING_ID}`;
-            await page.goto(url, { waitUntil: "domcontentloaded" });
-            await expect(
-                page.locator(
-                    surface === "dashboard"
-                        ? '[data-surface="dashboard-workstation"]'
-                        : '[data-surface="recording-workstation"]',
-                ),
-            ).toHaveAttribute("data-state", "ready");
-            const heading = page.getByRole("heading", { name: generated });
-            let saves = 0;
-            page.on("request", (request) => {
-                if (
-                    request.method() === "PATCH" &&
-                    new URL(request.url()).pathname ===
-                        `/api/recordings/${APPLY_RECORDING_ID}/rename`
-                ) {
-                    saves += 1;
-                }
-            });
+        await page.goto(`/dashboard?recording=${APPLY_RECORDING_ID}`, {
+            waitUntil: "domcontentloaded",
+        });
+        await expect(
+            page.locator('[data-surface="dashboard-workstation"]'),
+        ).toHaveAttribute("data-state", "ready");
+        const heading = page.getByRole("heading", { name: generated });
+        let saves = 0;
+        page.on("request", (request) => {
+            if (
+                request.method() === "PATCH" &&
+                new URL(request.url()).pathname ===
+                    `/api/recordings/${APPLY_RECORDING_ID}/rename`
+            ) {
+                saves += 1;
+            }
+        });
 
-            const trigger = aiRenameTrigger(page);
-            await expect(trigger).toBeEnabled();
-            await trigger.click();
-            const panel = aiRenamePanel(page);
-            const apply = panel.getByRole("button", {
-                name: "应用",
-                exact: true,
-            });
-            await expect(panel).toHaveAttribute("data-preview-state", "preview");
-            await expect(panel).toContainText(generated);
+        const trigger = aiRenameTrigger(page);
+        await expect(trigger).toBeEnabled();
+        await trigger.click();
+        const panel = aiRenamePanel(page);
+        const apply = panel.getByRole("button", {
+            name: "应用",
+            exact: true,
+        });
+        await expect(panel).toHaveAttribute("data-preview-state", "preview");
+        await expect(panel).toContainText(generated);
 
-            // Holding Enter must stop at review instead of saving.
-            await apply.focus();
-            await page.keyboard.down("Enter");
-            await page.keyboard.down("Enter");
-            await page.keyboard.down("Enter");
-            await page.keyboard.up("Enter");
-            await expect(panel).toHaveAttribute("data-preview-state", "review");
-            expect(saves).toBe(0);
-            await panel.getByRole("button", { name: "重新生成", exact: true }).click();
-            await expect(panel).toHaveAttribute("data-preview-state", "preview");
+        // Holding Enter must stop at review instead of saving.
+        await apply.focus();
+        await page.keyboard.down("Enter");
+        await page.keyboard.down("Enter");
+        await page.keyboard.down("Enter");
+        await page.keyboard.up("Enter");
+        await expect(panel).toHaveAttribute("data-preview-state", "review");
+        expect(saves).toBe(0);
+        await panel
+            .getByRole("button", { name: "重新生成", exact: true })
+            .click();
+        await expect(panel).toHaveAttribute("data-preview-state", "preview");
 
-            // So must a double-click.
-            await apply.dblclick();
-            await expect(panel).toHaveAttribute("data-preview-state", "review");
-            await expect(panel).toContainText(original);
-            expect(saves).toBe(0);
+        // So must a double-click.
+        await apply.dblclick();
+        await expect(panel).toHaveAttribute("data-preview-state", "review");
+        await expect(panel).toContainText(original);
+        expect(saves).toBe(0);
 
-            await apply.click();
-            await expect(panel).toHaveCount(0);
-            await expect(heading).toBeVisible();
-            expect(saves).toBe(1);
+        await apply.click();
+        await expect(panel).toHaveCount(0);
+        await expect(heading).toBeVisible();
+        expect(saves).toBe(1);
 
-            await page.reload({ waitUntil: "domcontentloaded" });
-            await expect(heading).toBeVisible();
-        } finally {
-            await provider.close();
-        }
-    });
-}
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await expect(heading).toBeVisible();
+    } finally {
+        await provider.close();
+    }
+});
 
 async function deleteRecordingRowOnly(recordingId: string) {
     const library = createClient({ url: databaseUrl(LIBRARY_DB) });

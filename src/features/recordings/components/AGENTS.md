@@ -1,18 +1,14 @@
 # src/features/recordings/components 分层指南
 
 ## 目录职责
-录音详情组件，处理播放、标签、来源报告、说话人编辑和转写展示。
+工作台复用的录音子组件，处理播放、标签、AI 重命名预览和说话人编辑。
 
 ## 真实文件
+- `ai-rename-preview.tsx`
+- `player-format.ts`
 - `recording-player.tsx`
 - `recording-tag-manager.tsx`
-- `recording-tag-visuals.tsx`
-- `ai-rename-preview.tsx`
-- `source-report-panel.tsx`
 - `speaker-label-editor.tsx`
-- `speaker-row.tsx`
-- `transcription-section.tsx`
-- `transcription-skeletons.tsx`
 
 ## 下级入口
 - 本层没有更深的已跟踪源码目录。

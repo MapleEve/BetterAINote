@@ -8,10 +8,10 @@ App Router 入口，负责页面壳、路由适配和 API route，业务写入�
 - `icon.svg`
 - `layout.tsx`
 - `page.tsx`
+- `unauthorized.tsx`
 
 ## 下级入口
 - `src/app/(app)/`
-- `src/app/(auth)/`
 - `src/app/api/`
 
 ## 可改范围

@@ -7,7 +7,6 @@
 - 本层没有直接源码文件，规则用于下级目录分派。
 
 ## 下级入口
-- `src/features/auth/`
 - `src/features/dashboard/`
 - `src/features/data-sources/`
 - `src/features/onboarding/`

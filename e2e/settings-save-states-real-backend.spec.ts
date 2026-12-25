@@ -51,9 +51,23 @@ async function resetSettings(page: Page) {
     }
 }
 
-async function openSection(page: Page, section: string, name: string) {
-    await page.goto(`/settings#${section}`, { waitUntil: "domcontentloaded" });
-    const panel = page.getByRole("region", { exact: true, name });
+async function openSection(page: Page, _section: string, name: string) {
+    const dialog = page.getByRole("dialog", { name: /^(设置|Settings)$/ });
+    if (!(await dialog.isVisible())) {
+        await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+        await expect(
+            page.locator(
+                '[data-surface="dashboard-workstation"][data-hydrated="true"]',
+            ),
+        ).toBeVisible();
+        await page.locator('[data-control="dashboard-settings"]').click();
+        await expect(dialog).toBeVisible();
+    }
+    const navButton = dialog.getByRole("button", { exact: true, name });
+    if (await navButton.isVisible()) {
+        await navButton.click();
+    }
+    const panel = dialog.getByRole("region", { exact: true, name });
     await expect(panel).toHaveAttribute("aria-busy", "false");
     return panel;
 }
@@ -98,7 +112,10 @@ test("a locked database shows the save error, restores the value, and a retry pe
     await expect(status(page)).toHaveText("已保存");
     await expect(status(page)).toHaveCount(0);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(toggle).not.toBeChecked();
+    const reloaded = await openSection(page, "transcription", "转录设置");
+    await expect(
+        reloaded.getByRole("switch", { name: "自动转录新录音" }),
+    ).not.toBeChecked();
 });
 
 test("keyboard saves keep focus on the control and typed numbers persist whole", async ({
@@ -166,15 +183,16 @@ test("theme and language apply at once and the next document is already English"
     await expect(status(page)).toHaveText("Saved");
 
     // What the server sends before any script runs, so nothing can flash.
-    const html = await (await page.request.get("/settings")).text();
+    const html = await (await page.request.get("/dashboard")).text();
     expect(html).toContain('<html lang="en"');
-    expect(html).toContain("Main navigation");
-    expect(html).not.toContain("主导航");
+    expect(html).toContain("All recordings");
+    expect(html).not.toContain("全部录音");
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(root).toHaveAttribute("data-theme", "dark");
+    const reloaded = await openSection(page, "appearance", "Display Settings");
     await expect(
-        page.getByRole("heading", { name: "Display Settings" }),
+        reloaded.getByRole("heading", { name: "Display Settings" }),
     ).toBeVisible();
 });
 
@@ -193,7 +211,8 @@ test("a second open tab follows a theme change instead of reverting it", async (
     await expect(status(page)).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(panel.getByRole("radio", { name: "深色" })).toBeChecked();
+    const reloaded = await openSection(page, "appearance", "显示设置");
+    await expect(reloaded.getByRole("radio", { name: "深色" })).toBeChecked();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await other.close();
 });
@@ -319,17 +338,31 @@ test("VoScript keeps the form after a locked save, then stores it without exposi
         expect(body).not.toContain(apiKey);
 
         await page.reload({ waitUntil: "domcontentloaded" });
-        await expect(snr).toHaveValue("12.5");
-        await snr.fill("");
+        const reloadedPanel = await openSection(
+            page,
+            "voscript",
+            "VoScript 服务",
+        );
+        const reloadedSnr = reloadedPanel.locator("#voscript-snr-threshold");
+        const reloadedRuntime = reloadedPanel.getByRole("group", {
+            name: "转录运行参数操作",
+        });
+        await expect(reloadedSnr).toHaveValue("12.5");
+        await reloadedSnr.fill("");
         // Blank falls back to the default instead of lifting the job limit.
-        await panel.locator("#voscript-max-inflight-jobs").fill("");
-        await runtime.getByRole("button", { name: "保存转录运行参数" }).click();
-        await expect(runtime.getByRole("status")).toHaveText("已保存");
+        await reloadedPanel.locator("#voscript-max-inflight-jobs").fill("");
+        await reloadedRuntime
+            .getByRole("button", { name: "保存转录运行参数" })
+            .click();
+        await expect(reloadedRuntime.getByRole("status")).toHaveText("已保存");
         await page.reload({ waitUntil: "domcontentloaded" });
-        await expect(panel).toHaveAttribute("aria-busy", "false");
-        await expect(snr).toHaveValue("");
+        const finalPanel = await openSection(page, "voscript", "VoScript 服务");
+        await expect(finalPanel).toHaveAttribute("aria-busy", "false");
+        await expect(finalPanel.locator("#voscript-snr-threshold")).toHaveValue(
+            "",
+        );
         await expect(
-            panel.locator("#voscript-max-inflight-jobs"),
+            finalPanel.locator("#voscript-max-inflight-jobs"),
         ).toHaveValue("1");
         expect(await page.content()).not.toContain(apiKey);
     } finally {

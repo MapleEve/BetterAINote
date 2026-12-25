@@ -4,7 +4,6 @@
 跨功能共享 UI、图标、主题和基础面板，不能反向依赖 feature。
 
 ## 真实文件
-- `app-route-shell.tsx`
 - `language-provider.tsx`
 - `theme-provider.tsx`
 

@@ -4,7 +4,6 @@
 基础 UI 原语，服务所有页面，必须保持无业务语义。
 
 ## 真实文件
-- `alert.tsx`
 - `badge.tsx`
 - `banner.tsx`
 - `button.tsx`
@@ -54,7 +53,7 @@
 - 颜色、圆角、阴影、字号、内边距只写在组件同名的 `*.module.css` 里，取值来自 `src/app/globals.css` 的 token。
 - 需要不同样子时加有名字的 `variant` 或 `size`；页面只传排列、间距和宽度，不用 `className` 改外观。
 - 每种状态都能由 props 渲染，并列在开发模式的 `/dev/components` 预览页。
-- `src/tests/component-appearance-boundary.test.ts` 检查页面层；还没还原的文件列在其中的 `PENDING`，还原后移除。
+- `src/tests/component-appearance-boundary.test.ts` 检查页面层，全仓不允许豁免例外。
 
 ## 可改范围
 - 可以调整本目录真实文件和同级测试所覆盖的行为。

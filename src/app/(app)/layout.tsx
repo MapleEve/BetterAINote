@@ -1,10 +1,21 @@
 "use client";
 
-import { AppRouteShell } from "@/components/app-route-shell";
-import { AppThemeToggle } from "@/features/settings/components/app-theme-toggle";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import { WindowDragBar } from "@/components/business/window-titlebar";
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export default function AppLayout({ children }: { children: ReactNode }) {
+    const pathname = usePathname();
+
+    // The workbench brings its own title bar.
+    if (pathname === "/dashboard") {
+        return children;
+    }
+
     return (
-        <AppRouteShell ThemeAction={AppThemeToggle}>{children}</AppRouteShell>
+        <>
+            <WindowDragBar />
+            {children}
+        </>
     );
 }

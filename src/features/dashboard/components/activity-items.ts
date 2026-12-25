@@ -1,3 +1,4 @@
+import { activityDismissalFingerprint } from "@/features/dashboard/activity-dismissals";
 import {
     type DataSourceDisplayState,
     getSourceProviderLabel,
@@ -302,8 +303,9 @@ export function buildActivityItems(input: {
 /**
  * Dismissals that no longer apply because the condition behind them ended or
  * restarted, so the next occurrence notifies again. An item that is merely
- * absent keeps its dismissal. Sync outcomes expire with each new result
- * instead; see the workstation.
+ * absent keeps its dismissal. When `currentItems` is provided, sync outcomes,
+ * per-source sync failures, and worker outages expire whenever their occurrence
+ * fingerprint advances to a new round.
  *
  * With the run a transcription notice was dismissed for (`requestedAt`), only
  * that decides: a later run notifies again, also one that failed between two
@@ -316,11 +318,16 @@ export function getExpiredActivityDismissals(
         workerHealthy: boolean;
         liveJobs: ReadonlyMap<string, PublicTranscriptionJob>;
         dismissedRuns?: ReadonlyMap<string, string | undefined>;
+        currentItems?: readonly ActivityItem[];
     },
 ): string[] {
     const expired: string[] = [];
+    const seen = new Set<string>();
     const expire = (id: string) => {
-        if (dismissedIds.has(id)) expired.push(id);
+        if (dismissedIds.has(id) && !seen.has(id)) {
+            seen.add(id);
+            expired.push(id);
+        }
     };
     if (input.workerHealthy) expire(WORKER_UNAVAILABLE_ACTIVITY_ID);
     if (!input.isSyncing) {
@@ -344,6 +351,35 @@ export function getExpiredActivityDismissals(
                 (job.requestedAt === run && id === activeId && stateEnded)
             ) {
                 expire(id);
+            }
+        }
+    }
+    if (input.currentItems) {
+        for (const item of input.currentItems) {
+            if (!dismissedIds.has(item.id) || item.recordingId) continue;
+            if (
+                item.id === "source-sync-running" ||
+                item.id === "source-sync-queued"
+            ) {
+                continue;
+            }
+            const dismissedFingerprint = input.dismissedRuns?.get(item.id);
+            const currentFingerprint = activityDismissalFingerprint(
+                item,
+                input.liveJobs,
+            );
+            if (!currentFingerprint) continue;
+            if (item.id === WORKER_UNAVAILABLE_ACTIVITY_ID) {
+                if (
+                    dismissedFingerprint &&
+                    currentFingerprint > dismissedFingerprint
+                ) {
+                    expire(item.id);
+                }
+                continue;
+            }
+            if (currentFingerprint !== dismissedFingerprint) {
+                expire(item.id);
             }
         }
     }

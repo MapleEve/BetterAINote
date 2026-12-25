@@ -1,5 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +9,7 @@ import { chromium } from "@playwright/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { SetupCard } from "@/components/business/setup-card";
 import { Sidebar } from "@/components/business/sidebar";
 import { SourceMark } from "@/components/business/source-mark";
 import { SOURCE_PROVIDER_MARKS } from "@/components/business/source-providers";
@@ -24,10 +25,6 @@ const TARGET_IMAGE_ASSETS = [
     "/assets/logo-mark-steel.svg",
     "/assets/sources/ticnote.png",
 ] as const;
-
-function readSource(filePath: string) {
-    return readFile(path.join(process.cwd(), filePath), "utf8");
-}
 
 function getAvailablePort() {
     return new Promise<number>((resolve, reject) => {
@@ -304,10 +301,7 @@ async function signInAndNavigate(
     // The dev server compiles a page on its first request. Do that here, under
     // the test's own limit, so a busy machine cannot use up the 30 seconds a
     // navigation gets.
-    for (const route of [
-        "/dashboard",
-        "/recordings/image-diagnostics-recording",
-    ]) {
+    for (const route of ["/dashboard", "/onboarding"]) {
         const compiled = await page.request.get(`${server.url}${route}`, {
             timeout: 0,
         });
@@ -317,10 +311,10 @@ async function signInAndNavigate(
         waitUntil: "domcontentloaded",
     });
     await page.locator('[data-shell="dashboard-workstation"]').waitFor();
-    await page.goto(`${server.url}/recordings/image-diagnostics-recording`, {
+    await page.goto(`${server.url}/onboarding`, {
         waitUntil: "domcontentloaded",
     });
-    await page.locator('[data-slot="player-controls"]').waitFor();
+    await page.locator("main").waitFor();
     await context.close();
     await browser.close();
 }
@@ -330,7 +324,7 @@ afterEach(async () => {
 });
 
 describe("Next Image runtime diagnostics", () => {
-    it("captures dev-server diagnostics for Dashboard and recording browser navigation", async () => {
+    it("captures dev-server diagnostics for Dashboard and Onboarding browser navigation", async () => {
         const directory = await mkdtemp(
             path.join(os.tmpdir(), "betterainote-image-diagnostics-"),
         );
@@ -356,23 +350,7 @@ describe("Next Image runtime diagnostics", () => {
         }
     }, 180_000);
 
-    it("keeps every fixed app logo out of the custom loader", async () => {
-        const files = ["src/features/recordings/workstation.tsx"];
-
-        for (const filePath of files) {
-            const source = await readSource(filePath);
-            const logoOffset = source.indexOf(
-                'src="/assets/logo-mark-steel.svg"',
-            );
-            expect(logoOffset, filePath).toBeGreaterThanOrEqual(0);
-            expect(
-                source.slice(logoOffset, logoOffset + 240),
-                filePath,
-            ).toContain("unoptimized");
-        }
-    });
-
-    it("serves the sidebar logo and provider marks as plain local images", () => {
+    it("serves the sidebar logo, onboarding card logo, and provider marks as plain local images", () => {
         const sidebar = renderToStaticMarkup(
             createElement(
                 Sidebar,
@@ -381,6 +359,15 @@ describe("Next Image runtime diagnostics", () => {
             ),
         );
         expect(sidebar).toContain('src="/assets/logo-mark-steel.svg"');
+
+        const setupCard = renderToStaticMarkup(
+            createElement(
+                SetupCard,
+                { description: "Setup", progress: null, title: "Step 1" },
+                null,
+            ),
+        );
+        expect(setupCard).toContain('src="/assets/logo-mark-steel.svg"');
 
         for (const { icon, key, letter } of SOURCE_PROVIDER_MARKS) {
             const mark = renderToStaticMarkup(

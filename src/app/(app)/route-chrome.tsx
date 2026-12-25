@@ -7,7 +7,6 @@ import { Breadcrumbs, Topbar } from "@/components/business/topbar";
 import { TranscriptSkeleton } from "@/components/business/transcript-turn";
 import { WindowTitlebar } from "@/components/business/window-titlebar";
 import { useLanguage } from "@/components/language-provider";
-import { EmptyState } from "@/components/ui/empty-state";
 import { Panel, PanelHeader, PanelScroll } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -118,28 +117,5 @@ export function RouteDetailLoading({ label }: { label: string }) {
                 </div>
             </PanelScroll>
         </Panel>
-    );
-}
-
-export function RouteMessage({
-    actions,
-    description,
-    icon,
-    title,
-}: {
-    actions: ReactNode;
-    description: string;
-    icon: ReactNode;
-    title: string;
-}) {
-    return (
-        <EmptyState
-            actions={actions}
-            data-panel="recording-route-empty"
-            description={description}
-            icon={icon}
-            title={title}
-            variant="panel"
-        />
     );
 }

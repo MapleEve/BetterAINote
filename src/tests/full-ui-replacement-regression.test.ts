@@ -4,9 +4,6 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardLoading from "@/app/(app)/dashboard/loading";
-import RecordingError from "@/app/(app)/recordings/[id]/error";
-import RecordingLoading from "@/app/(app)/recordings/[id]/loading";
-import RecordingNotFound from "@/app/(app)/recordings/[id]/not-found";
 import { LanguageProvider } from "@/components/language-provider";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,7 +11,6 @@ import {
     getSegmentedTabsKeyboardActivationValue,
     SegmentedTabs,
 } from "@/components/ui/segmented-tabs";
-import { LoginForm } from "@/features/auth/components/login-form";
 import { SystemBanner } from "@/features/dashboard/components/system-banner";
 import {
     TranscriptionPanel,
@@ -30,7 +26,6 @@ import { Workstation } from "@/features/dashboard/workstation";
 import { OnboardingForm } from "@/features/onboarding/components/onboarding-form";
 import { AiRenamePreview } from "@/features/recordings/components/ai-rename-preview";
 import { RecordingTagManagerPanel } from "@/features/recordings/components/recording-tag-manager";
-import { RecordingWorkstation } from "@/features/recordings/workstation";
 import { SettingsContent } from "@/features/settings/components/settings-content";
 import { normalizeSettingsSection } from "@/features/settings/components/settings-dialog";
 import type { RecordingTag } from "@/lib/recording-tags";
@@ -222,20 +217,6 @@ function renderDashboardRuntime(recordings: Recording[] = [RUNTIME_RECORDING]) {
     );
 }
 
-function renderRecordingRuntime() {
-    return renderRuntime(
-        React.createElement(RecordingWorkstation, {
-            recording: RUNTIME_RECORDING,
-            transcription: RUNTIME_TRANSCRIPT,
-            transcriptionJob: {
-                status: "succeeded",
-                remoteStatus: null,
-                lastError: null,
-            },
-        }),
-    );
-}
-
 function renderTagManagerRuntime(loadError?: string) {
     return renderToStaticMarkup(
         React.createElement(RecordingTagManagerPanel, {
@@ -386,40 +367,15 @@ function collectProductFiles(directory: string): string[] {
     });
 }
 
-function textFromChildren(value: unknown): string {
-    if (typeof value === "string" || typeof value === "number") {
-        return String(value);
-    }
-    if (Array.isArray(value)) return value.map(textFromChildren).join("");
-    if (React.isValidElement<{ children?: unknown }>(value)) {
-        return textFromChildren(value.props.children);
-    }
-    return "";
-}
-
-function capturedButton(label: string) {
-    const props = runtime.buttonProps.find(
-        (candidate) => textFromChildren(candidate.children) === label,
-    );
-    if (!props) {
-        throw new Error(`Unable to find rendered button: ${label}`);
-    }
-    return props;
-}
-
 function expectNoTestOnlyContract(html: string) {
     expect(html).not.toContain(["data", "sot"].join("-"));
 }
 
 describe("full UI replacement regression coverage", () => {
-    it("keeps dashboard and recording workstation brand globals migrated to owner-local classes", () => {
+    it("keeps dashboard brand globals migrated to owner-local classes", () => {
         const dashboard = renderDashboardRuntime();
-        const recording = renderRecordingRuntime();
 
         expect(dashboard).toContain("BetterAINote");
-        expect(recording).toContain('data-part="workstation-brand"');
-        expect(recording).toContain('data-part="workstation-brand-name"');
-        expect(recording).toContain("BetterAINote");
         expectProductFilesToExclude(
             ["app/globals.css"],
             [
@@ -451,45 +407,15 @@ describe("full UI replacement regression coverage", () => {
         expect(normalizeSettingsSection("not-a-section")).toBeNull();
     });
 
-    it("keeps standalone recording route fallback actions on route Button variants", () => {
-        const reset = vi.fn();
-        const loading = renderToStaticMarkup(
-            React.createElement(RecordingLoading),
-        );
-        const missing = renderToStaticMarkup(
-            React.createElement(RecordingNotFound),
-        );
-        const failed = renderToStaticMarkup(
-            React.createElement(RecordingError, { reset }),
-        );
-
-        expect(loading).toContain('aria-label="正在加载录音详情"');
-        expect(loading).toContain('aria-busy="true"');
-        expect(missing).toContain('data-shell="recording-route-empty"');
-        expect(missing).toContain('href="/dashboard"');
-        expect(failed).toContain('data-shell="recording-route-error"');
-        expect(failed).toContain("重试");
-        const retry = capturedButton("重试");
-        expect(retry.onClick).toBe(reset);
-        (retry.onClick as () => void)();
-        expect(reset).toHaveBeenCalledOnce();
-    });
-
-    it("keeps recording route loading skeleton sizing route-local and off the Skeleton primitive", () => {
+    it("keeps dashboard loading skeleton sizing route-local and off the Skeleton primitive", () => {
         const dashboard = renderToStaticMarkup(
             React.createElement(DashboardLoading),
         );
-        const recording = renderToStaticMarkup(
-            React.createElement(RecordingLoading),
-        );
 
-        for (const html of [dashboard, recording]) {
-            expect(html).toContain('aria-busy="true"');
-            expect(html).toContain('data-slot="skeleton"');
-            expectNoTestOnlyContract(html);
-        }
+        expect(dashboard).toContain('aria-busy="true"');
+        expect(dashboard).toContain('data-slot="skeleton"');
+        expectNoTestOnlyContract(dashboard);
         expect(dashboard).toContain('aria-label="正在加载仪表盘"');
-        expect(recording).toContain('aria-label="正在加载录音详情"');
     });
 
     it("classifies non-token modern CSS colors without fallback-only leakage", () => {
@@ -668,11 +594,9 @@ describe("full UI replacement regression coverage", () => {
 
     it("keeps more actions menu styling owned by DropdownMenu primitives", () => {
         const dashboard = renderDashboardRuntime();
-        const recording = renderRecordingRuntime();
 
         expect(dashboard).toContain('data-control="recording-more-actions"');
-        expect(recording).toContain('data-control="recording-more-actions"');
-        expect(recording).toContain('aria-haspopup="menu"');
+        expect(dashboard).toContain('aria-haspopup="menu"');
         expectProductFilesToExclude(
             ["app/globals.css"],
             [/\.more-actions-/, /\.recording-menu-/],
@@ -838,25 +762,6 @@ describe("full UI replacement regression coverage", () => {
         );
     });
 
-    it("keeps auth on the SOT card structure", async () => {
-        runtime.authAnonymous.mockResolvedValue({ data: {}, error: null });
-        const html = renderToStaticMarkup(React.createElement(LoginForm));
-
-        expect(html).toContain('data-slot="card"');
-        expect(html).toContain('data-slot="input"');
-        expect(html).toContain('<form noValidate="" aria-busy="false">');
-        expect(html).toContain("发送登录链接");
-        expect(html).toContain("仅本地使用");
-        const local = capturedButton("仅本地使用");
-        await (local.onClick as () => Promise<void>)();
-        expect(runtime.authAnonymous).toHaveBeenCalledOnce();
-        expect(runtime.navigate).toHaveBeenCalledWith(
-            expect.any(Object),
-            "/dashboard",
-        );
-        expectNoTestOnlyContract(html);
-    });
-
     it("keeps onboarding on one card with named steps", () => {
         const html = renderToStaticMarkup(React.createElement(OnboardingForm));
 
@@ -921,7 +826,7 @@ describe("full UI replacement regression coverage", () => {
         expect(aiRename).toContain('data-slot="spinner"');
     });
 
-    it("keeps settings and recording detail surfaces on SOT state contracts", () => {
+    it("keeps settings and tag manager surfaces on SOT state contracts", () => {
         const dataSources = renderRuntime(
             React.createElement(SettingsContent, {
                 activeSection: "data-sources",
@@ -932,23 +837,14 @@ describe("full UI replacement regression coverage", () => {
                 activeSection: "appearance",
             }),
         );
-        const recording = renderRecordingRuntime();
-        const login = renderToStaticMarkup(React.createElement(LoginForm));
         const tags = renderTagManagerRuntime();
 
         expect(dataSources).toContain('aria-label="Data source list"');
         expect(dataSources).toContain('aria-busy="true"');
         expect(dataSources).toContain('aria-live="polite"');
         expect(appearance).toContain('aria-busy="true"');
-        expect(recording).toContain('data-shell="recording-workstation"');
-        expect(recording).toContain('data-panel="workstation-sidebar"');
-        expect(recording).toContain('data-panel="workstation-main"');
-        expect(recording).toContain('data-control="recording-detail-back"');
-        expect(recording).toContain("Runtime review");
-        expect(recording).toContain('data-part="recording-source-record-tabs"');
-        expect(login).toContain('data-slot="card"');
         expect(tags).toContain('data-panel="recording-tag-manager"');
-        for (const html of [dataSources, appearance, recording, login, tags]) {
+        for (const html of [dataSources, appearance, tags]) {
             expectNoTestOnlyContract(html);
         }
     });

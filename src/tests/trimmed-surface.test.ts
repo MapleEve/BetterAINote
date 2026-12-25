@@ -1,52 +1,78 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { redirect } = vi.hoisted(() => ({
-    redirect: vi.fn(),
+const { getSessionMock, unauthorizedMock } = vi.hoisted(() => ({
+    getSessionMock: vi.fn(),
+    unauthorizedMock: vi.fn(() => {
+        throw new Error("NEXT_HTTP_ERROR_FALLBACK;401");
+    }),
+}));
+
+vi.mock("next/headers", () => ({
+    headers: vi.fn(async () => new Headers()),
 }));
 
 vi.mock("next/navigation", () => ({
-    redirect,
+    unauthorized: unauthorizedMock,
 }));
 
-vi.mock("@/lib/auth-server", () => ({
-    redirectIfAuthenticated: vi.fn(),
+vi.mock("@/lib/auth", () => ({
+    auth: {
+        api: {
+            getSession: getSessionMock,
+        },
+    },
 }));
 
-vi.mock("@/lib/registration", () => ({
-    hasRegisteredUser: vi.fn(),
-}));
-
-vi.mock("@/features/auth/components/register-form", () => ({
-    RegisterForm: () => "REGISTER_FORM",
-}));
-
-import RegisterPage from "@/app/(auth)/register/page";
-import { redirectIfAuthenticated } from "@/lib/auth-server";
-import { hasRegisteredUser } from "@/lib/registration";
+import { requireAuth } from "@/lib/auth-server";
 
 describe("Trimmed product surface", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        (redirectIfAuthenticated as Mock).mockResolvedValue(undefined);
     });
 
-    it("redirects the register page back to login after the first user exists", async () => {
-        (hasRegisteredUser as Mock).mockResolvedValue(true);
+    it("fails closed with 401 unauthorized instead of redirecting to deleted /login", async () => {
+        getSessionMock.mockResolvedValueOnce(null);
 
-        await RegisterPage();
+        await expect(requireAuth()).rejects.toThrow("401");
+        expect(unauthorizedMock).toHaveBeenCalledOnce();
 
-        expect(redirect).toHaveBeenCalledWith("/login");
+        const session = {
+            session: { id: "desktop", userId: "local-desktop-user" },
+            user: {
+                id: "local-desktop-user",
+                email: "desktop@local.betterainote.test",
+                name: "本地工作空间",
+            },
+        };
+        getSessionMock.mockResolvedValueOnce(session);
+        await expect(requireAuth()).resolves.toEqual(session);
     });
 
-    it("keeps the register page available before the first user is created", async () => {
-        (hasRegisteredUser as Mock).mockResolvedValue(false);
+    it("removes legacy standalone web routes and components from the repository", () => {
+        const legacyWebPaths = [
+            "src/app/(auth)",
+            "src/app/(app)/recordings",
+            "src/app/(app)/settings",
+            "src/components/app-route-shell.tsx",
+            "src/components/ui/alert.tsx",
+            "src/components/ui/alert.module.css",
+            "src/features/auth",
+            "src/features/recordings/workstation.tsx",
+            "src/features/recordings/components/source-report-panel.tsx",
+            "src/features/recordings/components/transcription-section.tsx",
+            "src/features/recordings/components/transcription-skeletons.tsx",
+            "src/features/settings/components/settings-page-content.tsx",
+            "src/features/settings/components/app-theme-toggle.tsx",
+        ];
 
-        const page = await RegisterPage();
-
-        expect(redirect).not.toHaveBeenCalled();
-        expect(page).toBeTruthy();
+        for (const relativePath of legacyWebPaths) {
+            expect(
+                existsSync(join(process.cwd(), relativePath)),
+                `${relativePath} should be deleted`,
+            ).toBe(false);
+        }
     });
 
     it("removes trimmed routes and helper modules from the repository", () => {

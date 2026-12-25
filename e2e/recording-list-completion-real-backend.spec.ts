@@ -94,7 +94,7 @@ async function browserStorageSession(page: Page, context: BrowserContext) {
 }
 
 async function captureBrowserState(page: Page, context: BrowserContext) {
-    await page.goto("/register", { waitUntil: "domcontentloaded" });
+    await page.goto("/api/health", { waitUntil: "domcontentloaded" });
     const { origin, session } = await browserStorageSession(page, context);
     try {
         const result = (await session.send("DOMStorage.getDOMStorageItems", {
@@ -130,7 +130,7 @@ async function restoreBrowserState(
     snapshot: BrowserSnapshot,
 ) {
     if (!page.url().startsWith("http")) {
-        await page.goto("/register", { waitUntil: "domcontentloaded" });
+        await page.goto("/api/health", { waitUntil: "domcontentloaded" });
     }
     const { origin, session } = await browserStorageSession(page, context);
     try {

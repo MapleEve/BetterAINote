@@ -95,14 +95,6 @@ async function putRow117AppearanceReadyState(page: Page) {
     expect(payload).toMatchObject(row117AppearanceReadyState);
 }
 
-async function seedRow117AppearanceReadyState(page: Page) {
-    await putRow117AppearanceReadyState(page);
-    await page.goto("about:blank");
-    await page.goto("/settings#appearance", { waitUntil: "domcontentloaded" });
-    await expectActiveSettingsSectionReady(page, "appearance");
-    await expectRow117AppearanceReadyState(page);
-}
-
 function sotControl(page: Page, control: string) {
     return page.locator(`[data-sot-control="${control}"]`);
 }
@@ -1758,26 +1750,6 @@ async function openSotSettingsFrame(
     return shell;
 }
 
-async function openProductSettingsSection(
-    page: Page,
-    section: string,
-    viewport: Row117Viewport,
-) {
-    await page.setViewportSize(viewport);
-    await page.goto(`/settings#${section}`, { waitUntil: "domcontentloaded" });
-    const shell = settingsShell(page);
-    await expect(shell).toBeVisible();
-    await expectCurrentSettingsSection(page, section);
-    const sectionSurface = settingsSectionSurface(
-        page,
-        section as CanonicalSettingsSection,
-    );
-    await expect(sectionSurface).toBeVisible();
-    await expect(sectionSurface).toHaveAttribute("aria-busy", "false");
-    await expectShellFitsViewport(page);
-    return shell;
-}
-
 function row117EvidenceMarkdown(frames: Row117FrameEvidence[]) {
     const lines = [
         "# Settings Shell Visual Matrix Evidence 2026-06-11",
@@ -2542,6 +2514,25 @@ test("settings shell closes sibling overlays, locks height, bounds wheel scroll,
     await expect(page.locator('[data-aria-hidden="true"]')).toHaveCount(0);
 });
 
+async function openSettingsModalOnDashboard(
+    page: Page,
+    section?: CanonicalSettingsSection,
+) {
+    const dashboardHydrated = waitForDashboardHydration(page);
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+    await dashboardHydrated;
+    const shell = settingsShell(page);
+    const settingsTrigger = page.getByRole("button", {
+        name: /^(打开设置|Open settings)$/,
+    });
+    await openPanelWithRetry(settingsTrigger, shell);
+    await expect(shell).toBeVisible();
+    if (section) {
+        await selectDesktopSettingsSection(page, section);
+    }
+    return shell;
+}
+
 test("settings data source nested scroll containers reset without freezing", async ({
     page,
 }) => {
@@ -2550,9 +2541,8 @@ test("settings data source nested scroll containers reset without freezing", asy
     await resetDisplayToChinese(page);
     await putRow117AppearanceReadyState(page);
     await clearSettingsPersistence(page);
-    await page.goto("/settings#data-sources", { waitUntil: "domcontentloaded" });
+    const shell = await openSettingsModalOnDashboard(page, "data-sources");
 
-    const shell = settingsShell(page);
     const section = settingsSectionSurface(page, "data-sources");
     await expect(shell).toBeVisible();
     await expectActiveSettingsSectionReady(page, "data-sources");
@@ -2686,10 +2676,7 @@ test("settings shell holds a delayed real display PUT through GET readback and r
     });
 
     try {
-        await page.goto("/settings#appearance", {
-            waitUntil: "domcontentloaded",
-        });
-        const shell = settingsShell(page);
+        const shell = await openSettingsModalOnDashboard(page, "appearance");
         await expect(shell).toBeVisible();
         const appearanceSurface = await expectActiveSettingsSectionReady(
             page,
@@ -2762,15 +2749,9 @@ test("settings shell holds a delayed real display PUT through GET readback and r
             itemsPerPage: 42,
         });
 
-        const reloadGetResponse = page.waitForResponse(
-            (response) =>
-                response.url().includes("/api/settings/display") &&
-                response.request().method() === "GET" &&
-                response.ok(),
-        );
         await page.reload({ waitUntil: "domcontentloaded" });
-        await reloadGetResponse;
-        await expect(itemsPerPageInput).toHaveValue("42");
+        await openSettingsModalOnDashboard(page, "appearance");
+        await expect(page.locator("#display-items-per-page")).toHaveValue("42");
         await expectActiveSettingsSectionReady(page, "appearance");
     } finally {
         releaseSave();
@@ -2831,9 +2812,7 @@ test("Title Generation saves a semantic form payload while controls stay busy", 
     });
 
     try {
-        await page.goto("/settings#transcription", {
-            waitUntil: "domcontentloaded",
-        });
+        await openSettingsModalOnDashboard(page, "transcription");
         await expectActiveSettingsSectionReady(page, "transcription");
 
         const titleGenerationLoad = page.waitForResponse(
@@ -2938,9 +2917,8 @@ test("settings shell keeps every desktop section fixed while wheel scrolling", a
     await ensureSignedIn(page);
     await resetDisplayToChinese(page);
     await clearSettingsPersistence(page);
-    await page.goto("/settings#transcription", { waitUntil: "domcontentloaded" });
+    const shell = await openSettingsModalOnDashboard(page, "transcription");
 
-    const shell = settingsShell(page);
     await expect(shell).toBeVisible();
     const baselineHeight = await settingsShellHeight(page);
 
@@ -3020,15 +2998,15 @@ test("settings shell keeps six sections coherent in both themes, in the usual an
                 await test.step(`${theme} ${frame.mode}`, async () => {
                     await page.setViewportSize(frame.viewport);
                     await page.goto("about:blank");
-                    await page.goto("/settings#transcription", {
-                        waitUntil: "domcontentloaded",
-                    });
+                    const shell = await openSettingsModalOnDashboard(
+                        page,
+                        "transcription",
+                    );
                     await expect(page.locator("html")).toHaveAttribute(
                         "data-theme",
                         theme,
                     );
 
-                    const shell = settingsShell(page);
                     await expect(shell).toBeVisible();
                     const expectedHeight = Math.min(
                         frame.viewport.height * 0.94,
@@ -3121,96 +3099,22 @@ test("settings shell keeps six sections coherent in both themes, in the usual an
     }
 });
 
-test("settings canonical route keeps the shell fixed in the smallest window", async ({
-    page,
-}) => {
-    await page.setViewportSize({ width: 1024, height: 760 });
-    await ensureSignedIn(page);
-    await resetDisplayToChinese(page);
-    await page.goto("/settings#misc", { waitUntil: "domcontentloaded" });
-
-    const shell = settingsShell(page);
-    await expect(shell).toBeVisible();
-    await expectActiveSettingsSectionReady(page, "misc");
-    await expect(page).toHaveURL(/\/settings#misc$/);
-
-    const baselineHeight = await settingsShellHeight(page);
-    expect(baselineHeight).toBeCloseTo(760 * 0.94, 0);
-    await expectShellFitsViewport(page);
-
-    await expect(
-        shell.getByRole("navigation", { name: /^(设置|Settings)$/ }),
-    ).toBeVisible();
-
-    await selectDesktopSettingsSection(page, "voscript");
-    await expectActiveSettingsSectionReady(page, "voscript");
-    await expectShellHeightStable(page, baselineHeight);
-
-    await page.mouse.wheel(0, 900);
-    await expectShellHeightStable(page, baselineHeight);
-
-    await selectDesktopSettingsSection(page, "data-sources");
-    await expectActiveSettingsSectionReady(page, "data-sources");
-    await expect(settingsSectionSurface(page, "data-sources")).toBeVisible();
-    await expectShellHeightStable(page, baselineHeight);
-
-    await shell
-        .getByRole("button", { name: /^(关闭设置|Close settings)$/ })
-        .click();
-    await expect(shell).toBeHidden();
-    await expect(page).toHaveURL(/\/dashboard$/);
-});
-
-test("settings shell follows same-page hash section changes", async ({
+test("settings shell persists the selected section and supports keyboard section selection", async ({
     page,
 }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await ensureSignedIn(page);
     await resetDisplayToChinese(page);
+    const dashboardHydrated = waitForDashboardHydration(page);
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+    await dashboardHydrated;
     await clearSettingsPersistence(page);
-    await page.goto("/settings#transcription", {
-        waitUntil: "domcontentloaded",
-    });
+    const shell = await openSettingsModalOnDashboard(page, "title-generation");
 
-    const shell = settingsShell(page);
-    await expectActiveSettingsSectionReady(page, "transcription");
-
-    await page.evaluate(() => {
-        window.location.hash = "appearance";
-    });
-    await expectActiveSettingsSectionReady(page, "appearance");
-
-    await page.evaluate(() => {
-        window.location.hash = "misc";
-    });
-    await expectActiveSettingsSectionReady(page, "misc");
-
-    await page.evaluate(() => {
-        window.location.hash = "data-sources";
-    });
-    await expectActiveSettingsSectionReady(page, "data-sources");
-});
-
-test("settings shell restores the last section and supports keyboard section selection", async ({
-    page,
-}) => {
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await ensureSignedIn(page);
-    await resetDisplayToChinese(page);
-    await page.goto("/settings", { waitUntil: "domcontentloaded" });
-    await clearSettingsPersistence(page);
-    await page.evaluate(() => {
-        localStorage.setItem("settings-last-section", "title-generation");
-    });
-    await page.reload({ waitUntil: "domcontentloaded" });
-
-    const shell = settingsShell(page);
     await expect(shell).toBeVisible();
-    await expectActiveSettingsSectionReady(
-        page,
-        "title-generation",
-    );
+    await expectActiveSettingsSectionReady(page, "title-generation");
     const titleGenerationNav = settingsNav(page, "title-generation");
+    await titleGenerationNav.focus();
     await expect(titleGenerationNav).toHaveAttribute("aria-current", "page");
     await expect(titleGenerationNav).toHaveAttribute("tabindex", "0");
     await expect(titleGenerationNav).toBeFocused();
@@ -3287,739 +3191,5 @@ test("settings shell restores the last section and supports keyboard section sel
 
     await page.keyboard.press("Escape");
     await expect(shell).toBeHidden();
-    await expect(page).toHaveURL(/\/dashboard$/);
-});
-
-test("settings shell six canonical sections meet SOT acceptance evidence", async ({
-    page,
-}) => {
-    await mkdir(ROW_117_EVIDENCE_DIR, { recursive: true });
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await ensureSignedIn(page);
-    await resetDisplayToChinese(page);
-    await clearSettingsPersistence(page);
-    await page.goto("/settings#transcription", {
-        waitUntil: "domcontentloaded",
-    });
-
-    const sections: SectionAcceptanceEvidence[] = [];
-    const shell = settingsShell(page);
-    await expect(shell).toBeVisible();
-    await expect(shell).toHaveAttribute("aria-busy", "false");
-    await expectShellFitsViewport(page);
-
-    for (const [index, section] of desktopSettingsSections.entries()) {
-        const navigationMode = index === 0 ? "direct-hash" : "desktop-rail";
-        if (navigationMode === "desktop-rail") {
-            await selectDesktopSettingsSection(page, section);
-        }
-
-        sections.push(
-            await readSectionAcceptanceEvidence(page, section, navigationMode),
-        );
-        await expectShellFitsViewport(page);
-    }
-
-    let releaseInitialLoad: (() => void) | null = null;
-    const initialLoadBlocked = new Promise<void>((resolve) => {
-        releaseInitialLoad = resolve;
-    });
-    let failedInitialLoad = false;
-    await page.route("**/*", async (route) => {
-        const requestUrl = new URL(route.request().url());
-        if (
-            requestUrl.pathname !== "/api/settings/title-generation" ||
-            route.request().method() !== "GET" ||
-            failedInitialLoad
-        ) {
-            await route.continue();
-            return;
-        }
-
-        failedInitialLoad = true;
-        await initialLoadBlocked;
-        await route.fulfill({
-            body: JSON.stringify({ error: "Title generation unavailable" }),
-            contentType: "application/json",
-            status: 503,
-        });
-    });
-
-    await page.goto("/settings?six-section-error-evidence=1#title-generation", {
-        waitUntil: "domcontentloaded",
-    });
-    await expect(settingsNav(page, "title-generation")).toHaveAttribute(
-        "aria-current",
-        "page",
-    );
-    const loadingStatus = page.getByRole("status", {
-        name: "正在加载设置",
-        exact: true,
-    });
-    const loadingSection = loadingStatus.locator("..");
-    await expect(loadingSection).toHaveAttribute("aria-busy", "true");
-    await expect(loadingSection).toBeVisible();
-    await expect(loadingStatus).toBeVisible();
-    await expect(loadingStatus).toHaveAttribute("aria-live", "polite");
-    releaseInitialLoad?.();
-
-    const errorPanel = settingsShell(page).getByRole("alert");
-    const errorSection = errorPanel.locator("..");
-    await expect(errorSection).toHaveAttribute("aria-busy", "false");
-    await expect(errorPanel).toBeVisible();
-    const retry = errorPanel.getByRole("button", {
-        exact: true,
-        name: /^(重试|Retry)$/,
-    });
-    await expect(retry).toBeVisible();
-    await expect(errorSection.locator("#title-generation-model")).toHaveCount(0);
-    const errorPanelWasVisible = await errorPanel.isVisible();
-    const retryWasVisible = await retry.isVisible();
-    const normalControlCountInError = await errorSection
-        .locator("#title-generation-model")
-        .count();
-
-    const retryResponse = page.waitForResponse(
-        (response) =>
-            response.url().includes("/api/settings/title-generation") &&
-            response.request().method() === "GET" &&
-            response.ok(),
-    );
-    await retry.click();
-    await retryResponse;
-    const readySection = settingsSectionSurface(page, "title-generation");
-    await expect(readySection).toHaveAttribute("aria-busy", "false");
-    await expect(
-        readySection.getByRole("heading", {
-            level: 3,
-            name: settingsSectionLabels["title-generation"],
-        }),
-    ).toBeVisible();
-
-    const loadErrorRetry: LoadErrorRetryEvidence = {
-        errorPanelVisible: errorPanelWasVisible,
-        normalControlCountInError,
-        retryReturnedReady:
-            (await readySection.getAttribute("aria-busy")) === "false",
-        retryVisible: retryWasVisible,
-        section: "title-generation",
-        states: ["loading", "error", "ready"],
-    };
-    const evidence = {
-        acceptanceBoundaries: [
-            "Load-error/retry coverage is structural because the handoff SOT shell has no dedicated load-error/retry pixel fixture.",
-            "Data Sources save, connection test, and credential behavior is not claimed by this artifact.",
-            "Repository-level all-page/all-control validation is tracked by the full Playwright suite outside this row 117 artifact.",
-        ],
-        generatedAt: new Date().toISOString(),
-        loadErrorRetry,
-        row: 117,
-        scope: "Settings shell six canonical section acceptance",
-        sections,
-    };
-
-    const evidenceJson = JSON.stringify(evidence, null, 2);
-    const evidenceMarkdown = settingsSixSectionAcceptanceMarkdown(evidence);
-    await writeFile(
-        path.join(ROW_117_EVIDENCE_DIR, "settings-shell-six-section-acceptance.json"),
-        evidenceJson,
-    );
-    await writeFile(
-        path.join(ROW_117_EVIDENCE_DIR, "settings-shell-six-section-acceptance.md"),
-        evidenceMarkdown,
-    );
-});
-
-test("settings shell row 117 captures responsive visual matrix", async ({
-    page,
-}) => {
-    await mkdir(ROW_117_EVIDENCE_DIR, { recursive: true });
-    await ensureSignedIn(page);
-    await resetDisplayToChinese(page);
-    await clearSettingsPersistence(page);
-    await seedTitleGenerationReadyState(page);
-    await seedRow117TranscriptionReadyState(page);
-    await seedRow117ReadyStateRoutes(page);
-
-    const frames: Row117FrameEvidence[] = [];
-    const sotPage = await page.context().newPage();
-
-    try {
-        const desktop = row117PixelFrames[0];
-        await page.setViewportSize(desktop.viewport);
-        await page.goto("/settings#transcription", {
-            waitUntil: "domcontentloaded",
-        });
-        const desktopShell = settingsShell(page);
-        await expectActiveSettingsSectionReady(page, "transcription");
-        await expectSettingsHeaderSotCopy(desktopShell);
-        await page.evaluate(() => {
-            window.location.hash = "appearance";
-        });
-        await expectActiveSettingsSectionReady(page, desktop.section);
-        await expectShellFitsViewport(page);
-        const desktopFocusEvidence = await page.evaluate(() => {
-            const navSelector = "nav[aria-label] button";
-            const activeNavSelector = `${navSelector}[aria-current="page"]`;
-
-            function summarizeActiveElement() {
-                const active = document.activeElement as HTMLElement | null;
-
-                return {
-                    control: active?.getAttribute("aria-current") ?? null,
-                    isSettingsNav: active?.matches(navSelector) ?? false,
-                    isTranscriptionNav:
-                        active?.matches(activeNavSelector) ?? false,
-                    section: active?.getAttribute("aria-current") ?? null,
-                    tagName: active?.tagName.toLowerCase() ?? null,
-                };
-            }
-
-            const before = summarizeActiveElement();
-            (document.activeElement as HTMLElement | null)?.blur();
-            const after = summarizeActiveElement();
-
-            return { after, before };
-        });
-        expect(desktopFocusEvidence.after.isSettingsNav).toBe(false);
-        expect(desktopFocusEvidence.after.isTranscriptionNav).toBe(false);
-
-        let frameName = sanitizeEvidenceName(desktop.frame);
-        let productPath = path.join(
-            ROW_117_EVIDENCE_DIR,
-            `${frameName}-product.png`,
-        );
-        let sotPath = path.join(
-            ROW_117_EVIDENCE_DIR,
-            `${frameName}-sot.png`,
-        );
-        let productCapture = await captureShellFrame(desktopShell, productPath);
-        let sotShell = await openSotSettingsFrame(
-            sotPage,
-            desktop.section,
-            desktop.viewport,
-        );
-        let sotCapture = await captureShellFrame(sotShell, sotPath);
-        expectDesignShadow(productCapture, sotCapture);
-        let diff = await comparePngPixels(
-            page,
-            sotCapture.screenshot,
-            productCapture.screenshot,
-        );
-        frames.push({
-            assertions: [
-                "desktop shell visible and viewport-bound",
-                "same-page hash switch activates appearance",
-                "desktop rail active state follows selected section",
-                "computed shell box-shadow is the one of the design",
-            ],
-            blockerReason: diff.blockerReason,
-            diff,
-            frame: desktop.frame,
-            notes: [
-                "product runtime compared against handoff SOT Web/index shell",
-                "hash transition focus is cleared before screenshot capture",
-                "product header uses SOT local deployment copy and omits test account email",
-            ],
-            parityType: "pixel",
-            productMetrics: {
-                ...productCapture.metrics,
-                activeFocusBeforeCapture: desktopFocusEvidence,
-            },
-            productScreenshot: path.relative(process.cwd(), productPath),
-            section: desktop.section,
-            sotMetrics: sotCapture.metrics,
-            sotScreenshot: path.relative(process.cwd(), sotPath),
-            stage: "ready",
-            viewport: desktop.viewport,
-        });
-
-        const smallest = row117PixelFrames[1];
-        const smallestShell = await openProductSettingsSection(
-            page,
-            "misc",
-            smallest.viewport,
-        );
-        await expectSettingsHeaderSotCopy(smallestShell);
-        await selectDesktopSettingsSection(page, smallest.section);
-        await expect(
-            settingsSectionSurface(page, smallest.section),
-        ).toBeVisible();
-        await expectShellFitsViewport(page);
-
-        frameName = sanitizeEvidenceName(smallest.frame);
-        productPath = path.join(
-            ROW_117_EVIDENCE_DIR,
-            `${frameName}-product.png`,
-        );
-        sotPath = path.join(ROW_117_EVIDENCE_DIR, `${frameName}-sot.png`);
-        productCapture = await captureShellFrame(smallestShell, productPath);
-        sotShell = await openSotSettingsFrame(
-            sotPage,
-            smallest.section,
-            smallest.viewport,
-        );
-        sotCapture = await captureShellFrame(sotShell, sotPath);
-        diff = await comparePngPixels(
-            page,
-            sotCapture.screenshot,
-            productCapture.screenshot,
-        );
-        frames.push({
-            assertions: [
-                "smallest shell visible and viewport-bound",
-                "settings rail remains visible in the smallest window",
-                "rail item switches to data-sources without leaving /settings",
-                "section selector is absent",
-            ],
-            blockerReason: diff.blockerReason,
-            diff,
-            frame: smallest.frame,
-            notes: [
-                "product runtime keeps the handoff SOT rail structure",
-                "product header uses SOT local deployment copy and omits test account email",
-            ],
-            parityType: "pixel",
-            productMetrics: productCapture.metrics,
-            productScreenshot: path.relative(process.cwd(), productPath),
-            section: smallest.section,
-            sotMetrics: sotCapture.metrics,
-            sotScreenshot: path.relative(process.cwd(), sotPath),
-            stage: "ready",
-            viewport: smallest.viewport,
-        });
-
-        let releaseSave = () => {};
-        let notifySaveStarted = () => {};
-        const saveStarted = new Promise<void>((resolve) => {
-            notifySaveStarted = resolve;
-        });
-        const pendingSave = new Promise<void>((resolve) => {
-            releaseSave = resolve;
-        });
-
-        await page.route("**/api/settings/display", async (route) => {
-            if (route.request().method() !== "PUT") {
-                await route.continue();
-                return;
-            }
-
-            const payload = route.request().postDataJSON();
-            if (payload?.itemsPerPage === 42) {
-                notifySaveStarted();
-                await pendingSave;
-                await route.fulfill({
-                    contentType: "application/json",
-                    body: JSON.stringify({ success: true }),
-                });
-                return;
-            }
-
-            await route.continue();
-        });
-
-        const saving = row117PixelFrames[2];
-        const savingShell = await openProductSettingsSection(
-            page,
-            saving.section,
-            saving.viewport,
-        );
-        await expectSettingsHeaderSotCopy(savingShell);
-        const itemsPerPageInput = page.locator("#display-items-per-page");
-        const appearanceSection = settingsSectionSurface(page, "appearance");
-        const appearanceSaveControls = appearanceSection.getByRole("button", {
-            exact: true,
-            name: /^(保存|Save)$/,
-        });
-        await expect(itemsPerPageInput).toHaveValue("50");
-        await itemsPerPageInput.fill("42");
-        await saveStarted;
-        await expect(savingShell).toHaveAttribute("aria-busy", "true");
-        await expect(appearanceSection).toHaveAttribute("aria-busy", "true");
-        await expect(appearanceSaveControls).toHaveCount(0);
-        await expect(itemsPerPageInput).toBeDisabled();
-        await expect(settingsNav(page, "misc")).toBeDisabled();
-        await expect(
-            settingsShell(page).getByRole("button", {
-                exact: true,
-                name: /^(关闭设置|Close settings)$/,
-            }),
-        ).toBeDisabled();
-
-        frameName = sanitizeEvidenceName(saving.frame);
-        productPath = path.join(
-            ROW_117_EVIDENCE_DIR,
-            `${frameName}-product.png`,
-        );
-        productCapture = await captureShellFrame(savingShell, productPath);
-        frames.push({
-            assertions: [
-                "display items-per-page change is held pending",
-                "settings shell aria-busy=true",
-                "appearance has no footer save action",
-                "nav and close controls disabled while saving",
-            ],
-            blockerReason:
-                "No dedicated SOT save-pending shell fixture exists in the handoff Web/index target; comparing the product busy/disabled runtime frame to the ready-state SOT fixture would be false pixel parity.",
-            diff: null,
-            frame: saving.frame,
-            notes: [
-                "product immediate save state is driven through /api/settings/display",
-                "product-runtime structural evidence only",
-                "handoff SOT has no dedicated save-pending fixture for this exact product state",
-                "product header uses SOT local deployment copy and omits test account email",
-            ],
-            parityType: "structural",
-            productMetrics: productCapture.metrics,
-            productScreenshot: path.relative(process.cwd(), productPath),
-            section: saving.section,
-            sotMetrics: null,
-            sotScreenshot: null,
-            stage: "immediate-save-pending",
-            viewport: saving.viewport,
-        });
-        releaseSave();
-        await expect(savingShell).toHaveAttribute("aria-busy", "false");
-        await expect(appearanceSection).toHaveAttribute("aria-busy", "false");
-        await seedRow117AppearanceReadyState(page);
-
-        let failTitleGenerationLoad = true;
-        await page.route("**/api/settings/title-generation", async (route) => {
-            if (
-                route.request().method() === "GET" &&
-                failTitleGenerationLoad
-            ) {
-                failTitleGenerationLoad = false;
-                await route.fulfill({
-                    contentType: "application/json",
-                    status: 503,
-                    body: JSON.stringify({
-                        error: "Title generation unavailable",
-                    }),
-                });
-                return;
-            }
-
-            await route.continue();
-        });
-
-        const errorViewport = { height: 720, width: 1280 };
-        await page.setViewportSize(errorViewport);
-        await page.goto("/settings#title-generation", {
-            waitUntil: "domcontentloaded",
-        });
-        const errorShell = settingsShell(page);
-        await expectSettingsHeaderSotCopy(errorShell);
-        const errorSection = settingsSectionSurface(page, "title-generation");
-        await expect(errorSection).toBeVisible();
-        await expect(errorSection).toHaveAttribute("aria-busy", "false");
-        const errorPanel = errorShell.getByRole("alert");
-        await expect(errorPanel).toBeVisible();
-        const retry = errorPanel.getByRole("button", {
-            exact: true,
-            name: /^(重试|Retry)$/,
-        });
-        await expect(retry).toBeVisible();
-
-        frameName = "desktop-title-generation-load-error-retry";
-        productPath = path.join(
-            ROW_117_EVIDENCE_DIR,
-            `${frameName}-product.png`,
-        );
-        productCapture = await captureShellFrame(errorShell, productPath);
-        frames.push({
-            assertions: [
-                "title-generation section enters load error state",
-                "load retry control is visible",
-                "retry returns section to ready state",
-            ],
-            blockerReason:
-                "No dedicated SOT load-error shell fixture exists in the handoff Web/index target for this exact product state.",
-            diff: null,
-            frame: frameName,
-            notes: [
-                "product-runtime structural evidence only",
-                "covers load-error/retry shell state as structural runtime evidence",
-                "product header uses SOT local deployment copy and omits test account email",
-            ],
-            parityType: "structural",
-            productMetrics: productCapture.metrics,
-            productScreenshot: path.relative(process.cwd(), productPath),
-            section: "title-generation",
-            sotMetrics: null,
-            sotScreenshot: null,
-            stage: "load-error-retry",
-            viewport: errorViewport,
-        });
-
-        const retryResponse = page.waitForResponse(
-            (response) =>
-                response.url().includes("/api/settings/title-generation") &&
-                response.request().method() === "GET" &&
-                response.ok(),
-        );
-        await retry.click();
-        await retryResponse;
-        await expectActiveSettingsSectionReady(page, "title-generation");
-        await expect(errorShell.getByRole("alert")).toHaveCount(0);
-
-        const readyFrameViewports = [
-            {
-                mode: "desktop",
-                viewport: { height: 720, width: 1280 },
-            },
-            {
-                mode: "smallest",
-                viewport: { height: 760, width: 1024 },
-            },
-        ] as const;
-
-        for (const readyFrameViewport of readyFrameViewports) {
-            for (const section of desktopSettingsSections) {
-                const readyFrame = {
-                    frame: `${readyFrameViewport.mode}-${section}-ready`,
-                    section,
-                    viewport: readyFrameViewport.viewport,
-                };
-                if (section === "appearance") {
-                    await putRow117AppearanceReadyState(page);
-                }
-                const productShell = await openProductSettingsSection(
-                    page,
-                    section,
-                    readyFrame.viewport,
-                );
-                await expectSettingsHeaderSotCopy(productShell);
-                await expectActiveSettingsSectionReady(page, section);
-
-                if (readyFrameViewport.mode === "smallest") {
-                    await expectCurrentSettingsSection(page, section);
-                }
-
-                const captureDesktopReadyDetails =
-                    readyFrameViewport.mode === "desktop";
-                const titleGenerationStoredKeyEvidence =
-                    captureDesktopReadyDetails && section === "title-generation"
-                        ? await expectTitleGenerationReadyStoredKeyEvidence(page)
-                        : null;
-                const transcriptionReadyStateEvidence =
-                    captureDesktopReadyDetails && section === "transcription"
-                        ? await expectRow117TranscriptionReadyState(page)
-                        : null;
-                const appearanceReadyStateEvidence =
-                    captureDesktopReadyDetails && section === "appearance"
-                        ? await expectRow117AppearanceReadyState(page)
-                        : null;
-                const dataSourcesReadyStateEvidence =
-                    captureDesktopReadyDetails && section === "data-sources"
-                        ? await expectRow117DataSourcesReadyState(page)
-                        : null;
-                const voScriptReadyStateEvidence =
-                    section === "voscript"
-                        ? await expectRow117VoScriptReadyState(page)
-                        : null;
-                let sotDataSourcesReadyStateEvidence: Row117DataSourcesReadyStateEvidence | null =
-                    null;
-                let sotVoScriptReadyStateEvidence: Row117VoScriptReadyStateEvidence | null =
-                    null;
-
-                frameName = sanitizeEvidenceName(readyFrame.frame);
-                productPath = path.join(
-                    ROW_117_EVIDENCE_DIR,
-                    `${frameName}-product.png`,
-                );
-                sotPath = path.join(
-                    ROW_117_EVIDENCE_DIR,
-                    `${frameName}-sot.png`,
-                );
-                productCapture = await captureShellFrame(
-                    productShell,
-                    productPath,
-                );
-                const sotResult = await captureSotSettingsFrameIfAvailable(
-                    sotPage,
-                    section,
-                    readyFrame.viewport,
-                    sotPath,
-                );
-                if (sotResult.capture && section === "data-sources") {
-                    sotDataSourcesReadyStateEvidence =
-                        await expectRow117SotDataSourcesReadyState(sotPage);
-                }
-                if (sotResult.capture && section === "voscript") {
-                    sotVoScriptReadyStateEvidence =
-                        await expectRow117SotVoScriptReadyState(sotPage);
-                }
-                diff = sotResult.capture
-                    ? await comparePngPixels(
-                          page,
-                          sotResult.capture.screenshot,
-                          productCapture.screenshot,
-                      )
-                    : null;
-
-                frames.push({
-                    assertions: [
-                        "product section reaches ready state",
-                        readyFrameViewport.mode === "smallest"
-                            ? "smallest-window rail remains visible and selector is absent"
-                            : "desktop rail active state follows selected section",
-                        `settings shell stays inside the ${readyFrameViewport.mode} viewport`,
-                        ...(appearanceReadyStateEvidence
-                            ? [
-                                  "appearance ready state matches SOT runtime seed before capture",
-                              ]
-                            : []),
-                        ...(transcriptionReadyStateEvidence
-                            ? [
-                                  "transcription ready state exposes row117 SOT controls before capture",
-                              ]
-                            : []),
-                        ...(dataSourcesReadyStateEvidence
-                            ? [
-                                  "data-sources ready state uses row117 SOT provider seed before capture",
-                              ]
-                            : []),
-                        ...(sotDataSourcesReadyStateEvidence
-                            ? [
-                                  "handoff SOT data-sources fixture exposes normalized provider/card/detail/action evidence",
-                              ]
-                            : []),
-                        ...(voScriptReadyStateEvidence
-                            ? [
-                                  "VoScript ready state uses row117 SOT service URL and saved-key seed before capture",
-                              ]
-                            : []),
-                        ...(sotVoScriptReadyStateEvidence
-                            ? [
-                                  "handoff SOT VoScript ready fixture declares the service available with a stored key",
-                              ]
-                            : []),
-                        sotResult.capture
-                            ? "handoff SOT ready-state fixture captured"
-                            : "handoff SOT ready-state fixture is blocked",
-                    ],
-                    blockerReason:
-                        diff?.blockerReason ?? sotResult.blockerReason,
-                    diff,
-                    frame: readyFrame.frame,
-                    notes: [
-                        `canonical Settings section ${readyFrameViewport.mode} ready-state product-vs-SOT frame`,
-                        "pixel diff is recorded for audit alongside the product and SOT screenshots",
-                        "product header uses SOT local deployment copy and omits test account email",
-                    ],
-                    parityType: sotResult.capture ? "pixel" : "blocked",
-                    productMetrics:
-                        titleGenerationStoredKeyEvidence ||
-                        transcriptionReadyStateEvidence ||
-                        appearanceReadyStateEvidence ||
-                        dataSourcesReadyStateEvidence ||
-                        voScriptReadyStateEvidence
-                            ? {
-                                  ...productCapture.metrics,
-                                  ...(titleGenerationStoredKeyEvidence
-                                      ? {
-                                            titleGenerationStoredKey:
-                                                titleGenerationStoredKeyEvidence,
-                                        }
-                                      : {}),
-                                  ...(transcriptionReadyStateEvidence
-                                      ? {
-                                            transcriptionReadyState:
-                                                transcriptionReadyStateEvidence,
-                                        }
-                                      : {}),
-                                  ...(appearanceReadyStateEvidence
-                                      ? {
-                                            appearanceReadyState:
-                                                appearanceReadyStateEvidence,
-                                        }
-                                      : {}),
-                                  ...(dataSourcesReadyStateEvidence
-                                      ? {
-                                            dataSourcesReadyState:
-                                                dataSourcesReadyStateEvidence,
-                                        }
-                                      : {}),
-                                  ...(voScriptReadyStateEvidence
-                                      ? {
-                                            voScriptReadyState:
-                                                voScriptReadyStateEvidence,
-                                        }
-                                      : {}),
-                              }
-                            : productCapture.metrics,
-                    productScreenshot: path.relative(process.cwd(), productPath),
-                    section,
-                    sotMetrics: sotResult.capture
-                        ? {
-                              ...sotResult.capture.metrics,
-                              ...(sotDataSourcesReadyStateEvidence
-                                  ? {
-                                        dataSourcesReadyState:
-                                            sotDataSourcesReadyStateEvidence,
-                                    }
-                                  : {}),
-                              ...(sotVoScriptReadyStateEvidence
-                                  ? {
-                                        voScriptReadyState:
-                                            sotVoScriptReadyStateEvidence,
-                                    }
-                                  : {}),
-                          }
-                        : null,
-                    sotScreenshot: sotResult.capture
-                        ? path.relative(process.cwd(), sotPath)
-                        : null,
-                    stage: "ready",
-                    viewport: readyFrame.viewport,
-                });
-            }
-        }
-    } finally {
-        await sotPage.close();
-    }
-
-    const evidence = {
-        acceptanceBoundaries: [
-            "Fixture/self-diff and structural-only frames are kept separate from product-vs-SOT pixel frames.",
-            "Appearance immediate-save-pending is structural product-runtime busy/disabled evidence because the handoff SOT shell has no dedicated save-pending fixture.",
-            "Credential-backed real-provider test-success is covered by integration validation, not by this visual replacement matrix.",
-            "Repository-level all-page/all-control validation is tracked by the full Playwright suite outside this row 117 artifact.",
-        ],
-        generatedAt: new Date().toISOString(),
-        row: 117,
-        scope: "Settings shell responsive/mobile frames plus screenshot/pixel matrix",
-        sourceTargets: {
-            product: [
-                "src/features/settings/components/settings-dialog.tsx",
-                "src/features/settings/components/settings-content.tsx",
-                "src/app/globals.css",
-            ],
-            sot: [
-                repoRelativeFixturePath("index.html"),
-                repoRelativeFixturePath("kit.css"),
-                repoRelativeFixturePath("component-library.html"),
-            ],
-        },
-        frames,
-    };
-
-    const evidenceJson = JSON.stringify(evidence, null, 2);
-    const evidenceMarkdown = row117EvidenceMarkdown(frames);
-    expect(evidenceJson).toContain(SETTINGS_SOT_HEADER_TITLE_ZH);
-    expect(evidenceJson).toContain(SETTINGS_SOT_HEADER_SUBTITLE_ZH);
-    expect(evidenceJson).not.toContain(SETTINGS_TEST_EMAIL);
-    expect(evidenceJson).not.toContain(SETTINGS_TEST_NAME);
-    expect(evidenceMarkdown).not.toContain(SETTINGS_TEST_EMAIL);
-    expect(evidenceMarkdown).not.toContain(SETTINGS_TEST_NAME);
-
-    await writeFile(
-        path.join(ROW_117_EVIDENCE_DIR, "settings-shell-visual-matrix.json"),
-        evidenceJson,
-    );
-    await writeFile(
-        path.join(ROW_117_EVIDENCE_DIR, "evidence.md"),
-        evidenceMarkdown,
-    );
+    await expect(page).toHaveURL(/\/dashboard(?:#.*)?$/);
 });

@@ -2,9 +2,6 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import DashboardLoading from "@/app/(app)/dashboard/loading";
-import RecordingError from "@/app/(app)/recordings/[id]/error";
-import RecordingLoading from "@/app/(app)/recordings/[id]/loading";
-import RecordingNotFound from "@/app/(app)/recordings/[id]/not-found";
 import { SpeakerListSkeleton } from "@/components/business/speaker-row";
 import { UserTagIcon } from "@/components/business/user-tag-icon";
 import { LanguageProvider } from "@/components/language-provider";
@@ -19,13 +16,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Workstation } from "@/features/dashboard/workstation";
 import { DataSourceFieldControl } from "@/features/data-sources/data-source-field-control";
-import { SourceReportPanel } from "@/features/recordings/components/source-report-panel";
-import { TranscriptionSection } from "@/features/recordings/components/transcription-section";
-import { TranscriptOutputSkeleton } from "@/features/recordings/components/transcription-skeletons";
-import { RecordingWorkstation } from "@/features/recordings/workstation";
 import { SettingsContent } from "@/features/settings/components/settings-content";
 import { SettingsDialog } from "@/features/settings/components/settings-dialog";
-import { SettingsPageContent } from "@/features/settings/components/settings-page-content";
 import { SettingsSectionSkeleton } from "@/features/settings/components/settings-section-skeleton";
 import type { RecordingTag } from "@/lib/recording-tags";
 import type { Recording } from "@/types/recording";
@@ -130,32 +122,15 @@ function extractClassTokens(html: string) {
 }
 
 describe("React surface SSR coverage", () => {
-    it("renders the App Router fallbacks inside the app frame", () => {
-        const html = render(
-            React.createElement(
-                "section",
-                null,
-                React.createElement(DashboardLoading),
-                React.createElement(RecordingLoading),
-                React.createElement(RecordingNotFound),
-                React.createElement(RecordingError, { reset: vi.fn() }),
-            ),
-        );
+    it("renders the App Router loading fallback inside the app frame", () => {
+        const html = render(React.createElement(DashboardLoading));
 
-        for (const loadingLabel of ["正在加载仪表盘", "正在加载录音详情"]) {
-            expect(html).toContain(`aria-label="${loadingLabel}"`);
-        }
+        expect(html).toContain('aria-label="正在加载仪表盘"');
         expect(html).toContain('aria-label="应用导航"');
         expect(html).toContain('aria-label="当前页面"');
         expect(html).toContain('aria-busy="true"');
-        expect(html).toContain("录音不存在");
-        expect(html).toContain("加载失败");
-        expect(html).toMatch(/<button[^>]*type="button"[^>]*>重试<\/button>/);
-        expect(html).toMatch(/<a[^>]*href="\/dashboard"[^>]*>返回工作台<\/a>/);
         expect(html).toContain('data-slot="panel"');
         expect(html).toContain('data-slot="skeleton"');
-        expect(html).toContain('data-panel="recording-route-empty"');
-        expect(html).toContain('data-slot="button"');
         expect(html).not.toContain("routeChromeStyles");
         expect(html).not.toContain("bg-[var(--bg-elevated)]");
         expect(html).not.toContain("border-[var(--line-hairline)]");
@@ -251,12 +226,12 @@ describe("React surface SSR coverage", () => {
                     asChild: true,
                     variant: "link",
                 },
-                React.createElement("a", { href: "/settings" }, "去设置"),
+                React.createElement("a", { href: "/dashboard" }, "返回工作台"),
             ),
         );
 
         expect(linkHtml).toContain("<a ");
-        expect(linkHtml).toContain('href="/settings"');
+        expect(linkHtml).toContain('href="/dashboard"');
         expect(linkHtml).toContain('data-slot="button"');
         expect(linkHtml).toContain('data-variant="link"');
         expect(linkHtml).not.toContain("<button");
@@ -276,7 +251,6 @@ describe("React surface SSR coverage", () => {
                     open: true,
                     onOpenChange: vi.fn(),
                 }),
-                React.createElement(SettingsPageContent),
                 React.createElement(SettingsContent, {
                     activeSection: "data-sources",
                 }),
@@ -305,30 +279,17 @@ describe("React surface SSR coverage", () => {
         expect(dataSourcesHtml).not.toContain(`${["data", "sot"].join("-")}-`);
     });
 
-    it("renders dashboard and recording workstations with transcript data", () => {
+    it("renders the dashboard workstation with transcript data", () => {
         const transcriptions = new Map([[recording.id, transcript]]);
         const jobs = new Map([
             [recording.id, { status: "succeeded", remoteStatus: null }],
         ]);
         const html = render(
-            React.createElement(
-                "section",
-                null,
-                React.createElement(Workstation, {
-                    recordings: [recording],
-                    transcriptions,
-                    transcriptionJobs: jobs,
-                }),
-                React.createElement(RecordingWorkstation, {
-                    recording,
-                    transcription: transcript,
-                    transcriptionJob: {
-                        status: "succeeded",
-                        remoteStatus: null,
-                        lastError: null,
-                    },
-                }),
-            ),
+            React.createElement(Workstation, {
+                recordings: [recording],
+                transcriptions,
+                transcriptionJobs: jobs,
+            }),
         );
 
         expect(html).toContain("dashboard-workstation");
@@ -339,37 +300,7 @@ describe("React surface SSR coverage", () => {
         expect(html).toContain('data-control="dashboard-sync"');
     });
 
-    it("renders the ready transcription section through its real SSR DOM", () => {
-        const html = render(
-            React.createElement(TranscriptionSection, {
-                recordingId: "recording-1",
-                initialTranscription: "Speaker 1 shared the weekly update.",
-                initialLanguage: "en",
-                initialType: "private",
-                initialSpeakerMap: { "Speaker 1": "Alice" },
-            }),
-            "en",
-        );
-
-        expect(html).toMatch(
-            /<div[^>]*role="region"[^>]*data-control="recording-transcription"[^>]*data-state="ready"[^>]*>/,
-        );
-        expect(html).toMatch(
-            /<section[^>]*data-state="ready"[^>]*>[\s\S]*Transcript Output[\s\S]*<\/section>/,
-        );
-        expect(html).toContain("Alice shared the weekly update.");
-        expect(html).toMatch(
-            /<button[^>]*data-control="recording-transcript-copy"[^>]*>[\s\S]*Copy transcript[\s\S]*<\/button>/,
-        );
-        expect(html).toMatch(
-            /<button[^>]*data-control="recording-transcript-retranscribe"[^>]*>[\s\S]*Re-transcribe[\s\S]*<\/button>/,
-        );
-        expect(html).toMatch(
-            /<section[^>]*aria-label="Speaker Labels"[^>]*aria-busy="true"[^>]*data-panel="speaker-review"[^>]*data-state="loading"[^>]*>/,
-        );
-    });
-
-    it("renders data source and source-detail supporting surfaces", () => {
+    it("renders data source and speaker supporting surfaces", () => {
         const html = render(
             React.createElement(
                 "section",
@@ -391,12 +322,6 @@ describe("React surface SSR coverage", () => {
                 React.createElement(UserTagIcon, {
                     icon: "grid",
                 }),
-                React.createElement(SourceReportPanel, {
-                    recordingId: recording.id,
-                    sourceProvider: "ticnote",
-                    autoLoad: false,
-                }),
-                React.createElement(TranscriptOutputSkeleton),
                 React.createElement(SpeakerListSkeleton, {
                     label: "正在加载说话人复核",
                 }),
@@ -405,17 +330,11 @@ describe("React surface SSR coverage", () => {
         const classTokens = extractClassTokens(html);
 
         expect(html).toContain("登录信息");
-        expect(html).toContain("source-report");
-        for (const loadingLabel of ["正在加载转写结果", "正在加载说话人复核"]) {
-            expect(html).toContain(`aria-label="${loadingLabel}"`);
-        }
-        expect((html.match(/aria-busy="true"/g) ?? []).length).toBe(2);
-        expect(
-            (html.match(/data-slot="card"/g) ?? []).length,
-        ).toBeGreaterThanOrEqual(1);
+        expect(html).toContain('aria-label="正在加载说话人复核"');
+        expect((html.match(/aria-busy="true"/g) ?? []).length).toBe(1);
         expect(
             (html.match(/data-slot="skeleton"/g) ?? []).length,
-        ).toBeGreaterThanOrEqual(25);
+        ).toBeGreaterThanOrEqual(12);
         for (const legacyClass of [
             "empty-hint",
             "eh-h",

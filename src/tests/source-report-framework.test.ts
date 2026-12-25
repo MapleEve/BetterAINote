@@ -35,10 +35,6 @@ const CANONICAL_SOT_VERIFIER_FIXTURE_SNAPSHOT = {
         "c68935faf874d06a3003526cc37d78997c2ed93482863036b4315b6151d10d3b",
 };
 
-function read(relativePath: string) {
-    return readFileSync(path.join(ROOT, relativePath), "utf8");
-}
-
 async function withCanonicalSotReferenceRoot<T>(
     configuredRoot: string | undefined,
     callback: () => Promise<T>,
@@ -137,12 +133,6 @@ describe("source report framework integration", () => {
         html.match(
             new RegExp(`<button(?=[^>]*data-testid="${testId}")[^>]*>`),
         )?.[0];
-
-    it("keeps the standalone surface on the neutral source-report endpoint", () => {
-        expect(
-            read("features/recordings/components/source-report-panel.tsx"),
-        ).toMatch(/`\/api\/recordings\/\$\{recordingId\}\/source-report`/);
-    });
 
     it("shows what the source delivered, with its summary and facts", () => {
         const html = report();

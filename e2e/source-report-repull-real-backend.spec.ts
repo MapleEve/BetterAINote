@@ -564,22 +564,19 @@ test.describe("source report repull against the real backend", () => {
         await expect(repullError(page)).toHaveCount(0);
     });
 
-    test("the standalone recording page reports an unavailable connection", async ({
+    test("the dashboard source report reports an unavailable connection", async ({
         page,
     }) => {
         await setConnectionEnabled(userId, false);
-        await page.goto(`/recordings/${target.id}`, {
-            waitUntil: "domcontentloaded",
-        });
-        const panel = page.getByTestId("recording-source-report");
-        await expect(panel).toHaveAttribute("data-state", "loaded");
-        await panel.getByTestId("source-report-repull").click();
+        await openDashboardSourceReport(page, target.id);
+        await repullButton(page).click();
 
-        await expect(panel.getByTestId("source-report-repull-error")).toHaveText(
+        await expect(repullError(page)).toHaveText(
             "这个来源的连接未启用或不可同步，请先在数据源设置中检查连接。",
         );
-        await expect(
-            panel.getByTestId("source-report-repull-error"),
-        ).toHaveAttribute("data-state", "source-connection-unavailable");
+        await expect(repullError(page)).toHaveAttribute(
+            "data-state",
+            "source-connection-unavailable",
+        );
     });
 });

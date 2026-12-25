@@ -451,17 +451,6 @@ describe("frontend data-source routing regression", () => {
     });
 
     it("keeps recording-facing shared panels free of inline Plaud-only source branches", () => {
-        const recordingWorkstation = readFileSync(
-            path.join(ROOT, "features/recordings/workstation.tsx"),
-            "utf8",
-        );
-        const transcriptionSection = readFileSync(
-            path.join(
-                ROOT,
-                "features/recordings/components/transcription-section.tsx",
-            ),
-            "utf8",
-        );
         const sourceReportView = readFileSync(
             path.join(
                 ROOT,
@@ -469,36 +458,7 @@ describe("frontend data-source routing regression", () => {
             ),
             "utf8",
         );
-        const sourceReportPanel = readFileSync(
-            path.join(
-                ROOT,
-                "features/recordings/components/source-report-panel.tsx",
-            ),
-            "utf8",
-        );
-        expect(recordingWorkstation).not.toContain(
-            'sourceProvider === "plaud"',
-        );
-        expect(recordingWorkstation).not.toContain("dashboard.renameAndSync");
-        expect(recordingWorkstation).not.toContain(
-            "canTranscribe={recording.hasAudio}",
-        );
-        expect(transcriptionSection).not.toContain(
-            "disabled={isTranscribing || !canTranscribe}",
-        );
         expect(sourceReportView).not.toContain("plaud");
-
-        expect(sourceReportPanel).not.toContain('sourceProvider === "plaud"');
-        expect(sourceReportPanel).not.toContain(
-            ['t("sourceReport.detail', 'Payload")'].join(""),
-        );
-        expect(sourceReportPanel).not.toContain("JSON.stringify(data.detail");
-        expect(sourceReportPanel).toContain('section="metadata"');
-        expect(sourceReportPanel).toContain('"来源信息"');
-        expect(sourceReportPanel).toContain("formatTranscriptTimeRange");
-        expect(sourceReportPanel).toContain("sourceReportDisplaySegments");
-        expect(sourceReportPanel).toContain("segment.startMs");
-        expect(sourceReportPanel).toContain("segment.endMs");
     });
 
     it("removes legacy recording route shells in favor of neutral endpoints", () => {

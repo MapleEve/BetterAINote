@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
     output: "standalone",
+    experimental: {
+        authInterrupts: true,
+    },
     // Pages named page.dev.tsx, such as the component preview, only exist while
     // developing. A production build does not know the extension.
     pageExtensions:
