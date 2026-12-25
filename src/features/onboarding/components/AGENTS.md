@@ -8,7 +8,6 @@
 - `onboarding-form.tsx`
 - `source-step.tsx`
 - `speakers-step.tsx`
-- `transcription-step.tsx`
 
 ## 下级入口
 - 本层没有更深的已跟踪源码目录。

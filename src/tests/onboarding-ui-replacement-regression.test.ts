@@ -1,10 +1,7 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-    DATA_SOURCE_CATALOG,
-    type SourceProvider,
-} from "@/lib/data-sources/catalog";
+import { DATA_SOURCE_CATALOG } from "@/lib/data-sources/catalog";
 
 const locale = vi.hoisted(() => ({ language: "zh-CN" as "zh-CN" | "en" }));
 
@@ -57,24 +54,17 @@ type FinishStepProps = React.ComponentProps<
 >;
 let OnboardingForm: typeof import("@/features/onboarding/components/onboarding-form")["OnboardingForm"];
 let SourceStep: typeof import("@/features/onboarding/components/source-step")["SourceStep"];
-let TranscriptionStep: typeof import("@/features/onboarding/components/transcription-step")["TranscriptionStep"];
 let SpeakersStep: typeof import("@/features/onboarding/components/speakers-step")["SpeakersStep"];
 let FinishStep: typeof import("@/features/onboarding/components/finish-step")["FinishStep"];
 
 beforeAll(async () => {
-    [
-        { OnboardingForm },
-        { SourceStep },
-        { TranscriptionStep },
-        { SpeakersStep },
-        { FinishStep },
-    ] = await Promise.all([
-        import("@/features/onboarding/components/onboarding-form"),
-        import("@/features/onboarding/components/source-step"),
-        import("@/features/onboarding/components/transcription-step"),
-        import("@/features/onboarding/components/speakers-step"),
-        import("@/features/onboarding/components/finish-step"),
-    ]);
+    [{ OnboardingForm }, { SourceStep }, { SpeakersStep }, { FinishStep }] =
+        await Promise.all([
+            import("@/features/onboarding/components/onboarding-form"),
+            import("@/features/onboarding/components/source-step"),
+            import("@/features/onboarding/components/speakers-step"),
+            import("@/features/onboarding/components/finish-step"),
+        ]);
 });
 
 afterEach(() => {
@@ -113,20 +103,6 @@ function renderSourceStep(isSaving = false) {
     );
 }
 
-function renderTranscriptionStep(connectedProviders: SourceProvider[]) {
-    return renderToStaticMarkup(
-        React.createElement(TranscriptionStep, {
-            connectedProviders,
-            defaultTranscriptionSource: null,
-            isSaving: false,
-            onBack: noop,
-            onNext: noop,
-            onSkip: noop,
-            setDefaultTranscriptionSource: noop,
-        }),
-    );
-}
-
 function renderSpeakersStep(
     speakerName: string,
     speakerState: "idle" | "saving" | "saved" | "error",
@@ -150,23 +126,21 @@ function renderFinishStep(props: Partial<FinishStepProps> = {}) {
     return renderToStaticMarkup(
         React.createElement(FinishStep, {
             connectedSource: null,
-            defaultTranscriptionSource: null,
             finishError: null,
             isFinishing: false,
             isSaving: false,
             onBack: noop,
             onFinish: noop,
+            pendingSources: [],
             speakerName: "",
             speakerState: "idle",
-            pendingSources: [],
-            transcriptionChanged: false,
             ...props,
         }),
     );
 }
 
 describe("onboarding runtime render", () => {
-    it("server-renders the semantic source step and loading state", () => {
+    it("server-renders the three-step progress bar and loading state", () => {
         const html = renderToStaticMarkup(React.createElement(OnboardingForm));
 
         expect(html).toContain("<main");
@@ -175,6 +149,9 @@ describe("onboarding runtime render", () => {
         expect(html).toContain('aria-label="上手步骤"');
         expect(html).toContain('aria-current="step"');
         expect(html).toContain('aria-label="第 1 步 · 连接来源"');
+        expect(html).toContain('aria-label="第 2 步 · 说话人设置"');
+        expect(html).toContain('aria-label="第 3 步 · 完成"');
+        expect(html).not.toContain("第 4 步");
         expect(html).toContain("正在读取现有配置");
         // Loading the saved setup is not the same as connecting a source.
         expect(html).not.toContain("连接中...");
@@ -196,49 +173,7 @@ describe("onboarding runtime render", () => {
         );
     });
 
-    it("only offers connected sources as the default transcript source", () => {
-        const button = (html: string, label: string) =>
-            html
-                .match(/<button[^>]*data-slot="option-row".*?<\/button>/g)
-                ?.find((row) => row.replaceAll("<!-- -->", "").includes(label));
-        const partial = renderTranscriptionStep(["plaud", "ticnote"]);
-
-        expect(button(partial, "TicNote · 已连接")).not.toContain(
-            'disabled=""',
-        );
-        expect(button(partial, "钉钉 闪记 · 未连接")).toContain('disabled=""');
-        expect(button(partial, "飞书妙记 · 未连接")).toContain('disabled=""');
-        expect(partial).toContain("未连接的来源不能选");
-        expect(
-            renderTranscriptionStep([
-                "dingtalk-a1",
-                "ticnote",
-                "feishu-minutes",
-            ]),
-        ).not.toContain("未连接的来源不能选");
-    });
-
-    it("lets the step pass when no connected source can be the default", () => {
-        const html = renderTranscriptionStep(["plaud", "iflyrec"]);
-
-        expect(html).toContain("不选也可以继续，录音照常同步");
-        expect(html).not.toContain("跳过");
-        expect(html).toContain("下一步");
-        expect(renderTranscriptionStep(["ticnote"])).toContain(">跳过<");
-    });
-
-    it("does not promise a sync while no source is connected", () => {
-        const html = renderTranscriptionStep([]);
-
-        expect(html).toContain(
-            "还没有连接任何来源。可以先继续，之后在设置里连接。",
-        );
-        expect(html).not.toContain("照常同步");
-        expect(html).not.toContain("跳过");
-        expect(html).toContain("下一步");
-    });
-
-    it("reports what is really connected and saved", () => {
+    it("reports what is really connected and saved in the finish summary", () => {
         expect(renderSpeakersStep("林梅", "idle")).toContain(
             "林梅 · 保存时创建",
         );
@@ -247,17 +182,15 @@ describe("onboarding runtime render", () => {
         expect(renderFinishStep().match(/未连接/g)).toHaveLength(2);
         const connected = renderFinishStep({
             connectedSource: { provider: "ticnote", authMode: "bearer" },
-            defaultTranscriptionSource: "ticnote",
+            speakerName: "林梅",
+            speakerState: "saved",
         });
         expect(connected).not.toContain("未连接");
-        expect(connected.match(/TicNote/g)?.length).toBeGreaterThanOrEqual(2);
+        expect(connected).toContain("TicNote");
+        expect(connected).not.toContain("默认转写");
         expect(connected).toContain("，已保存");
 
-        // Nothing chosen and nothing changed is not "waiting to be saved".
         expect(renderFinishStep()).not.toContain("待保存");
-        expect(renderFinishStep({ transcriptionChanged: true })).toContain(
-            "，待保存",
-        );
         expect(
             renderFinishStep({ pendingSources: ["ticnote", "dingtalk-a1"] }),
         ).toMatch(/TicNote，待保存.*钉钉[^，]*，待保存/);
@@ -268,12 +201,11 @@ describe("onboarding runtime render", () => {
 
         for (const html of [
             renderToStaticMarkup(React.createElement(OnboardingForm)),
-            renderTranscriptionStep(["ticnote"]),
+            renderSourceStep(),
             renderSpeakersStep("", "idle"),
             renderSpeakersStep("Mei Lin", "saving"),
             renderFinishStep({
                 connectedSource: { provider: "ticnote", authMode: "bearer" },
-                defaultTranscriptionSource: "feishu-minutes",
                 speakerName: "Mei Lin",
                 speakerState: "error",
             }),

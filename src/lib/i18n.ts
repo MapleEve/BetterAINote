@@ -86,12 +86,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                     title: "连接来源",
                     hint: "选择第一个录音来源并填写授权",
                 },
-                transcription: {
-                    title: "选一个默认转写来源",
-                    hint: "只记录你的偏好。所有已连接的来源都会照常同步。",
-                },
                 speakers: {
-                    title: "说话人档案",
+                    title: "说话人设置",
                     hint: "先建一个常用说话人，之后可继续补充",
                 },
                 finish: {
@@ -101,6 +97,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             },
             source: {
                 options: "来源选项",
+                connected: "已连接",
+                notConnected: "未连接",
                 authMode: "登录方式",
                 serviceAddress: "服务地址",
                 serviceAddressHint: "来源 API 或网页登录入口",
@@ -108,22 +106,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 actions: "来源步骤操作",
                 connecting: "连接中...",
                 connectFailed: "来源连接失败，请检查必填信息后重试。",
-            },
-            transcription: {
-                sources: "默认转写来源",
-                actions: "默认转写操作",
-                "dingtalk-a1": "钉钉 闪记",
-                ticnote: "TicNote",
-                "feishu-minutes": "飞书妙记",
-                connected: "已连接",
-                notConnected: "未连接",
-                connectFirst:
-                    "未连接的来源不能选。请先返回上一步连接，或选择跳过。",
-                noSource: "还没有连接任何来源。可以先继续，之后在设置里连接。",
-                noneConnected:
-                    "这里只能选钉钉 闪记、TicNote 或飞书妙记，目前都没有连接。不选也可以继续，录音照常同步。",
-                required: "请选择一个已连接的默认转写来源，或选择跳过。",
-                saveFailed: "默认转写保存失败",
             },
             speakers: {
                 name: "显示名称",
@@ -145,10 +127,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 summary: "配置摘要",
                 source: "来源",
                 auth: "授权",
-                transcription: "默认转写",
                 speaker: "说话人",
                 notConnected: "未连接",
-                notSelected: "未选择",
                 noProfile: "暂不创建档案",
                 saved: "，已保存",
                 saving: "，保存中",
@@ -1096,12 +1076,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                     title: "Connect a source",
                     hint: "Choose your first recording source and enter its credentials",
                 },
-                transcription: {
-                    title: "Choose a default transcript source",
-                    hint: "Only records your preference. Every connected source keeps syncing.",
-                },
                 speakers: {
-                    title: "Speaker profile",
+                    title: "Speaker setup",
                     hint: "Add one person you often record. You can add more later.",
                 },
                 finish: {
@@ -1111,6 +1087,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
             },
             source: {
                 options: "Source options",
+                connected: "Connected",
+                notConnected: "Not connected",
                 authMode: "Sign-in method",
                 serviceAddress: "Service address",
                 serviceAddressHint: "Source API or web sign-in address",
@@ -1119,24 +1097,6 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 connecting: "Connecting...",
                 connectFailed:
                     "Could not connect the source. Check the required fields and try again.",
-            },
-            transcription: {
-                sources: "Default transcript source",
-                actions: "Default transcript actions",
-                "dingtalk-a1": "DingTalk A1",
-                ticnote: "TicNote",
-                "feishu-minutes": "Feishu Minutes",
-                connected: "Connected",
-                notConnected: "Not connected",
-                connectFirst:
-                    "Sources that are not connected cannot be chosen. Go back to connect one, or skip this step.",
-                noSource:
-                    "No source is connected yet. You can continue and connect one later in settings.",
-                noneConnected:
-                    "Only DingTalk A1, TicNote and Feishu Minutes can be chosen here, and none is connected. You can continue without one; recordings still sync.",
-                required:
-                    "Choose a connected default transcript source, or skip this step.",
-                saveFailed: "Could not save the default transcript source",
             },
             speakers: {
                 name: "Display name",
@@ -1160,10 +1120,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 summary: "Setup summary",
                 source: "Source",
                 auth: "Credentials",
-                transcription: "Transcripts",
                 speaker: "Speaker",
                 notConnected: "Not connected",
-                notSelected: "Not selected",
                 noProfile: "No profile for now",
                 saved: ", saved",
                 saving: ", saving",

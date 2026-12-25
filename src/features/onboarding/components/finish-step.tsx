@@ -6,7 +6,6 @@ import { useLanguage } from "@/components/language-provider";
 import { FieldRow, FieldValue } from "@/components/ui/field-row";
 import type {
     ConnectedSource,
-    DefaultTranscriptionSource,
     SpeakerSaveState,
 } from "@/features/onboarding/use-onboarding";
 import type { SourceProvider } from "@/lib/data-sources/catalog";
@@ -24,7 +23,6 @@ const SPEAKER_STATE_KEYS: Record<SpeakerSaveState, string> = {
 
 export function FinishStep({
     connectedSource,
-    defaultTranscriptionSource,
     finishError,
     isFinishing,
     isSaving,
@@ -33,10 +31,8 @@ export function FinishStep({
     pendingSources,
     speakerName,
     speakerState,
-    transcriptionChanged,
 }: {
     connectedSource: ConnectedSource | null;
-    defaultTranscriptionSource: DefaultTranscriptionSource | null;
     finishError: string | null;
     isFinishing: boolean;
     isSaving: boolean;
@@ -46,7 +42,6 @@ export function FinishStep({
     pendingSources: SourceProvider[];
     speakerName: string;
     speakerState: SpeakerSaveState;
-    transcriptionChanged: boolean;
 }) {
     const { language, t } = useLanguage();
     const notConnected = t("onboarding.finish.notConnected");
@@ -86,27 +81,6 @@ export function FinishStep({
                                   language,
                               )
                             : notConnected}
-                    </FieldValue>
-                </FieldRow>
-                <FieldRow
-                    name={t("onboarding.finish.transcription")}
-                    variant="setting"
-                >
-                    <FieldValue aria-live="polite">
-                        {t(
-                            defaultTranscriptionSource
-                                ? `onboarding.transcription.${defaultTranscriptionSource}`
-                                : "onboarding.finish.notSelected",
-                        )}
-                        {transcriptionChanged || defaultTranscriptionSource ? (
-                            <span className="sr-only">
-                                {t(
-                                    transcriptionChanged
-                                        ? "onboarding.finish.pending"
-                                        : "onboarding.finish.saved",
-                                )}
-                            </span>
-                        ) : null}
                     </FieldValue>
                 </FieldRow>
                 <FieldRow
