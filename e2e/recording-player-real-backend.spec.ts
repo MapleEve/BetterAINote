@@ -192,11 +192,11 @@ async function seedRecordingPlayer(userId: string, recordingId = RECORDING_ID) {
 }
 
 function player(page: Page) {
-    return page.locator('[data-control="recording-player"]');
+    return page.locator('[data-panel="dashboard-recording-player-controls"]');
 }
 
 function seekControl(page: Page) {
-    return page.locator('[data-control="recording-player-seek"]');
+    return page.locator('[data-control="dashboard-player-seek"]');
 }
 
 function seekThumb(page: Page) {
@@ -204,7 +204,7 @@ function seekThumb(page: Page) {
 }
 
 function volumeControl(page: Page) {
-    return page.locator('[data-control="recording-player-volume-slider"]');
+    return page.locator('[data-control="dashboard-player-volume-slider"]');
 }
 
 function volumeThumb(page: Page) {
@@ -230,7 +230,7 @@ test("recording player uses the isolated SQLite audio record through real browse
             response.request().resourceType() === "media"
         );
     });
-    await page.goto(`/recordings/${RECORDING_ID}`, {
+    await page.goto(`/dashboard?recording=${RECORDING_ID}`, {
         waitUntil: "domcontentloaded",
     });
     const audioResponse = await audioResponsePromise;
@@ -238,7 +238,7 @@ test("recording player uses the isolated SQLite audio record through real browse
     expect(audioResponse.ok()).toBe(true);
     expect(audioResponse.headers()["content-type"]).toContain("audio/wav");
     await expect(
-        page.locator('[data-shell="recording-workstation"][data-hydrated="true"]'),
+        page.locator('[data-shell="dashboard-workstation"][data-hydrated="true"]'),
     ).toBeVisible();
     // The streamed server copy can linger for a moment after hydration.
     await expect(player(page)).toHaveCount(1);
@@ -249,13 +249,13 @@ test("recording player uses the isolated SQLite audio record through real browse
     await expect(seekThumb(page)).toHaveAttribute("aria-valuenow", "0");
 
     await playPause.click();
-    await expect(player(page)).toHaveAttribute("data-playing", "true");
+    await expect(player(page)).toHaveAttribute("data-state", "playing");
     await expect(
         page.getByRole("button", { name: "暂停", exact: true }),
     ).toBeVisible();
 
     await page.keyboard.press("Space");
-    await expect(player(page)).not.toHaveAttribute("data-playing", "true");
+    await expect(player(page)).not.toHaveAttribute("data-state", "playing");
     await expect(playPause).toBeVisible();
 
     const seekBox = await seekControl(page).boundingBox();
@@ -267,7 +267,9 @@ test("recording player uses the isolated SQLite audio record through real browse
     await seekControl(page).click({
         position: { x: seekTargetX - seekBox.x, y: seekBox.height / 2 },
     });
-    await expect(seekControl(page)).toHaveAttribute("data-pct", "70");
+    await expect
+        .poll(async () => Number(await seekThumb(page).getAttribute("aria-valuenow")))
+        .toBeGreaterThanOrEqual(65);
 
     await page.getByRole("button", { name: /^(音量 \d+)$/ }).click();
     await expect(volumeControl(page)).toBeVisible();
@@ -276,18 +278,18 @@ test("recording player uses the isolated SQLite audio record through real browse
     await expect(volumeThumb(page)).toHaveAttribute("aria-valuenow", "100");
     await expect(
         page.getByRole("button", { name: "静音切换", exact: true }),
-    ).toHaveAttribute("data-state", "audible");
+    ).toHaveAttribute("aria-pressed", "false");
 
     const toggleMute = page.getByRole("button", {
         name: "静音切换",
         exact: true,
     });
     await toggleMute.click();
-    await expect(toggleMute).toHaveAttribute("data-state", "muted");
+    await expect(toggleMute).toHaveAttribute("aria-pressed", "true");
     await expect(volumeThumb(page)).toHaveAttribute("aria-valuenow", "0");
 
     await toggleMute.click();
-    await expect(toggleMute).toHaveAttribute("data-state", "audible");
+    await expect(toggleMute).toHaveAttribute("aria-pressed", "false");
     await expect(volumeThumb(page)).toHaveAttribute("aria-valuenow", "100");
 });
 

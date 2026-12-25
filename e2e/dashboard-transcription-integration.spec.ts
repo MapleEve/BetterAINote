@@ -427,9 +427,12 @@ test("dashboard merges speakers through real APIs and SQLite without an update l
         await expect.poll(() => patchResponses).toEqual([200, 200]);
 
         await page.getByRole("tab", { name: "转写", exact: true }).click();
-        await expect(
-            page.locator('[data-part="dashboard-transcript-speaker-name"]'),
-        ).toHaveText([MERGED_SPEAKER, MERGED_SPEAKER]);
+        const transcriptTurns = page
+            .getByRole("tabpanel", { name: "转写", exact: true })
+            .locator('[data-slot="transcript-turn"]');
+        await expect(transcriptTurns).toHaveCount(2);
+        await expect(transcriptTurns.nth(0)).toContainText(MERGED_SPEAKER);
+        await expect(transcriptTurns.nth(1)).toContainText(MERGED_SPEAKER);
 
         const voiceprints = createClient({
             url: databaseUrl(VOICEPRINTS_DB),

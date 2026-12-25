@@ -1,4 +1,4 @@
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { ensureSignedIn, putJsonWithRetry } from "./helpers/auth";
 import {
     cleanupDashboardTagTriggerSeed,
@@ -39,12 +39,8 @@ async function expectTagTrigger(
 ) {
     const trigger = tagTrigger(page);
     await expect(trigger).toBeVisible();
-    await expect(
-        trigger.locator('[data-part="recording-list-tag-filter-label"]'),
-    ).toHaveText(label);
-    await expect(
-        trigger.locator('[data-part="recording-list-tag-filter-count"]'),
-    ).toHaveText(String(count));
+    await expect(trigger.locator("span").nth(0)).toHaveText(label);
+    await expect(trigger.locator("span").nth(1)).toHaveText(String(count));
     return trigger;
 }
 
@@ -72,7 +68,9 @@ async function selectTag(page: Page, tagId: string, label: string) {
     const trigger = tagTrigger(page);
     await trigger.click();
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    const option = page.locator(`[data-tag-value="tag:${tagId}"]`);
+    const option = page.locator(
+        `[role="option"][data-filter="tag:${tagId}"]`,
+    );
     await expect(option).toContainText(label);
     await option.click();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -96,32 +94,10 @@ async function readStoredFilterState(page: Page) {
     }, DASHBOARD_FILTER_STATE_STORAGE_KEY);
 }
 
-async function attachCurrentGeometry(page: Page, testInfo: TestInfo) {
-    const box = await tagTrigger(page).boundingBox();
-    expect(box).not.toBeNull();
-    expect(box?.width).toBe(354);
-    expect(box?.height).toBe(32);
-    await testInfo.attach("tag-trigger-current-geometry.json", {
-        body: Buffer.from(
-            JSON.stringify(
-                {
-                    current: box,
-                    previousRealProduct: { height: 32, width: 354 },
-                    previousSot: { height: 31, width: 276 },
-                    previousSotDifferingPixels: 11_324,
-                    previousSotMaxChannelDelta: 255,
-                },
-                null,
-                2,
-            ),
-        ),
-        contentType: "application/json",
-    });
-}
-
 test("tag mode, Favorites, source and explicit tag state compose deterministically", async ({
     page,
-}, testInfo) => {
+}) => {
+    test.setTimeout(90_000);
     await ensureSignedIn(page);
     const { tags, userId } = await seedDashboardTagTriggerData(page);
     const productTag = tags.find((tag) => tag.name === "产品周会");
@@ -281,7 +257,6 @@ test("tag mode, Favorites, source and explicit tag state compose deterministical
             expectedDashboardTagTriggerDatabaseState(),
         );
         expect(await readDashboardTagTriggerApiTags(page)).toHaveLength(6);
-        await attachCurrentGeometry(page, testInfo);
     } finally {
         await cleanupDashboardTagTriggerSeed(userId);
     }

@@ -12,6 +12,7 @@ const RECORDING_PREFIX = "e2e-ai-rename-real-";
 const UNAVAILABLE_RECORDING_ID = `${RECORDING_PREFIX}unavailable`;
 const PROVIDER_ERROR_RECORDING_ID = `${RECORDING_PREFIX}provider-error`;
 const APPLY_RECORDING_ID = `${RECORDING_PREFIX}apply`;
+const APPLY_FAILURE_RECORDING_ID = `${RECORDING_PREFIX}apply-failure`;
 const E2E_ROOT_MARKER = ".betterainote-e2e-root";
 
 function requireIsolatedE2ERoot() {
@@ -513,3 +514,100 @@ for (const surface of ["dashboard", "standalone"] as const) {
         }
     });
 }
+
+async function deleteRecordingRowOnly(recordingId: string) {
+    const library = createClient({ url: databaseUrl(LIBRARY_DB) });
+    try {
+        await executeWithBusyRetry(() =>
+            library.execute({
+                sql: "DELETE FROM recordings WHERE id = ?",
+                args: [recordingId],
+            }),
+        );
+    } finally {
+        await library.close();
+    }
+}
+
+test("AI rename apply failure keeps the review panel open and retries through the real API", async ({
+    page,
+}) => {
+    const original = "E2E apply failure original title";
+    const generated = "E2E apply failure retried title";
+    const provider = await startTitleProvider(generated);
+
+    try {
+        await ensureSignedIn(page);
+        const userId = await getPlaywrightUserId();
+        await cleanupAiRenameSeeds();
+        await seedRecording(userId, APPLY_FAILURE_RECORDING_ID, original);
+        const saved = await putJsonWithRetry(
+            page,
+            "/api/settings/title-generation",
+            {
+                titleGenerationApiKey: "e2e-local-title-key",
+                titleGenerationBaseUrl: provider.baseUrl,
+                titleGenerationModel: "e2e-title-model",
+            },
+        );
+        expect(saved.ok()).toBe(true);
+
+        await page.goto(`/dashboard?recording=${APPLY_FAILURE_RECORDING_ID}`, {
+            waitUntil: "domcontentloaded",
+        });
+        await expect(
+            page.locator('[data-surface="dashboard-workstation"]'),
+        ).toHaveAttribute("data-state", "ready");
+
+        const trigger = aiRenameTrigger(page);
+        await expect(trigger).toBeEnabled();
+        await trigger.click();
+
+        const panel = aiRenamePanel(page);
+        const apply = panel.getByRole("button", { name: "应用", exact: true });
+        await expect(panel).toHaveAttribute("data-preview-state", "preview");
+        await expect(panel).toContainText(generated);
+
+        await apply.click();
+        await expect(panel).toHaveAttribute("data-preview-state", "review");
+
+        await deleteRecordingRowOnly(APPLY_FAILURE_RECORDING_ID);
+        const failedApplyResponse = page.waitForResponse(
+            (response) =>
+                response.request().method() === "PATCH" &&
+                new URL(response.url()).pathname ===
+                    `/api/recordings/${APPLY_FAILURE_RECORDING_ID}/rename`,
+        );
+        await apply.click();
+        expect((await failedApplyResponse).status()).toBe(404);
+
+        await expect(panel).toBeVisible();
+        await expect(panel).toHaveAttribute("data-preview-state", "review");
+        await expect(panel).toContainText(generated);
+        await expect(apply).toBeEnabled();
+        await expect(
+            page.getByRole("heading", { name: original }),
+        ).toBeVisible();
+
+        await seedRecording(userId, APPLY_FAILURE_RECORDING_ID, original);
+        const retryApplyResponse = page.waitForResponse(
+            (response) =>
+                response.request().method() === "PATCH" &&
+                new URL(response.url()).pathname ===
+                    `/api/recordings/${APPLY_FAILURE_RECORDING_ID}/rename`,
+        );
+        await apply.click();
+        expect((await retryApplyResponse).status()).toBe(200);
+
+        await expect(panel).toHaveCount(0);
+        await expect(
+            page.getByRole("heading", { name: generated }),
+        ).toBeVisible();
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await expect(
+            page.getByRole("heading", { name: generated }),
+        ).toBeVisible();
+    } finally {
+        await provider.close();
+    }
+});

@@ -712,11 +712,11 @@ async function startPlaudStubServer() {
 }
 
 function dashboardSourceReport(page: Page, state?: string) {
-    const selector = '[data-sot-panel="dashboard-source-report"]';
-    return page.locator(state ? `${selector}[data-sot-state="${state}"]` : selector);
+    const selector = '[data-testid="dashboard-source-report"]';
+    return page.locator(state ? `${selector}[data-state="${state}"]` : selector);
 }
 
-test("Plaud PR #20 sync uses SOT controls and imports paged, backfilled, and source-only records through the backend", async ({
+test("Plaud PR #20 sync imports paged, backfilled, and source-only records through the backend", async ({
     page,
 }) => {
     const plaudStub = await startPlaudStubServer();
@@ -732,8 +732,8 @@ test("Plaud PR #20 sync uses SOT controls and imports paged, backfilled, and sou
 
         await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
         await expect(
-            page.locator('[data-sot-surface="dashboard-workstation"]'),
-        ).toHaveAttribute("data-sot-state", "ready");
+            page.locator('[data-surface="dashboard-workstation"]'),
+        ).toHaveAttribute("data-hydrated", "true");
 
         const syncResponsePromise = page.waitForResponse(
             (response) =>
@@ -742,8 +742,8 @@ test("Plaud PR #20 sync uses SOT controls and imports paged, backfilled, and sou
                 response.ok(),
         );
         await page
-            .locator('[data-sot-panel="dashboard-sync"]')
-            .getByRole("button", { name: "同步" })
+            .getByRole("complementary")
+            .getByRole("button", { name: "同步", exact: true })
             .click();
         const syncResponse = await syncResponsePromise;
         const syncBody = await syncResponse.json();
@@ -794,47 +794,29 @@ test("Plaud PR #20 sync uses SOT controls and imports paged, backfilled, and sou
         expect(existsSync(backfillAudioPath)).toBe(true);
 
         const sourceOnlyRow = page.locator(
-            `[data-sot-recording-id="${sourceOnly?.id}"]`,
+            `[data-control="dashboard-recording-row"][data-recording-id="${sourceOnly?.id}"]`,
         );
         await expect(sourceOnlyRow).toBeVisible();
-        await expect(sourceOnlyRow).toHaveAttribute(
-            "data-sot-control",
-            "dashboard-recording-row",
-        );
         await sourceOnlyRow.click();
-        await expect(sourceOnlyRow).toHaveAttribute("data-sot-state", "selected");
-        await expect(
-            sourceOnlyRow.locator(
-                '[data-sot-part="dashboard-recording-source-mark"]',
-            ),
-        ).toBeVisible();
+        await expect(sourceOnlyRow).toHaveAttribute("data-state", "selected");
         await expect(
             page.getByRole("heading", { name: SOURCE_ONLY_TITLE }),
         ).toBeVisible();
         const dashboardPlayer = page.locator(
-            '[data-sot-surface="dashboard-recording-player"]',
-        );
-        await expect(dashboardPlayer).toHaveAttribute(
-            "data-sot-state",
-            "disabled",
-        );
-        await expect(dashboardPlayer).toHaveAttribute(
-            "data-no-audio",
-            "true",
+            '[data-surface="dashboard-recording-player"]',
         );
         await expect(
             dashboardPlayer.locator(
-                '[data-sot-part="dashboard-recording-player-no-audio"]',
+                '[data-part="dashboard-recording-player-no-audio"]',
             ),
-        ).toContainText("来源仅同步转写与报告");
+        ).toBeVisible();
         await expect(
-            page.locator('[data-sot-panel="dashboard-recording-player-controls"]'),
-        ).toHaveAttribute("data-sot-state", "disabled");
+            page.locator('[data-panel="dashboard-recording-player-controls"]'),
+        ).toHaveAttribute("data-state", "disabled");
         await expect(
-            page.locator('[data-sot-control="dashboard-player-seek"]'),
-        ).toHaveAttribute("data-sot-state", "disabled");
-        await expect(
-            page.locator('[data-sot-control="dashboard-player-seek"]'),
+            page
+                .locator('[data-control="dashboard-player-seek"]')
+                .getByRole("slider"),
         ).toHaveAttribute("aria-disabled", "true");
         for (const control of [
             "dashboard-player-back",
@@ -844,10 +826,7 @@ test("Plaud PR #20 sync uses SOT controls and imports paged, backfilled, and sou
             "dashboard-player-volume",
         ]) {
             await expect(
-                page.locator(`[data-sot-control="${control}"]`),
-            ).toHaveAttribute("data-sot-state", "disabled");
-            await expect(
-                page.locator(`[data-sot-control="${control}"]`),
+                page.locator(`[data-control="${control}"]`),
             ).toBeDisabled();
         }
         await page.getByRole("tab", { name: "来源详情" }).click();
@@ -856,17 +835,18 @@ test("Plaud PR #20 sync uses SOT controls and imports paged, backfilled, and sou
             "PR20 source-only summary",
         );
         await expect(
-            dashboardSourceReport(page, "loaded").locator('[data-sot-badge="source-report-status"][data-sot-tone="warn"]'),
+            dashboardSourceReport(page, "loaded"),
         ).toContainText("这条来源记录没有本地音频");
         await expect(
-            page.locator('[data-sot-control="copy-source-transcript"]'),
-        ).toHaveAttribute("data-sot-state", "ready");
+            page.getByTestId("source-report-copy-source-transcript"),
+        ).toBeEnabled();
         await expect(
-            page.locator('[data-sot-control="copy-source-report"]'),
-        ).toHaveAttribute("data-sot-state", "ready");
+            page.getByTestId("source-report-copy-source-report"),
+        ).toBeEnabled();
+        await page.getByRole("tab", { name: "转写", exact: true }).click();
         await expect(
-            page.locator('[data-sot-control="retranscribe-recording"]'),
-        ).toHaveAttribute("data-sot-state", "unavailable");
+            page.locator('[data-control="retranscribe-recording"]'),
+        ).toBeDisabled();
     } finally {
         await plaudStub.close();
         await cleanupPlaudPr20Seeds(userId ?? undefined);

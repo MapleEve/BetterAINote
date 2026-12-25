@@ -14,26 +14,22 @@ test("dashboard desktop sidebar collapse persists through local storage reloads"
     }, DASHBOARD_SIDEBAR_COLLAPSED_STORAGE_KEY);
     await page.reload({ waitUntil: "domcontentloaded" });
 
-    const workstation = page.locator(
-        '[data-sot-surface="dashboard-workstation"]',
-    );
-    const sidebarCollapse = page.locator(
-        '[data-sot-control="sidebar-collapse"]',
-    );
+    const workstation = page.locator('[data-surface="dashboard-workstation"]');
+    const sidebarCollapse = page.locator('[data-control="sidebar-collapse"]');
 
-    await expect(workstation).toHaveAttribute("data-sot-state", "ready");
+    await expect(workstation).toHaveAttribute("data-hydrated", "true");
     await expect(workstation).toHaveAttribute(
         "data-sidebar-collapsed",
         "false",
     );
-    await expect(sidebarCollapse).toHaveAttribute("data-sot-state", "expanded");
+    await expect(sidebarCollapse).toHaveAttribute("aria-expanded", "true");
 
     await sidebarCollapse.click();
     await expect(workstation).toHaveAttribute(
         "data-sidebar-collapsed",
         "true",
     );
-    await expect(sidebarCollapse).toHaveAttribute("data-sot-state", "collapsed");
+    await expect(sidebarCollapse).toHaveAttribute("aria-expanded", "false");
     await expect
         .poll(() =>
             page.evaluate((storageKey) => {
@@ -43,19 +39,19 @@ test("dashboard desktop sidebar collapse persists through local storage reloads"
         .toBe("true");
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(workstation).toHaveAttribute("data-sot-state", "ready");
+    await expect(workstation).toHaveAttribute("data-hydrated", "true");
     await expect(workstation).toHaveAttribute(
         "data-sidebar-collapsed",
         "true",
     );
-    await expect(sidebarCollapse).toHaveAttribute("data-sot-state", "collapsed");
+    await expect(sidebarCollapse).toHaveAttribute("aria-expanded", "false");
 
     await sidebarCollapse.click();
     await expect(workstation).toHaveAttribute(
         "data-sidebar-collapsed",
         "false",
     );
-    await expect(sidebarCollapse).toHaveAttribute("data-sot-state", "expanded");
+    await expect(sidebarCollapse).toHaveAttribute("aria-expanded", "true");
     await expect
         .poll(() =>
             page.evaluate((storageKey) => {
@@ -65,10 +61,10 @@ test("dashboard desktop sidebar collapse persists through local storage reloads"
         .toBe("false");
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(workstation).toHaveAttribute("data-sot-state", "ready");
+    await expect(workstation).toHaveAttribute("data-hydrated", "true");
     await expect(workstation).toHaveAttribute(
         "data-sidebar-collapsed",
         "false",
     );
-    await expect(sidebarCollapse).toHaveAttribute("data-sot-state", "expanded");
+    await expect(sidebarCollapse).toHaveAttribute("aria-expanded", "true");
 });

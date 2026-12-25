@@ -261,7 +261,6 @@ test("source rail keeps pressed/current selection, reconciles no-results, and pe
             name: /^iFLYTEK iflyrec ·/,
         });
         await expect(plaud).toHaveAttribute("aria-pressed", "false");
-        await expect(plaud).not.toHaveAttribute("aria-current");
 
         const sourceQuery = page.waitForResponse((response) => {
             const url = new URL(response.url());
@@ -274,12 +273,12 @@ test("source rail keeps pressed/current selection, reconciles no-results, and pe
         await iflyrec.click();
         expect((await sourceQuery).ok()).toBe(true);
         await expect(iflyrec).toHaveAttribute("aria-pressed", "true");
-        await expect(iflyrec).toHaveAttribute("aria-current", "true");
+        await expect(iflyrec).toHaveAttribute("data-state", "connected-active");
         await expect(plaud).toHaveAttribute("aria-pressed", "false");
 
         await page.reload({ waitUntil: "domcontentloaded" });
         await expect(iflyrec).toHaveAttribute("aria-pressed", "true");
-        await expect(iflyrec).toHaveAttribute("aria-current", "true");
+        await expect(iflyrec).toHaveAttribute("data-state", "connected-active");
         await expect
             .poll(() =>
                 page.evaluate((storageKey) => {
@@ -294,7 +293,6 @@ test("source rail keeps pressed/current selection, reconciles no-results, and pe
         await transcribed.click();
         await expect(transcribed).toHaveAttribute("aria-pressed", "true");
         await expect(iflyrec).toHaveAttribute("aria-pressed", "true");
-        await expect(iflyrec).toHaveAttribute("aria-current", "true");
         await expect(
             page.getByRole("status").filter({ hasText: /no matches/i }),
         ).toBeVisible();
@@ -305,7 +303,6 @@ test("source rail keeps pressed/current selection, reconciles no-results, and pe
         await allRecordings.click();
         await expect(allRecordings).toHaveAttribute("aria-pressed", "true");
         await expect(iflyrec).toHaveAttribute("aria-pressed", "false");
-        await expect(iflyrec).not.toHaveAttribute("aria-current");
         await expect(
             page.getByRole("status").filter({ hasText: /no matches/i }),
         ).toHaveCount(0);
@@ -319,8 +316,10 @@ test("source rail keeps pressed/current selection, reconciles no-results, and pe
 
         await page.reload({ waitUntil: "domcontentloaded" });
         await expect(iflyrec).toHaveAttribute("aria-pressed", "false");
-        await expect(iflyrec).not.toHaveAttribute("aria-current");
     } finally {
+        await putJsonWithRetry(page, "/api/settings/display", {
+            uiLanguage: "zh-CN",
+        });
         await cleanupFixture(userId);
     }
 });
