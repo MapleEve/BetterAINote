@@ -7,6 +7,7 @@ import {
     buildListGroups,
     countSources,
     countTimeline,
+    displayedRecordingsInOrder,
     filterBySource,
     libraryTotal,
     type RecordingQueryResponse,
@@ -233,6 +234,10 @@ export function useRecordingList({
         () => uniqueRecordings(listEntries),
         [listEntries],
     );
+    const displayedRecordings = useMemo(
+        () => displayedRecordingsInOrder(groups, listEligibleRecordings),
+        [groups, listEligibleRecordings],
+    );
 
     noteFirstListed(listEligibleRecordings[0]?.id ?? "");
     const requestedRecordingMissing = Boolean(
@@ -310,6 +315,7 @@ export function useRecordingList({
 
         state: listState,
         groups,
+        displayedRecordings,
         listEligibleRecordings,
         filteredRecordings,
         currentPage: listPage,

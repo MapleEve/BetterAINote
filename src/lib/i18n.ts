@@ -308,7 +308,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
         },
         transcriptionJobState: {
             queuedLocal: "本地排队中",
-            queuedRemote: "远端排队中",
+            queuedRemote: "服务排队中",
             converting: "格式转换中",
             denoising: "降噪处理中",
             transcribingAudio: "正在转写",
@@ -402,6 +402,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 transcriptionActive: "转写状态：{status}。",
                 transcriptionFailedTitle: "{name} · 转写失败",
                 transcriptionResolvedBody: "转写已完成，可在右侧查看新版本。",
+                transcriptionFirstResolvedBody:
+                    "转写已完成，可在右侧查看逐字稿。",
                 workerDownTitle: "本地转写服务未响应",
                 workerDownBody:
                     "私有部署的 VoScript 工作器无法连通，新转写任务暂停加入。",
@@ -536,7 +538,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 completedTitle: "重新转写完成",
                 firstCompletedTitle: "转写完成",
                 idleDescription: "新任务会保持当前转写可见，完成后替换结果。",
-                queuedDescription: "正在等待工作器领取，期间可继续浏览。",
+                queuedDescription: "正在排队等待开始转写，期间可继续浏览。",
                 runningDescription:
                     "{stage} · 当前结果仍可阅读，完成后自动刷新。",
                 firstRunningDescription: "{stage} · 完成后会自动显示在这里。",
@@ -1328,7 +1330,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
         },
         transcriptionJobState: {
             queuedLocal: "Queued locally",
-            queuedRemote: "Queued remotely",
+            queuedRemote: "Queued in service",
             converting: "Converting",
             denoising: "Denoising",
             transcribingAudio: "Transcribing audio",
@@ -1443,6 +1445,8 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 transcriptionFailedTitle: "{name} - transcription failed",
                 transcriptionResolvedBody:
                     "Transcription finished. Open it to see the new version.",
+                transcriptionFirstResolvedBody:
+                    "Transcription finished. Open it to view the transcript.",
                 workerDownTitle:
                     "Local transcription service is not responding",
                 workerDownBody:
@@ -1592,7 +1596,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 idleDescription:
                     "The current transcript stays visible until the new result replaces it.",
                 queuedDescription:
-                    "Waiting for a worker. You can keep browsing in the meantime.",
+                    "Waiting to start transcription. You can keep browsing in the meantime.",
                 runningDescription:
                     "{stage} · The current result remains readable and will refresh automatically.",
                 firstRunningDescription:

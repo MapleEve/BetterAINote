@@ -105,49 +105,6 @@
         color: var(--fg-tertiary);
         font: 500 11px var(--font-mono);
     }
-    .options {
-        display: flex;
-        flex-direction: column;
-        gap: 1px;
-        max-height: 160px;
-        overflow-y: auto;
-        padding: 4px;
-        border: 1px solid var(--line-hairline);
-        border-radius: 8px;
-        background: var(--bg-recessed);
-    }
-    .option {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        width: 100%;
-        padding: 6px 8px;
-        border: 0;
-        border-radius: 6px;
-        background: transparent;
-        color: var(--fg-primary);
-        font: 500 12px var(--font-sans);
-        text-align: left;
-        cursor: pointer;
-        outline: none;
-    }
-    .option:is(:hover, :focus-visible) {
-        background: var(--bg-elevated);
-    }
-    .option:focus-visible {
-        box-shadow: inset 0 0 0 2px
-            color-mix(in srgb, var(--accent) 50%, transparent);
-    }
-    .option svg {
-        width: 14px;
-        height: 14px;
-    }
-    .optionLabel {
-        flex: 1;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
     .hint {
         color: var(--fg-tertiary);
         font: 500 11.5px / 1.5 var(--font-sans);

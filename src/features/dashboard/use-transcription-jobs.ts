@@ -434,6 +434,7 @@ export function useTranscriptionJobs({
         job: selectedJob,
         /** Recordings whose run finished while this page was open. */
         resolvedIds: resolvedTranscriptionIds,
+        replacesTranscript,
         run: runRecordingTranscription,
         retranscribe,
         markUnavailable,

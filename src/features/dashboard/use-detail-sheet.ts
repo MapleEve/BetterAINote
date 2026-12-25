@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const DETAIL_FOCUSABLE_SELECTOR =
     'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
+const FLOATING_OVERLAY_SELECTOR =
+    '[data-slot="popover-content"],[data-slot="dropdown-menu-content"],[data-slot="select-content"],[data-slot="dialog-content"],[data-slot="confirm-dialog"],[role="dialog"],[role="alertdialog"],[role="menu"],[data-radix-popper-content-wrapper]';
 // The same condition Tailwind emits for `max-[861px]`, so the script and the
 // styles switch together at every width, fractional ones included.
 export const MOBILE_DETAIL_MEDIA_QUERY = "(width < 861px)";
@@ -50,8 +52,19 @@ export function useDetailSheet(detailOpen: boolean) {
                 return;
             }
             if (event.key !== "Tab") return;
+            if (event.defaultPrevented) return;
 
             const panel = detailPanelRef.current;
+            const active = document.activeElement;
+            if (
+                panel &&
+                active &&
+                typeof (active as Element).closest === "function" &&
+                !panel.contains(active) &&
+                (active as Element).closest(FLOATING_OVERLAY_SELECTOR)
+            ) {
+                return;
+            }
             const focusable = Array.from(
                 panel?.querySelectorAll<HTMLElement>(
                     DETAIL_FOCUSABLE_SELECTOR,
@@ -65,13 +78,13 @@ export function useDetailSheet(detailOpen: boolean) {
             const last = focusable.at(-1) ?? panel;
             if (!panel || !first || !last) return;
 
-            if (!panel.contains(document.activeElement)) {
+            if (!panel.contains(active)) {
                 event.preventDefault();
                 first.focus({ preventScroll: true });
-            } else if (event.shiftKey && document.activeElement === first) {
+            } else if (event.shiftKey && active === first) {
                 event.preventDefault();
                 last.focus({ preventScroll: true });
-            } else if (!event.shiftKey && document.activeElement === last) {
+            } else if (!event.shiftKey && active === last) {
                 event.preventDefault();
                 first.focus({ preventScroll: true });
             }

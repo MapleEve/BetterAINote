@@ -38,6 +38,7 @@ export function useActivityNotices({
     liveJobs,
     liveRecordings,
     onListBehind,
+    replacesTranscript,
     resolvedRecordingIds,
     language,
     t,
@@ -46,6 +47,10 @@ export function useActivityNotices({
     liveJobs: Map<string, TranscriptionJobData>;
     liveRecordings: Recording[];
     onListBehind: () => void;
+    replacesTranscript?: (
+        recordingId: string,
+        job: PublicTranscriptionJob,
+    ) => boolean;
     resolvedRecordingIds: ReadonlySet<string>;
     language: UiLanguage;
     t: Translator;
@@ -70,6 +75,7 @@ export function useActivityNotices({
                 lastSyncResult,
                 workerStatus,
                 liveJobs: activity.jobs,
+                replacesTranscript,
                 resolvedRecordingIds: activity.resolvedRecordingIds,
                 recordingNameById: activity.recordingNameById,
                 t,
@@ -82,6 +88,7 @@ export function useActivityNotices({
             activity.jobs,
             activity.recordingNameById,
             activity.resolvedRecordingIds,
+            replacesTranscript,
             t,
             workerStatus,
         ],

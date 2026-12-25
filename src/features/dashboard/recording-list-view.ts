@@ -430,6 +430,28 @@ export function buildListGroups(
     }));
 }
 
+/** Unique recordings in the exact top-to-bottom order the list draws them. */
+export function displayedRecordingsInOrder(
+    groups: readonly RecordingListGroup[],
+    recordings: readonly Recording[],
+): Recording[] {
+    const byId = new Map(
+        recordings.map((recording) => [recording.id, recording]),
+    );
+    const seen = new Set<string>();
+    const ordered: Recording[] = [];
+    for (const group of groups) {
+        for (const entry of group.entries) {
+            if (seen.has(entry.id)) continue;
+            const recording = byId.get(entry.id);
+            if (!recording) continue;
+            seen.add(entry.id);
+            ordered.push(recording);
+        }
+    }
+    return ordered;
+}
+
 /** What plays next: the one after it on this page, if any. */
 export function recordingAfter(
     recordings: readonly Recording[],

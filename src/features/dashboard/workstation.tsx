@@ -88,6 +88,7 @@ export function Workstation({
         sidebarCollapsed,
         drawerOpen,
         setDrawerOpen,
+        closeDrawer,
         sourceDrawerRef,
         drawerTriggerRef,
         toggleCollapsed,
@@ -225,6 +226,7 @@ export function Workstation({
         liveJobs,
         liveRecordings,
         onListBehind: reload.reloadQuietly,
+        replacesTranscript: retx.replacesTranscript,
         resolvedRecordingIds: retx.resolvedIds,
         language,
         t,
@@ -339,7 +341,7 @@ export function Workstation({
     function handleAudioEnded() {
         if (!playbackSettings.autoPlayNext || !selectedRecording) return;
         const nextRecording = recordingAfter(
-            filteredRecordings,
+            list.displayedRecordings,
             selectedRecording.id,
         );
         if (!nextRecording) return;
@@ -411,7 +413,9 @@ export function Workstation({
                 )}
             >
                 <DashboardSidebar
+                    drawerOpen={drawerOpen}
                     drawerRef={sourceDrawerRef}
+                    onCloseDrawer={() => closeDrawer(true)}
                     favorites={{
                         counts: list.facets?.favorites ?? undefined,
                         onSelect: selectSidebarFavorite,

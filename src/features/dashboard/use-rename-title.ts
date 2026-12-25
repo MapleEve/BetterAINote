@@ -22,9 +22,15 @@ export function useRenameTitle({
 }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(initialTitle);
-    const [saving, setSaving] = useState(false);
+    const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(
+        () => new Set(),
+    );
     const [error, setError] = useState<string | null>(null);
     const triggerRef = useRef<HTMLButtonElement | null>(null);
+    const recordingIdRef = useRef<string | null>(recording?.id ?? null);
+    recordingIdRef.current = recording?.id ?? null;
+
+    const saving = recording ? savingIds.has(recording.id) : false;
 
     useRecordingChange(
         recording,
@@ -68,41 +74,51 @@ export function useRenameTitle({
     }
 
     async function submit() {
-        if (!recording || saving) return;
+        if (!recording) return;
+        const targetId = recording.id;
+        if (savingIds.has(targetId)) return;
         const filename = draft.trim();
         if (!filename || filename === recording.filename) {
             cancel();
             return;
         }
         setError(null);
-        setSaving(true);
+        setSavingIds((current) => new Set(current).add(targetId));
         try {
-            const response = await fetch(
-                `/api/recordings/${recording.id}/rename`,
-                {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ filename }),
-                },
-            );
+            const response = await fetch(`/api/recordings/${targetId}/rename`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ filename }),
+            });
             if (!response.ok) {
                 const message = t("recordingDetail.rename.failed");
-                setError(message);
+                if (recordingIdRef.current === targetId) {
+                    setError(message);
+                }
                 toast.error(message);
                 return;
             }
-            onRetitled(recording.id, filename);
-            setDraft(filename);
-            setError(null);
-            setEditing(false);
-            restoreTriggerFocus();
+            onRetitled(targetId, filename);
+            if (recordingIdRef.current === targetId) {
+                setDraft(filename);
+                setError(null);
+                setEditing(false);
+                restoreTriggerFocus();
+            }
             toast.success(t("recordingDetail.rename.success"));
         } catch {
             const message = t("recordingDetail.rename.failed");
-            setError(message);
+            if (recordingIdRef.current === targetId) {
+                setError(message);
+            }
             toast.error(message);
         } finally {
-            setSaving(false);
+            setSavingIds((current) => {
+                if (!current.has(targetId)) return current;
+                const next = new Set(current);
+                next.delete(targetId);
+                return next;
+            });
         }
     }
 

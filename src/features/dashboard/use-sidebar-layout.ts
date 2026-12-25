@@ -114,6 +114,15 @@ export function useSidebarLayout() {
         return () => media.removeEventListener("change", update);
     }, []);
 
+    const closeDrawer = (restoreFocus = false) => {
+        setDrawerOpen(false);
+        if (restoreFocus) {
+            window.requestAnimationFrame(() => {
+                drawerTriggerRef.current?.focus({ preventScroll: true });
+            });
+        }
+    };
+
     const toggleCollapsed = () => {
         const nextCollapsed = !collapsed;
         setCollapsed(nextCollapsed);
@@ -130,6 +139,7 @@ export function useSidebarLayout() {
         sidebarCollapsed: (collapsed || narrowViewport) && !drawerOpen,
         drawerOpen,
         setDrawerOpen,
+        closeDrawer,
         sourceDrawerRef,
         drawerTriggerRef,
         toggleCollapsed,

@@ -1,13 +1,18 @@
 "use client";
 
 import { CircleAlert, Play, Plus, Square } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { StatusPill } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+    focusOptionListItem,
+    OptionList,
+    OptionListItem,
+} from "@/components/ui/option-list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import type { SpeakerSaveRequest } from "@/hooks/use-speaker-review";
@@ -514,6 +519,8 @@ function SpeakerEditRow({
     const { t } = useLanguage();
     // Until something is typed, every saved speaker is offered.
     const [draft, setDraft] = useState<string | null>(null);
+    const optionsRef = useRef<HTMLDivElement | null>(null);
+    const inputRef = useRef<HTMLInputElement | null>(null);
     const inputId = `speaker-name-${encodeURIComponent(group.id)}`;
     const value = draft ?? group.name;
     const name = value.trim();
@@ -558,6 +565,7 @@ function SpeakerEditRow({
                     </FieldLabel>
                     <Input
                         id={inputId}
+                        ref={inputRef}
                         variant="sans"
                         maxLength={100}
                         value={value}
@@ -572,7 +580,25 @@ function SpeakerEditRow({
                             if (event.key === "Escape") event.preventDefault();
                             // Enter also confirms an IME candidate.
                             if (event.nativeEvent.isComposing) return;
-                            if (event.key === "Enter") {
+                            if (event.key === "ArrowDown") {
+                                if (
+                                    focusOptionListItem(
+                                        optionsRef.current,
+                                        "first",
+                                    )
+                                ) {
+                                    event.preventDefault();
+                                }
+                            } else if (event.key === "ArrowUp") {
+                                if (
+                                    focusOptionListItem(
+                                        optionsRef.current,
+                                        "last",
+                                    )
+                                ) {
+                                    event.preventDefault();
+                                }
+                            } else if (event.key === "Enter") {
                                 event.preventDefault();
                                 submit();
                             } else if (event.key === "Escape") {
@@ -597,40 +623,39 @@ function SpeakerEditRow({
                 )
             }
             footer={
-                <div
-                    className={styles.options}
+                <OptionList
                     data-list="speaker-name-options"
+                    onEscape={onClose}
+                    ref={optionsRef}
+                    surface="inline"
                 >
                     {matches.map((profile) => (
-                        <button
-                            className={styles.option}
+                        <OptionListItem
                             data-control="speaker-name-option"
                             key={profile.id}
-                            onClick={() => setDraft(profile.displayName)}
-                            type="button"
-                        >
-                            <span className={styles.optionLabel}>
-                                {profile.displayName}
-                            </span>
-                            <span className={styles.hint}>
-                                {profile.hasVoiceprint
+                            onClick={() => {
+                                setDraft(profile.displayName);
+                                inputRef.current?.focus({
+                                    preventScroll: true,
+                                });
+                            }}
+                            trailing={
+                                profile.hasVoiceprint
                                     ? t("speakerReview.voiceprintReady")
-                                    : t("speakerReview.voiceprintMissing")}
-                            </span>
-                        </button>
+                                    : t("speakerReview.voiceprintMissing")
+                            }
+                        >
+                            {profile.displayName}
+                        </OptionListItem>
                     ))}
                     {matches.length > 0 ? null : name && draft != null ? (
-                        <button
-                            className={styles.option}
+                        <OptionListItem
                             data-control="speaker-name-create"
+                            leading={<Plus aria-hidden="true" />}
                             onClick={submit}
-                            type="button"
                         >
-                            <Plus aria-hidden="true" />
-                            <span className={styles.optionLabel}>
-                                {t("speakerReview.createOption", { name })}
-                            </span>
-                        </button>
+                            {t("speakerReview.createOption", { name })}
+                        </OptionListItem>
                     ) : (
                         <div className={cn("px-2 py-1.5", styles.hint)}>
                             <strong>
@@ -639,7 +664,7 @@ function SpeakerEditRow({
                             {t("speakerReview.noSavedSpeakersHint")}
                         </div>
                     )}
-                </div>
+                </OptionList>
             }
         >
             {hasName ? (
