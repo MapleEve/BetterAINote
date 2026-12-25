@@ -36,7 +36,7 @@ export function dropRetxProgress(
     recordingId: string,
 ) {
     const state = states.get(recordingId);
-    if (state !== "queued" && state !== "running") return states;
+    if (!state || !isRetxActive(state)) return states;
     const next = new Map(states);
     next.delete(recordingId);
     return next;

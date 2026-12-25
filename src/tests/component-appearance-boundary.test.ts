@@ -29,7 +29,7 @@ const ARBITRARY_LAYOUT =
     /^\[(?:grid|flex|gap|width|min-width|max-width|height|min-height|max-height|margin|inset|top|right|bottom|left|z-index|order|position|display|overflow|align-|justify-|place-)[\w-]*:/;
 const ARBITRARY_PROPERTY = /^\[[\w-]+:/;
 const ARBITRARY_CONTROL = /^\[(?:padding|height|min-height|max-height)[\w-]*:/;
-const PADDING = /^p[xytrbse]?-/;
+const PADDING = /^p[xytrblse]?-/;
 const CONTROL_HEIGHT = /^(?:h|min-h|max-h|size)-/;
 const STYLE_KEYS =
     /^(?:background|color|border(?!Spacing)|boxShadow|font|letterSpacing|lineHeight|outline|padding|fill|stroke|opacity|textDecoration|textTransform|filter|backdropFilter|cursor)/;
@@ -373,6 +373,7 @@ describe("appearance stays inside components", () => {
 
     it.each([
         ['<Button className="mt-2 px-4" />', ["px-4"]],
+        ['<Button className="pl-4" />', ["pl-4"]],
         [
             '<div className="hover:bg-[var(--x)] flex" />',
             ["hover:bg-[var(--x)]"],

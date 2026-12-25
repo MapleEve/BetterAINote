@@ -29,6 +29,10 @@ export function useRenameTitle({
     const triggerRef = useRef<HTMLButtonElement | null>(null);
     const recordingIdRef = useRef<string | null>(recording?.id ?? null);
     recordingIdRef.current = recording?.id ?? null;
+    const editingRef = useRef(editing);
+    editingRef.current = editing;
+    const savingIdsRef = useRef(savingIds);
+    savingIdsRef.current = savingIds;
 
     const saving = recording ? savingIds.has(recording.id) : false;
 
@@ -76,14 +80,18 @@ export function useRenameTitle({
     async function submit() {
         if (!recording) return;
         const targetId = recording.id;
-        if (savingIds.has(targetId)) return;
+        if (savingIdsRef.current.has(targetId)) return;
         const filename = draft.trim();
         if (!filename || filename === recording.filename) {
             cancel();
             return;
         }
         setError(null);
-        setSavingIds((current) => new Set(current).add(targetId));
+        setSavingIds((current) => {
+            const next = new Set(current).add(targetId);
+            savingIdsRef.current = next;
+            return next;
+        });
         try {
             const response = await fetch(`/api/recordings/${targetId}/rename`, {
                 method: "PATCH",
@@ -102,8 +110,10 @@ export function useRenameTitle({
             if (recordingIdRef.current === targetId) {
                 setDraft(filename);
                 setError(null);
-                setEditing(false);
-                restoreTriggerFocus();
+                if (editingRef.current) {
+                    setEditing(false);
+                    restoreTriggerFocus();
+                }
             }
             toast.success(t("recordingDetail.rename.success"));
         } catch {
@@ -117,6 +127,7 @@ export function useRenameTitle({
                 if (!current.has(targetId)) return current;
                 const next = new Set(current);
                 next.delete(targetId);
+                savingIdsRef.current = next;
                 return next;
             });
         }

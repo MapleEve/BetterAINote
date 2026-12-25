@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import {
     focusOptionListItem,
     OptionList,
+    OptionListEmpty,
     OptionListItem,
 } from "@/components/ui/option-list";
 import { Progress } from "@/components/ui/progress";
@@ -621,48 +622,56 @@ function SpeakerEditRow({
                 )
             }
             footer={
-                <OptionList
-                    data-list="speaker-name-options"
-                    onEscape={onClose}
-                    ref={optionsRef}
-                    surface="inline"
-                >
-                    {matches.map((profile) => (
-                        <OptionListItem
-                            data-control="speaker-name-option"
-                            key={profile.id}
-                            onClick={() => {
-                                setDraft(profile.displayName);
-                                inputRef.current?.focus({
-                                    preventScroll: true,
-                                });
-                            }}
-                            trailing={
-                                profile.hasVoiceprint
-                                    ? t("speakerReview.voiceprintReady")
-                                    : t("speakerReview.voiceprintMissing")
-                            }
-                        >
-                            {profile.displayName}
-                        </OptionListItem>
-                    ))}
-                    {matches.length > 0 ? null : name && draft != null ? (
-                        <OptionListItem
-                            data-control="speaker-name-create"
-                            leading={<Plus aria-hidden="true" />}
-                            onClick={submit}
-                        >
-                            {t("speakerReview.createOption", { name })}
-                        </OptionListItem>
-                    ) : (
+                matches.length > 0 || (name && draft != null) ? (
+                    <OptionList
+                        aria-label={t("speakerReview.title")}
+                        data-list="speaker-name-options"
+                        onEscape={onClose}
+                        ref={optionsRef}
+                        surface="inline"
+                    >
+                        {matches.map((profile) => (
+                            <OptionListItem
+                                data-control="speaker-name-option"
+                                key={profile.id}
+                                onClick={() => {
+                                    setDraft(profile.displayName);
+                                    inputRef.current?.focus({
+                                        preventScroll: true,
+                                    });
+                                }}
+                                trailing={
+                                    profile.hasVoiceprint
+                                        ? t("speakerReview.voiceprintReady")
+                                        : t("speakerReview.voiceprintMissing")
+                                }
+                            >
+                                {profile.displayName}
+                            </OptionListItem>
+                        ))}
+                        {matches.length === 0 && name && draft != null ? (
+                            <OptionListItem
+                                data-control="speaker-name-create"
+                                leading={<Plus aria-hidden="true" />}
+                                onClick={submit}
+                            >
+                                {t("speakerReview.createOption", { name })}
+                            </OptionListItem>
+                        ) : null}
+                    </OptionList>
+                ) : (
+                    <OptionListEmpty
+                        data-list="speaker-name-options"
+                        surface="inline"
+                    >
                         <div className={cn("px-2 py-1.5", styles.hint)}>
                             <strong>
                                 {t("speakerReview.noSavedSpeakers")}
                             </strong>
                             {t("speakerReview.noSavedSpeakersHint")}
                         </div>
-                    )}
-                </OptionList>
+                    </OptionListEmpty>
+                )
             }
         >
             {hasName ? (

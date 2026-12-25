@@ -94,6 +94,7 @@ export function TagSelector<T extends string>({
                 <ChevronDown aria-hidden="true" className={styles.caret} />
             </button>
             <OptionList
+                aria-label={selected?.label}
                 data-list="recording-list-tag-filter-list"
                 hidden={!open}
                 onEscape={closeAndFocusTrigger}

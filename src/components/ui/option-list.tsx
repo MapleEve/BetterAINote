@@ -75,7 +75,14 @@ export function OptionList({
                 );
                 if (items.length === 0) return;
                 event.preventDefault();
-                const currentIndex = items.indexOf(event.target as HTMLElement);
+                const targetEl = event.target as HTMLElement | null;
+                const activeItem =
+                    typeof targetEl?.closest === "function"
+                        ? targetEl.closest<HTMLElement>(OPTION_ITEM_SELECTOR)
+                        : targetEl;
+                const currentIndex = activeItem
+                    ? items.indexOf(activeItem)
+                    : -1;
                 let nextIndex: number;
                 if (event.key === "Home") {
                     nextIndex = 0;
@@ -132,5 +139,21 @@ export function OptionListItem({
                 <span className={styles.meta}>{trailing}</span>
             ) : null}
         </button>
+    );
+}
+
+/** Empty placeholder matching OptionList's surface without listbox semantics. */
+export function OptionListEmpty({
+    className,
+    surface = "inline",
+    ...props
+}: React.ComponentProps<"div"> & { surface?: "floating" | "inline" }) {
+    return (
+        <div
+            className={cn(styles.list, styles[surface], className)}
+            data-slot="option-list-empty"
+            data-surface={surface}
+            {...props}
+        />
     );
 }

@@ -66,7 +66,8 @@ import { RenameEditor } from "@/components/business/rename-editor";
 import { Sidebar } from "@/components/business/sidebar";
 import { SpeakerRow } from "@/components/business/speaker-row";
 import { TagSelector } from "@/components/business/tag-selector";
-import { OptionList } from "@/components/ui/option-list";
+import { OptionList, OptionListEmpty } from "@/components/ui/option-list";
+import { DetailSheet } from "@/components/ui/panel";
 import { Scrim } from "@/components/ui/scrim";
 import { ActivityCenter } from "@/features/dashboard/components/activity-center";
 import { DetailActions } from "@/features/dashboard/components/detail-actions";
@@ -284,6 +285,65 @@ describe("A1: title rename saving state stays on its own recording", () => {
             null,
         );
     });
+
+    it("does not steal focus when A finishes after A -> B -> A without re-opening rename", async () => {
+        start();
+        const recordings = [recording("A"), recording("B")];
+        const renameReply = held();
+        server.answer(({ url }) =>
+            url.startsWith("/api/recordings/query")
+                ? listAnswer(recordings)
+                : undefined,
+        );
+        server.answer(({ method, url }) =>
+            method === "PATCH" && url === "/api/recordings/A/rename"
+                ? renameReply.promise
+                : undefined,
+        );
+
+        const page = mountPage(() =>
+            Workstation({
+                recordings,
+                transcriptions: new Map(),
+                transcriptionJobs: new Map(),
+            }),
+        );
+        await page.update();
+
+        const triggerFocus = vi.fn();
+        const actions = page.props<{
+            onRename: () => void;
+            renameTriggerRef: { current: unknown };
+        }>(DetailActions);
+        actions.renameTriggerRef.current = { focus: triggerFocus };
+
+        // Start renaming A and submit while request stays pending.
+        actions.onRename();
+        await page.update();
+        page.props<{ onChange: (v: string) => void }>(RenameEditor).onChange(
+            "Renamed A",
+        );
+        await page.update();
+        page.props<{ onSubmit: () => void }>(RenameEditor).onSubmit();
+        await page.update();
+
+        // Switch A -> B -> A without re-opening rename editor.
+        page.props<{ onSelect: (id: string) => void }>(RecordingList).onSelect(
+            "B",
+        );
+        await page.update();
+        page.props<{ onSelect: (id: string) => void }>(RecordingList).onSelect(
+            "A",
+        );
+        await page.update();
+        expect(page.has(RenameEditor)).toBe(false);
+
+        // Delayed save for A finishes: must NOT steal focus to rename trigger.
+        renameReply.give(Response.json({ ok: true }));
+        await page.update();
+        server.runFrames();
+        expect(triggerFocus).not.toHaveBeenCalled();
+    });
 });
 
 describe("A2: list title count shows filtered total while pagination stays unchanged", () => {
@@ -363,6 +423,16 @@ describe("A3: shared option list with keyboard navigation in tag dropdown and sp
         expect(preventDefault).toHaveBeenCalled();
         expect(onOpenChange).toHaveBeenCalledWith(true);
 
+        // Closed trigger: ArrowUp also opens the dropdown.
+        onOpenChange.mockClear();
+        const upPd = vi.fn();
+        (trigger?.props.onKeyDown as (e: unknown) => void)({
+            key: "ArrowUp",
+            preventDefault: upPd,
+        });
+        expect(upPd).toHaveBeenCalled();
+        expect(onOpenChange).toHaveBeenCalledWith(true);
+
         // Open list: uses shared ui OptionList and moves focus with ArrowDown/ArrowUp/Home/End/Escape.
         hooks.reset();
         const openTree = hooks.render(() =>
@@ -386,9 +456,19 @@ describe("A3: shared option list with keyboard navigation in tag dropdown and sp
         expect(typeof renderedList.props.onKeyDown).toBe("function");
 
         const focusSpies = [vi.fn(), vi.fn(), vi.fn()];
-        const fakeButtons = focusSpies.map((focus) => ({ focus }));
+        const fakeButtons = focusSpies.map((focus, index) => ({
+            focus,
+            disabled: index === 1,
+        }));
+        const selectorsSeen: string[] = [];
         const fakeList = {
-            querySelectorAll: () => fakeButtons,
+            querySelectorAll: (selector: string) => {
+                selectorsSeen.push(selector);
+                // Honour :not([disabled]) so disabled options are skipped.
+                return selector.includes(":not([disabled])")
+                    ? fakeButtons.filter((button) => !button.disabled)
+                    : fakeButtons;
+            },
         };
         const keyEvent = (key: string, target: unknown) => {
             const pd = vi.fn();
@@ -403,39 +483,48 @@ describe("A3: shared option list with keyboard navigation in tag dropdown and sp
             return pd;
         };
 
+        // ArrowDown skips disabled item 1 and goes straight from 0 -> 2.
         expect(keyEvent("ArrowDown", fakeButtons[0])).toHaveBeenCalled();
-        expect(focusSpies[1]).toHaveBeenCalled();
+        expect(selectorsSeen[0]).toContain(":not([disabled])");
+        expect(focusSpies[1]).not.toHaveBeenCalled();
+        expect(focusSpies[2]).toHaveBeenCalledTimes(1);
 
-        expect(keyEvent("End", fakeButtons[1])).toHaveBeenCalled();
-        expect(focusSpies[2]).toHaveBeenCalled();
+        // Wrap-around at end: ArrowDown on last (2) wraps to first (0).
+        expect(keyEvent("ArrowDown", fakeButtons[2])).toHaveBeenCalled();
+        expect(focusSpies[0]).toHaveBeenCalledTimes(1);
 
-        expect(keyEvent("ArrowUp", fakeButtons[2])).toHaveBeenCalled();
-        expect(focusSpies[1]).toHaveBeenCalledTimes(2);
+        // Wrap-around at start: ArrowUp on first (0) wraps to last (2).
+        expect(keyEvent("ArrowUp", fakeButtons[0])).toHaveBeenCalled();
+        expect(focusSpies[2]).toHaveBeenCalledTimes(2);
 
-        expect(keyEvent("Home", fakeButtons[1])).toHaveBeenCalled();
-        expect(focusSpies[0]).toHaveBeenCalled();
+        expect(keyEvent("Home", fakeButtons[2])).toHaveBeenCalled();
+        expect(focusSpies[0]).toHaveBeenCalledTimes(2);
+
+        expect(keyEvent("End", fakeButtons[0])).toHaveBeenCalled();
+        expect(focusSpies[2]).toHaveBeenCalledTimes(3);
 
         onOpenChange.mockClear();
         expect(keyEvent("Escape", fakeButtons[0])).toHaveBeenCalled();
         expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
-    it("uses the shared ui option-list in SpeakerRow edit candidate list", () => {
+    it("uses OptionList in SpeakerRow with ArrowDown from input and avoids non-option children in empty state", () => {
+        const baseGroup = {
+            id: "g1",
+            name: "Speaker 1",
+            rawLabels: ["SPEAKER_01"],
+            segmentCount: 3,
+            totalDurationMs: 12000,
+            share: 50,
+            profileId: null,
+            hasVoiceprint: false,
+            suggestion: null,
+            isInTranscript: true,
+            speakers: [],
+        };
         const tree = hooks.render(() =>
             SpeakerRow({
-                group: {
-                    id: "g1",
-                    name: "Speaker 1",
-                    rawLabels: ["SPEAKER_01"],
-                    segmentCount: 3,
-                    totalDurationMs: 12000,
-                    share: 50,
-                    profileId: null,
-                    hasVoiceprint: false,
-                    suggestion: null,
-                    isInTranscript: true,
-                    speakers: [],
-                },
+                group: baseGroup,
                 profiles: [
                     {
                         id: "p1",
@@ -478,6 +567,65 @@ describe("A3: shared option list with keyboard navigation in tag dropdown and sp
         );
         expect(renderedList.props["data-slot"]).toBe("option-list");
         expect(typeof renderedList.props.onKeyDown).toBe("function");
+
+        // Input ArrowDown moves focus into the first candidate option.
+        const firstOptionFocus = vi.fn();
+        const listRef = listEl?.props.ref as { current: unknown };
+        listRef.current = {
+            querySelectorAll: () => [{ focus: firstOptionFocus }],
+        };
+        const inputEl = nodes.find(
+            (el) => el.props["data-control"] === "speaker-name-input",
+        );
+        expect(inputEl).toBeDefined();
+        const inputFocus = vi.fn();
+        (inputEl?.props.ref as { current: unknown }).current = {
+            focus: inputFocus,
+        };
+        const pd = vi.fn();
+        (inputEl?.props.onKeyDown as (e: unknown) => void)({
+            key: "ArrowDown",
+            nativeEvent: { isComposing: false },
+            preventDefault: pd,
+            stopPropagation: vi.fn(),
+        });
+        expect(pd).toHaveBeenCalled();
+        expect(firstOptionFocus).toHaveBeenCalledTimes(1);
+
+        // Clicking a candidate option returns focus to the input.
+        const candidateEl = nodes.find(
+            (el) => el.props["data-control"] === "speaker-name-option",
+        );
+        (candidateEl?.props.onClick as () => void)();
+        expect(inputFocus).toHaveBeenCalledTimes(1);
+
+        // Empty state (no saved profiles, no draft): renders OptionListEmpty, not role="listbox".
+        hooks.reset();
+        const emptyTree = hooks.render(() =>
+            SpeakerRow({
+                group: baseGroup,
+                profiles: [],
+                canEnrollVoiceprint: false,
+                showVoiceprints: false,
+                saving: null,
+                failed: null,
+                editing: true,
+                onEdit: vi.fn(),
+                onCloseEdit: vi.fn(),
+                onSave: vi.fn(),
+                onCreateProfile: vi.fn(),
+            }),
+        );
+        hooks.reset();
+        const emptyEditRow = hooks.render(() =>
+            (emptyTree.type as (props: unknown) => unknown)(emptyTree.props),
+        );
+        const emptyNodes = elements(emptyEditRow);
+        const emptyBox = emptyNodes.find(
+            (el) => el.props["data-list"] === "speaker-name-options",
+        );
+        expect(emptyBox?.type).toBe(OptionListEmpty);
+        expect(emptyNodes.some((el) => el.type === OptionList)).toBe(false);
     });
 });
 
@@ -609,6 +757,133 @@ describe("A4: narrow sidebar filter drawer has dialog semantics and uses Scrim",
         for (const run of timers.splice(0)) run();
         expect(triggerFocus).toHaveBeenCalledTimes(1);
     });
+
+    it("M1: keeps drawer open on Scrim pointerdown so Scrim click closes and restores focus", () => {
+        const listeners = new Map<string, Set<(e: unknown) => void>>();
+        const doc = {
+            addEventListener: (type: string, fn: (e: unknown) => void) => {
+                if (!listeners.has(type)) listeners.set(type, new Set());
+                listeners.get(type)?.add(fn);
+            },
+            removeEventListener: (type: string, fn: (e: unknown) => void) => {
+                listeners.get(type)?.delete(fn);
+            },
+            activeElement: null as unknown,
+        };
+        const frames: Array<() => void> = [];
+        vi.stubGlobal("window", {
+            matchMedia: () => ({
+                matches: true,
+                addEventListener: () => undefined,
+                removeEventListener: () => undefined,
+            }),
+            localStorage: {
+                getItem: () => null,
+                setItem: () => undefined,
+            },
+            setTimeout: () => 1,
+            clearTimeout: () => undefined,
+            requestAnimationFrame: (fn: () => void) => {
+                frames.push(fn);
+                return frames.length;
+            },
+        });
+        vi.stubGlobal("document", doc);
+
+        const triggerFocus = vi.fn();
+        let layout = hooks.render(() => useSidebarLayout());
+        layout.sourceDrawerRef.current = {
+            contains: () => false,
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            focus: vi.fn(),
+        } as unknown as HTMLElement;
+        layout.drawerTriggerRef.current = {
+            focus: triggerFocus,
+            contains: () => false,
+        } as unknown as HTMLButtonElement;
+
+        layout.setDrawerOpen(true);
+        layout = hooks.render(() => useSidebarLayout());
+        expect(layout.drawerOpen).toBe(true);
+
+        // Real click sequence: pointerdown on Scrim bubbles to document first.
+        const scrimTarget = {
+            closest: (selector: string) =>
+                selector.includes("dashboard-drawer-scrim") ? {} : null,
+        };
+        for (const fn of listeners.get("pointerdown") ?? []) {
+            fn({ target: scrimTarget });
+        }
+        layout = hooks.render(() => useSidebarLayout());
+        // Scrim must stay open until click fires!
+        expect(layout.drawerOpen).toBe(true);
+
+        // Then Scrim.onClick invokes closeDrawer(true).
+        layout.closeDrawer(true);
+        layout = hooks.render(() => useSidebarLayout());
+        expect(layout.drawerOpen).toBe(false);
+        for (const run of frames.splice(0)) run();
+        expect(triggerFocus).toHaveBeenCalledTimes(1);
+    });
+
+    it("M2: closes drawer without stealing focus when viewport widens past 861px", () => {
+        const mediaListeners = new Map<string, Set<() => void>>();
+        const mediaObjects = new Map<string, { matches: boolean }>();
+        vi.stubGlobal("window", {
+            matchMedia: (query: string) => {
+                const state = { matches: true };
+                mediaObjects.set(query, state);
+                return {
+                    get matches() {
+                        return state.matches;
+                    },
+                    addEventListener: (_: string, fn: () => void) => {
+                        if (!mediaListeners.has(query)) {
+                            mediaListeners.set(query, new Set());
+                        }
+                        mediaListeners.get(query)?.add(fn);
+                    },
+                    removeEventListener: (_: string, fn: () => void) => {
+                        mediaListeners.get(query)?.delete(fn);
+                    },
+                };
+            },
+            localStorage: {
+                getItem: () => null,
+                setItem: () => undefined,
+            },
+            setTimeout: () => 1,
+            clearTimeout: () => undefined,
+            requestAnimationFrame: vi.fn(),
+        });
+        vi.stubGlobal("document", {
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+            activeElement: null,
+        });
+
+        const triggerFocus = vi.fn();
+        let layout = hooks.render(() => useSidebarLayout());
+        layout.drawerTriggerRef.current = {
+            focus: triggerFocus,
+        } as unknown as HTMLButtonElement;
+
+        layout.setDrawerOpen(true);
+        layout = hooks.render(() => useSidebarLayout());
+        expect(layout.drawerOpen).toBe(true);
+
+        // Widen window to >= 861px.
+        const drawerQuery = "(width < 861px)";
+        const drawerMedia = mediaObjects.get(drawerQuery);
+        expect(drawerMedia).toBeDefined();
+        if (drawerMedia) drawerMedia.matches = false;
+        for (const fn of mediaListeners.get(drawerQuery) ?? []) fn();
+
+        layout = hooks.render(() => useSidebarLayout());
+        expect(layout.drawerOpen).toBe(false);
+        expect(triggerFocus).not.toHaveBeenCalled();
+    });
 });
 
 describe("A5: narrow detail sheet does not steal Tab from open floating overlays", () => {
@@ -687,6 +962,33 @@ describe("A5: narrow detail sheet does not steal Tab from open floating overlays
         for (const fn of listeners.get("keydown") ?? []) fn(tabOnBody);
         expect(tabOnBody.defaultPrevented).toBe(true);
         expect(backFocus).toHaveBeenCalledTimes(1);
+    });
+
+    it("renders narrow detail sheet with opaque canvas surface in panel.module.css", async () => {
+        start();
+        const recordings = [recording("A")];
+        server.answer(({ url }) =>
+            url.startsWith("/api/recordings/query")
+                ? listAnswer(recordings)
+                : undefined,
+        );
+        const page = mountPage(() =>
+            Workstation({
+                recordings,
+                transcriptions: new Map(),
+                transcriptionJobs: new Map(),
+            }),
+        );
+        await page.update();
+        expect(page.has(DetailSheet)).toBe(true);
+
+        const panelCss = readFileSync(
+            "src/components/ui/panel.module.css",
+            "utf8",
+        );
+        expect(panelCss).toMatch(
+            /@media\s*\(width\s*<\s*861px\)[\s\S]*?\.sheet[\s\S]*?background:\s*var\(--bg-canvas\)/,
+        );
     });
 });
 
@@ -976,6 +1278,27 @@ describe("A9: user-facing wording for queued transcription states in zh-CN and e
         expect(zhQueuedRemote).not.toContain("远端");
         expect(enQueuedRemote.toLowerCase()).not.toContain("remote");
 
+        const zhWorkerDownSub = translate(
+            "zh-CN",
+            "activityOverlay.status.workerDownSub",
+        );
+        const zhWorkerDownBody = translate(
+            "zh-CN",
+            "activityOverlay.items.workerDownBody",
+        );
+        const enWorkerDownSub = translate(
+            "en",
+            "activityOverlay.status.workerDownSub",
+        );
+        const enWorkerDownBody = translate(
+            "en",
+            "activityOverlay.items.workerDownBody",
+        );
+        expect(zhWorkerDownSub).not.toContain("工作器");
+        expect(zhWorkerDownBody).not.toContain("工作器");
+        expect(enWorkerDownSub.toLowerCase()).not.toContain("worker");
+        expect(enWorkerDownBody.toLowerCase()).not.toContain("worker");
+
         // State logic stays unchanged.
         expect(getTranscriptionJobStateLabelKey({ status: "pending" })).toBe(
             "transcriptionJobState.queuedLocal",
@@ -986,5 +1309,24 @@ describe("A9: user-facing wording for queued transcription states in zh-CN and e
                 remoteStatus: "queued",
             }),
         ).toBe("transcriptionJobState.queuedRemote");
+    });
+});
+
+describe("B2: Progress xs owns its compact width without CSS import-order conflict", () => {
+    it("sets width inside progress.module.css .xs and avoids overriding width in speaker-row .share", () => {
+        const progressCss = readFileSync(
+            new URL("../components/ui/progress.module.css", import.meta.url),
+            "utf8",
+        );
+        const speakerCss = readFileSync(
+            new URL(
+                "../components/business/speaker-row.module.css",
+                import.meta.url,
+            ),
+            "utf8",
+        );
+        expect(progressCss).toMatch(/\.xs\s*\{[^}]*width:\s*100px;/);
+        const shareBlock = speakerCss.match(/\.share\s*\{[^}]*\}/)?.[0] ?? "";
+        expect(shareBlock).not.toMatch(/\bwidth\s*:/);
     });
 });

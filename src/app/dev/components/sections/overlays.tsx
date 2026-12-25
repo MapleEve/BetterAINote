@@ -238,7 +238,7 @@ const ACTIVITY: {
         items: [
             notice({
                 action: "查看设置",
-                body: "私有部署的 VoScript 工作器无法连通，新转写任务暂停加入。",
+                body: "本地转写服务暂时无法连通，新转写任务会暂停加入。",
                 icon: "server",
                 time: "刚刚",
                 title: "本地转写服务未响应",
@@ -248,7 +248,7 @@ const ACTIVITY: {
         status: {
             ...IDLE,
             line: "本地转写服务未响应",
-            sub: "检查 VoScript 工作器或重启 BetterAINote",
+            sub: "检查本地转写服务设置或重启 BetterAINote",
             tone: "error",
         },
     },

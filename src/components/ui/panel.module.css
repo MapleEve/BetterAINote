@@ -43,4 +43,24 @@
     :global([data-theme="dark"]) .header {
         border-bottom-color: var(--glass-border-soft);
     }
+    .sheet {
+        display: flex;
+        flex-direction: column;
+        gap: var(--workspace-gap);
+        min-width: 0;
+        min-height: 0;
+    }
+    @media (width < 861px) {
+        .sheet {
+            padding: 16px;
+            border: 1px solid var(--line-hairline);
+            border-radius: var(--panel-r);
+            background: var(--bg-canvas);
+            box-shadow: var(--shadow-lg);
+        }
+        :global([data-theme="dark"]) .sheet {
+            border-color: var(--glass-border);
+            background: var(--bg-canvas);
+        }
+    }
 }

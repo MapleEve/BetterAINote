@@ -274,7 +274,7 @@ const RETRANSCRIBE: [
         "Failed · with retry / dismiss",
         "failed",
         "本次重新转写失败",
-        "VoScript worker 暂时不可达 · 原稿未被覆盖。",
+        "本地转写服务暂时不可达 · 原稿未被覆盖。",
     ],
     [
         "Completed · refresh marker",

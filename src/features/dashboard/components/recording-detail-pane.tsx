@@ -4,6 +4,7 @@ import { Music } from "lucide-react";
 import type { ComponentProps, Ref } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DetailSheet } from "@/components/ui/panel";
 import { Scrim } from "@/components/ui/scrim";
 import {
     RecordingDetailHeader,
@@ -95,8 +96,8 @@ export function RecordingDetailPane({
                 data-control="dashboard-detail-scrim"
                 onClick={onClose}
             />
-            <section
-                className="flex min-h-0 min-w-0 flex-col gap-(--workspace-gap) max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-(--z-sheet) max-[861px]:hidden max-[861px]:overflow-y-auto max-[861px]:p-4 max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex"
+            <DetailSheet
+                className="max-[861px]:fixed max-[861px]:inset-2 max-[861px]:z-(--z-sheet) max-[861px]:hidden max-[861px]:overflow-y-auto max-[861px]:group-data-[detail-state=open]/dashboard-workstation:flex"
                 data-empty={recording ? "false" : "true"}
                 data-panel="dashboard-detail"
                 ref={panelRef}
@@ -194,7 +195,7 @@ export function RecordingDetailPane({
                         variant="panel"
                     />
                 )}
-            </section>
+            </DetailSheet>
         </>
     );
 }

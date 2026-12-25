@@ -362,7 +362,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 syncingLine: "正在更新…",
                 syncingSub: "请稍候",
                 workerDownLine: "本地转写服务未响应",
-                workerDownSub: "检查 VoScript 工作器或重启 BetterAINote",
+                workerDownSub: "检查本地转写服务设置或重启 BetterAINote",
             },
             actions: {
                 view: "查看",
@@ -406,7 +406,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                     "转写已完成，可在右侧查看逐字稿。",
                 workerDownTitle: "本地转写服务未响应",
                 workerDownBody:
-                    "私有部署的 VoScript 工作器无法连通，新转写任务暂停加入。",
+                    "本地转写服务暂时无法连通，新转写任务会暂停加入。",
             },
         },
         dashboardFavorites: {
@@ -1400,7 +1400,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 syncingSub: "Please wait",
                 workerDownLine: "Local transcription service is not responding",
                 workerDownSub:
-                    "Check the VoScript worker or restart BetterAINote",
+                    "Check your local transcription service or restart BetterAINote",
             },
             actions: {
                 view: "View",
@@ -1450,7 +1450,7 @@ export const translations: Record<UiLanguage, TranslationTree> = {
                 workerDownTitle:
                     "Local transcription service is not responding",
                 workerDownBody:
-                    "The self-hosted VoScript worker cannot be reached. New transcription jobs are paused.",
+                    "The local transcription service cannot be reached right now. New transcription jobs are paused.",
             },
         },
         dashboardFavorites: {
