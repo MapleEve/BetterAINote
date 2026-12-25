@@ -144,15 +144,12 @@ export function TranscriptionSection({
                         : "Controls BetterAINote shared transcription policy and engine. Upstream recording platforms live under Data Sources; private services live under VoScript Service or AI Rename Service."
                 }
                 headingId="shared-transcription-behavior-heading"
-                trailing={
-                    <div className="shrink-0 whitespace-nowrap">
-                        <SettingsSaveStatus state={saveState} />
-                    </div>
-                }
+                trailing={<SettingsSaveStatus state={saveState} />}
                 title={isZh ? "公共转录行为" : "Shared Transcription Behavior"}
             >
                 <FieldRow
                     variant="setting"
+                    descriptionId="transcription-engine-description"
                     htmlFor="transcription-engine"
                     description={
                         isZh
@@ -163,6 +160,7 @@ export function TranscriptionSection({
                 >
                     <Select
                         id="transcription-engine"
+                        aria-describedby="transcription-engine-description"
                         aria-label={isZh ? "转写引擎" : "Transcription engine"}
                         className="w-auto"
                         disabled={busy}
@@ -221,25 +219,27 @@ export function TranscriptionSection({
                         </FieldRow>
                         <FieldRow
                             variant="setting"
+                            descriptionId="transcription-vstream-module-description"
                             htmlFor="transcription-vstream-module"
                             description={
                                 isZh
-                                    ? "可选填写已安装的 Node 包名或模块路径；留空则使用默认包名或环境变量配置。"
-                                    : "Optional installed Node package name or module specifier; leave empty to use defaults or environment variables."
+                                    ? "可选填写已安装的 npm 包名（留空则按默认包名检测）。如需指定本机自定义路径，请通过服务端环境变量 BETTERAINOTE_VSTREAM_MODULE 或 VSTREAM_ASR_MODULE 配置。"
+                                    : "Optional installed npm package name (leave empty for defaults). To load a custom local file path, set BETTERAINOTE_VSTREAM_MODULE or VSTREAM_ASR_MODULE on the server."
                             }
                             name={
                                 isZh
-                                    ? "插件包名 / 模块路径"
-                                    : "Plugin package / module"
+                                    ? "插件包名（可选）"
+                                    : "Plugin package name (optional)"
                             }
                         >
                             <div className="flex items-center gap-2">
                                 <Input
                                     id="transcription-vstream-module"
+                                    aria-describedby="transcription-vstream-module-description"
                                     aria-label={
                                         isZh
-                                            ? "插件包名 / 模块路径"
-                                            : "Plugin package / module"
+                                            ? "插件包名（可选）"
+                                            : "Plugin package name (optional)"
                                     }
                                     className="w-56"
                                     disabled={busy}

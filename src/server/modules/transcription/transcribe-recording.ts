@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { userSettings } from "@/db/schema/core";
 import { recordings } from "@/db/schema/library";
 import { transcriptions } from "@/db/schema/transcripts";
+import { recordingSpeakers } from "@/db/schema/voiceprints";
 import { decrypt } from "@/lib/encryption";
 import { isConnectionNeverEstablished } from "@/lib/platform/network-errors";
 import { resolveVoScriptSpeakerBoundsFromStoredSettings } from "@/lib/settings/voscript-provider-settings";
@@ -11,7 +12,7 @@ import { createUserStorageProvider } from "@/lib/storage/factory";
 import {
     createTranscriptionProvider,
     inferProviderType,
-    VstreamPluginNotInstalledError,
+    VstreamTranscriptionError,
 } from "@/lib/transcription/providers";
 import type {
     TranscriptionOptions,
@@ -264,7 +265,17 @@ export async function persistTranscriptionResult(params: {
         payload: wordsArtifact,
     });
 
-    if (!isVstream) {
+    if (isVstream) {
+        await ensureStillOwned();
+        await db
+            .delete(recordingSpeakers)
+            .where(
+                and(
+                    eq(recordingSpeakers.recordingId, recordingId),
+                    eq(recordingSpeakers.userId, userId),
+                ),
+            );
+    } else {
         await ensureStillOwned();
         await syncRecordingSpeakers({
             userId,
@@ -347,7 +358,7 @@ export function isDefinitiveProviderFailure(error: unknown) {
         return false;
     }
 
-    if (error instanceof VstreamPluginNotInstalledError) {
+    if (error instanceof VstreamTranscriptionError) {
         return true;
     }
 

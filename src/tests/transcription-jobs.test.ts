@@ -193,7 +193,9 @@ describe("transcription jobs", () => {
             "utf8",
         );
 
+        const prevEnv = process.env.BETTERAINOTE_VSTREAM_MODULE;
         try {
+            process.env.BETTERAINOTE_VSTREAM_MODULE = pluginPath;
             (db.select as Mock)
                 .mockReturnValueOnce({
                     from: vi.fn().mockReturnValue({
@@ -202,7 +204,7 @@ describe("transcription jobs", () => {
                                 {
                                     privateTranscriptionBaseUrl: null,
                                     transcriptionEngine: "vstream",
-                                    vstreamModuleSpecifier: pluginPath,
+                                    vstreamModuleSpecifier: null,
                                 },
                             ]),
                         }),
@@ -214,6 +216,10 @@ describe("transcription jobs", () => {
                 true,
             );
 
+            process.env.BETTERAINOTE_VSTREAM_MODULE = path.join(
+                dir,
+                "missing-vstream.cjs",
+            );
             (db.select as Mock)
                 .mockReturnValueOnce({
                     from: vi.fn().mockReturnValue({
@@ -222,10 +228,7 @@ describe("transcription jobs", () => {
                                 {
                                     privateTranscriptionBaseUrl: null,
                                     transcriptionEngine: "vstream",
-                                    vstreamModuleSpecifier: path.join(
-                                        dir,
-                                        "missing-vstream.cjs",
-                                    ),
+                                    vstreamModuleSpecifier: null,
                                 },
                             ]),
                         }),
@@ -237,6 +240,11 @@ describe("transcription jobs", () => {
                 false,
             );
         } finally {
+            if (prevEnv === undefined) {
+                delete process.env.BETTERAINOTE_VSTREAM_MODULE;
+            } else {
+                process.env.BETTERAINOTE_VSTREAM_MODULE = prevEnv;
+            }
             rmSync(dir, { force: true, recursive: true });
         }
     });

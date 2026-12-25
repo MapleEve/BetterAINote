@@ -13,5 +13,6 @@ export {
     VstreamPluginNotInstalledError,
     type VstreamPluginStatus,
     type VstreamPluginStatusReason,
+    VstreamTranscriptionError,
     VstreamTranscriptionProvider,
 } from "./vstream-provider";

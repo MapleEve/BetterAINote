@@ -708,3 +708,45 @@ describe("deleting the recording", () => {
         }
     });
 });
+
+describe("re-transcribing with vstream", () => {
+    it("clears stale recording_speakers rows and speaker metadata from prior VoScript results", async () => {
+        await seed();
+        const beforeSpeakers = await clients.voiceprints.execute(
+            "SELECT raw_label FROM recording_speakers WHERE recording_id = ?",
+            [REC],
+        );
+        expect(beforeSpeakers.rows.length).toBeGreaterThan(0);
+
+        await persistTranscriptionResult({
+            userId: USER,
+            recordingId: REC,
+            providerName: "vstream",
+            model: "vstream",
+            generateTitle: false,
+            result: {
+                text: "vstream streaming transcript without speakers",
+                detectedLanguage: "en",
+            },
+        });
+
+        const afterSpeakers = await clients.voiceprints.execute(
+            "SELECT raw_label FROM recording_speakers WHERE recording_id = ?",
+            [REC],
+        );
+        expect(afterSpeakers.rows).toHaveLength(0);
+
+        const txRows = await clients.transcripts.execute(
+            "SELECT provider, speaker_map, provider_payload, text FROM transcriptions WHERE recording_id = ?",
+            [REC],
+        );
+        expect(txRows.rows).toEqual([
+            expect.objectContaining({
+                provider: "vstream",
+                speaker_map: null,
+                provider_payload: null,
+                text: "vstream streaming transcript without speakers",
+            }),
+        ]);
+    });
+});

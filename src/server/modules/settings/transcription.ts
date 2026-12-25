@@ -125,15 +125,21 @@ export async function listTranscriptionRuntimeSettingsForUsers(
         .where(inArray(userSettings.userId, userIds));
 }
 
+const UNPROBED_VSTREAM_STATUS = {
+    ready: false,
+    reason: "not-installed",
+} as const;
+
 export async function getTranscriptionSettingsStateForUser(userId: string) {
     const { getUserSettingsRow } = await loadUserSettingsOps();
     const settings = await getUserSettingsRow(userId);
     const response = getTranscriptionSettingsResponse(settings);
     return {
         ...response,
-        vstreamPluginStatus: probeVstreamPluginStatus(
-            response.vstreamModuleSpecifier,
-        ),
+        vstreamPluginStatus:
+            response.transcriptionEngine === "vstream"
+                ? probeVstreamPluginStatus(response.vstreamModuleSpecifier)
+                : { ...UNPROBED_VSTREAM_STATUS },
     };
 }
 
@@ -156,14 +162,25 @@ export async function saveTranscriptionSettingsForUser(
     }
 
     await upsertUserSettings(userId, updates);
+    const stored =
+        updates.transcriptionEngine === undefined ||
+        updates.vstreamModuleSpecifier === undefined
+            ? await getUserSettingsRow(userId)
+            : null;
+    const nextEngine =
+        updates.transcriptionEngine !== undefined
+            ? (updates.transcriptionEngine as TranscriptionEngine)
+            : getConfiguredTranscriptionEngine(stored);
     const nextModuleSpecifier =
         updates.vstreamModuleSpecifier !== undefined
             ? (updates.vstreamModuleSpecifier as string | null)
-            : ((await getUserSettingsRow(userId))?.vstreamModuleSpecifier ??
-              null);
+            : (stored?.vstreamModuleSpecifier ?? null);
 
     return {
-        vstreamPluginStatus: probeVstreamPluginStatus(nextModuleSpecifier),
+        vstreamPluginStatus:
+            nextEngine === "vstream"
+                ? probeVstreamPluginStatus(nextModuleSpecifier)
+                : { ...UNPROBED_VSTREAM_STATUS },
     };
 }
 

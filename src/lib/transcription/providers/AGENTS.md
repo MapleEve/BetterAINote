@@ -1,7 +1,7 @@
 # src/lib/transcription/providers 分层指南
 
 ## 目录职责
-转写 provider 工厂和 OpenAI、Azure、LiteLLM、Voice Transcribe 适配。
+转写 provider 工厂和 OpenAI、Azure、LiteLLM、Voice Transcribe、vstream 适配。
 
 ## 真实文件
 - `azure-provider.ts`

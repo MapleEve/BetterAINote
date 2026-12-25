@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import Module from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { detectAudioFormat } from "@/lib/audio/detect-format";
+import { isValidVstreamPackageName } from "@/lib/settings/transcription-settings-body";
 import type {
     TranscriptionOptions,
     TranscriptionProvider,
@@ -22,6 +24,19 @@ const DEFAULT_CHANNELS = 1;
 const DEFAULT_FRAME_BYTES = 3_200; // 100ms @ 16kHz, mono, s16le
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const FRAMES_PER_YIELD = 8;
+
+const SAFE_AUDIO_EXTENSIONS = new Set([
+    ".aac",
+    ".flac",
+    ".m4a",
+    ".mp3",
+    ".mp4",
+    ".ogg",
+    ".opus",
+    ".wav",
+    ".webm",
+    ".wma",
+]);
 
 export interface VstreamAsrAudioFormat {
     sampleRate: number;
@@ -51,12 +66,21 @@ export interface VstreamPluginStatus {
 }
 
 export interface VstreamProviderOptions {
+    /** Optional npm package name from user settings (never accepts filesystem paths). */
     moduleSpecifier?: string | null;
     ffmpegPath?: string;
     timeoutMs?: number;
 }
 
-export class VstreamPluginNotInstalledError extends Error {
+/** Deterministic local failure produced by the vstream plugin or audio decoder. */
+export class VstreamTranscriptionError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "VstreamTranscriptionError";
+    }
+}
+
+export class VstreamPluginNotInstalledError extends VstreamTranscriptionError {
     constructor(message = VSTREAM_NOT_CONFIGURED_ERROR) {
         super(message);
         this.name = "VstreamPluginNotInstalledError";
@@ -92,12 +116,18 @@ function unwrapAddonExport(loaded: unknown): VstreamAsrAddon | null {
     return null;
 }
 
-function resolveVstreamModuleCandidates(
-    explicitSpecifier?: string | null,
-): string[] {
+function resolveVstreamModuleCandidates(explicitSpecifier?: string | null): {
+    candidates: string[];
+    invalidExplicit: boolean;
+} {
     const trimmedExplicit = explicitSpecifier?.trim();
     if (trimmedExplicit) {
-        return [trimmedExplicit];
+        // User-supplied settings may only name an npm package; local paths are
+        // strictly restricted to server-controlled environment variables.
+        if (!isValidVstreamPackageName(trimmedExplicit)) {
+            return { candidates: [], invalidExplicit: true };
+        }
+        return { candidates: [trimmedExplicit], invalidExplicit: false };
     }
 
     const envCandidates = [
@@ -106,10 +136,16 @@ function resolveVstreamModuleCandidates(
     ].filter((value): value is string => Boolean(value));
 
     if (envCandidates.length > 0) {
-        return [...new Set(envCandidates)];
+        return {
+            candidates: [...new Set(envCandidates)],
+            invalidExplicit: false,
+        };
     }
 
-    return [...DEFAULT_VSTREAM_MODULE_CANDIDATES];
+    return {
+        candidates: [...DEFAULT_VSTREAM_MODULE_CANDIDATES],
+        invalidExplicit: false,
+    };
 }
 
 function loadOptionalNodeModule(specifier: string): unknown {
@@ -132,7 +168,15 @@ function resolveVstreamAddon(explicitSpecifier?: string | null): {
     addon: VstreamAsrAddon | null;
     status: VstreamPluginStatus;
 } {
-    const candidates = resolveVstreamModuleCandidates(explicitSpecifier);
+    const { candidates, invalidExplicit } =
+        resolveVstreamModuleCandidates(explicitSpecifier);
+    if (invalidExplicit) {
+        return {
+            addon: null,
+            status: { ready: false, reason: "invalid" },
+        };
+    }
+
     let sawInvalidExport = false;
 
     for (const specifier of candidates) {
@@ -168,9 +212,31 @@ export function probeVstreamPluginStatus(
     return resolveVstreamAddon(moduleSpecifier).status;
 }
 
+function positiveFiniteInt(value: unknown, fallback: number): number {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+        return fallback;
+    }
+    const floored = Math.floor(value);
+    return floored > 0 ? floored : fallback;
+}
+
+function resolveSafeAudioExtension(
+    filename: string,
+    audioBuffer: Buffer,
+): string {
+    const ext = path.extname(filename).toLowerCase();
+    if (SAFE_AUDIO_EXTENSIONS.has(ext)) {
+        return ext;
+    }
+    const detected = detectAudioFormat(audioBuffer).extension.toLowerCase();
+    return SAFE_AUDIO_EXTENSIONS.has(detected) ? detected : ".bin";
+}
+
 /**
  * Extracts raw PCM data from a standard uncompressed PCM16 WAV buffer when its
  * sample rate and channel count already match the target format.
+ * Streaming WAV headers with unknown data size (0 or 0xffffffff) return null
+ * so they fall back to the audio decoder.
  */
 function extractMatchingPcm16Wav(
     buffer: Buffer,
@@ -208,7 +274,12 @@ function extractMatchingPcm16Wav(
                 sampleRate === targetSampleRate &&
                 bitsPerSample === 16;
         } else if (chunkId === "data") {
-            if (!formatOk) {
+            if (
+                !formatOk ||
+                chunkSize === 0 ||
+                chunkSize === 0xffffffff ||
+                dataStart >= buffer.length
+            ) {
                 return null;
             }
             return buffer.subarray(dataStart, dataEnd);
@@ -250,27 +321,23 @@ function killChildProcess(child: ChildProcess | null) {
 }
 
 async function decodeWithAfconvertMacOS(params: {
-    audioBuffer: Buffer;
-    audioPath?: string;
+    inputPath: string;
     channels: number;
     sampleRate: number;
     signal?: AbortSignal;
+    onChild: (child: ChildProcess | null) => void;
 }): Promise<Buffer> {
     const tempDir = mkdtempSync(
         path.join(os.tmpdir(), "betterainote-vstream-afconvert-"),
     );
-    const inputPath = params.audioPath ?? path.join(tempDir, "input-audio.bin");
     const outputPath = path.join(tempDir, "decoded.wav");
     let child: ChildProcess | null = null;
 
     try {
-        if (!params.audioPath) {
-            writeFileSync(inputPath, params.audioBuffer);
-        }
-
         await new Promise<void>((resolve, reject) => {
             const onAbort = () => {
                 killChildProcess(child);
+                params.onChild(null);
                 reject(createAbortError(params.signal));
             };
 
@@ -289,11 +356,12 @@ async function decodeWithAfconvertMacOS(params: {
                     `LEI16@${params.sampleRate}`,
                     "-c",
                     String(params.channels),
-                    inputPath,
+                    params.inputPath,
                     outputPath,
                 ],
                 { stdio: ["ignore", "ignore", "pipe"] },
             );
+            params.onChild(child);
 
             let stderr = "";
             child.stderr?.on("data", (chunk: Buffer) => {
@@ -303,15 +371,23 @@ async function decodeWithAfconvertMacOS(params: {
             });
             child.on("error", (error) => {
                 params.signal?.removeEventListener("abort", onAbort);
-                reject(error);
+                params.onChild(null);
+                reject(
+                    new VstreamTranscriptionError(
+                        `afconvert failed to start: ${error.message}`,
+                    ),
+                );
             });
             child.on("close", (code) => {
                 params.signal?.removeEventListener("abort", onAbort);
-                if (code === 0) {
+                params.onChild(null);
+                if (params.signal?.aborted) {
+                    reject(createAbortError(params.signal));
+                } else if (code === 0) {
                     resolve();
                 } else {
                     reject(
-                        new Error(
+                        new VstreamTranscriptionError(
                             stderr.trim() ||
                                 `afconvert failed with exit code ${code ?? "unknown"}`,
                         ),
@@ -327,11 +403,14 @@ async function decodeWithAfconvertMacOS(params: {
             params.channels,
         );
         if (!pcm) {
-            throw new Error("Failed to extract PCM audio after decoding");
+            throw new VstreamTranscriptionError(
+                "Failed to extract PCM audio after decoding",
+            );
         }
         return pcm;
     } finally {
         killChildProcess(child);
+        params.onChild(null);
         rmSync(tempDir, { force: true, recursive: true });
     }
 }
@@ -362,8 +441,7 @@ async function feedBufferInFrames(params: {
 }
 
 async function streamFfmpegPcmFrames(params: {
-    audioBuffer: Buffer;
-    audioPath?: string;
+    inputPath: string;
     channels: number;
     ffmpegBin: string;
     frameBytes: number;
@@ -374,8 +452,7 @@ async function streamFfmpegPcmFrames(params: {
     onFrame: (frame: Buffer) => void;
 }): Promise<void> {
     const {
-        audioBuffer,
-        audioPath,
+        inputPath,
         channels,
         ffmpegBin,
         frameBytes,
@@ -390,7 +467,7 @@ async function streamFfmpegPcmFrames(params: {
         "-v",
         "error",
         "-i",
-        audioPath ?? "pipe:0",
+        inputPath,
         "-f",
         "s16le",
         "-acodec",
@@ -403,7 +480,7 @@ async function streamFfmpegPcmFrames(params: {
     ];
 
     const child = spawn(ffmpegBin, args, {
-        stdio: [audioPath ? "ignore" : "pipe", "pipe", "pipe"],
+        stdio: ["ignore", "pipe", "pipe"],
     });
     onChild(child);
 
@@ -466,7 +543,9 @@ async function streamFfmpegPcmFrames(params: {
                     fail(
                         error instanceof Error
                             ? error
-                            : new Error("Failed to feed PCM frame"),
+                            : new VstreamTranscriptionError(
+                                  "Failed to feed PCM frame",
+                              ),
                     );
                     return;
                 }
@@ -485,7 +564,7 @@ async function streamFfmpegPcmFrames(params: {
             }
             if (code !== 0) {
                 fail(
-                    new Error(
+                    new VstreamTranscriptionError(
                         stderr.trim() ||
                             `ffmpeg exited with code ${code ?? "unknown"}`,
                     ),
@@ -500,20 +579,15 @@ async function streamFfmpegPcmFrames(params: {
                     fail(
                         error instanceof Error
                             ? error
-                            : new Error("Failed to feed trailing PCM frame"),
+                            : new VstreamTranscriptionError(
+                                  "Failed to feed trailing PCM frame",
+                              ),
                     );
                     return;
                 }
             }
             succeed();
         });
-
-        if (!audioPath && child.stdin) {
-            child.stdin.on("error", () => {
-                // Ignore EPIPE when ffmpeg closes early or aborts.
-            });
-            child.stdin.end(audioBuffer);
-        }
     });
 }
 
@@ -573,13 +647,20 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
         }
 
         const format = addon.audioFormat?.();
-        const sampleRate = format?.sampleRate || DEFAULT_SAMPLE_RATE;
-        const channels = format?.channels || DEFAULT_CHANNELS;
-        const frameBytes =
-            format?.frameBytes ||
-            (format?.frameSamples
-                ? format.frameSamples * channels * 2
-                : DEFAULT_FRAME_BYTES);
+        const sampleRate = positiveFiniteInt(
+            format?.sampleRate,
+            DEFAULT_SAMPLE_RATE,
+        );
+        const channels = positiveFiniteInt(format?.channels, DEFAULT_CHANNELS);
+        const derivedFrameBytes =
+            format?.frameSamples !== undefined
+                ? positiveFiniteInt(format.frameSamples, 0) * channels * 2
+                : 0;
+        const frameBytes = positiveFiniteInt(
+            format?.frameBytes ??
+                (derivedFrameBytes > 0 ? derivedFrameBytes : undefined),
+            DEFAULT_FRAME_BYTES,
+        );
         const encoding = format?.encoding || "pcm_s16le";
 
         const configJson = JSON.stringify({
@@ -591,6 +672,7 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
 
         let handle: number | null = null;
         let activeChild: ChildProcess | null = null;
+        let tempInputDir: string | null = null;
         let timeoutId: ReturnType<typeof setTimeout> | null = null;
         let closedSession = false;
         let terminalError: Error | null = null;
@@ -604,6 +686,10 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
         const finalizedParts: string[] = [];
         let detectedLanguage: string | null = null;
 
+        // Internal abort controller links timeout, addon errors, and external
+        // cancellation so ffmpeg/afconvert subprocesses always terminate immediately.
+        const decodeController = new AbortController();
+
         let resolveReady: (() => void) | null = null;
         let rejectReady: ((error: Error) => void) | null = null;
         let resolveDone: (() => void) | null = null;
@@ -613,7 +699,6 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
             resolveReady = resolve;
             rejectReady = reject;
         });
-        // Prevent unhandled rejection if an error fires before readyPromise is awaited.
         readyPromise.catch(() => {});
 
         const donePromise = new Promise<void>((resolve, reject) => {
@@ -625,6 +710,9 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
         const markFailed = (error: Error) => {
             if (terminalError || completed) return;
             terminalError = error;
+            if (!decodeController.signal.aborted) {
+                decodeController.abort(error);
+            }
             killChildProcess(activeChild);
             rejectReady?.(error);
             rejectDone?.(error);
@@ -633,6 +721,9 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
         const markCompleted = () => {
             if (terminalError || completed) return;
             completed = true;
+            if (!decodeController.signal.aborted) {
+                decodeController.abort();
+            }
             resolveReady?.();
             resolveDone?.();
         };
@@ -645,20 +736,24 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
 
         if (this.timeoutMs > 0 && Number.isFinite(this.timeoutMs)) {
             timeoutId = setTimeout(() => {
-                markFailed(new Error("vstream transcription timed out"));
+                markFailed(
+                    new VstreamTranscriptionError(
+                        "vstream transcription timed out",
+                    ),
+                );
             }, this.timeoutMs);
         }
 
         const onEvent = (err: unknown, eventJson: string) => {
             if (err) {
                 markFailed(
-                    err instanceof Error
-                        ? err
-                        : new Error(
-                              typeof err === "string"
-                                  ? err
-                                  : "vstream session callback error",
-                          ),
+                    new VstreamTranscriptionError(
+                        err instanceof Error
+                            ? err.message
+                            : typeof err === "string"
+                              ? err
+                              : "vstream session callback error",
+                    ),
                 );
                 return;
             }
@@ -684,7 +779,7 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
                         parsed.message.trim()) ||
                     (typeof parsed.error === "string" && parsed.error.trim()) ||
                     "vstream transcription failed";
-                markFailed(new Error(message));
+                markFailed(new VstreamTranscriptionError(message));
                 return;
             }
 
@@ -705,11 +800,16 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
                     detectedLanguage = lang;
                 }
 
-                if (
-                    parsed.stage === "session_final" &&
-                    typeof parsed.text === "string"
-                ) {
-                    sessionFinalText = parsed.text.trim();
+                if (parsed.stage === "session_final") {
+                    const finalText =
+                        (typeof parsed.text === "string" &&
+                            parsed.text.trim()) ||
+                        (typeof parsed.processed === "string" &&
+                            parsed.processed.trim()) ||
+                        "";
+                    if (finalText.length > 0) {
+                        sessionFinalText = finalText;
+                    }
                     markCompleted();
                     return;
                 }
@@ -778,19 +878,36 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
                     onFrame: feedFrame,
                 });
             } else {
+                // Always feed ffmpeg/afconvert a seekable file path so containers
+                // with trailing moov atoms (e.g. non-faststart .m4a/.mp4) decode reliably.
+                let decoderInputPath = options.audioPath;
+                if (!decoderInputPath) {
+                    tempInputDir = mkdtempSync(
+                        path.join(os.tmpdir(), "betterainote-vstream-input-"),
+                    );
+                    const safeExt = resolveSafeAudioExtension(
+                        filename,
+                        audioBuffer,
+                    );
+                    decoderInputPath = path.join(
+                        tempInputDir,
+                        `input${safeExt}`,
+                    );
+                    writeFileSync(decoderInputPath, audioBuffer);
+                }
+
                 const ffmpegBin =
                     this.ffmpegPath ||
                     process.env.FFMPEG_PATH?.trim() ||
                     "ffmpeg";
                 try {
                     await streamFfmpegPcmFrames({
-                        audioBuffer,
-                        audioPath: options.audioPath,
+                        inputPath: decoderInputPath,
                         channels,
                         ffmpegBin,
                         frameBytes,
                         sampleRate,
-                        signal: options.signal,
+                        signal: decodeController.signal,
                         shouldStop,
                         onChild: (child) => {
                             activeChild = child;
@@ -802,11 +919,13 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
                         (error as NodeJS.ErrnoException)?.code === "ENOENT";
                     if (isMissingFfmpeg && process.platform === "darwin") {
                         const decodedPcm = await decodeWithAfconvertMacOS({
-                            audioBuffer,
-                            audioPath: options.audioPath,
+                            inputPath: decoderInputPath,
                             channels,
                             sampleRate,
-                            signal: options.signal,
+                            signal: decodeController.signal,
+                            onChild: (child) => {
+                                activeChild = child;
+                            },
                         });
                         await feedBufferInFrames({
                             pcmBuffer: decodedPcm,
@@ -815,9 +934,11 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
                             onFrame: feedFrame,
                         });
                     } else if (isMissingFfmpeg) {
-                        throw new Error(
+                        throw new VstreamTranscriptionError(
                             "Audio decoder (ffmpeg) is not available for vstream transcription",
                         );
+                    } else if (terminalError) {
+                        throw terminalError;
                     } else {
                         throw error;
                     }
@@ -859,7 +980,13 @@ export class VstreamTranscriptionProvider implements TranscriptionProvider {
                 clearTimeout(timeoutId);
             }
             options.signal?.removeEventListener("abort", onAbort);
+            if (!decodeController.signal.aborted) {
+                decodeController.abort();
+            }
             killChildProcess(activeChild);
+            if (tempInputDir) {
+                rmSync(tempInputDir, { force: true, recursive: true });
+            }
             if (handle !== null && !closedSession) {
                 closedSession = true;
                 try {

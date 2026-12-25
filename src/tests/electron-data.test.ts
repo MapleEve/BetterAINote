@@ -91,9 +91,11 @@ describe("desktop data directory", () => {
         }
     });
 
-    it("builds the service environment without the user's own variables", () => {
+    it("builds the service environment without the user's own variables except explicit vstream plugin overrides", () => {
         vi.stubEnv("DATABASE_PATH", "/tmp/other.db");
         vi.stubEnv("HTTP_PROXY", "http://proxy.example.test");
+        vi.stubEnv("BETTERAINOTE_VSTREAM_MODULE", "/opt/vstream/index.cjs");
+        vi.stubEnv("VSTREAM_ASR_MODULE", "/opt/vstream/fallback.cjs");
         const paths = getDataPaths(directory);
         const env = buildServiceEnv(paths, {
             authSecret: "a".repeat(64),
@@ -106,6 +108,8 @@ describe("desktop data directory", () => {
         expect(path.isAbsolute(env.LOCAL_STORAGE_PATH)).toBe(true);
         expect(env.ENCRYPTION_KEY).toBe("b".repeat(64));
         expect(env).not.toHaveProperty("HTTP_PROXY");
+        expect(env.BETTERAINOTE_VSTREAM_MODULE).toBe("/opt/vstream/index.cjs");
+        expect(env.VSTREAM_ASR_MODULE).toBe("/opt/vstream/fallback.cjs");
     });
 });
 

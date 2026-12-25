@@ -8,9 +8,11 @@
     }
     .status {
         display: inline-flex;
+        flex: none;
         align-items: center;
         gap: 4px;
         min-width: 0;
+        white-space: nowrap;
         color: var(--fg-tertiary);
         font: 500 11.5px var(--font-sans);
     }
