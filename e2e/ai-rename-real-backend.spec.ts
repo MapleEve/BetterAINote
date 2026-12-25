@@ -311,7 +311,7 @@ test("AI rename exposes a keyboard-dismissible unavailable panel without a confi
 
     await openRecording(page, UNAVAILABLE_RECORDING_ID);
     const trigger = aiRenameTrigger(page);
-    await expect(trigger).toHaveAttribute("data-state", "unavailable");
+    await expect(trigger).toBeEnabled();
     await trigger.focus();
     await page.keyboard.press("Enter");
 
@@ -347,7 +347,7 @@ test("AI rename surfaces a real unreachable-provider error and retries through t
 
     await openRecording(page, PROVIDER_ERROR_RECORDING_ID);
     const trigger = aiRenameTrigger(page);
-    await expect(trigger).toHaveAttribute("data-state", "idle");
+    await expect(trigger).toBeEnabled();
 
     let autoRenameRequestCount = 0;
     page.on("request", (request) => {

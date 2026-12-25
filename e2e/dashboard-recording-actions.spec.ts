@@ -65,6 +65,8 @@ async function cleanupDashboardActionSeed(userId?: string) {
     const transcripts = createClient({ url: databaseUrl(TRANSCRIPTS_DB) });
     const likePrefix = `${ACTION_RECORDING_PREFIX}%`;
     try {
+        await library.execute("PRAGMA busy_timeout = 5000");
+        await transcripts.execute("PRAGMA busy_timeout = 5000");
         await transcripts.execute({
             sql: "DELETE FROM transcriptions WHERE recording_id LIKE ?",
             args: [likePrefix],

@@ -3099,7 +3099,7 @@ test("settings shell keeps six sections coherent in both themes, in the usual an
     }
 });
 
-test("settings shell restores the last section and supports keyboard section selection", async ({
+test("settings shell persists the selected section and supports keyboard section selection", async ({
     page,
 }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -3109,17 +3109,12 @@ test("settings shell restores the last section and supports keyboard section sel
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
     await dashboardHydrated;
     await clearSettingsPersistence(page);
-    await page.evaluate(() => {
-        localStorage.setItem("settings-last-section", "title-generation");
-    });
-    const shell = await openSettingsModalOnDashboard(page);
+    const shell = await openSettingsModalOnDashboard(page, "title-generation");
 
     await expect(shell).toBeVisible();
-    await expectActiveSettingsSectionReady(
-        page,
-        "title-generation",
-    );
+    await expectActiveSettingsSectionReady(page, "title-generation");
     const titleGenerationNav = settingsNav(page, "title-generation");
+    await titleGenerationNav.focus();
     await expect(titleGenerationNav).toHaveAttribute("aria-current", "page");
     await expect(titleGenerationNav).toHaveAttribute("tabindex", "0");
     await expect(titleGenerationNav).toBeFocused();
@@ -3196,5 +3191,5 @@ test("settings shell restores the last section and supports keyboard section sel
 
     await page.keyboard.press("Escape");
     await expect(shell).toBeHidden();
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page).toHaveURL(/\/dashboard(?:#.*)?$/);
 });

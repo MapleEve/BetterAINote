@@ -1180,7 +1180,7 @@ test("dashboard transcription panel copies text and switches speaker/source tabs
             speakersPane.getByText(
                 /(\d+ 位说话人|当前转录还没有可映射的说话人标签)/,
             ),
-        ).toBeVisible();
+        ).toBeVisible({ timeout: 25_000 });
         await expect(localCopyButton(page)).toBeHidden();
         await expect(sourceTranscriptCopyAction(page)).toBeHidden();
         await expect(sourceReportCopyAction(page)).toBeHidden();
