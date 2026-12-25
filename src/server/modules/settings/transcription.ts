@@ -6,12 +6,17 @@ import {
     getVoScriptSettingsResponse,
 } from "@/lib/settings/defaults";
 import { buildTranscriptionSettingsUpdates } from "@/lib/settings/transcription-settings";
-import type { DefaultTranscriptionProvider } from "@/lib/settings/transcription-settings-body";
+import {
+    type DefaultTranscriptionProvider,
+    isTranscriptionEngine,
+    type TranscriptionEngine,
+} from "@/lib/settings/transcription-settings-body";
 import { SettingsValidationError } from "@/lib/settings/validation";
 import {
     buildVoScriptApiKeyUpdate,
     buildVoScriptSettingsUpdates,
 } from "@/lib/settings/voscript-settings";
+import { probeVstreamPluginStatus } from "@/lib/transcription/providers/vstream-provider";
 import {
     hasStoredPrivateTranscriptionCredential,
     syncStoredPrivateTranscriptionBaseUrl,
@@ -28,6 +33,8 @@ import type {
 
 const transcriptionRuntimeSettingsSelection = {
     defaultTranscriptionLanguage: userSettings.defaultTranscriptionLanguage,
+    transcriptionEngine: userSettings.transcriptionEngine,
+    vstreamModuleSpecifier: userSettings.vstreamModuleSpecifier,
     speakerDiarization: userSettings.speakerDiarization,
     diarizationSpeakers: userSettings.diarizationSpeakers,
     privateTranscriptionBaseUrl: userSettings.privateTranscriptionBaseUrl,
@@ -80,6 +87,16 @@ export function getConfiguredPrivateTranscriptionBaseUrl(
     return settings?.privateTranscriptionBaseUrl?.trim() || null;
 }
 
+export function getConfiguredTranscriptionEngine(
+    settings: Partial<
+        Pick<TranscriptionRuntimeSettings, "transcriptionEngine">
+    > | null,
+): TranscriptionEngine {
+    return isTranscriptionEngine(settings?.transcriptionEngine)
+        ? settings.transcriptionEngine
+        : "voscript";
+}
+
 export async function getTranscriptionRuntimeSettingsForUser(
     userId: string,
 ): Promise<TranscriptionRuntimeSettings | null> {
@@ -111,14 +128,21 @@ export async function listTranscriptionRuntimeSettingsForUsers(
 export async function getTranscriptionSettingsStateForUser(userId: string) {
     const { getUserSettingsRow } = await loadUserSettingsOps();
     const settings = await getUserSettingsRow(userId);
-    return getTranscriptionSettingsResponse(settings);
+    const response = getTranscriptionSettingsResponse(settings);
+    return {
+        ...response,
+        vstreamPluginStatus: probeVstreamPluginStatus(
+            response.vstreamModuleSpecifier,
+        ),
+    };
 }
 
 export async function saveTranscriptionSettingsForUser(
     userId: string,
     body: Record<string, unknown>,
 ) {
-    const { upsertUserSettings } = await loadUserSettingsOps();
+    const { getUserSettingsRow, upsertUserSettings } =
+        await loadUserSettingsOps();
     const updates = buildTranscriptionSettingsUpdates(body);
 
     if (
@@ -132,6 +156,15 @@ export async function saveTranscriptionSettingsForUser(
     }
 
     await upsertUserSettings(userId, updates);
+    const nextModuleSpecifier =
+        updates.vstreamModuleSpecifier !== undefined
+            ? (updates.vstreamModuleSpecifier as string | null)
+            : ((await getUserSettingsRow(userId))?.vstreamModuleSpecifier ??
+              null);
+
+    return {
+        vstreamPluginStatus: probeVstreamPluginStatus(nextModuleSpecifier),
+    };
 }
 
 export async function getVoScriptSettingsStateForUser(userId: string) {

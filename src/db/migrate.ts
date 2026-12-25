@@ -70,6 +70,18 @@ async function ensureCoreCompatibilityColumns(databasePath: string) {
             );
         }
 
+        if (!userSettingsColumnNames.has("transcription_engine")) {
+            await client.execute(
+                "ALTER TABLE user_settings ADD COLUMN transcription_engine text DEFAULT 'voscript' NOT NULL",
+            );
+        }
+
+        if (!userSettingsColumnNames.has("vstream_module_specifier")) {
+            await client.execute(
+                "ALTER TABLE user_settings ADD COLUMN vstream_module_specifier text",
+            );
+        }
+
         const sourceConnectionColumns = await client.execute(
             "PRAGMA table_info(source_connections)",
         );

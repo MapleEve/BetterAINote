@@ -80,6 +80,7 @@ import { hooks, settle } from "./helpers/hook-store";
 type Server = ReturnType<typeof installDashboard>;
 type Panel = {
     activeTab: string;
+    supportsSpeakers?: boolean;
     turns: { text: string }[];
     transcriptError: string | null;
     isTranscriptLoading: boolean;
@@ -162,7 +163,10 @@ async function open({
     serveList = true,
 }: {
     recordings?: Recording[];
-    transcriptions?: Map<string, { hasTranscript?: boolean; text: string }>;
+    transcriptions?: Map<
+        string,
+        { hasTranscript?: boolean; supportsSpeakers?: boolean; text: string }
+    >;
     jobs?: Map<string, { status: string; requestedAt?: string }>;
     serveList?: boolean;
 } = {}) {
@@ -176,7 +180,11 @@ async function open({
                           return {
                               ...row,
                               transcript: saved
-                                  ? { rawText: saved.text }
+                                  ? {
+                                        rawText: saved.text,
+                                        supportsSpeakers:
+                                            saved.supportsSpeakers,
+                                    }
                                   : null,
                               transcriptionJob: jobs.get(row.id) ?? null,
                           };
@@ -581,6 +589,53 @@ describe("the transcript of the open recording", () => {
         page.render();
         expect(page.props<Panel>(TranscriptionPanel).activeTab).toBe(
             "speakers",
+        );
+    });
+
+    it("resets the active tab from speakers to transcript when switching to a vstream recording", async () => {
+        start();
+        const page = await open({
+            recordings: [recording("A"), recording("B")],
+            transcriptions: new Map([
+                [
+                    "A",
+                    {
+                        hasTranscript: true,
+                        supportsSpeakers: true,
+                        text: "VoScript transcript",
+                    },
+                ],
+                [
+                    "B",
+                    {
+                        hasTranscript: true,
+                        supportsSpeakers: false,
+                        text: "vstream transcript",
+                    },
+                ],
+            ]),
+        });
+
+        expect(page.props<Panel>(TranscriptionPanel).supportsSpeakers).toBe(
+            true,
+        );
+        page.props<Panel>(TranscriptionPanel).onActiveTabChange("speakers");
+        page.render();
+        expect(page.props<Panel>(TranscriptionPanel).activeTab).toBe(
+            "speakers",
+        );
+
+        page.props<{ onSelect: (id: string) => void }>(RecordingList).onSelect(
+            "B",
+        );
+        await page.update();
+
+        expect(page.props<Panel>(TranscriptionPanel).recording?.id).toBe("B");
+        expect(page.props<Panel>(TranscriptionPanel).supportsSpeakers).toBe(
+            false,
+        );
+        expect(page.props<Panel>(TranscriptionPanel).activeTab).toBe(
+            "transcript",
         );
     });
 

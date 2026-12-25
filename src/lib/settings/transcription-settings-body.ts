@@ -13,12 +13,25 @@ export const DEFAULT_TRANSCRIPTION_PROVIDERS = [
 export type DefaultTranscriptionProvider =
     (typeof DEFAULT_TRANSCRIPTION_PROVIDERS)[number];
 
+export const TRANSCRIPTION_ENGINES = ["voscript", "vstream"] as const;
+
+export type TranscriptionEngine = (typeof TRANSCRIPTION_ENGINES)[number];
+
 export function isDefaultTranscriptionProvider(
     value: unknown,
 ): value is DefaultTranscriptionProvider {
     return (
         typeof value === "string" &&
         (DEFAULT_TRANSCRIPTION_PROVIDERS as readonly string[]).includes(value)
+    );
+}
+
+export function isTranscriptionEngine(
+    value: unknown,
+): value is TranscriptionEngine {
+    return (
+        typeof value === "string" &&
+        (TRANSCRIPTION_ENGINES as readonly string[]).includes(value)
     );
 }
 
@@ -34,6 +47,32 @@ function normalizeDefaultTranscriptionProvider(value: unknown) {
     }
 
     return value;
+}
+
+function normalizeTranscriptionEngine(value: unknown): TranscriptionEngine {
+    if (!isTranscriptionEngine(value)) {
+        throw new SettingsValidationError(
+            `transcriptionEngine must be one of ${TRANSCRIPTION_ENGINES.join(", ")}`,
+        );
+    }
+
+    return value;
+}
+
+function normalizeVstreamModuleSpecifier(value: unknown): string | null {
+    const normalized = normalizeStringOrNullSetting(
+        "vstreamModuleSpecifier",
+        value,
+    );
+    if (normalized === null) {
+        return null;
+    }
+    if (/[\r\n\0]/.test(normalized) || normalized.length > 512) {
+        throw new SettingsValidationError(
+            "vstreamModuleSpecifier must be a valid module name or path",
+        );
+    }
+    return normalized;
 }
 
 function buildTranscriptionBehaviorUpdates(body: Record<string, unknown>) {
@@ -58,6 +97,18 @@ function buildTranscriptionBehaviorUpdates(body: Record<string, unknown>) {
             normalizeDefaultTranscriptionProvider(
                 body.defaultTranscriptionProvider,
             );
+    }
+
+    if (body.transcriptionEngine !== undefined) {
+        updates.transcriptionEngine = normalizeTranscriptionEngine(
+            body.transcriptionEngine,
+        );
+    }
+
+    if (body.vstreamModuleSpecifier !== undefined) {
+        updates.vstreamModuleSpecifier = normalizeVstreamModuleSpecifier(
+            body.vstreamModuleSpecifier,
+        );
     }
 
     return updates;

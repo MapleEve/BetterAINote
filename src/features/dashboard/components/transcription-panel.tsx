@@ -72,6 +72,8 @@ export type TranscriptionPanelProps = {
     activeTab: TranscriptionPanelTab;
     onActiveTabChange: (tab: TranscriptionPanelTab) => void;
     disabledTabs?: readonly TranscriptionPanelTab[];
+    /** False when the saved transcript comes from an engine without speaker diarization. */
+    supportsSpeakers?: boolean;
     turns: readonly TranscriptionPanelTurn[];
     isTranscriptLoading: boolean;
     transcriptError?: string | null;
@@ -145,6 +147,7 @@ export function TranscriptionPanel({
     activeTab,
     onActiveTabChange,
     disabledTabs = [],
+    supportsSpeakers = true,
     turns,
     isTranscriptLoading,
     transcriptError,
@@ -170,17 +173,25 @@ export function TranscriptionPanel({
           : turns.length
             ? "ready"
             : "empty";
+    const effectiveTab: TranscriptionPanelTab =
+        !supportsSpeakers && activeTab === "speakers"
+            ? "transcript"
+            : activeTab;
     const tabs: SegmentedTabItem<TranscriptionPanelTab>[] = [
         {
             value: "transcript",
             label: t("transcriptionPanel.tabs.transcript"),
             disabled: disabledTabs.includes("transcript"),
         },
-        {
-            value: "speakers",
-            label: t("transcriptionPanel.tabs.speakers"),
-            disabled: disabledTabs.includes("speakers"),
-        },
+        ...(supportsSpeakers
+            ? [
+                  {
+                      value: "speakers" as const,
+                      label: t("transcriptionPanel.tabs.speakers"),
+                      disabled: disabledTabs.includes("speakers"),
+                  },
+              ]
+            : []),
         {
             value: "source",
             label: t("transcriptionPanel.tabs.source"),
@@ -226,7 +237,7 @@ export function TranscriptionPanel({
                     })}
                     items={tabs}
                     onValueChange={onActiveTabChange}
-                    value={activeTab}
+                    value={effectiveTab}
                 />
                 <div
                     className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2"
@@ -245,7 +256,7 @@ export function TranscriptionPanel({
                             )}
                         </Badge>
                     ) : null}
-                    {activeTab === "transcript" &&
+                    {effectiveTab === "transcript" &&
                     retranscription.state === "unavailable" ? (
                         <Badge data-part="dashboard-retranscription-disabled-hint">
                             {retranscription.disabledReason ??
@@ -260,7 +271,7 @@ export function TranscriptionPanel({
                         disabled={localCopyDisabled}
                         failedLabel={t("common.copyFailedShort")}
                         feedback={localCopyFeedback}
-                        hidden={activeTab !== "transcript"}
+                        hidden={effectiveTab !== "transcript"}
                         onClick={() => void onCopyLocal()}
                         successLabel={t("common.copied")}
                     >
@@ -322,7 +333,7 @@ export function TranscriptionPanel({
                     data-panel="dashboard-transcript-pane"
                     data-state={transcriptState}
                     data-tab-pane="transcript"
-                    hidden={activeTab !== "transcript"}
+                    hidden={effectiveTab !== "transcript"}
                     id="dashboard-transcription-pane-transcript"
                     role="tabpanel"
                 >
@@ -387,38 +398,42 @@ export function TranscriptionPanel({
                     aria-labelledby="dashboard-transcription-tab-source"
                     className="[&[hidden]]:hidden"
                     data-tab-pane="source"
-                    hidden={activeTab !== "source"}
+                    hidden={effectiveTab !== "source"}
                     id="dashboard-transcription-pane-source"
                     role="tabpanel"
                 >
                     {sourcePane}
                 </section>
-                <section
-                    aria-labelledby="dashboard-transcription-tab-speakers"
-                    className="[&[hidden]]:hidden"
-                    data-panel="dashboard-speakers-pane"
-                    data-tab-pane="speakers"
-                    hidden={activeTab !== "speakers"}
-                    id="dashboard-transcription-pane-speakers"
-                    role="tabpanel"
-                >
-                    {activeTab !== "speakers" ? null : recording &&
-                      turns.length ? (
-                        <SpeakerLabelEditor
-                            onSpeakersChanged={onSpeakersChanged}
-                            recordingId={recording.id}
-                            refreshKey={retranscription.state}
-                        />
-                    ) : (
-                        <EmptyState
-                            description={t(
-                                "transcriptionPanel.speakerEmptyDescription",
-                            )}
-                            icon={<MessageSquareText />}
-                            title={t("transcriptionPanel.speakerEmptyTitle")}
-                        />
-                    )}
-                </section>
+                {supportsSpeakers ? (
+                    <section
+                        aria-labelledby="dashboard-transcription-tab-speakers"
+                        className="[&[hidden]]:hidden"
+                        data-panel="dashboard-speakers-pane"
+                        data-tab-pane="speakers"
+                        hidden={effectiveTab !== "speakers"}
+                        id="dashboard-transcription-pane-speakers"
+                        role="tabpanel"
+                    >
+                        {effectiveTab !== "speakers" ? null : recording &&
+                          turns.length ? (
+                            <SpeakerLabelEditor
+                                onSpeakersChanged={onSpeakersChanged}
+                                recordingId={recording.id}
+                                refreshKey={retranscription.state}
+                            />
+                        ) : (
+                            <EmptyState
+                                description={t(
+                                    "transcriptionPanel.speakerEmptyDescription",
+                                )}
+                                icon={<MessageSquareText />}
+                                title={t(
+                                    "transcriptionPanel.speakerEmptyTitle",
+                                )}
+                            />
+                        )}
+                    </section>
+                ) : null}
             </PanelScroll>
         </Panel>
     );

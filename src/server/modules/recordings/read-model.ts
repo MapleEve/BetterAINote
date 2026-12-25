@@ -155,6 +155,7 @@ const dashboardTranscriptionSelection = {
     hasTranscript: transcriptions.id,
     detectedLanguage: transcriptions.detectedLanguage,
     transcriptionType: transcriptions.transcriptionType,
+    provider: transcriptions.provider,
 };
 
 const transcriptionJobSelection = {

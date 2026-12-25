@@ -68,6 +68,12 @@ describe("createTranscriptionProvider", () => {
         expect(typeof provider.transcribe).toBe("function");
     });
 
+    it("creates a vstream provider without requiring an API key or base URL", () => {
+        const provider = createTranscriptionProvider("vstream", "");
+        expect(provider).toBeDefined();
+        expect(typeof provider.transcribe).toBe("function");
+    });
+
     it("falls back to OpenAI for unknown provider types", () => {
         // The default case returns OpenAI provider
         const provider = createTranscriptionProvider(
@@ -107,6 +113,11 @@ describe("inferProviderType", () => {
         expect(inferProviderType("private-transcription")).toBe(
             "voice-transcribe",
         );
+    });
+
+    it("infers vstream from provider name", () => {
+        expect(inferProviderType("vstream")).toBe("vstream");
+        expect(inferProviderType("vstream-asr")).toBe("vstream");
     });
 
     it("infers openai as default", () => {

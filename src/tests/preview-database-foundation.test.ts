@@ -135,6 +135,10 @@ describe("preview database foundation", () => {
             "`auto_transcribe` integer DEFAULT 1 NOT NULL",
         );
         expect(coreBaseline).toContain("`default_transcription_provider` text");
+        expect(coreBaseline).toContain(
+            "`transcription_engine` text DEFAULT 'voscript' NOT NULL",
+        );
+        expect(coreBaseline).toContain("`vstream_module_specifier` text");
         expect(coreSchema).toContain(
             'defaultVolume: integer("default_volume").notNull().default(80)',
         );
@@ -143,6 +147,12 @@ describe("preview database foundation", () => {
         );
         expect(coreSchema).toContain(
             'defaultTranscriptionProvider: text("default_transcription_provider")',
+        );
+        expect(coreSchema).toContain(
+            'transcriptionEngine: text("transcription_engine")',
+        );
+        expect(coreSchema).toContain(
+            'vstreamModuleSpecifier: text("vstream_module_specifier")',
         );
         expect(
             readProjectFile("db/migrations/library/0000_library_baseline.sql"),
@@ -218,6 +228,12 @@ describe("preview database foundation", () => {
                 await legacyClient.execute(
                     "ALTER TABLE user_settings DROP COLUMN default_transcription_provider",
                 );
+                await legacyClient.execute(
+                    "ALTER TABLE user_settings DROP COLUMN transcription_engine",
+                );
+                await legacyClient.execute(
+                    "ALTER TABLE user_settings DROP COLUMN vstream_module_specifier",
+                );
             } finally {
                 await legacyClient.close();
             }
@@ -225,9 +241,10 @@ describe("preview database foundation", () => {
             runMigrate(databasePath);
             runMigrate(databasePath);
 
-            expect(await readCoreColumnNames(databasePath)).toContain(
-                "default_transcription_provider",
-            );
+            const columns = await readCoreColumnNames(databasePath);
+            expect(columns).toContain("default_transcription_provider");
+            expect(columns).toContain("transcription_engine");
+            expect(columns).toContain("vstream_module_specifier");
         } finally {
             rmSync(tempDir, { force: true, recursive: true });
         }

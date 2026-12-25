@@ -54,10 +54,37 @@ vi.mock("@/lib/transcription/providers", async (importOriginal) => {
     };
 });
 
+vi.mock("@/server/modules/speakers/speaker-review", () => ({
+    syncRecordingSpeakers: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@/server/modules/search/indexer", () => ({
+    enqueueSearchIndexJob: vi.fn().mockResolvedValue(undefined),
+    replaceTranscriptSegmentsForTranscription: vi
+        .fn()
+        .mockResolvedValue(undefined),
+}));
+
+vi.mock("@/server/modules/transcription/word-artifacts", () => ({
+    persistTranscriptionWordsArtifact: vi.fn().mockResolvedValue(undefined),
+    splitVoiceTranscribePayloadWords: vi.fn(() => ({
+        sanitizedPayload: null,
+        wordsArtifact: null,
+    })),
+}));
+
+vi.mock("@/server/modules/title-generation/generate-title", () => ({
+    generateTitleFromTranscription: vi.fn().mockResolvedValue(null),
+}));
+
 import { db } from "@/db";
 import { createTranscriptionProvider } from "@/lib/transcription/providers";
+import { replaceTranscriptSegmentsForTranscription } from "@/server/modules/search/indexer";
+import { syncRecordingSpeakers } from "@/server/modules/speakers/speaker-review";
+import { generateTitleFromTranscription } from "@/server/modules/title-generation/generate-title";
 import {
     buildPrivateTranscriptionOptions,
+    persistTranscriptionResult,
     transcribeRecording,
 } from "@/server/modules/transcription/transcribe-recording";
 
@@ -359,6 +386,138 @@ describe("Transcription", () => {
                 error: "API Error",
                 uncertain: true,
             });
+        });
+
+        it("uses vstream provider without VoScript URL or API credentials when transcriptionEngine is vstream", async () => {
+            (createTranscriptionProvider as Mock).mockReturnValueOnce({
+                transcribe: vi.fn().mockResolvedValue({
+                    detectedLanguage: "zh",
+                    text: "这是 vstream 转写文本",
+                }),
+            });
+            (db.select as Mock)
+                .mockReturnValueOnce({
+                    from: vi.fn().mockReturnValue({
+                        where: vi.fn().mockReturnValue({
+                            limit: vi.fn().mockResolvedValue([
+                                {
+                                    id: mockRecordingId,
+                                    filename: "meeting.wav",
+                                    storagePath: "meeting.wav",
+                                },
+                            ]),
+                        }),
+                    }),
+                })
+                .mockReturnValueOnce({
+                    from: vi.fn().mockReturnValue({
+                        where: vi.fn().mockReturnValue({
+                            limit: vi.fn().mockResolvedValue([]),
+                        }),
+                    }),
+                })
+                .mockReturnValueOnce({
+                    from: vi.fn().mockReturnValue({
+                        where: vi.fn().mockReturnValue({
+                            limit: vi.fn().mockResolvedValue([
+                                {
+                                    defaultTranscriptionLanguage: "zh",
+                                    privateTranscriptionBaseUrl: null,
+                                    transcriptionEngine: "vstream",
+                                    vstreamModuleSpecifier: "vstream-asr",
+                                },
+                            ]),
+                        }),
+                    }),
+                });
+
+            const result = await transcribeRecording(
+                mockUserId,
+                mockRecordingId,
+            );
+
+            expect(createTranscriptionProvider).toHaveBeenCalledWith(
+                "vstream",
+                "",
+                "vstream-asr",
+            );
+            expect(result).toEqual({
+                kind: "completed",
+                model: "vstream",
+                providerName: "vstream",
+                result: {
+                    detectedLanguage: "zh",
+                    text: "这是 vstream 转写文本",
+                },
+            });
+        });
+
+        it("skips syncRecordingSpeakers while preserving search indexing and auto-title when persisting vstream results", async () => {
+            const returning = vi
+                .fn()
+                .mockResolvedValue([{ id: "trans-vstream-1" }]);
+            const onConflictDoUpdate = vi.fn().mockReturnValue({ returning });
+            const values = vi.fn().mockReturnValue({ onConflictDoUpdate });
+            (db.insert as Mock).mockReturnValueOnce({ values });
+
+            (db.select as Mock)
+                .mockReturnValueOnce({
+                    from: vi.fn().mockReturnValue({
+                        where: vi.fn().mockReturnValue({
+                            limit: vi.fn().mockResolvedValue([
+                                {
+                                    id: mockRecordingId,
+                                    filename: "meeting.wav",
+                                    startTime: new Date(
+                                        "2026-12-26T00:00:00.000Z",
+                                    ),
+                                },
+                            ]),
+                        }),
+                    }),
+                })
+                .mockReturnValueOnce({
+                    from: vi.fn().mockReturnValue({
+                        where: vi.fn().mockReturnValue({
+                            limit: vi.fn().mockResolvedValue([]),
+                        }),
+                    }),
+                })
+                .mockReturnValueOnce({
+                    from: vi.fn().mockReturnValue({
+                        where: vi.fn().mockReturnValue({
+                            limit: vi.fn().mockResolvedValue([
+                                {
+                                    autoGenerateTitle: true,
+                                },
+                            ]),
+                        }),
+                    }),
+                });
+
+            await persistTranscriptionResult({
+                model: "vstream",
+                providerName: "vstream",
+                recordingId: mockRecordingId,
+                result: {
+                    detectedLanguage: "zh",
+                    text: "vstream 转写文本内容",
+                },
+                userId: mockUserId,
+            });
+
+            expect(values).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    provider: "vstream",
+                    speakerMap: null,
+                    text: "vstream 转写文本内容",
+                }),
+            );
+            expect(
+                replaceTranscriptSegmentsForTranscription,
+            ).toHaveBeenCalledTimes(1);
+            expect(generateTitleFromTranscription).toHaveBeenCalledTimes(1);
+            expect(syncRecordingSpeakers).not.toHaveBeenCalled();
         });
     });
 });

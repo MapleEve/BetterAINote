@@ -35,6 +35,7 @@ export type QueriedRecording = Recording & {
     transcript?: {
         rawText?: string | null;
         detectedLanguage?: string | null;
+        supportsSpeakers?: boolean;
         speakerMap?: Record<string, string> | null;
     } | null;
     transcriptionJob?: TranscriptionJobData | null;
@@ -106,6 +107,12 @@ export function buildPagedRecordingMaps(recordings: QueriedRecording[]) {
         if (recording.transcript) {
             transcriptions.set(recording.id, {
                 hasTranscript: Boolean(recording.transcript.rawText?.trim()),
+                ...(typeof recording.transcript.supportsSpeakers === "boolean"
+                    ? {
+                          supportsSpeakers:
+                              recording.transcript.supportsSpeakers,
+                      }
+                    : {}),
                 text: recording.transcript.rawText ?? null,
                 language: recording.transcript.detectedLanguage ?? null,
                 speakerMap: recording.transcript.speakerMap ?? null,

@@ -92,6 +92,8 @@ CREATE TABLE `user_settings` (
 	`auto_play_next` integer DEFAULT 0 NOT NULL,
 	`default_transcription_language` text,
 	`default_transcription_provider` text,
+	`transcription_engine` text DEFAULT 'voscript' NOT NULL,
+	`vstream_module_specifier` text,
 	`speaker_diarization` integer DEFAULT 0 NOT NULL,
 	`diarization_speakers` integer,
 	`private_transcription_base_url` text,

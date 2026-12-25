@@ -361,7 +361,69 @@ describe("settings section routes", () => {
             autoTranscribe: true,
             defaultTranscriptionLanguage: null,
             defaultTranscriptionProvider: null,
+            transcriptionEngine: "voscript",
+            vstreamModuleSpecifier: null,
+            vstreamPluginStatus: {
+                ready: expect.any(Boolean),
+                reason: expect.stringMatching(
+                    /^(ready|not-installed|invalid)$/,
+                ),
+            },
         });
+    });
+
+    it("stores and reads back vstream transcription engine and module specifier", async () => {
+        const saveResponse = await putTranscription(
+            makePutRequest("http://localhost/api/settings/transcription", {
+                transcriptionEngine: "vstream",
+                vstreamModuleSpecifier: "@mapleeve/vstream-asr",
+            }),
+        );
+
+        expect(saveResponse.status).toBe(200);
+        expect(upsertUserSettings).toHaveBeenCalledWith("user-1", {
+            transcriptionEngine: "vstream",
+            vstreamModuleSpecifier: "@mapleeve/vstream-asr",
+        });
+
+        (getUserSettingsRow as Mock).mockResolvedValue({
+            autoTranscribe: true,
+            defaultTranscriptionLanguage: "zh",
+            defaultTranscriptionProvider: null,
+            transcriptionEngine: "vstream",
+            vstreamModuleSpecifier: "@mapleeve/vstream-asr",
+        });
+
+        const readResponse = await getTranscription(
+            new Request("http://localhost/api/settings/transcription"),
+        );
+        expect(readResponse.status).toBe(200);
+        const json = await readResponse.json();
+        expect(json).toMatchObject({
+            autoTranscribe: true,
+            defaultTranscriptionLanguage: "zh",
+            defaultTranscriptionProvider: null,
+            transcriptionEngine: "vstream",
+            vstreamModuleSpecifier: "@mapleeve/vstream-asr",
+            vstreamPluginStatus: {
+                ready: expect.any(Boolean),
+                reason: expect.stringMatching(
+                    /^(ready|not-installed|invalid)$/,
+                ),
+            },
+        });
+        expect(JSON.stringify(json)).not.toContain("/Users/");
+    });
+
+    it("rejects an invalid transcriptionEngine value", async () => {
+        const response = await putTranscription(
+            makePutRequest("http://localhost/api/settings/transcription", {
+                transcriptionEngine: "invalid-engine",
+            }),
+        );
+
+        expect(response.status).toBe(400);
+        expect(upsertUserSettings).not.toHaveBeenCalled();
     });
 
     it("respects an explicitly disabled transcription auto-transcribe setting", async () => {
@@ -376,10 +438,11 @@ describe("settings section routes", () => {
         );
 
         expect(response.status).toBe(200);
-        await expect(response.json()).resolves.toEqual({
+        await expect(response.json()).resolves.toMatchObject({
             autoTranscribe: false,
             defaultTranscriptionLanguage: null,
             defaultTranscriptionProvider: "ticnote",
+            transcriptionEngine: "voscript",
         });
     });
 
@@ -416,10 +479,11 @@ describe("settings section routes", () => {
         );
 
         expect(readResponse.status).toBe(200);
-        await expect(readResponse.json()).resolves.toEqual({
+        await expect(readResponse.json()).resolves.toMatchObject({
             autoTranscribe: true,
             defaultTranscriptionLanguage: null,
             defaultTranscriptionProvider: "ticnote",
+            transcriptionEngine: "voscript",
         });
     });
 

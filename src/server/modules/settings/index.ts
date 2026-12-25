@@ -20,6 +20,7 @@ export {
 } from "./title-generation";
 export {
     getConfiguredPrivateTranscriptionBaseUrl,
+    getConfiguredTranscriptionEngine,
     getTranscriptionRuntimeSettingsForUser,
     getTranscriptionSettingsStateForUser,
     getVoScriptSettingsStateForUser,

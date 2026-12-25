@@ -2,6 +2,7 @@ import { applySpeakerMap } from "@/lib/transcription/voice-transcribe-metadata";
 
 export type TranscriptionData = {
     hasTranscript?: boolean;
+    supportsSpeakers?: boolean;
     text?: string | null;
     language?: string | null;
     speakerMap?: Record<string, string> | null;
@@ -26,6 +27,7 @@ type TranscriptTurn = {
 export type TranscriptionPollTranscriptData = {
     text?: string | null;
     detectedLanguage?: string | null;
+    supportsSpeakers?: boolean;
     speakerMap?: Record<string, string> | null;
     segments?: TranscriptSegmentData[] | null;
 };
@@ -48,6 +50,9 @@ export function transcriptionDataFromPoll(
                 text: transcription.text,
                 segments: transcription.segments,
             }) || keepExisting,
+        ...(typeof transcription.supportsSpeakers === "boolean"
+            ? { supportsSpeakers: transcription.supportsSpeakers }
+            : {}),
         text: transcription.text ?? null,
         language: transcription.detectedLanguage ?? null,
         speakerMap: transcription.speakerMap ?? null,
@@ -69,6 +74,10 @@ export function mergeTranscriptionData(
     return {
         ...current,
         ...incoming,
+        supportsSpeakers:
+            incoming.supportsSpeakers === undefined
+                ? current.supportsSpeakers
+                : incoming.supportsSpeakers,
         text: incoming.text === undefined ? current.text : incoming.text,
         language:
             incoming.language === undefined
@@ -133,6 +142,7 @@ export function areTranscriptionsEqual(
     return (
         left === right ||
         (left?.hasTranscript === right?.hasTranscript &&
+            left?.supportsSpeakers === right?.supportsSpeakers &&
             left?.text === right?.text &&
             left?.language === right?.language &&
             areSpeakerMapsEqual(left?.speakerMap, right?.speakerMap) &&

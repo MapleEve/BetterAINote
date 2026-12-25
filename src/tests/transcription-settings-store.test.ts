@@ -25,6 +25,12 @@ describe("transcription settings store", () => {
                 autoTranscribe: true,
                 defaultTranscriptionLanguage: null,
                 defaultTranscriptionProvider: null,
+                transcriptionEngine: "voscript",
+                vstreamModuleSpecifier: null,
+                vstreamPluginStatus: {
+                    ready: false,
+                    reason: "not-installed",
+                },
             },
         });
     });
@@ -47,6 +53,12 @@ describe("transcription settings store", () => {
             autoTranscribe: true,
             defaultTranscriptionLanguage: null,
             defaultTranscriptionProvider: null,
+            transcriptionEngine: "voscript",
+            vstreamModuleSpecifier: null,
+            vstreamPluginStatus: {
+                ready: false,
+                reason: "not-installed",
+            },
         });
     });
 
@@ -57,6 +69,9 @@ describe("transcription settings store", () => {
                     autoTranscribe: true,
                     defaultTranscriptionLanguage: "zh",
                     defaultTranscriptionProvider: "unknown-provider",
+                    transcriptionEngine: "vstream",
+                    vstreamModuleSpecifier: "vstream-asr",
+                    vstreamPluginStatus: { ready: true, reason: "ready" },
                 }),
                 {
                     status: 200,
@@ -70,6 +85,9 @@ describe("transcription settings store", () => {
             autoTranscribe: true,
             defaultTranscriptionLanguage: "zh",
             defaultTranscriptionProvider: null,
+            transcriptionEngine: "vstream",
+            vstreamModuleSpecifier: "vstream-asr",
+            vstreamPluginStatus: { ready: true, reason: "ready" },
         });
     });
 
@@ -80,6 +98,12 @@ describe("transcription settings store", () => {
                     autoTranscribe: true,
                     defaultTranscriptionLanguage: "en",
                     defaultTranscriptionProvider: "ticnote",
+                    transcriptionEngine: "voscript",
+                    vstreamModuleSpecifier: null,
+                    vstreamPluginStatus: {
+                        ready: false,
+                        reason: "not-installed",
+                    },
                 }),
                 {
                     status: 200,
@@ -98,6 +122,12 @@ describe("transcription settings store", () => {
             autoTranscribe: true,
             defaultTranscriptionLanguage: "en",
             defaultTranscriptionProvider: "ticnote",
+            transcriptionEngine: "voscript",
+            vstreamModuleSpecifier: null,
+            vstreamPluginStatus: {
+                ready: false,
+                reason: "not-installed",
+            },
         });
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -222,6 +252,8 @@ describe("transcription settings store", () => {
                 autoTranscribe: true,
                 defaultTranscriptionLanguage: null,
                 defaultTranscriptionProvider: null,
+                transcriptionEngine: "voscript",
+                vstreamModuleSpecifier: null,
             },
         });
 
@@ -229,6 +261,12 @@ describe("transcription settings store", () => {
             autoTranscribe: true,
             defaultTranscriptionLanguage: null,
             defaultTranscriptionProvider: null,
+            transcriptionEngine: "voscript",
+            vstreamModuleSpecifier: null,
+            vstreamPluginStatus: {
+                ready: false,
+                reason: "not-installed",
+            },
         });
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });

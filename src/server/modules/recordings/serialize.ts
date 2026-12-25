@@ -55,6 +55,7 @@ export type DashboardTranscriptionRow = Pick<
     "recordingId" | "detectedLanguage" | "transcriptionType"
 > & {
     hasTranscript: string | null;
+    provider?: string | null;
 };
 
 export type RecordingTranscriptionJobRow = Pick<
@@ -98,6 +99,7 @@ export type DashboardTranscriptSegment = {
 
 export type DashboardTranscriptionData = {
     hasTranscript: boolean;
+    supportsSpeakers: boolean;
     text?: string;
     language?: string;
     speakerMap?: Record<string, string>;
@@ -112,6 +114,7 @@ export type RecordingDetailTranscriptionData = {
     text: string;
     detectedLanguage?: string;
     transcriptionType?: string;
+    supportsSpeakers: boolean;
     speakerMap?: Record<string, string> | null;
     segments?: DashboardTranscriptSegment[];
 };
@@ -296,6 +299,7 @@ export function buildDashboardTranscriptionMap(
                     hasTranscript: fullRow
                         ? Boolean(fullRow.text?.trim())
                         : Boolean(metadataRow?.hasTranscript),
+                    supportsSpeakers: row.provider !== "vstream",
                     text: fullRow?.text || undefined,
                     language: row.detectedLanguage || undefined,
                     speakerMap: speakerMap ?? undefined,
@@ -340,6 +344,7 @@ export function serializeRecordingDetailTranscription(
         text: transcription.text,
         detectedLanguage: transcription.detectedLanguage || undefined,
         transcriptionType: transcription.transcriptionType || undefined,
+        supportsSpeakers: transcription.provider !== "vstream",
         speakerMap: speakerMap ?? undefined,
         segments: buildTranscriptSegments(
             transcription,
@@ -395,6 +400,7 @@ export function serializeQueriedRecording(
                       ),
                       detectedLanguage: transcription.detectedLanguage,
                       transcriptionType: transcription.transcriptionType,
+                      supportsSpeakers: transcription.provider !== "vstream",
                       provider: transcription.provider,
                       model: transcription.model,
                       createdAt: transcription.createdAt.toISOString(),

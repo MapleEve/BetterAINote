@@ -181,6 +181,66 @@ describe("transcription jobs", () => {
         await expect(hasTranscriptionCapability("user-1")).resolves.toBe(false);
     });
 
+    it("detects transcription capability when vstream engine is selected and plugin is ready", async () => {
+        const dir = mkdtempSync(
+            path.join(tmpdir(), "betterainote-vstream-cap-"),
+        );
+        const pluginPath = path.join(dir, "mock-vstream.cjs");
+        const { writeFileSync } = await import("node:fs");
+        writeFileSync(
+            pluginPath,
+            "module.exports = { startSession() {}, feedPcm() {}, finalizeSession() {}, closeSession() {} };",
+            "utf8",
+        );
+
+        try {
+            (db.select as Mock)
+                .mockReturnValueOnce({
+                    from: vi.fn().mockReturnValue({
+                        where: vi.fn().mockReturnValue({
+                            limit: vi.fn().mockResolvedValue([
+                                {
+                                    privateTranscriptionBaseUrl: null,
+                                    transcriptionEngine: "vstream",
+                                    vstreamModuleSpecifier: pluginPath,
+                                },
+                            ]),
+                        }),
+                    }),
+                })
+                .mockReturnValueOnce(mockWhereSelect([]));
+
+            await expect(hasTranscriptionCapability("user-1")).resolves.toBe(
+                true,
+            );
+
+            (db.select as Mock)
+                .mockReturnValueOnce({
+                    from: vi.fn().mockReturnValue({
+                        where: vi.fn().mockReturnValue({
+                            limit: vi.fn().mockResolvedValue([
+                                {
+                                    privateTranscriptionBaseUrl: null,
+                                    transcriptionEngine: "vstream",
+                                    vstreamModuleSpecifier: path.join(
+                                        dir,
+                                        "missing-vstream.cjs",
+                                    ),
+                                },
+                            ]),
+                        }),
+                    }),
+                })
+                .mockReturnValueOnce(mockWhereSelect([]));
+
+            await expect(hasTranscriptionCapability("user-1")).resolves.toBe(
+                false,
+            );
+        } finally {
+            rmSync(dir, { force: true, recursive: true });
+        }
+    });
+
     it("enqueues unique new jobs atomically", async () => {
         for (const recordingId of ["rec-1", "rec-2"]) {
             (db.select as Mock)

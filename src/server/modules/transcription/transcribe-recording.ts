@@ -11,6 +11,7 @@ import { createUserStorageProvider } from "@/lib/storage/factory";
 import {
     createTranscriptionProvider,
     inferProviderType,
+    VstreamPluginNotInstalledError,
 } from "@/lib/transcription/providers";
 import type {
     TranscriptionOptions,
@@ -27,6 +28,7 @@ import {
 } from "@/server/modules/search/indexer";
 import {
     getConfiguredPrivateTranscriptionBaseUrl,
+    getConfiguredTranscriptionEngine,
     getTranscriptionRuntimeSettingsForUser,
     type TranscriptionRuntimeSettings,
 } from "@/server/modules/settings";
@@ -44,8 +46,9 @@ import {
 
 const PRIVATE_TRANSCRIPTION_MODEL =
     "faster-whisper-large-v3+pyannote-3.1+ecapa";
+const VSTREAM_TRANSCRIPTION_MODEL = "vstream";
 
-export { PRIVATE_TRANSCRIPTION_MODEL };
+export { PRIVATE_TRANSCRIPTION_MODEL, VSTREAM_TRANSCRIPTION_MODEL };
 
 function formatTitleGenerationMetadata(recording: {
     startTime: Date;
@@ -178,12 +181,16 @@ export async function persistTranscriptionResult(params: {
 
     const transcriptionText = result.text;
     const detectedLanguage = result.detectedLanguage;
-    const { sanitizedPayload, wordsArtifact } =
-        splitVoiceTranscribePayloadWords(result.providerPayload);
-    const speakerMap = mergeSpeakerMaps(
-        existingTranscription?.speakerMap ?? null,
-        result.providerPayload,
-    );
+    const isVstream = providerName === "vstream";
+    const { sanitizedPayload, wordsArtifact } = isVstream
+        ? { sanitizedPayload: null, wordsArtifact: null }
+        : splitVoiceTranscribePayloadWords(result.providerPayload);
+    const speakerMap = isVstream
+        ? null
+        : mergeSpeakerMaps(
+              existingTranscription?.speakerMap ?? null,
+              result.providerPayload,
+          );
     const autoGenerateTitle =
         params.generateTitle !== false && (settings?.autoGenerateTitle ?? true);
     let transcriptionId = existingTranscription?.id ?? nanoid();
@@ -199,11 +206,13 @@ export async function persistTranscriptionResult(params: {
                 provider: providerName,
                 model,
                 providerJobId: result.providerJobId ?? null,
-                // Saved names are never rewritten: they may have been edited
-                // since they were read.
-                speakerMap: existingTranscription.speakerMap
-                    ? undefined
-                    : speakerMap,
+                // Saved names are never rewritten for speaker-capable engines;
+                // vstream carries no speaker identities so stale maps are cleared.
+                speakerMap: isVstream
+                    ? null
+                    : existingTranscription.speakerMap
+                      ? undefined
+                      : speakerMap,
                 providerPayload: sanitizedPayload ?? null,
             })
             .where(eq(transcriptions.id, existingTranscription.id));
@@ -225,9 +234,12 @@ export async function persistTranscriptionResult(params: {
             .values({ id: transcriptionId, recordingId, userId, ...values })
             .onConflictDoUpdate({
                 target: transcriptions.recordingId,
-                // Keep the stored speaker map: it may carry user edits that
-                // this result was not merged with.
-                set: { ...values, speakerMap: undefined },
+                // Keep the stored speaker map for speaker-capable engines;
+                // clear it when converging on a speakerless vstream result.
+                set: {
+                    ...values,
+                    speakerMap: isVstream ? null : undefined,
+                },
             })
             .returning({ id: transcriptions.id });
         transcriptionId = saved?.id ?? transcriptionId;
@@ -252,13 +264,15 @@ export async function persistTranscriptionResult(params: {
         payload: wordsArtifact,
     });
 
-    await ensureStillOwned();
-    await syncRecordingSpeakers({
-        userId,
-        recordingId,
-        transcriptText: transcriptionText,
-        speakerSegments: result.speakerSegments,
-    });
+    if (!isVstream) {
+        await ensureStillOwned();
+        await syncRecordingSpeakers({
+            userId,
+            recordingId,
+            transcriptText: transcriptionText,
+            speakerSegments: result.speakerSegments,
+        });
+    }
 
     await ensureStillOwned();
     if (autoGenerateTitle && transcriptionText.trim()) {
@@ -333,6 +347,10 @@ export function isDefinitiveProviderFailure(error: unknown) {
         return false;
     }
 
+    if (error instanceof VstreamPluginNotInstalledError) {
+        return true;
+    }
+
     const status = readHttpStatus(error);
     if (status !== null) {
         return !AMBIGUOUS_HTTP_STATUSES.has(status);
@@ -382,6 +400,7 @@ export async function transcribeRecording(
         }
 
         const settings = await getTranscriptionRuntimeSettingsForUser(userId);
+        const transcriptionEngine = getConfiguredTranscriptionEngine(settings);
         const privateTranscriptionBaseUrl =
             getConfiguredPrivateTranscriptionBaseUrl(settings);
         const defaultLanguage =
@@ -390,7 +409,15 @@ export async function transcribeRecording(
         let effectiveModel = PRIVATE_TRANSCRIPTION_MODEL;
         let provider: TranscriptionProvider;
 
-        if (privateTranscriptionBaseUrl) {
+        if (transcriptionEngine === "vstream") {
+            effectiveProviderName = "vstream";
+            effectiveModel = VSTREAM_TRANSCRIPTION_MODEL;
+            provider = createTranscriptionProvider(
+                "vstream",
+                "",
+                settings?.vstreamModuleSpecifier?.trim() || undefined,
+            );
+        } else if (privateTranscriptionBaseUrl) {
             const voiceTranscribeCredentials =
                 await getVoiceTranscribeCredentials(userId);
             const matchedVoiceTranscribeCredential =
@@ -434,15 +461,16 @@ export async function transcribeRecording(
 
         const storage = await createUserStorageProvider(userId);
         const audioBuffer = await storage.downloadFile(recording.storagePath);
-        const transcriptionOptions = privateTranscriptionBaseUrl
-            ? buildPrivateTranscriptionOptions({
-                  settings,
-                  model: effectiveModel,
-              })
-            : ({
-                  language: defaultLanguage,
-                  model: effectiveModel,
-              } satisfies TranscriptionOptions);
+        const transcriptionOptions =
+            transcriptionEngine !== "vstream" && privateTranscriptionBaseUrl
+                ? buildPrivateTranscriptionOptions({
+                      settings,
+                      model: effectiveModel,
+                  })
+                : ({
+                      language: defaultLanguage,
+                      model: effectiveModel,
+                  } satisfies TranscriptionOptions);
 
         dispatched = true;
         const result: TranscriptionResult = await provider.transcribe(

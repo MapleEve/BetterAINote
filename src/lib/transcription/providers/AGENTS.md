@@ -12,6 +12,7 @@
 - `types.ts`
 - `upload.ts`
 - `voice-transcribe-provider.ts`
+- `vstream-provider.ts`
 
 ## 下级入口
 - 本层没有更深的已跟踪源码目录。

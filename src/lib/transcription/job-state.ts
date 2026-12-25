@@ -65,6 +65,7 @@ export interface PublicTranscriptionTranscript {
     text: string;
     detectedLanguage: string | null;
     transcriptionType: string | null;
+    supportsSpeakers?: boolean;
     speakerMap: Record<string, string> | null;
     segments: Array<{
         text?: string | null;

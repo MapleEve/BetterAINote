@@ -61,6 +61,7 @@ type RecordingDetailPaneProps = {
             recordingId: string,
             speakerMap: Record<string, string>,
         ) => void;
+        supportsSpeakers?: boolean;
         turns: ComponentProps<typeof TranscriptionPanel>["turns"];
         language: ComponentProps<
             typeof TranscriptionPanel
@@ -141,6 +142,7 @@ export function RecordingDetailPane({
                             }}
                             onSpeakersChanged={transcript.onSpeakersChanged}
                             recording={recording}
+                            supportsSpeakers={transcript.supportsSpeakers}
                             retranscription={{
                                 description: retranscription.description,
                                 disabled: !recording.audioUrl || retxBusy,

@@ -172,10 +172,16 @@ export async function saveTranscriptionSettings(
     beginSave();
 
     try {
-        await persistTranscriptionSettings(updates);
-        if (!storeState.hasLoaded) {
+        const result = await persistTranscriptionSettings(updates);
+        if (result?.vstreamPluginStatus || !storeState.hasLoaded) {
             setStoreState((currentState) => ({
                 ...currentState,
+                settings: result?.vstreamPluginStatus
+                    ? {
+                          ...currentState.settings,
+                          vstreamPluginStatus: result.vstreamPluginStatus,
+                      }
+                    : currentState.settings,
                 hasLoaded: true,
                 loadError: null,
             }));

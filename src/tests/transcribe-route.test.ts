@@ -112,16 +112,59 @@ describe("Transcribe route", () => {
                 detectedLanguage: "en",
                 transcriptionType: "private",
                 speakerMap: { "Speaker 1": "Alex" },
+                supportsSpeakers: true,
             },
             job: {
                 status: "succeeded",
                 remoteStatus: null,
             },
         });
+        expect(json.transcript).not.toHaveProperty("provider");
+        expect(json.transcript).not.toHaveProperty("model");
         expect(json.job).not.toHaveProperty("lastError");
         expect(json.job).not.toHaveProperty("updatedAt");
         expect(json.job).not.toHaveProperty("providerJobId");
         expect(json.job).not.toHaveProperty("attempts");
+    });
+
+    it("marks vstream transcripts as supportsSpeakers false without leaking provider", async () => {
+        (db.select as Mock).mockReturnValueOnce({
+            from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockResolvedValue([
+                        {
+                            text: "Streaming transcript text",
+                            detectedLanguage: "zh",
+                            transcriptionType: "server",
+                            provider: "vstream",
+                            model: "vstream",
+                            speakerMap: null,
+                            providerPayload: null,
+                            createdAt: new Date("2026-04-18T10:05:00.000Z"),
+                        },
+                    ]),
+                }),
+            }),
+        });
+        (getTranscriptionJobForRecording as Mock).mockResolvedValue({
+            id: "job-vstream",
+            status: "succeeded",
+        });
+
+        const response = await GET(makeRequest("GET"), makeParams("rec-1"));
+
+        expect(response.status).toBe(200);
+        const json = await response.json();
+        expect(json.transcript).toEqual({
+            text: "Streaming transcript text",
+            detectedLanguage: "zh",
+            transcriptionType: "server",
+            speakerMap: null,
+            segments: null,
+            supportsSpeakers: false,
+        });
+        expect(json.transcript).not.toHaveProperty("provider");
+        expect(json.transcript).not.toHaveProperty("model");
     });
 
     it("returns only public segment fields from provider payloads", async () => {

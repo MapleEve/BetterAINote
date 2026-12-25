@@ -17,6 +17,7 @@ type TranscriptionJobRecord = {
 const NOT_CONFIGURED_ERRORS = new Set([
     "No private transcription service URL configured",
     "No transcription API configured",
+    "vstream transcription plugin is not installed",
     // Reached when the URL is removed while a job is running.
     "Private transcription job is missing its remote job id or base URL",
 ]);

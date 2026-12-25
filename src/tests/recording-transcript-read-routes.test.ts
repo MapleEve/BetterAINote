@@ -442,6 +442,7 @@ describe("Read-only transcript routes", () => {
             text: "hello",
             detectedLanguage: "en",
             transcriptionType: "private",
+            supportsSpeakers: true,
             speakerMap: { SPEAKER_01: "Alex" },
             segments: [
                 {

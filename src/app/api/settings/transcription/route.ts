@@ -38,8 +38,11 @@ export async function PUT(request: Request) {
         }
 
         const body = (await request.json()) as Record<string, unknown>;
-        await saveTranscriptionSettingsForUser(userId, body);
-        return NextResponse.json({ success: true });
+        const { vstreamPluginStatus } = await saveTranscriptionSettingsForUser(
+            userId,
+            body,
+        );
+        return NextResponse.json({ success: true, vstreamPluginStatus });
     } catch (error) {
         if (error instanceof SettingsValidationError) {
             return NextResponse.json({ error: error.message }, { status: 400 });

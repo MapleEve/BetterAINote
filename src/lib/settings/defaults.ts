@@ -1,6 +1,10 @@
 import type { userSettings } from "@/db/schema/core";
 import { getTitleGenerationProviderSettingsResponse } from "@/lib/ai/title-generation-config";
-import { isDefaultTranscriptionProvider } from "@/lib/settings/transcription-settings-body";
+import {
+    isDefaultTranscriptionProvider,
+    isTranscriptionEngine,
+    type TranscriptionEngine,
+} from "@/lib/settings/transcription-settings-body";
 
 type UserSettingsRow = typeof userSettings.$inferSelect | null;
 
@@ -39,6 +43,8 @@ export const DEFAULT_TRANSCRIPTION_SETTINGS = {
     autoTranscribe: true,
     defaultTranscriptionLanguage: null as string | null,
     defaultTranscriptionProvider: null as string | null,
+    transcriptionEngine: "voscript" as TranscriptionEngine,
+    vstreamModuleSpecifier: null as string | null,
 };
 
 export const DEFAULT_TITLE_GENERATION_SETTINGS = {
@@ -160,6 +166,14 @@ export function getTranscriptionSettingsResponse(settings: UserSettingsRow) {
         )
             ? settings.defaultTranscriptionProvider
             : DEFAULT_TRANSCRIPTION_SETTINGS.defaultTranscriptionProvider,
+        transcriptionEngine: isTranscriptionEngine(
+            settings?.transcriptionEngine,
+        )
+            ? settings.transcriptionEngine
+            : DEFAULT_TRANSCRIPTION_SETTINGS.transcriptionEngine,
+        vstreamModuleSpecifier:
+            settings?.vstreamModuleSpecifier?.trim() ||
+            DEFAULT_TRANSCRIPTION_SETTINGS.vstreamModuleSpecifier,
     };
 }
 
