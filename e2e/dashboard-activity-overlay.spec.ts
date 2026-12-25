@@ -937,7 +937,7 @@ test("activity overlay opens data source settings for worker-down notifications"
     await expect(item).toBeVisible();
     await expect(item).toHaveAttribute("data-tone", "error");
     await expect(item).toContainText(
-        "私有部署的 VoScript 工作器无法连通，新转写任务暂停加入。",
+        "本地转写服务暂时无法连通，新转写任务会暂停加入。",
     );
     // The time of the last heartbeat, not of this visit.
     await expect(item).toContainText("2 分钟前");

@@ -61,14 +61,20 @@ test.describe("recording pagination with the real query API", () => {
     });
 
     test.afterEach(async ({ page }) => {
-        await page.request.put("/api/settings/display", {
-            data: { itemsPerPage: 50 },
-        });
-        const userId = await getPaginationTestUserId();
-        await resetPaginationTestDatabase(userId);
-        await expect
-            .poll(() => readPaginationDatabaseState(userId))
-            .toEqual([]);
+        try {
+            await page.context().setOffline(false).catch(() => {});
+            await page.request
+                .put("/api/settings/display", {
+                    data: { itemsPerPage: 50 },
+                })
+                .catch(() => {});
+        } finally {
+            const userId = await getPaginationTestUserId();
+            await resetPaginationTestDatabase(userId);
+            await expect
+                .poll(() => readPaginationDatabaseState(userId))
+                .toEqual([]);
+        }
     });
 
     test("moves between real API pages, disables boundaries, and resets on filter change", async ({

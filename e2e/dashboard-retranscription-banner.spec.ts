@@ -410,6 +410,7 @@ async function seedRetranscriptionScenario(
 
 async function seedSourceRaceRecordings(userId: string) {
     const library = openDb(LIBRARY_DB);
+    const transcripts = openDb(TRANSCRIPTS_DB);
     const now = Date.now();
     try {
         await cleanupSourceRaceRecordings();
@@ -417,11 +418,15 @@ async function seedSourceRaceRecordings(userId: string) {
             {
                 id: `${SOURCE_RACE_PREFIX}a`,
                 title: "E2E source race A",
+                transcriptText: "STALE_RACE_A_TRANSCRIPT",
+                summaryMarkdown: "STALE_RACE_A_SUMMARY",
                 start: now - 120_000,
             },
             {
                 id: `${SOURCE_RACE_PREFIX}b`,
                 title: "E2E source race B",
+                transcriptText: "FRESH_RACE_B_TRANSCRIPT",
+                summaryMarkdown: "FRESH_RACE_B_SUMMARY",
                 start: now - 60_000,
             },
         ]) {
@@ -457,21 +462,101 @@ async function seedSourceRaceRecordings(userId: string) {
                     now,
                 ],
             });
+            await transcripts.execute({
+                sql: `
+                    INSERT OR REPLACE INTO source_artifacts (
+                        id, recording_id, user_id, provider, artifact_type, title,
+                        text_content, markdown_content, payload, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `,
+                args: [
+                    `${item.id}-source-detail`,
+                    item.id,
+                    userId,
+                    "ticnote",
+                    "official-detail",
+                    "来源详情",
+                    null,
+                    null,
+                    JSON.stringify({ language: "zh-CN" }),
+                    now - 50_000,
+                    now - 40_000,
+                ],
+            });
+            await transcripts.execute({
+                sql: `
+                    INSERT OR REPLACE INTO source_artifacts (
+                        id, recording_id, user_id, provider, artifact_type, title,
+                        text_content, markdown_content, payload, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `,
+                args: [
+                    `${item.id}-source-transcript`,
+                    item.id,
+                    userId,
+                    "ticnote",
+                    "official-transcript",
+                    "来源逐字稿",
+                    item.transcriptText,
+                    null,
+                    JSON.stringify({
+                        language: "zh-CN",
+                        segments: [
+                            {
+                                speaker: "Speaker 1",
+                                startMs: 0,
+                                endMs: 1_000,
+                                text: item.transcriptText,
+                            },
+                        ],
+                    }),
+                    now - 50_000,
+                    now - 40_000,
+                ],
+            });
+            await transcripts.execute({
+                sql: `
+                    INSERT OR REPLACE INTO source_artifacts (
+                        id, recording_id, user_id, provider, artifact_type, title,
+                        text_content, markdown_content, payload, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `,
+                args: [
+                    `${item.id}-source-summary`,
+                    item.id,
+                    userId,
+                    "ticnote",
+                    "official-summary",
+                    "来源报告",
+                    null,
+                    item.summaryMarkdown,
+                    "{}",
+                    now - 50_000,
+                    now - 40_000,
+                ],
+            });
         }
     } finally {
         await library.close();
+        await transcripts.close();
     }
 }
 
 async function cleanupSourceRaceRecordings() {
     const library = openDb(LIBRARY_DB);
+    const transcripts = openDb(TRANSCRIPTS_DB);
     try {
+        await transcripts.execute({
+            sql: "DELETE FROM source_artifacts WHERE recording_id LIKE ?",
+            args: [`${SOURCE_RACE_PREFIX}%`],
+        });
         await library.execute({
             sql: "DELETE FROM recordings WHERE id LIKE ?",
             args: [`${SOURCE_RACE_PREFIX}%`],
         });
     } finally {
         await library.close();
+        await transcripts.close();
     }
 }
 
@@ -1196,68 +1281,21 @@ test("dashboard transcription copy actions recover after clipboard write rejecti
 test("dashboard source report ignores stale auto-load responses after recording changes", async ({
     page,
 }) => {
+    const firstReportPath = `/api/recordings/${SOURCE_RACE_PREFIX}a/source-report`;
     let releaseFirstRequest: (() => void) | null = null;
     const firstRequestGate = new Promise<void>((resolve) => {
         releaseFirstRequest = resolve;
     });
+    let markFirstRequestIntercepted: (() => void) | null = null;
+    const firstRequestIntercepted = new Promise<void>((resolve) => {
+        markFirstRequestIntercepted = resolve;
+    });
 
-    await page.route(
-        `**/api/recordings/${SOURCE_RACE_PREFIX}a/source-report`,
-        async (route) => {
-            await firstRequestGate;
-            await route.fulfill({
-                contentType: "application/json",
-                body: JSON.stringify({
-                    sourceProvider: "ticnote",
-                    filename: "E2E source race A",
-                    transcriptReady: true,
-                    summaryReady: true,
-                    transcript: {
-                        text: "STALE_RACE_A_TRANSCRIPT",
-                        segmentCount: 1,
-                        segments: [
-                            {
-                                speaker: "Speaker 1",
-                                startMs: 0,
-                                endMs: 1000,
-                                text: "STALE_RACE_A_TRANSCRIPT",
-                            },
-                        ],
-                    },
-                    summaryMarkdown: "STALE_RACE_A_SUMMARY",
-                    detail: { provider: "ticnote", title: "E2E source race A" },
-                }),
-            });
-        },
-    );
-    await page.route(
-        `**/api/recordings/${SOURCE_RACE_PREFIX}b/source-report`,
-        async (route) => {
-            await route.fulfill({
-                contentType: "application/json",
-                body: JSON.stringify({
-                    sourceProvider: "ticnote",
-                    filename: "E2E source race B",
-                    transcriptReady: true,
-                    summaryReady: true,
-                    transcript: {
-                        text: "FRESH_RACE_B_TRANSCRIPT",
-                        segmentCount: 1,
-                        segments: [
-                            {
-                                speaker: "Speaker 1",
-                                startMs: 0,
-                                endMs: 1000,
-                                text: "FRESH_RACE_B_TRANSCRIPT",
-                            },
-                        ],
-                    },
-                    summaryMarkdown: "FRESH_RACE_B_SUMMARY",
-                    detail: { provider: "ticnote", title: "E2E source race B" },
-                }),
-            });
-        },
-    );
+    await page.route(`**${firstReportPath}`, async (route) => {
+        markFirstRequestIntercepted?.();
+        await firstRequestGate;
+        await route.continue().catch(() => {});
+    });
 
     try {
         await ensureSignedIn(page);
@@ -1266,14 +1304,38 @@ test("dashboard source report ignores stale auto-load responses after recording 
 
         await gotoHydratedDashboard(page);
         await page.getByRole("button", { name: /E2E source race A/ }).click();
+        const firstRequestSettled = new Promise<void>((resolve) => {
+            const matches = (url: string) =>
+                new URL(url).pathname === firstReportPath;
+            const onResponse = (response: { url: () => string }) => {
+                if (matches(response.url())) {
+                    cleanup();
+                    resolve();
+                }
+            };
+            const onFailed = (request: { url: () => string }) => {
+                if (matches(request.url())) {
+                    cleanup();
+                    resolve();
+                }
+            };
+            const cleanup = () => {
+                page.off("response", onResponse);
+                page.off("requestfailed", onFailed);
+            };
+            page.on("response", onResponse);
+            page.on("requestfailed", onFailed);
+        });
         await dashboardSourceTab(page).click();
-        await page.getByRole("button", { name: /E2E source race B/ }).click();
+        await firstRequestIntercepted;
 
+        await page.getByRole("button", { name: /E2E source race B/ }).click();
         await expect(sourceTabPanel(page)).toContainText(
             "FRESH_RACE_B_TRANSCRIPT",
         );
+
         releaseFirstRequest?.();
-        await page.waitForTimeout(300);
+        await firstRequestSettled;
 
         await expect(sourceTabPanel(page)).toContainText(
             "FRESH_RACE_B_TRANSCRIPT",

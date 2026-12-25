@@ -36,8 +36,36 @@ function databaseUrl(databasePath: string) {
     return pathToFileURL(resolved).href;
 }
 
+function openDb(databasePath: string) {
+    const client = createClient({ url: databaseUrl(databasePath) });
+    const rawExecute = client.execute.bind(client);
+    const executeWithRetry = (async (
+        ...args: Parameters<typeof rawExecute>
+    ) => {
+        const delays = [50, 100, 200, 400, 800, 1200];
+        for (let attempt = 0; ; attempt += 1) {
+            try {
+                return await rawExecute(...args);
+            } catch (error) {
+                const delay = delays[attempt];
+                const message =
+                    error instanceof Error ? error.message : String(error);
+                if (
+                    delay == null ||
+                    !/SQLITE_BUSY|database is locked/i.test(message)
+                ) {
+                    throw error;
+                }
+                await new Promise((resolve) => setTimeout(resolve, delay));
+            }
+        }
+    }) as typeof client.execute;
+    client.execute = executeWithRetry;
+    return client;
+}
+
 async function getPlaywrightUserId() {
-    const core = createClient({ url: databaseUrl(CORE_DB) });
+    const core = openDb(CORE_DB);
     try {
         const result = await core.execute({
             sql: "SELECT id FROM users WHERE email = ? LIMIT 1",
@@ -54,7 +82,7 @@ async function getPlaywrightUserId() {
 }
 
 async function snapshotWorkerState(userId: string): Promise<WorkerStateSnapshot> {
-    const core = createClient({ url: databaseUrl(CORE_DB) });
+    const core = openDb(CORE_DB);
     try {
         const result = await core.execute({
             sql: `
@@ -101,7 +129,7 @@ async function snapshotWorkerState(userId: string): Promise<WorkerStateSnapshot>
 }
 
 async function restoreWorkerState(userId: string, snapshot: WorkerStateSnapshot) {
-    const core = createClient({ url: databaseUrl(CORE_DB) });
+    const core = openDb(CORE_DB);
     try {
         await core.execute({
             sql: "DELETE FROM sync_worker_state WHERE user_id = ?",
@@ -151,7 +179,7 @@ async function seedWorkerState(
         stale?: boolean;
     },
 ) {
-    const core = createClient({ url: databaseUrl(CORE_DB) });
+    const core = openDb(CORE_DB);
     const now = Date.now();
     const heartbeatAt = options.stale ? now - 180_000 : now;
     const running = options.running ?? false;
@@ -195,7 +223,7 @@ async function seedWorkerState(
 }
 
 async function seedActiveRecording(userId: string) {
-    const library = createClient({ url: databaseUrl(LIBRARY_DB) });
+    const library = openDb(LIBRARY_DB);
     const now = Date.now();
     try {
         await library.execute({
@@ -268,7 +296,7 @@ async function seedActiveRecording(userId: string) {
 
 /** Only recordings with local audio can have an active transcription job. */
 async function giveActiveRecordingAudio() {
-    const library = createClient({ url: databaseUrl(LIBRARY_DB) });
+    const library = openDb(LIBRARY_DB);
     try {
         await library.execute({
             sql: "UPDATE recordings SET storage_path = ? WHERE id = ?",
@@ -280,7 +308,7 @@ async function giveActiveRecordingAudio() {
 }
 
 async function clearActiveRecording() {
-    const library = createClient({ url: databaseUrl(LIBRARY_DB) });
+    const library = openDb(LIBRARY_DB);
     try {
         await library.execute({
             sql: "DELETE FROM transcription_jobs WHERE id = ? OR recording_id = ?",
@@ -492,43 +520,61 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
         });
         await expect(noAudioPlayer).toBeVisible();
         await expect(retryButton).toBeVisible();
-        const [playerBox, retryButtonBox] = await Promise.all([
-            noAudioPlayer.boundingBox(),
-            retryButton.boundingBox(),
-        ]);
-        if (!playerBox || !retryButtonBox) {
+        const detailPanel = page.locator('[data-panel="dashboard-detail"]');
+        const activityPanel = page.locator('[data-panel="dashboard-activity"]');
+        const [detailBox, playerBox, activityBox, retryButtonBox] =
+            await Promise.all([
+                detailPanel.boundingBox(),
+                noAudioPlayer.boundingBox(),
+                activityPanel.boundingBox(),
+                retryButton.boundingBox(),
+            ]);
+        if (!detailBox || !playerBox || !activityBox || !retryButtonBox) {
             throw new Error(
-                `Expected visible Activity retry and no-audio player boxes; player=${JSON.stringify(playerBox)}, retry=${JSON.stringify(retryButtonBox)}`,
+                `Expected visible detail, no-audio player, Activity panel, and retry boxes; detail=${JSON.stringify(detailBox)}, player=${JSON.stringify(playerBox)}, activity=${JSON.stringify(activityBox)}, retry=${JSON.stringify(retryButtonBox)}`,
             );
         }
-        const intersectionLeft = Math.max(playerBox.x, retryButtonBox.x);
-        const intersectionTop = Math.max(playerBox.y, retryButtonBox.y);
+        const panelOverlapsPlayer =
+            Math.min(
+                activityBox.x + activityBox.width,
+                playerBox.x + playerBox.width,
+            ) > Math.max(activityBox.x, playerBox.x) &&
+            Math.min(
+                activityBox.y + activityBox.height,
+                playerBox.y + playerBox.height,
+            ) > Math.max(activityBox.y, playerBox.y);
+        if (!panelOverlapsPlayer) {
+            throw new Error(
+                `Expected Activity overlay panel to overlap the no-audio player; activity=${JSON.stringify(activityBox)}, player=${JSON.stringify(playerBox)}`,
+            );
+        }
+        const intersectionLeft = Math.max(detailBox.x, retryButtonBox.x);
+        const intersectionTop = Math.max(detailBox.y, retryButtonBox.y);
         const intersectionRight = Math.min(
-            playerBox.x + playerBox.width,
+            detailBox.x + detailBox.width,
             retryButtonBox.x + retryButtonBox.width,
         );
         const intersectionBottom = Math.min(
-            playerBox.y + playerBox.height,
+            detailBox.y + detailBox.height,
             retryButtonBox.y + retryButtonBox.height,
         );
-        const retryResponse = waitForManualSyncPost(page);
         if (
-            intersectionRight > intersectionLeft &&
-            intersectionBottom > intersectionTop
+            !(
+                intersectionRight > intersectionLeft &&
+                intersectionBottom > intersectionTop
+            )
         ) {
-            await retryButton.click({
-                position: {
-                    x:
-                        (intersectionLeft + intersectionRight) / 2 -
-                        retryButtonBox.x,
-                    y:
-                        (intersectionTop + intersectionBottom) / 2 -
-                        retryButtonBox.y,
-                },
-            });
-        } else {
-            await retryButton.click();
+            throw new Error(
+                `Expected Activity retry button to overlap the dashboard detail pane so pointer z-index stacking is verified; detail=${JSON.stringify(detailBox)}, retry=${JSON.stringify(retryButtonBox)}`,
+            );
         }
+        const retryResponse = waitForManualSyncPost(page);
+        await retryButton.click({
+            position: {
+                x: (intersectionLeft + intersectionRight) / 2 - retryButtonBox.x,
+                y: (intersectionTop + intersectionBottom) / 2 - retryButtonBox.y,
+            },
+        });
         expect((await retryResponse).status()).toBe(400);
 
         await seedWorkerState(userId, { lastError: "database is locked" });
