@@ -419,6 +419,11 @@ async function openDashboardSourceReport(page: Page, recordingId: string) {
     await page.goto(`/dashboard?recording=${recordingId}`, {
         waitUntil: "domcontentloaded",
     });
+    await expect(
+        page.locator(
+            '[data-surface="dashboard-workstation"][data-hydrated="true"]',
+        ),
+    ).toBeVisible();
     await page.getByRole("tab", { name: "来源详情", exact: true }).click();
     await expect(
         page.getByTestId("dashboard-source-report-state"),
@@ -489,8 +494,12 @@ test.describe("source report repull against the real backend", () => {
         stub.control.summaryVersion = 2;
         stub.control.delayMs = 400;
         await repullButton(page).click();
-        await expect(repullButton(page)).toHaveAttribute("data-state", "loading");
-        await expect(repullButton(page)).toHaveAttribute("data-state", "ready");
+        await expect(repullButton(page)).toHaveAttribute("aria-busy", "true");
+        await expect(repullButton(page)).toBeEnabled();
+        await expect(repullButton(page)).not.toHaveAttribute(
+            "aria-busy",
+            "true",
+        );
 
         await expect(page.getByText(`${TARGET_SOURCE_ID} summary v2`)).toBeVisible();
         expect(posts.value).toBe(1);
@@ -512,11 +521,14 @@ test.describe("source report repull against the real backend", () => {
         stub.control.summaryVersion = 3;
         stub.control.delayMs = 1500;
         await repullButton(page).click();
-        await expect(repullButton(page)).toHaveAttribute("data-state", "loading");
+        await expect(repullButton(page)).toHaveAttribute("aria-busy", "true");
         await page.getByTestId("source-report-refresh").first().click();
-        await expect(repullButton(page)).toHaveAttribute("data-state", "ready", {
-            timeout: 30_000,
-        });
+        await expect(repullButton(page)).toBeEnabled({ timeout: 30_000 });
+        await expect(repullButton(page)).not.toHaveAttribute(
+            "aria-busy",
+            "true",
+            { timeout: 30_000 },
+        );
 
         await expect(page.getByText(`${TARGET_SOURCE_ID} summary v3`)).toBeVisible();
         await expect(

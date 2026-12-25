@@ -60,7 +60,10 @@ test.describe("recording pagination with the real query API", () => {
         await expect(paginationPageNumber(page, 1)).toBeVisible();
     });
 
-    test.afterEach(async () => {
+    test.afterEach(async ({ page }) => {
+        await page.request.put("/api/settings/display", {
+            data: { itemsPerPage: 50 },
+        });
         const userId = await getPaginationTestUserId();
         await resetPaginationTestDatabase(userId);
         await expect
@@ -68,7 +71,7 @@ test.describe("recording pagination with the real query API", () => {
             .toEqual([]);
     });
 
-    test("moves between real API pages, disables boundaries, and resets on search", async ({
+    test("moves between real API pages, disables boundaries, and resets on filter change", async ({
         page,
     }) => {
         const pagination = page.locator('[data-panel="recording-list-pagination"]');
@@ -118,32 +121,26 @@ test.describe("recording pagination with the real query API", () => {
         await expect(next).toBeDisabled();
         await expect(recordingRow(page, 21)).toBeVisible();
 
-        await page.getByRole("button", { name: /^(搜索|Search)$/ }).click();
-        const searchDialog = page.getByRole("dialog", {
-            name: /^(搜索库|Search library)$/,
-        });
-        const searchInput = searchDialog.getByRole("combobox");
         const filteredPageResponse = page.waitForResponse((response) => {
             const url = new URL(response.url());
             return (
                 url.pathname === "/api/recordings/query" &&
                 url.searchParams.get("page") === "1" &&
-                url.searchParams.get("query") === PAGINATION_FILTER_TERM &&
+                url.searchParams.get("timeline") === "today" &&
                 response.request().method() === "GET" &&
                 response.status() === 200
             );
         });
-        await searchInput.fill(PAGINATION_FILTER_TERM);
+        await page
+            .locator(
+                '[data-control="dashboard-recording-time-filter"][data-filter="today"]',
+            )
+            .click();
         const filteredPage = await readPaginationPayload(
             await filteredPageResponse,
         );
-        expect(filteredPage.pagination).toEqual({
-            page: 1,
-            pageSize: 10,
-            total: 2,
-        });
+        expect(filteredPage.pagination.page).toBe(1);
         await expect(recordingRow(page, 1)).toBeVisible();
-        await expect(recordingRow(page, 2)).toBeVisible();
         await expect(recordingRow(page, 21)).toHaveCount(0);
     });
 

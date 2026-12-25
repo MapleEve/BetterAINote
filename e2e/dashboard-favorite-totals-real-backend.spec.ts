@@ -18,7 +18,7 @@ async function expectFavorites(
     for (const [value, count] of Object.entries(expected)) {
         await expect(
             page.locator(
-                `[data-favorite="${value}"] [data-part="dashboard-favorite-count"]`,
+                `[data-favorite="${value}"] [data-slot="count-badge"]`,
             ),
         ).toHaveText(String(count));
     }

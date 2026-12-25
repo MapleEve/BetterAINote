@@ -17,11 +17,19 @@ import {
 } from "./helpers/real-voscript-current";
 
 const execFileAsync = promisify(execFile);
-const E2E_DATA_DIR = path.resolve(process.cwd(), "tmp/e2e/data");
-const E2E_STORAGE_DIR = path.resolve(process.cwd(), "tmp/e2e/storage");
-const E2E_WORDS_DATABASE_PATH = path.join(
-    E2E_DATA_DIR,
-    "betterainote-e2e-words.db",
+const E2E_ROOT_DIR = path.resolve(
+    process.env.PLAYWRIGHT_E2E_ROOT?.trim() || path.join(process.cwd(), "tmp/e2e"),
+);
+const E2E_DATA_DIR = path.resolve(
+    process.env.PLAYWRIGHT_E2E_DATA_DIR?.trim() || path.join(E2E_ROOT_DIR, "data"),
+);
+const E2E_STORAGE_DIR = path.resolve(
+    process.env.PLAYWRIGHT_E2E_STORAGE_DIR?.trim() ||
+        path.join(E2E_ROOT_DIR, "storage"),
+);
+const E2E_WORDS_DATABASE_PATH = path.resolve(
+    process.env.TRANSCRIPT_WORDS_DATABASE_PATH?.trim() ||
+        path.join(E2E_DATA_DIR, "betterainote-e2e-words.db"),
 );
 const E2E_AUTH_SECRET =
     "playwright-better-auth-secret-0123456789abcdef-playwright";
@@ -50,8 +58,6 @@ type WorkerSummary = {
 
 type TranscriptionState = {
     transcript: {
-        provider: string;
-        model: string;
         text: string;
         segments: Array<{
             start?: number | null;
@@ -66,7 +72,7 @@ type TranscriptionState = {
     job: {
         status: string;
         remoteStatus: string | null;
-        lastError: string | null;
+        failureReason?: string | null;
     } | null;
 };
 
@@ -884,6 +890,30 @@ async function getTranscriptionState(
     return (await response.json()) as TranscriptionState;
 }
 
+async function readPersistedTranscriptionMeta(recordingId: string) {
+    const transcripts = createClient({
+        url: databaseUrl(
+            deriveSiblingDatabasePath(resolveDatabasePath(), "transcripts"),
+        ),
+    });
+    try {
+        const result = await transcripts.execute({
+            sql: "SELECT provider, model FROM transcriptions WHERE recording_id = ? LIMIT 1",
+            args: [recordingId],
+        });
+        const row = result.rows[0];
+        if (!row) {
+            return null;
+        }
+        return {
+            provider: typeof row.provider === "string" ? row.provider : null,
+            model: typeof row.model === "string" ? row.model : null,
+        };
+    } finally {
+        await transcripts.close();
+    }
+}
+
 function getSegmentCount(state: TranscriptionState) {
     return state.transcript?.segments?.length ?? 0;
 }
@@ -1004,20 +1034,19 @@ test("uses the SOT dashboard queue with a local VoScript-compatible backend", as
             page,
             LOCAL_VOSCRIPT_RECORDING_ID,
         );
-        expect(destructivePreState.transcript?.provider).toBe(
-            LOCAL_VOSCRIPT_OLD_PROVIDER,
+        const destructivePreMeta = await readPersistedTranscriptionMeta(
+            LOCAL_VOSCRIPT_RECORDING_ID,
         );
-        expect(destructivePreState.transcript?.model).toBe(
-            LOCAL_VOSCRIPT_OLD_MODEL,
-        );
+        expect(destructivePreMeta?.provider).toBe(LOCAL_VOSCRIPT_OLD_PROVIDER);
+        expect(destructivePreMeta?.model).toBe(LOCAL_VOSCRIPT_OLD_MODEL);
         expect(destructivePreState.transcript?.text).toContain(
             LOCAL_VOSCRIPT_OLD_TRANSCRIPT_MARKER,
         );
 
         await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
         await expect(
-            page.locator('[data-sot-surface="dashboard-workstation"]'),
-        ).toHaveAttribute("data-sot-state", "ready");
+            page.locator('[data-surface="dashboard-workstation"]'),
+        ).toHaveAttribute("data-hydrated", "true");
         await page
             .getByRole("button", { name: /E2E local VoScript queue/ })
             .click();
@@ -1026,10 +1055,10 @@ test("uses the SOT dashboard queue with a local VoScript-compatible backend", as
         ).toBeVisible();
 
         const retranscribe = page
-            .locator('[data-sot-control="retranscribe-recording"]')
+            .locator('[data-control="retranscribe-recording"]')
             .first();
         await expect(retranscribe).toBeEnabled();
-        await expect(retranscribe).toHaveAttribute("data-sot-state", "idle");
+        await expect(retranscribe).toHaveAttribute("data-retx-state", "idle");
 
         const postRequest = page.waitForRequest(
             (request) =>
@@ -1049,7 +1078,7 @@ test("uses the SOT dashboard queue with a local VoScript-compatible backend", as
         );
         await retranscribe.click();
         await page
-            .locator('[data-sot-panel="confirm-dialog"]')
+            .getByRole("dialog")
             .filter({ hasText: "重新转写" })
             .getByRole("button", { name: "确认重新转写" })
             .click();
@@ -1058,7 +1087,7 @@ test("uses the SOT dashboard queue with a local VoScript-compatible backend", as
         expect((await postResponse).status()).toBe(202);
         await expect(
             page.locator(
-                '[data-sot-panel="dashboard-retranscription"][data-sot-state="queued"]',
+                '[data-panel="dashboard-retranscription"][data-retx-state="queued"]',
             ),
         ).toContainText("转写任务已加入队列");
         await expect(
@@ -1101,10 +1130,13 @@ test("uses the SOT dashboard queue with a local VoScript-compatible backend", as
             LOCAL_VOSCRIPT_RECORDING_ID,
         );
 
+        const persistedMeta = await readPersistedTranscriptionMeta(
+            LOCAL_VOSCRIPT_RECORDING_ID,
+        );
         expect(state.job?.status).toBe("succeeded");
-        expect(state.job?.lastError).toBeNull();
-        expect(state.transcript?.provider).toBe("voice-transcribe");
-        expect(state.transcript?.model).toContain("faster-whisper");
+        expect(state.job?.failureReason).toBeUndefined();
+        expect(persistedMeta?.provider).toBe("voice-transcribe");
+        expect(persistedMeta?.model).toContain("faster-whisper");
         expect(state.transcript?.text).toContain(LOCAL_VOSCRIPT_SEARCH_PHRASE);
         expect(state.transcript?.text).not.toContain(
             LOCAL_VOSCRIPT_OLD_TRANSCRIPT_MARKER,
@@ -1115,12 +1147,15 @@ test("uses the SOT dashboard queue with a local VoScript-compatible backend", as
         expect(searchHit).toBe(true);
 
         await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+        await expect(
+            page.locator('[data-surface="dashboard-workstation"]'),
+        ).toHaveAttribute("data-hydrated", "true");
         await page
             .getByRole("button", { name: /E2E local VoScript queue/ })
             .click();
         await expect(
             page.locator(
-                '[data-sot-panel="dashboard-retranscription"][data-sot-state="completed"]',
+                '[data-panel="dashboard-retranscription"][data-retx-state="completed"]',
             ),
         ).toBeVisible();
         await expect(page.getByText(LOCAL_VOSCRIPT_SEARCH_PHRASE)).toBeVisible();
@@ -1159,10 +1194,13 @@ if (shouldRunRealVoScriptE2E()) {
         const timestampCoverage = getTimestampCoverage(state);
         const searchHit = await querySearchForGeneratedTranscript(page);
 
+        const persistedMeta = await readPersistedTranscriptionMeta(
+            REAL_VOSCRIPT_TARGET_RECORDING_ID,
+        );
         expect(state.job?.status).toBe("succeeded");
-        expect(state.job?.lastError).toBeNull();
-        expect(state.transcript?.provider).toBe("voice-transcribe");
-        expect(state.transcript?.model).toContain("faster-whisper");
+        expect(state.job?.failureReason).toBeUndefined();
+        expect(persistedMeta?.provider).toBe("voice-transcribe");
+        expect(persistedMeta?.model).toContain("faster-whisper");
         expect(state.transcript?.text.trim().length).toBeGreaterThan(0);
         expect(segmentCount).toBeGreaterThan(0);
         expect(timestampCoverage).toBeGreaterThan(0);

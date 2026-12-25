@@ -42,6 +42,10 @@ async function withDatabase<T>(
 
 let userId = "";
 let ids: string[] = [];
+let savedDisplay: {
+    recordingListSortOrder: string;
+    uiLanguage: string;
+} | null = null;
 
 const audioFile = (id: string) => path.join(STORAGE, userId, `${id}.mp3`);
 
@@ -57,6 +61,17 @@ async function removeSeed() {
 
 test.beforeEach(async ({ page }) => {
     await ensureSignedIn(page);
+    const saved = await page.request.get("/api/settings/display");
+    if (saved.ok()) {
+        const body = (await saved.json()) as {
+            recordingListSortOrder?: string;
+            uiLanguage?: string;
+        };
+        savedDisplay = {
+            recordingListSortOrder: body.recordingListSortOrder ?? "newest",
+            uiLanguage: body.uiLanguage ?? "zh-CN",
+        };
+    }
     await page.request.put("/api/settings/display", {
         data: { uiLanguage: "en", recordingListSortOrder: "newest" },
     });
@@ -91,7 +106,19 @@ test.beforeEach(async ({ page }) => {
     }
 });
 
-test.afterEach(removeSeed);
+test.afterEach(async ({ page }) => {
+    try {
+        await page.request.put("/api/settings/display", {
+            data: savedDisplay ?? {
+                uiLanguage: "zh-CN",
+                recordingListSortOrder: "newest",
+            },
+        });
+    } finally {
+        savedDisplay = null;
+        await removeSeed();
+    }
+});
 
 const row = (page: Page, index: number) =>
     page.locator(`[data-recording-id="${ids[index]}"]`);

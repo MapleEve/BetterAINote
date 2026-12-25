@@ -187,7 +187,9 @@ async function seedManualSyncRecording(input: {
 }
 
 function dashboardSyncButton(page: Page) {
-    return page.getByRole("button", { name: "同步", exact: true });
+    return page
+        .getByRole("complementary")
+        .getByRole("button", { name: "同步", exact: true });
 }
 
 function dashboardRecordingRow(page: Page, recordingId: string) {
@@ -489,7 +491,7 @@ test("a finished background sync adds recordings to the list and favorites total
         await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
         await initialStatus;
         const allCount = page.locator(
-            '[data-favorite="all"] [data-part="dashboard-favorite-count"]',
+            '[data-favorite="all"] [data-slot="count-badge"]',
         );
         await expect(allCount).toHaveText(/^\d+$/);
         const before = Number(await allCount.textContent());
@@ -556,7 +558,7 @@ test("a background sync keeps the open recording when it moves to the next page"
         await last.click();
         await expect(last).toHaveAttribute("data-state", "selected");
         const allCount = page.locator(
-            '[data-favorite="all"] [data-part="dashboard-favorite-count"]',
+            '[data-favorite="all"] [data-slot="count-badge"]',
         );
         const before = Number(await allCount.textContent());
 
@@ -603,9 +605,7 @@ test("manual dashboard sync uses the real POST and renders real failed, queued, 
         ).toHaveAttribute("data-state", "ready");
 
         const syncButton = dashboardSyncButton(page);
-        await expect(syncButton).toHaveAccessibleDescription(
-            /更新 · BetterAINote/,
-        );
+        await expect(syncButton).toHaveAccessibleDescription(/自动更新/);
         await expect(syncButton).toBeEnabled();
         await expect(syncButton).toHaveAttribute("aria-busy", "false");
 
@@ -621,9 +621,7 @@ test("manual dashboard sync uses the real POST and renders real failed, queued, 
             code: "INVALID_INPUT",
             error: "No data source configured",
         });
-        await expect(syncButton).toHaveAccessibleDescription(
-            /重试 · BetterAINote/,
-        );
+        await expect(syncButton).toHaveAccessibleDescription(/上次更新失败/);
         await expect(syncButton).toBeEnabled();
         await expect(syncButton).toHaveAttribute("aria-busy", "false");
 
@@ -638,7 +636,7 @@ test("manual dashboard sync uses the real POST and renders real failed, queued, 
             },
         });
         await expect(syncButton).toHaveAccessibleDescription(
-            /重试 · BetterAINote/,
+            /部分来源更新失败/,
         );
         await expect(syncButton).toBeEnabled();
         await expect(syncButton).toHaveAttribute("aria-busy", "false");
@@ -656,16 +654,12 @@ test("manual dashboard sync uses the real POST and renders real failed, queued, 
                 manualTriggerRequestedAt: expect.any(String),
             },
         });
-        await expect(syncButton).toHaveAccessibleDescription(
-            /已加入更新 · BetterAINote/,
-        );
+        await expect(syncButton).toHaveAccessibleDescription(/已加入更新/);
         await expect(syncButton).toBeDisabled();
         await expect(syncButton).toHaveAttribute("aria-busy", "true");
 
         await reloadDashboardWithRealSyncStatus(page);
-        await expect(syncButton).toHaveAccessibleDescription(
-            /已加入更新 · BetterAINote/,
-        );
+        await expect(syncButton).toHaveAccessibleDescription(/已加入更新/);
         await expect(syncButton).toBeDisabled();
         await expect(syncButton).toHaveAttribute("aria-busy", "true");
 
@@ -682,9 +676,7 @@ test("manual dashboard sync uses the real POST and renders real failed, queued, 
                 manualTriggerRequestedAt: null,
             },
         });
-        await expect(syncButton).toHaveAccessibleDescription(
-            /更新中 · BetterAINote/,
-        );
+        await expect(syncButton).toHaveAccessibleDescription(/更新中/);
         await expect(syncButton).toBeDisabled();
         await expect(syncButton).toHaveAttribute("aria-busy", "true");
 
@@ -703,9 +695,7 @@ test("manual dashboard sync uses the real POST and renders real failed, queued, 
                 lastSummary: { errorCount: 0 },
             },
         });
-        await expect(syncButton).toHaveAccessibleDescription(
-            /更新 · BetterAINote/,
-        );
+        await expect(syncButton).toHaveAccessibleDescription(/自动更新/);
         await expect(syncButton).toBeEnabled();
         await expect(syncButton).toHaveAttribute("aria-busy", "false");
     } finally {

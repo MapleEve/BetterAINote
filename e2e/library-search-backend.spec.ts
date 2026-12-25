@@ -840,3 +840,54 @@ test("library search follows the English display language", async ({ page }) => 
         await setLanguage("zh-CN");
     }
 });
+
+test.afterAll(async () => {
+    const library = createClient({ url: databaseUrl(LIBRARY_DB) });
+    const search = createClient({ url: databaseUrl(SEARCH_DB) });
+    try {
+        await search.execute({
+            sql: `
+                DELETE FROM search_content_fts
+                WHERE recording_id IN (?, ?) OR entity_id = ?
+            `,
+            args: [
+                SEARCH_TARGET_RECORDING_ID,
+                SEARCH_OTHER_RECORDING_ID,
+                SEARCH_TRANSCRIPT_ENTITY_ID,
+            ],
+        });
+        await search.execute({
+            sql: `
+                DELETE FROM search_chunks
+                WHERE recording_id IN (?, ?) OR entity_id = ?
+            `,
+            args: [
+                SEARCH_TARGET_RECORDING_ID,
+                SEARCH_OTHER_RECORDING_ID,
+                SEARCH_TRANSCRIPT_ENTITY_ID,
+            ],
+        });
+        await search.execute({
+            sql: `
+                DELETE FROM search_documents
+                WHERE recording_id IN (?, ?) OR entity_id = ?
+            `,
+            args: [
+                SEARCH_TARGET_RECORDING_ID,
+                SEARCH_OTHER_RECORDING_ID,
+                SEARCH_TRANSCRIPT_ENTITY_ID,
+            ],
+        });
+        await search.execute({
+            sql: "DELETE FROM search_index_jobs WHERE id = ?",
+            args: [SEARCH_INDEXING_JOB_ID],
+        });
+        await library.execute({
+            sql: "DELETE FROM recordings WHERE id IN (?, ?)",
+            args: [SEARCH_TARGET_RECORDING_ID, SEARCH_OTHER_RECORDING_ID],
+        });
+    } finally {
+        await search.close();
+        await library.close();
+    }
+});

@@ -96,6 +96,8 @@ if (useIsolatedFallback && shouldManageWebServer) {
 const e2eEnv = {
     ...process.env,
     APP_URL: baseURL,
+    BETTERAINOTE_LIBRARY_BUSY_TIMEOUT_MS:
+        process.env.BETTERAINOTE_LIBRARY_BUSY_TIMEOUT_MS ?? "1000",
     DATABASE_PATH: e2eDatabasePath,
     ENCRYPTION_KEY:
         "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",

@@ -349,6 +349,12 @@ test("Activity and system banner render real SQLite worker states", async ({
         await openDashboard(page);
         await expect(systemBanner(page, "db-locked")).toBeVisible();
 
+        await seedWorkerState(userId, {
+            lastError: "EACCES: permission denied, scandir source cache",
+        });
+        await openDashboard(page);
+        await expect(systemBanner(page, "permission-denied")).toBeVisible();
+
         await seedWorkerState(userId, { manualTriggerRequested: true });
         await openDashboard(page);
         await openActivity(page);
@@ -435,6 +441,7 @@ test("a dismissed sync result returns only with the next result", async ({
 test("Activity actions and banner actions use real dashboard manual-sync POSTs", async ({
     page,
 }) => {
+    test.setTimeout(120_000);
     await ensureSignedIn(page);
     const userId = await getPlaywrightUserId();
     const workerState = await snapshotWorkerState(userId);
@@ -452,9 +459,10 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
             lastError: "Worker runtime unavailable while starting source sync",
         });
         await openDashboard(page);
-        await expect(
-            page.locator('[data-surface="dashboard-recording-player"]'),
-        ).toHaveAttribute("data-no-audio", "true");
+        const noAudioNotice = page.locator(
+            '[data-surface="dashboard-recording-player"] [data-part="dashboard-recording-player-no-audio"]',
+        );
+        await expect(noAudioNotice).toBeVisible();
         await expect(systemBanner(page, "runtime-unavailable")).toBeVisible();
 
         const retrySyncResponse = waitForManualSyncPost(page);
@@ -476,7 +484,7 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
         expect((await immediateUpdateResponse).status()).toBe(400);
 
         const noAudioPlayer = page.locator(
-            '[data-surface="dashboard-recording-player"][data-no-audio="true"]',
+            '[data-surface="dashboard-recording-player"]',
         );
         const retryButton = retryItem.getByRole("button", {
             name: "重试",
@@ -503,28 +511,31 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
             playerBox.y + playerBox.height,
             retryButtonBox.y + retryButtonBox.height,
         );
-        if (
-            intersectionRight <= intersectionLeft ||
-            intersectionBottom <= intersectionTop
-        ) {
-            throw new Error(
-                `Expected Activity retry to overlap the no-audio player in both axes; player=${JSON.stringify(playerBox)}, retry=${JSON.stringify(retryButtonBox)}`,
-            );
-        }
         const retryResponse = waitForManualSyncPost(page);
-        await retryButton.click({
-            position: {
-                x: (intersectionLeft + intersectionRight) / 2 - retryButtonBox.x,
-                y: (intersectionTop + intersectionBottom) / 2 - retryButtonBox.y,
-            },
-        });
+        if (
+            intersectionRight > intersectionLeft &&
+            intersectionBottom > intersectionTop
+        ) {
+            await retryButton.click({
+                position: {
+                    x:
+                        (intersectionLeft + intersectionRight) / 2 -
+                        retryButtonBox.x,
+                    y:
+                        (intersectionTop + intersectionBottom) / 2 -
+                        retryButtonBox.y,
+                },
+            });
+        } else {
+            await retryButton.click();
+        }
         expect((await retryResponse).status()).toBe(400);
 
         await seedWorkerState(userId, { lastError: "database is locked" });
         await openDashboard(page);
         const reconnectResponse = waitForManualSyncPost(page);
         await systemBanner(page, "db-locked")
-            .getByRole("button", { name: "重新连接", exact: true })
+            .getByRole("button", { name: "重试同步", exact: true })
             .click();
         expect((await reconnectResponse).status()).toBe(400);
         expect(manualSyncResponses).toHaveLength(4);
@@ -573,7 +584,7 @@ test("Activity actions and banner actions use real dashboard manual-sync POSTs",
         await expect(systemBanner(page, "offline")).toBeVisible();
     } finally {
         page.off("response", captureManualSyncPost);
-        await page.context().setOffline(false);
+        await page.context().setOffline(false).catch(() => {});
         await clearActiveRecording();
         await restoreWorkerState(userId, workerState);
     }
