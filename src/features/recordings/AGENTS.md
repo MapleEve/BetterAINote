@@ -1,10 +1,12 @@
 # src/features/recordings 分层指南
 
 ## 目录职责
-录音详情工作台，组织播放器、标签、来源报告、说话人和转写。
+工作台复用的录音辅助逻辑与详情子组件（AI 重命名流、标签队列、本地删除、播放器、说话人编辑）。
 
 ## 真实文件
-- `workstation.tsx`
+- `ai-rename-flow.ts`
+- `tag-change-queue.ts`
+- `use-delete-local-recording.ts`
 
 ## 下级入口
 - `src/features/recordings/components/`

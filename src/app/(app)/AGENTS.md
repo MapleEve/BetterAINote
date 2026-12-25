@@ -1,16 +1,15 @@
 # src/app/(app) 分层指南
 
 ## 目录职责
-登录后应用壳，连接 dashboard、onboarding、recordings、settings 页面，不承载持久化业务逻辑。
+应用壳，连接 dashboard 与 onboarding 页面，不承载持久化业务逻辑。
 
 ## 真实文件
 - `layout.tsx`
+- `route-chrome.tsx`
 
 ## 下级入口
 - `src/app/(app)/dashboard/`
 - `src/app/(app)/onboarding/`
-- `src/app/(app)/recordings/`
-- `src/app/(app)/settings/`
 
 ## 可改范围
 - 可以调整本目录真实文件和同级测试所覆盖的行为。

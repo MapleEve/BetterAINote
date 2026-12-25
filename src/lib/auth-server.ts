@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { unauthorized } from "next/navigation";
 import { auth } from "./auth";
 
 /**
@@ -15,27 +15,15 @@ export async function getSession() {
 }
 
 /**
- * Require authentication - redirects to login if not authenticated
- * Use in server components
+ * Require authentication - returns 401 when no desktop or request session is active.
+ * Use in server components.
  */
 export async function requireAuth() {
     const session = await getSession();
 
     if (!session?.user) {
-        redirect("/login");
+        unauthorized();
     }
 
     return session;
-}
-
-/**
- * Redirect to dashboard if already authenticated
- * Use in login/register pages
- */
-export async function redirectIfAuthenticated() {
-    const session = await getSession();
-
-    if (session?.user) {
-        redirect("/dashboard");
-    }
 }

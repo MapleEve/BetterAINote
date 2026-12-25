@@ -45,7 +45,6 @@ import {
     type SpeakerProfileRowProps,
 } from "@/components/business/speaker-profile-row";
 import { SlidersGlyph, SparklePlusGlyph } from "@/components/icons/glyphs";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import {
@@ -661,40 +660,6 @@ export function SettingsSections() {
                     <div className="flex h-[360px] w-full flex-col">
                         <FrameDemo />
                     </div>
-                </Demo>
-                <Demo
-                    stage="column"
-                    state="default · destructive · warningSoft · compact · spacious · centered"
-                    title="Alert"
-                >
-                    <Alert>
-                        <Info aria-hidden="true" />
-                        <AlertTitle>正在使用本机设置</AlertTitle>
-                        <AlertDescription>
-                            修改后只影响这台设备。
-                        </AlertDescription>
-                    </Alert>
-                    <Alert layout="inline" variant="destructive">
-                        <CircleAlert aria-hidden="true" />
-                        <AlertTitle className="flex-1">重命名失败</AlertTitle>
-                        <SettingsButton>重试</SettingsButton>
-                    </Alert>
-                    <Alert
-                        density="compact"
-                        layout="inline"
-                        variant="warningSoft"
-                    >
-                        <AlertDescription>来源没有返回摘要。</AlertDescription>
-                    </Alert>
-                    <Alert
-                        density="spacious"
-                        layout="centered"
-                        variant="destructive"
-                    >
-                        <CircleAlert aria-hidden="true" />
-                        <AlertTitle>无法读取来源详情</AlertTitle>
-                        <AlertDescription>来源暂时不可用。</AlertDescription>
-                    </Alert>
                 </Demo>
                 <Demo stage="column" state="default · no padding" title="Card">
                     <Card>

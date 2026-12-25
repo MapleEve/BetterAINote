@@ -132,15 +132,9 @@ async function loadRenderedRuntime() {
         { AiRenamePanel },
         { RecordingPlayer },
         { TranscriptionPanel },
-        { RecordingWorkstation },
-        { TranscriptionSection },
-        { SourceReportPanel },
         { CopyButton },
         { MoreActionsMenu },
         { RenameEditor },
-        { default: RecordingLoading },
-        { default: RecordingNotFound },
-        { default: RecordingError },
         { RecordingTagManager, RecordingTagManagerPanel },
     ] = await Promise.all([
         import("react-dom/server"),
@@ -150,15 +144,9 @@ async function loadRenderedRuntime() {
         import("@/components/business/ai-rename-panel"),
         import("@/features/recordings/components/recording-player"),
         import("@/features/dashboard/components/transcription-panel"),
-        import("@/features/recordings/workstation"),
-        import("@/features/recordings/components/transcription-section"),
-        import("@/features/recordings/components/source-report-panel"),
         import("@/components/business/copy-button"),
         import("@/components/business/more-actions-menu"),
         import("@/components/business/rename-editor"),
-        import("@/app/(app)/recordings/[id]/loading"),
-        import("@/app/(app)/recordings/[id]/not-found"),
-        import("@/app/(app)/recordings/[id]/error"),
         import("@/features/recordings/components/recording-tag-manager"),
     ]);
 
@@ -170,17 +158,11 @@ async function loadRenderedRuntime() {
         LanguageProvider,
         MoreActionsMenu,
         React,
-        RecordingError,
-        RecordingLoading,
-        RecordingNotFound,
         RecordingPlayer,
         RecordingTagManager,
         RecordingTagManagerPanel,
-        RecordingWorkstation,
         RenameEditor,
-        SourceReportPanel,
         TranscriptionPanel,
-        TranscriptionSection,
         renderToStaticMarkup,
     };
 }
@@ -265,84 +247,6 @@ function readSource(relativePath: string) {
     return readFileSync(path.join(ROOT, relativePath), "utf8");
 }
 
-function extractElementSlice(source: string, marker: string, tagName: string) {
-    const markerIndex = source.indexOf(marker);
-    expect(markerIndex).toBeGreaterThanOrEqual(0);
-    const start = source.lastIndexOf(`<${tagName}`, markerIndex);
-    const end = source.indexOf(`</${tagName}>`, markerIndex);
-    expect(start).toBeGreaterThanOrEqual(0);
-    expect(end).toBeGreaterThan(start);
-    return source.slice(start, end + tagName.length + 3);
-}
-
-function extractBoundedSlice(
-    source: string,
-    startMarker: string,
-    endMarker: string,
-) {
-    const start = source.indexOf(startMarker);
-    expect(start).toBeGreaterThanOrEqual(0);
-    const end = source.indexOf(endMarker, start);
-    expect(end).toBeGreaterThan(start);
-    return source.slice(start, end);
-}
-
-function collectOpeningElements(source: string, tagName: string) {
-    const openings: string[] = [];
-    let searchFrom = 0;
-
-    while (searchFrom < source.length) {
-        const start = source.indexOf(`<${tagName}`, searchFrom);
-        if (start < 0) break;
-
-        let braceDepth = 0;
-        let quote: '"' | "'" | "`" | null = null;
-        let end = -1;
-
-        for (
-            let index = start + tagName.length + 1;
-            index < source.length;
-            index += 1
-        ) {
-            const character = source[index];
-            const previous = source[index - 1];
-
-            if (quote) {
-                if (character === quote && previous !== "\\") {
-                    quote = null;
-                }
-                continue;
-            }
-
-            if (character === '"' || character === "'" || character === "`") {
-                quote = character;
-                continue;
-            }
-
-            if (character === "{") {
-                braceDepth += 1;
-                continue;
-            }
-
-            if (character === "}") {
-                braceDepth = Math.max(0, braceDepth - 1);
-                continue;
-            }
-
-            if (character === ">" && braceDepth === 0) {
-                end = index;
-                break;
-            }
-        }
-
-        expect(end).toBeGreaterThan(start);
-        openings.push(source.slice(start, end + 1));
-        searchFrom = end + 1;
-    }
-
-    return openings;
-}
-
 describe("recording detail copy and title action UI regressions", () => {
     it("omits failed transcription job internals from recording detail UI", () => {
         expect(
@@ -377,29 +281,13 @@ describe("recording detail copy and title action UI regressions", () => {
 
     it("keeps transcript copy actions disabled when no display text is available", async () => {
         const {
-            ConfirmDialogProvider,
             LanguageProvider,
             React,
             TranscriptionPanel,
-            TranscriptionSection,
             renderToStaticMarkup,
         } = renderedRuntime;
         const onCopyLocal = vi.fn();
 
-        const detailHtml = renderToStaticMarkup(
-            React.createElement(
-                LanguageProvider,
-                null,
-                React.createElement(
-                    ConfirmDialogProvider,
-                    null,
-                    React.createElement(TranscriptionSection, {
-                        recordingId: "recording-empty",
-                        showSpeakerReview: false,
-                    }),
-                ),
-            ),
-        );
         const dashboardEmptyHtml = renderToStaticMarkup(
             React.createElement(
                 LanguageProvider,
@@ -415,11 +303,6 @@ describe("recording detail copy and title action UI regressions", () => {
             ),
         );
 
-        expect(detailHtml).toContain('data-control="recording-transcription"');
-        expect(detailHtml).toContain('data-state="empty"');
-        expect(detailHtml).not.toContain(
-            'data-control="recording-transcript-copy"',
-        );
         expect(dashboardEmptyHtml).toMatch(
             /<section[^>]*aria-label="转写与说话人"/,
         );
@@ -457,110 +340,9 @@ describe("recording detail copy and title action UI regressions", () => {
         expect(onCopyLocal).toHaveBeenCalledOnce();
     });
 
-    it("forces the empty-state retry after a failed transcription job", async () => {
-        const {
-            ConfirmDialogProvider,
-            LanguageProvider,
-            React,
-            TranscriptionSection,
-            renderToStaticMarkup,
-        } = renderedRuntime;
-        const onTranscribe = vi.fn();
-        capturedButtons = [];
-
-        renderToStaticMarkup(
-            React.createElement(
-                LanguageProvider,
-                null,
-                React.createElement(
-                    ConfirmDialogProvider,
-                    null,
-                    React.createElement(TranscriptionSection, {
-                        recordingId: "recording-failed-empty",
-                        snapshot: {
-                            job: {
-                                status: "failed",
-                                remoteStatus: "failed",
-                            },
-                            transcript: null,
-                        },
-                        onTranscribe,
-                        showSpeakerReview: false,
-                    }),
-                ),
-            ),
-        );
-
-        const retryButton = capturedButtons.find(
-            (button) =>
-                button["data-control"] === "recording-transcript-transcribe",
-        );
-        expect(retryButton?.disabled).not.toBe(true);
-        await retryButton?.onClick?.({} as never);
-        expect(onTranscribe).toHaveBeenCalledWith(true);
-    });
-
-    it("forces the failed-banner retry while keeping the previous transcript", async () => {
-        const {
-            ConfirmDialogProvider,
-            LanguageProvider,
-            React,
-            TranscriptionSection,
-            renderToStaticMarkup,
-        } = renderedRuntime;
-        const onTranscribe = vi.fn();
-        capturedButtons = [];
-
-        const html = renderToStaticMarkup(
-            React.createElement(
-                LanguageProvider,
-                null,
-                React.createElement(
-                    ConfirmDialogProvider,
-                    null,
-                    React.createElement(TranscriptionSection, {
-                        recordingId: "recording-failed-with-transcript",
-                        snapshot: {
-                            job: {
-                                status: "failed",
-                                remoteStatus: "failed",
-                            },
-                            transcript: {
-                                text: "previous transcript",
-                                detectedLanguage: "en",
-                                transcriptionType: "private",
-                                speakerMap: null,
-                                segments: null,
-                            },
-                        },
-                        onTranscribe,
-                        showSpeakerReview: false,
-                    }),
-                ),
-            ),
-        );
-
-        expect(html).toContain('data-state="failed"');
-        expect(html).toContain("previous transcript");
-        expect(html).toContain(
-            'data-control="recording-transcript-dismiss-error"',
-        );
-        const retryButton = capturedButtons.find(
-            (button) => button["data-control"] === "recording-transcript-retry",
-        );
-        expect(retryButton?.disabled).not.toBe(true);
-        await retryButton?.onClick?.({} as never);
-        expect(onTranscribe).toHaveBeenCalledWith(true);
-    });
-
     it("keeps source report copy states explicit without dumping raw detail payloads", async () => {
-        const {
-            LanguageProvider,
-            React,
-            CopyButton,
-            SourceReportPanel,
-            renderToStaticMarkup,
-        } = renderedRuntime;
+        const { LanguageProvider, React, CopyButton, renderToStaticMarkup } =
+            renderedRuntime;
         const copyTranscript = vi.fn();
         const copyReport = vi.fn();
         type CopyButtonProps = ComponentProps<typeof CopyButton>;
@@ -573,11 +355,6 @@ describe("recording detail copy and title action UI regressions", () => {
                 React.createElement(
                     "section",
                     null,
-                    React.createElement(SourceReportPanel, {
-                        autoLoad: false,
-                        recordingId: "source-report-empty",
-                        sourceProvider: "ticnote",
-                    }),
                     React.createElement(CopyButton, {
                         ...labels,
                         children: "复制来源转写",
@@ -611,10 +388,6 @@ describe("recording detail copy and title action UI regressions", () => {
             ),
         );
 
-        expect(html).toMatch(
-            /<div(?=[^>]*data-control="recording-source-report")(?=[^>]*data-state="empty")[^>]*>/,
-        );
-        expect(html).toContain('data-testid="source-report-empty-surface"');
         expect(html).not.toMatch(/<(?:pre|code)\b/);
         const copyButton = (control: string) =>
             html.match(
@@ -642,94 +415,6 @@ describe("recording detail copy and title action UI regressions", () => {
         }
         expect(copyTranscript).toHaveBeenCalledOnce();
         expect(copyReport).toHaveBeenCalledOnce();
-    });
-
-    const renderWorkstation = (
-        changes: Partial<Recording> = {},
-        transcription?: { text: string },
-    ) => {
-        const {
-            ConfirmDialogProvider,
-            LanguageProvider,
-            React,
-            RecordingWorkstation,
-            renderToStaticMarkup,
-        } = renderedRuntime;
-        capturedButtons = [];
-        return renderToStaticMarkup(
-            React.createElement(
-                LanguageProvider,
-                null,
-                React.createElement(
-                    ConfirmDialogProvider,
-                    null,
-                    React.createElement(RecordingWorkstation, {
-                        recording: { ...RECORDING, ...changes },
-                        transcription,
-                    }),
-                ),
-            ),
-        );
-    };
-
-    it("shows the open recording with its facts, title actions and a way back", () => {
-        const html = renderWorkstation();
-
-        expect(html).toMatch(
-            /<div(?=[^>]*role="heading")(?=[^>]*aria-level="2")[^>]*>Weekly sync<\/div>/,
-        );
-        for (const [label, value] of [
-            ["时长", "2:05"],
-            ["文件大小", "0.98 MB"],
-            ["来源", "TicNote"],
-            ["设备", "device-1"],
-        ]) {
-            expect(html).toMatch(
-                new RegExp(`>${label}</div><p[^>]*>${value}</p>`),
-            );
-        }
-        for (const name of ["重命名", "更多操作"]) {
-            expect(html).toMatch(
-                new RegExp(`<button(?=[^>]*aria-label="${name}")[^>]*>`),
-            );
-        }
-        expect(html).toContain("AI 重命名");
-        expect(html).not.toContain('data-part="detail-header-local-badge"');
-        expect(renderWorkstation({ upstreamDeleted: true })).toContain(
-            'data-part="detail-header-local-badge"',
-        );
-
-        const back = capturedButtons.find(
-            (button) => button["data-control"] === "recording-detail-back",
-        );
-        (back?.onClick as (() => void) | undefined)?.();
-        expect(navigateBrowserRoute).toHaveBeenCalledWith(
-            expect.anything(),
-            "/dashboard",
-        );
-    });
-
-    it("offers copying the transcript only when there is one", () => {
-        const copyButtons = (html: string) =>
-            ["复制转录", "复制原始转录"].map(
-                (label) =>
-                    html.match(
-                        new RegExp(
-                            `<button[^>]*>(?:(?!</button>)[\\s\\S])*?${label}</button>`,
-                        ),
-                    )?.[0] ?? "",
-            );
-
-        for (const button of copyButtons(renderWorkstation())) {
-            expect(button).toContain('disabled=""');
-        }
-        for (const button of copyButtons(
-            renderWorkstation({}, { text: "hello" }),
-        )) {
-            expect(button).not.toBe("");
-            expect(button).not.toContain("disabled");
-            expect(button).toContain('aria-busy="false"');
-        }
     });
 
     it("keeps dashboard transcription panel on SOT retx and detail tabs", async () => {
@@ -1110,283 +795,6 @@ describe("recording detail copy and title action UI regressions", () => {
         }
     });
 
-    it("keeps standalone recording route fallback states in the new shell", async () => {
-        const {
-            React,
-            RecordingError,
-            RecordingLoading,
-            RecordingNotFound,
-            renderToStaticMarkup,
-        } = renderedRuntime;
-        const reset = vi.fn();
-
-        const loadingHtml = renderToStaticMarkup(
-            React.createElement(RecordingLoading),
-        );
-        const notFoundHtml = renderToStaticMarkup(
-            React.createElement(RecordingNotFound),
-        );
-        const errorHtml = renderToStaticMarkup(
-            React.createElement(RecordingError, { reset }),
-        );
-
-        expect(loadingHtml).toMatch(
-            /<section(?=[^>]*aria-label="正在加载录音详情")(?=[^>]*aria-busy="true")[^>]*>/,
-        );
-        expect(loadingHtml).toContain('aria-label="应用导航"');
-        expect(loadingHtml).toContain('aria-label="当前页面"');
-        expect(loadingHtml).toContain('data-slot="skeleton"');
-
-        expect(notFoundHtml).toContain('data-shell="recording-route-empty"');
-        expect(notFoundHtml).toContain("录音不存在");
-        expect(notFoundHtml).toMatch(
-            /<a[^>]*href="[/]dashboard"[^>]*>返回工作台<[/]a>/,
-        );
-
-        expect(errorHtml).toContain('data-shell="recording-route-error"');
-        expect(errorHtml).toContain("加载失败");
-        expect(errorHtml).toMatch(
-            /<button[^>]*type="button"[^>]*>重试<[/]button>/,
-        );
-        expect(errorHtml).toMatch(
-            /<a[^>]*href="[/]dashboard"[^>]*>返回工作台<[/]a>/,
-        );
-
-        const retryButton = capturedButtons.find(
-            (button) => button.onClick === reset,
-        );
-        expect(retryButton?.disabled).not.toBe(true);
-        expect(retryButton?.onClick).toBeTypeOf("function");
-        (retryButton?.onClick as (() => void) | undefined)?.();
-        expect(reset).toHaveBeenCalledOnce();
-    });
-
-    it("keeps manual title rename recovery and focus behavior on the standalone detail surface", () => {
-        const detailWorkstation = readSource(
-            "features/recordings/workstation.tsx",
-        );
-        const detailSave = extractBoundedSlice(
-            detailWorkstation,
-            "const handleRenameSave = useCallback",
-            "const handleAutoRename = useCallback",
-        );
-        expect(detailSave).toMatch(
-            /if \(isSavingRename\)[\s\S]*if \(!newName \|\| newName === filename\) \{\s*handleRenameCancel\(\);\s*return;\s*\}[\s\S]*const operation = beginRenameOperation\(recording\.id\);[\s\S]*setRenameError\(null\);\s*setIsSavingRename\(true\);/,
-        );
-        const detailStart = extractBoundedSlice(
-            detailWorkstation,
-            "const handleRenameStart = useCallback",
-            "const restoreRenameTriggerFocus = useCallback",
-        );
-        expect(detailStart).toMatch(
-            /const operation = beginRenameOperation\(recording\.id\);[\s\S]*setRenameError\(null\);[\s\S]*setIsRenaming\(true\);/,
-        );
-        const detailCancel = extractBoundedSlice(
-            detailWorkstation,
-            "const handleRenameCancel = useCallback",
-            "const handleRenameSave = useCallback",
-        );
-        expect(detailCancel).toMatch(
-            /const operation = beginRenameOperation\(recording\.id\);[\s\S]*setIsRenaming\(false\);[\s\S]*restoreRenameTriggerFocus\(operation\);/,
-        );
-
-        const saveContracts = [
-            {
-                save: detailSave,
-                success: "setFilename(newName);",
-                error: 't("recording.renameFailed")',
-                editorExit: "setIsRenaming(false);",
-                draftReset: "setRenameValue(filename)",
-                busyEnd: "setIsSavingRename(false);",
-                restoreCall: "restoreRenameTriggerFocus(operation)",
-            },
-        ];
-
-        for (const contract of saveContracts) {
-            const httpFailure = extractBoundedSlice(
-                contract.save,
-                "if (!response.ok) {",
-                contract.success,
-            );
-            const transportFailure = extractBoundedSlice(
-                contract.save,
-                "} catch {",
-                "} finally {",
-            );
-            for (const failure of [httpFailure, transportFailure]) {
-                expect(failure).toContain(contract.error);
-                expect(failure).toContain("setRenameError(message)");
-                expect(failure).toContain("toast.error(message)");
-                expect(failure).not.toContain(contract.editorExit);
-                expect(failure).not.toContain(contract.draftReset);
-                expect(failure).not.toContain("restoreRenameTriggerFocus()");
-                expect(failure).not.toContain("response.json(");
-                expect(failure).not.toContain("response.text(");
-            }
-            expect(httpFailure).toContain("return;");
-            expect(contract.save).not.toContain("readResponseError(");
-
-            const success = extractBoundedSlice(
-                contract.save,
-                contract.success,
-                "} catch {",
-            );
-            for (const token of [
-                "setRenameError(null)",
-                contract.editorExit,
-                contract.restoreCall,
-            ]) {
-                expect(success).toContain(token);
-            }
-            expect(
-                contract.save.slice(contract.save.indexOf("} finally {")),
-            ).toContain(contract.busyEnd);
-        }
-
-        const detailInput = collectOpeningElements(
-            detailWorkstation,
-            "Input",
-        ).find((element) =>
-            element.includes('data-part="detail-header-title-input"'),
-        );
-        for (const token of [
-            "autoFocus=",
-            "setRenameError(null)",
-            "event.currentTarget.select()",
-        ]) {
-            expect(detailInput).toContain(token);
-        }
-        const detailTrigger = collectOpeningElements(
-            detailWorkstation,
-            "IconButton",
-        ).find((element) =>
-            element.includes('data-control="rename-recording-title"'),
-        );
-        expect(detailTrigger).toContain("ref={handleRenameTriggerRef}");
-        const detailAlert = extractElementSlice(
-            detailWorkstation,
-            'data-part="detail-header-rename-error"',
-            "Alert",
-        );
-        expect(detailAlert).toContain('t("common.retry")');
-        const detailRetry = collectOpeningElements(detailAlert, "Button")[0];
-        expect(detailRetry).toContain("disabled={isSavingRename}");
-        expect(detailRetry).toContain(
-            "onClick={() => void handleRenameSave()}",
-        );
-
-        const layoutInvalidation = extractBoundedSlice(
-            detailWorkstation,
-            "useLayoutEffect(() => {",
-            "if (previousRecordingIdRef.current !== recording.id)",
-        );
-        for (const token of [
-            "currentRecordingIdRef.current = recording.id",
-            "renameOperationIdRef.current += 1",
-            "pendingRenameTriggerFocusRef.current = null",
-        ]) {
-            expect(layoutInvalidation).toContain(token);
-        }
-        expect(layoutInvalidation).toMatch(
-            /if \(currentRecordingIdRef\.current === recording\.id\) \{\s*return;\s*\}[\s\S]*currentRecordingIdRef\.current = recording\.id;/,
-        );
-        expect(layoutInvalidation).not.toContain(".focus(");
-
-        const passiveRecordingReset = extractBoundedSlice(
-            detailWorkstation,
-            "if (previousRecordingIdRef.current !== recording.id)",
-            "setAutoRenamePreview(null)",
-        );
-        expect(passiveRecordingReset).toContain("setIsRenaming(false)");
-        expect(passiveRecordingReset).toContain("setIsSavingRename(false)");
-
-        const beginRenameOperation = extractBoundedSlice(
-            detailWorkstation,
-            "const beginRenameOperation = useCallback",
-            "const isCurrentRenameOperation = useCallback",
-        );
-        expect(beginRenameOperation).toMatch(
-            /currentRecordingIdRef\.current !== recordingId[\s\S]*pendingRenameTriggerFocusRef\.current = null;[\s\S]*renameOperationIdRef\.current \+= 1;[\s\S]*operationId: renameOperationIdRef\.current,[\s\S]*recordingId,/,
-        );
-        const isCurrentRenameOperation = extractBoundedSlice(
-            detailWorkstation,
-            "const isCurrentRenameOperation = useCallback",
-            "const handleRenameStart = useCallback",
-        );
-        expect(isCurrentRenameOperation).toMatch(
-            /currentRecordingIdRef\.current === operation\.recordingId &&\s*renameOperationIdRef\.current === operation\.operationId/,
-        );
-
-        expect(detailSave).toMatch(
-            /const response = await fetch\([\s\S]*\);\s*if \(!isCurrentRenameOperation\(operation\)\) \{\s*return;\s*\}\s*if \(!response\.ok\) \{\s*if \(!isCurrentRenameOperation\(operation\)\)/,
-        );
-        expect(detailSave).toMatch(
-            /if \(!response\.ok\)[\s\S]*return;\s*\}\s*if \(!isCurrentRenameOperation\(operation\)\) \{\s*return;\s*\}\s*setFilename\(newName\);[\s\S]*restoreRenameTriggerFocus\(operation\);\s*toast\.success/,
-        );
-        const detailCatch = extractBoundedSlice(
-            detailSave,
-            "} catch {",
-            "} finally {",
-        );
-        expect(detailCatch).toMatch(
-            /if \(!isCurrentRenameOperation\(operation\)\) \{\s*return;\s*\}[\s\S]*setRenameError\(message\);[\s\S]*toast\.error\(message\);/,
-        );
-        expect(detailSave.slice(detailSave.indexOf("} finally {"))).toMatch(
-            /if \(isCurrentRenameOperation\(operation\)\) \{\s*setIsSavingRename\(false\);\s*\}/,
-        );
-
-        const detailRestoreFocus = extractBoundedSlice(
-            detailWorkstation,
-            "const restoreRenameTriggerFocus = useCallback",
-            "const handleRenameTriggerRef = useCallback",
-        );
-        expect(detailRestoreFocus).toContain(
-            "if (!isCurrentRenameOperation(operation))",
-        );
-        expect(detailRestoreFocus).toContain(
-            "pendingRenameTriggerFocusRef.current = operation",
-        );
-        expect(detailRestoreFocus).toMatch(
-            /pendingRenameTriggerFocusRef\.current = null;\s*trigger\.focus\(\{ preventScroll: true \}\);/,
-        );
-        expect(detailRestoreFocus).not.toContain("requestAnimationFrame");
-        expect(detailRestoreFocus).not.toContain("setTimeout");
-
-        const detailTriggerRef = extractBoundedSlice(
-            detailWorkstation,
-            "const handleRenameTriggerRef = useCallback",
-            "const handleRenameCancel = useCallback",
-        );
-        expect(detailTriggerRef).toContain("renameTriggerRef.current = node");
-        expect(detailTriggerRef).toContain(
-            "pendingOperation.recordingId !== recording.id",
-        );
-        expect(detailTriggerRef).toContain(
-            "!isCurrentRenameOperation(pendingOperation)",
-        );
-        expect(detailTriggerRef).toMatch(
-            /pendingOperation\.recordingId !== recording\.id[\s\S]*pendingRenameTriggerFocusRef\.current = null;\s*return;/,
-        );
-        const callbackMismatch = extractBoundedSlice(
-            detailTriggerRef,
-            "pendingOperation.recordingId !== recording.id",
-            "pendingRenameTriggerFocusRef.current = null;\n            node.focus",
-        );
-        expect(callbackMismatch).toContain(
-            "pendingRenameTriggerFocusRef.current = null",
-        );
-        expect(callbackMismatch).not.toContain("node.focus");
-        expect(detailTriggerRef).toMatch(
-            /pendingRenameTriggerFocusRef\.current = null;\s*node\.focus\(\{ preventScroll: true \}\);/,
-        );
-        expect(detailTriggerRef).not.toContain("requestAnimationFrame");
-        expect(detailTriggerRef).not.toContain("setTimeout");
-
-        expect(detailWorkstation).toMatch(
-            /previousRecordingIdRef\.current = recording\.id;[\s\S]*setRenameValue\(recording\.filename\);\s*setRenameError\(null\);/,
-        );
-    });
-
     const renameEditor = (
         overrides: Partial<
             ComponentProps<(typeof renderedRuntime)["RenameEditor"]>
@@ -1559,13 +967,6 @@ describe("recording detail copy and title action UI regressions", () => {
         expect(
             menu({ retranscribe: null })(labels.retranscribe),
         ).toBeUndefined();
-    });
-
-    it("offers the source, local and speaker tabs of the standalone page", () => {
-        renderWorkstation({}, { text: "hello" });
-        expect(
-            capturedSegmentedTabs.at(-1)?.items.map((item) => item.value),
-        ).toEqual(["source", "local", "speakers"]);
     });
 
     it("keeps dashboard retranscription states inline without hiding the existing transcript", async () => {

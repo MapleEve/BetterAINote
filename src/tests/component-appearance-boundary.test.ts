@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -9,19 +9,6 @@ import { describe, expect, it } from "vitest";
  */
 const ROOTS = ["src/app", "src/features"];
 const SHELL = "src/components";
-
-/**
- * Not rebuilt on the shared components yet. Remove an entry once its file is
- * clean: the test fails when an entry is no longer needed.
- */
-const PENDING = [
-    "src/components/app-route-shell.tsx",
-    "src/features/auth/components/login-form.tsx",
-    "src/features/recordings/components/source-report-panel.tsx",
-    "src/features/recordings/components/transcription-section.tsx",
-    "src/features/recordings/components/transcription-skeletons.tsx",
-    "src/features/recordings/workstation.tsx",
-];
 
 const COLOR_OR_SIZE =
     /^(?:text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)|(?:bg|font|animate|leading|tracking|ring|fill|stroke|from|via|to|decoration|caret|accent|backdrop|drop-shadow|blur|opacity)-|(?:border(?!-(?:collapse|separate|spacing))|rounded|shadow|outline|ring|italic|uppercase|lowercase|capitalize|underline|tabular-nums|ordinal|slashed-zero|lining-nums|oldstyle-nums|proportional-nums|diagonal-fractions|stacked-fractions)(?:-|$))/;
@@ -342,9 +329,7 @@ describe("appearance stays inside components", () => {
     );
 
     it("keeps rebuilt pages free of control styling and Radix imports", () => {
-        const leaks = [...results]
-            .filter(([file]) => !PENDING.includes(file))
-            .flatMap(([, found]) => found);
+        const leaks = [...results].flatMap(([, found]) => found);
         expect(leaks).toEqual([]);
     });
 
@@ -361,14 +346,6 @@ describe("appearance stays inside components", () => {
 
     it("keeps style sheets out of the page layer and top-level shell", () => {
         expect(findPageModuleCss()).toEqual([]);
-    });
-
-    it("drops files from the pending list once they are clean", () => {
-        expect(
-            PENDING.filter(
-                (file) => !existsSync(file) || !results.get(file)?.length,
-            ),
-        ).toEqual([]);
     });
 
     it.each([

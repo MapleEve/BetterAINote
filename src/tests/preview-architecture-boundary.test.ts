@@ -153,7 +153,6 @@ describe("preview architecture boundary", () => {
 
     it("keeps domain UI out of the shared components tree", () => {
         const expectedFeatureComponents = [
-            "src/features/auth/components",
             "src/features/dashboard/components",
             "src/features/onboarding/components",
             "src/features/settings/components",
@@ -163,6 +162,7 @@ describe("preview architecture boundary", () => {
             "src/components/onboarding",
             "src/components/sync-status.tsx",
             "src/components/settings/setting-field-control.tsx",
+            "src/features/auth",
         ];
 
         expect(

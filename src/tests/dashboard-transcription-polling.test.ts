@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -7,12 +5,6 @@ import {
     normalizePublicTranscriptionJob,
     resolveTranscriptionState,
 } from "@/lib/transcription/job-state";
-
-const ROOT = path.join(process.cwd(), "src");
-
-function readSource(relativePath: string) {
-    return readFileSync(path.join(ROOT, relativePath), "utf8");
-}
 
 describe("dashboard transcription polling", () => {
     it("does not treat an existing transcript as complete while the job is still active", () => {
@@ -135,27 +127,5 @@ describe("dashboard transcription polling", () => {
                 },
             ),
         ).toBe(false);
-    });
-
-    it("does not report a status-request failure as a failed job", () => {
-        const standalone = readSource("features/recordings/workstation.tsx");
-        const standaloneCatch = standalone.slice(
-            standalone.indexOf("void pollRecordingTranscription(recording.id"),
-        );
-        const standaloneCatchBlock = standaloneCatch.slice(
-            standaloneCatch.indexOf("}).catch(() => {"),
-            standaloneCatch.indexOf("return () => {"),
-        );
-        expect(standaloneCatchBlock).toContain("job: null");
-        expect(standaloneCatchBlock).not.toContain('status: "failed"');
-        expect(standaloneCatchBlock).toContain(
-            'toast.error(t("transcription.statusUnavailable"))',
-        );
-        expect(standalone).toContain(
-            "setTranscriptionPollEpoch((epoch) => epoch + 1)",
-        );
-        expect(standalone).toContain(
-            "if (transcriptionJobActive || transcriptionSubmitting) {",
-        );
     });
 });

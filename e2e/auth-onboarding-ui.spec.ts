@@ -683,13 +683,6 @@ async function delayNextAuthRequest(page: Page, requestPath: string) {
     };
 }
 
-async function gotoAuthPage(page: Page, path: "/login" | "/register") {
-    await page.goto(path, { waitUntil: "domcontentloaded" });
-    await expect(
-        page.getByRole("main").getByRole("textbox", { name: "邮箱" }),
-    ).toBeVisible();
-}
-
 async function gotoOnboardingPage(page: Page) {
     await page.goto("/onboarding", { waitUntil: "domcontentloaded" });
     await expect(
@@ -1646,45 +1639,6 @@ function sotAuthSection(page: Page) {
         .filter({ hasText: "登录 & 上手 / Auth · Onboarding" });
 }
 
-test("SOT auth login card matches §09 pixels", async ({
-    browser,
-    page,
-}, testInfo) => {
-    const sotPage = await browser.newPage({
-        viewport: { width: 920, height: 900 },
-    });
-
-    try {
-        await page.setViewportSize({ width: 920, height: 900 });
-        await sotPage.goto(SOT_SYSTEM_REFERENCE_URL, {
-            waitUntil: "domcontentloaded",
-        });
-        await sotPage.evaluate(() => {
-            document.documentElement.dataset.theme = "dark";
-            document.body.dataset.theme = "dark";
-        });
-        await gotoAuthPage(page, "/login");
-        await page.evaluate(() => {
-            document.documentElement.dataset.theme = "dark";
-            document.body.dataset.theme = "dark";
-        });
-
-        const emailInput = sotControl(page, "auth-email");
-        await emailInput.fill("mei@example.com");
-
-        const productLoginCard = authForm(page);
-
-        await expectAuthLoginPixelsMatch(
-            page,
-            testInfo,
-            sotPage,
-            productLoginCard,
-        );
-    } finally {
-        await sotPage.close();
-    }
-});
-
 test("SOT onboarding fits the usual and the smallest window in both themes", async ({
     page,
 }, testInfo) => {
@@ -1741,178 +1695,6 @@ test("SOT onboarding fits the usual and the smallest window in both themes", asy
             contentType: "image/png",
         });
     }
-});
-
-test("SOT auth sends a magic link and never exposes the old password form", async ({
-    page,
-}) => {
-    await resetAuthUsers();
-    await createRegisteredUser("magic-ui@example.com");
-    await gotoAuthPage(page, "/login");
-
-    const form = authForm(page);
-    const emailInput = sotControl(page, "auth-email");
-    await expect(page.getByRole("main")).toBeVisible();
-    await expect(form).toBeVisible();
-    await expect(
-        form.getByText("登录 / Sign in", { exact: true }),
-    ).toBeVisible();
-    await expect(
-        form.getByText("邮箱 + 链接 · 不要密码", { exact: true }),
-    ).toBeVisible();
-    await expect(emailInput).toBeEditable();
-    await expect(emailInput).toHaveAttribute("data-slot", "input");
-    await expect(emailInput).toHaveAttribute("aria-invalid", "false");
-    await expect(page.locator(".sidebar, .panel")).toHaveCount(0);
-    await expect(page.locator("#password")).toHaveCount(0);
-    await expect(page.locator("#name")).toHaveCount(0);
-
-    await emailInput.fill("magic-ui@example.com");
-    const delayedRequest = await delayNextAuthRequest(
-        page,
-        "/api/auth/sign-in/magic-link",
-    );
-    const responsePromise = page.waitForResponse(
-        (response) =>
-            response.url().includes("/api/auth/sign-in/magic-link") &&
-            response.request().method() === "POST",
-    );
-    await sotControl(page, "send-login-link").click();
-    await delayedRequest.reachedBackendBoundary;
-
-    await expect(form).toHaveAttribute("aria-busy", "true");
-    await expect(
-        form.getByRole("button", { name: "发送中..." }),
-    ).toBeDisabled();
-    await expect(sotControl(page, "local-only")).toBeDisabled();
-    await expect(emailInput).toBeDisabled();
-
-    delayedRequest.release();
-    const response = await responsePromise;
-    expect(response.ok()).toBe(true);
-
-    const successMessage = form.getByRole("status");
-    await expect(successMessage).toHaveAttribute("id", "auth-form-message");
-    await expect(successMessage).toContainText("登录链接已发送");
-    expect(await readMagicLinkVerification("magic-ui@example.com")).toBe(true);
-});
-
-test("SOT auth recovers from a rejected email and supports local-only session", async ({
-    page,
-}) => {
-    await resetAuthUsers();
-    await createRegisteredUser(PLAYWRIGHT_EMAIL);
-
-    await gotoAuthPage(page, "/login");
-    const form = authForm(page);
-    await sotControl(page, "auth-email").fill("other-admin@example.com");
-    await sendLoginLink(page, { expectedStatus: 403 });
-
-    await expect(sotControl(page, "auth-email")).toHaveAttribute(
-        "aria-invalid",
-        "true",
-    );
-    await expect(sotControl(page, "auth-email")).toHaveAttribute(
-        "aria-describedby",
-        "auth-form-message",
-    );
-    await expect(
-        form.getByRole("alert"),
-    ).toContainText(
-        "此工作空间已完成注册，请使用已注册的邮箱登录",
-    );
-    expect(await readMagicLinkVerification("other-admin@example.com")).toBe(
-        false,
-    );
-
-    await sotControl(page, "auth-email").fill(PLAYWRIGHT_EMAIL);
-    await expect(sotControl(page, "auth-email")).toHaveAttribute(
-        "aria-invalid",
-        "false",
-    );
-    await expect(sotControl(page, "auth-email")).not.toHaveAttribute(
-        "aria-describedby",
-    );
-    await expect(form.getByRole("alert")).toHaveCount(0);
-
-    await sendLoginLink(page);
-    await expect(form.getByRole("status")).toContainText("登录链接已发送");
-    expect(await readMagicLinkVerification(PLAYWRIGHT_EMAIL)).toBe(true);
-
-    await resetAuthUsers();
-    await gotoAuthPage(page, "/login");
-    const delayedRequest = await delayNextAuthRequest(
-        page,
-        "/api/auth/sign-in/anonymous",
-    );
-    const anonymousResponsePromise = page.waitForResponse(
-        (response) =>
-            response.url().includes("/api/auth/sign-in/anonymous") &&
-            response.request().method() === "POST",
-    );
-    await sotControl(page, "local-only").click();
-    await delayedRequest.reachedBackendBoundary;
-
-    const localForm = authForm(page);
-    await expect(localForm).toHaveAttribute("aria-busy", "true");
-    await expect(
-        localForm.getByRole("button", { name: "启动中..." }),
-    ).toBeDisabled();
-    await expect(sotControl(page, "send-login-link")).toBeDisabled();
-    await expect(sotControl(page, "auth-email")).toBeDisabled();
-
-    delayedRequest.release();
-    const [anonymousResponse] = await Promise.all([
-        anonymousResponsePromise,
-        page.waitForURL("**/dashboard", { waitUntil: "commit" }),
-    ]);
-    expect(anonymousResponse.ok()).toBe(true);
-
-    expect(await countAnonymousUsers()).toBe(1);
-});
-
-test("SOT register route reuses the email-link setup surface without legacy account fields", async ({
-    page,
-}) => {
-    await resetAuthUsers();
-    await gotoAuthPage(page, "/register");
-
-    const form = authForm(page);
-    await expect(form).toBeVisible();
-    await expect(
-        form.getByText("上手 / Sign in", { exact: true }),
-    ).toBeVisible();
-    await expect(sotControl(page, "auth-email")).toBeEditable();
-    await expect(page.locator("#password")).toHaveCount(0);
-    await expect(page.locator("#name")).toHaveCount(0);
-    await expect(sotControl(page, "local-only")).toBeVisible();
-
-    await sotControl(page, "auth-email").fill("register-ui@example.com");
-    const delayedRequest = await delayNextAuthRequest(
-        page,
-        "/api/auth/sign-in/magic-link",
-    );
-    const responsePromise = page.waitForResponse(
-        (response) =>
-            response.url().includes("/api/auth/sign-in/magic-link") &&
-            response.request().method() === "POST",
-    );
-    await sotControl(page, "send-login-link").click();
-    await delayedRequest.reachedBackendBoundary;
-
-    await expect(form).toHaveAttribute("aria-busy", "true");
-    await expect(
-        form.getByRole("button", { name: "发送中..." }),
-    ).toBeDisabled();
-    await expect(sotControl(page, "local-only")).toBeDisabled();
-
-    delayedRequest.release();
-    const response = await responsePromise;
-    expect(response.ok()).toBe(true);
-    await expect(form.getByRole("status")).toContainText("登录链接已发送");
-    expect(await readMagicLinkVerification("register-ui@example.com")).toBe(
-        true,
-    );
 });
 
 test("SOT onboarding exposes source, default transcription, speaker, and finish states", async ({
@@ -2445,63 +2227,7 @@ test("SOT onboarding finish/save surfaces a real backend data-source failure thr
     expect(rows.speakers).toEqual([]);
 });
 
-test("auth validates the email before asking the server", async ({ page }) => {
-    let requests = 0;
-    page.on("request", (request) => {
-        if (request.url().includes("/api/auth/sign-in/")) requests += 1;
-    });
-    await gotoAuthPage(page, "/login");
-    const form = authForm(page);
-    const email = sotControl(page, "auth-email");
-    await expect(email).toBeEnabled();
-
-    await sotControl(page, "send-login-link").click();
-    await expect(form.getByRole("alert")).toHaveText("请填写邮箱");
-    await expect(email).toBeFocused();
-    await expect(email).toHaveAttribute("aria-invalid", "true");
-
-    await email.fill("not-an-email");
-    await expect(form.getByRole("alert")).toHaveCount(0);
-    await page.keyboard.press("Enter");
-    await expect(form.getByRole("alert")).toHaveText("请输入有效的邮箱地址");
-    expect(requests).toBe(0);
-});
-
-test("a sign-in link opens the workspace once and the used link is explained", async ({
-    context,
-    page,
-}) => {
-    await resetAuthUsers();
-    await createRegisteredUser(PLAYWRIGHT_EMAIL);
-    await gotoAuthPage(page, "/login");
-    await sotControl(page, "auth-email").fill(PLAYWRIGHT_EMAIL);
-    await sendLoginLink(page);
-    const token = await readMagicLinkToken(PLAYWRIGHT_EMAIL);
-    expect(token).not.toBe("");
-    const link = `/api/auth/magic-link/verify?${new URLSearchParams({
-        token,
-        callbackURL: "/dashboard",
-        newUserCallbackURL: "/onboarding",
-        errorCallbackURL: "/login",
-    })}`;
-
-    await page.goto(link, { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/\/dashboard/);
-    await page.goto("/login", { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/\/dashboard/);
-
-    await context.clearCookies();
-    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/\/login$/);
-
-    await page.goto(link, { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/\/login\?error=/);
-    await expect(authForm(page).getByRole("alert")).toHaveText(
-        "登录链接无效或已过期，请重新获取",
-    );
-});
-
-test("auth and onboarding follow the saved English language on first paint", async ({
+test("onboarding follows the saved English language on first paint", async ({
     context,
     page,
 }) => {
@@ -2514,12 +2240,6 @@ test("auth and onboarding follow the saved English language on first paint", asy
     const onboarding = await (await page.request.get("/onboarding")).text();
     expect(onboarding).toContain("Step 1 · Connect a source");
     expect(onboarding).not.toContain("上手步骤");
-
-    await context.clearCookies({ name: /session/ });
-    const login = await (await page.request.get("/login")).text();
-    expect(login).toContain('lang="en"');
-    expect(login).toContain("Send sign-in link");
-    expect(login).not.toContain("发送登录链接");
 });
 
 test("onboarding never offers an unconnected draft and saves newly typed credentials", async ({
@@ -2842,18 +2562,6 @@ test("onboarding finish saves every typed source once and returns to the one tha
             .filter((source) => source.connected)
             .map((source) => source.provider),
     ).toEqual(["ticnote"]);
-});
-
-test("login only calls a link expired when the link was the problem", async ({
-    page,
-}) => {
-    const alert = authForm(page).getByRole("alert");
-    for (const error of ["INVALID_TOKEN", "EXPIRED_TOKEN", "ATTEMPTS_EXCEEDED"]) {
-        await page.goto(`/login?error=${error}`);
-        await expect(alert).toHaveText("登录链接无效或已过期，请重新获取");
-    }
-    await page.goto("/login?error=failed_to_create_session");
-    await expect(alert).toHaveText("登录失败，请重试");
 });
 
 const SEEDED_VOICEPRINTS = { 林梅: "voiceprint-lin", 王安: "voiceprint-wang" };

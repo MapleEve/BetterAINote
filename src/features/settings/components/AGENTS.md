@@ -4,14 +4,12 @@
 设置页面共享组件和容器。
 
 ## 真实文件
-- `app-theme-toggle.tsx`
 - `display-preferences-provider.tsx`
 - `settings-busy-context.tsx`
 - `settings-content.tsx`
 - `settings-dialog.tsx`
 - `settings-load-error.tsx`
 - `settings-number-input.tsx`
-- `settings-page-content.tsx`
 - `settings-save.tsx`
 - `settings-section-skeleton.tsx`
 

@@ -164,10 +164,11 @@ test("dashboard sends one request for repeated clicks and continues with a neigh
     await expect(row(page, 1)).toHaveCount(0);
 });
 
-test("recording page reports unfinished cleanup, retries it and returns to the list", async ({
+test("dashboard reports unfinished cleanup, retries it and removes the recording", async ({
     page,
 }) => {
-    await page.goto(`/recordings/${ids[0]}`);
+    await page.goto(`/dashboard?recording=${ids[0]}`);
+    await expect(row(page, 0)).toHaveAttribute("aria-current", "true");
     const dialog = await openDeleteDialog(page);
 
     await withDatabase("voiceprints", async (lock) => {
@@ -182,7 +183,7 @@ test("recording page reports unfinished cleanup, retries it and returns to the l
     });
 
     await dialog.getByRole("button", { name: "Retry" }).click();
-    await page.waitForURL("**/dashboard");
+    await expect(dialog).toBeHidden();
     await expect(row(page, 1)).toBeVisible();
     await expect(row(page, 0)).toHaveCount(0);
     expect(existsSync(audioFile(ids[0]))).toBe(false);

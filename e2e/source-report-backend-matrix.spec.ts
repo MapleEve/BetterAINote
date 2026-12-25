@@ -598,26 +598,6 @@ async function expectLoadedSourceReportState(
   }
 }
 
-async function openRecordingDetailSourceReport(
-  page: Page,
-  matrixCase: SourceReportMatrixCase,
-) {
-  const responseBody = await waitForSourceReportResponse(
-    page,
-    matrixCase.id,
-    async () => {
-      await page.goto(`/recordings/${matrixCase.id}`, {
-        waitUntil: "domcontentloaded",
-      });
-    },
-  );
-  assertReadback(responseBody, matrixCase);
-  const panel = recordingSourceReport(page, "loaded");
-  const loaded = recordingSourceReportLoaded(page);
-  await expectLoadedSourceReportState(panel, loaded, matrixCase);
-  return loaded;
-}
-
 async function openDashboardSourceReport(
   page: Page,
   matrixCase: SourceReportMatrixCase,
@@ -657,46 +637,6 @@ async function openDashboardSourceReport(
       : SOURCE_REPORT_SECTION_TITLES,
   );
   return loaded;
-}
-
-async function expectRecordingCopyGuards(
-  page: Page,
-  matrixCase: SourceReportMatrixCase,
-) {
-  const transcriptButton = recordingSourceTranscriptCopyButton(page);
-  const reportButton = recordingSourceReportCopyButton(page);
-
-  await expect(transcriptButton).toHaveAttribute(
-    "data-state",
-    matrixCase.includeTranscript ? "ready" : "missing",
-  );
-  await expect(reportButton).toHaveAttribute(
-    "data-state",
-    matrixCase.includeSummary ? "ready" : "missing",
-  );
-
-  if (matrixCase.includeTranscript) {
-    await expect(transcriptButton).toBeEnabled();
-    await transcriptButton.click();
-    await expect
-      .poll(() => readLastCopiedText(page))
-      .toContain(matrixCase.transcriptMarker);
-    await expect
-      .poll(() => readLastCopiedText(page))
-      .toContain("00:00 – 00:01");
-  } else {
-    await expect(transcriptButton).toBeDisabled();
-  }
-
-  if (matrixCase.includeSummary) {
-    await expect(reportButton).toBeEnabled();
-    await reportButton.click();
-    await expect
-      .poll(() => readLastCopiedText(page))
-      .toContain(matrixCase.summaryMarker);
-  } else {
-    await expect(reportButton).toBeDisabled();
-  }
 }
 
 async function expectDashboardCopyGuards(
@@ -739,7 +679,7 @@ async function expectDashboardCopyGuards(
   }
 }
 
-test("source report backend-connected matrix drives detail and dashboard readback", async ({ page }) => {
+test("source report backend-connected matrix drives dashboard readback", async ({ page }) => {
   test.setTimeout(120_000);
   let userId: string | null = null;
 
@@ -756,23 +696,6 @@ test("source report backend-connected matrix drives detail and dashboard readbac
     for (const matrixCase of MATRIX_CASES) {
       const readback = await fetchSourceReportReadback(page, matrixCase.id);
       assertReadback(readback, matrixCase);
-
-      await openRecordingDetailSourceReport(page, matrixCase);
-      await expectRecordingCopyGuards(page, matrixCase);
-
-      const detailRefreshReadback = await waitForSourceReportResponse(
-        page,
-        matrixCase.id,
-        async () => {
-          await sourceReportRefreshButton(page).click();
-        },
-      );
-      assertReadback(detailRefreshReadback, matrixCase);
-      await expectLoadedSourceReportState(
-        recordingSourceReport(page, "loaded"),
-        recordingSourceReportLoaded(page),
-        matrixCase,
-      );
 
       await openDashboardSourceReport(page, matrixCase);
       await expectDashboardCopyGuards(page, matrixCase);

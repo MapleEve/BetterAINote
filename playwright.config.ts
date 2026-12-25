@@ -150,7 +150,7 @@ export default defineConfig({
               cwd: __dirname,
               env: e2eEnv,
               timeout: 180_000,
-              url: `${baseURL}/register`,
+              url: `${baseURL}/api/health`,
           }
         : undefined,
 });
