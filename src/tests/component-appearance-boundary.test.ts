@@ -24,15 +24,17 @@ const PENDING = [
 ];
 
 const COLOR_OR_SIZE =
-    /^(?:text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)|(?:bg|font|animate|leading|tracking|ring|fill|stroke|from|via|to|decoration|caret|accent|backdrop|drop-shadow|blur)-|(?:border(?!-(?:collapse|separate|spacing))|rounded|shadow|outline|ring|italic|uppercase|lowercase|capitalize|underline)(?:-|$))/;
-const ARBITRARY =
-    /^\[(?:color|background|border|box-shadow|font|letter-spacing|line-height|outline|fill|stroke)[\w-]*:/;
-const ARBITRARY_PADDING = /^\[padding[\w-]*:/;
+    /^(?:text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)|(?:bg|font|animate|leading|tracking|ring|fill|stroke|from|via|to|decoration|caret|accent|backdrop|drop-shadow|blur|opacity)-|(?:border(?!-(?:collapse|separate|spacing))|rounded|shadow|outline|ring|italic|uppercase|lowercase|capitalize|underline|tabular-nums|ordinal|slashed-zero|lining-nums|oldstyle-nums|proportional-nums|diagonal-fractions|stacked-fractions)(?:-|$))/;
+const ARBITRARY_LAYOUT =
+    /^\[(?:grid|flex|gap|width|min-width|max-width|height|min-height|max-height|margin|inset|top|right|bottom|left|z-index|order|position|display|overflow|align-|justify-|place-)[\w-]*:/;
+const ARBITRARY_PROPERTY = /^\[[\w-]+:/;
+const ARBITRARY_CONTROL = /^\[(?:padding|height|min-height|max-height)[\w-]*:/;
 const PADDING = /^p[xytrbse]?-/;
+const CONTROL_HEIGHT = /^(?:h|min-h|max-h|size)-/;
 const STYLE_KEYS =
-    /^(?:background|color|border(?!Spacing)|boxShadow|font|letterSpacing|lineHeight|outline|padding|fill|stroke)/;
+    /^(?:background|color|border(?!Spacing)|boxShadow|font|letterSpacing|lineHeight|outline|padding|fill|stroke|opacity|textDecoration|textTransform|filter|backdropFilter|cursor)/;
 const NATIVE_CONTROLS = new Set(["button", "input", "select", "textarea"]);
-/** Their arguments are class lists; those of any other call are not. */
+/** Their arguments are class lists; those of any other call outside class attrs are not. */
 const CLASS_CALLS = /^(?:cn|clsx|cva|twMerge)$/;
 
 /** Drops variants such as `hover:` or `[&>svg]:`, keeping colons in brackets. */
@@ -48,6 +50,33 @@ function utilityOf(token: string) {
     return token.slice(start).replace(/^[!-]+/, "");
 }
 
+function collectIdentifiers(node: ts.Node, into: Set<string>) {
+    if (ts.isIdentifier(node)) {
+        const { parent } = node;
+        if (
+            !(ts.isPropertyAccessExpression(parent) && parent.name === node) &&
+            !(ts.isPropertyAssignment(parent) && parent.name === node)
+        ) {
+            into.add(node.text);
+        }
+    }
+    ts.forEachChild(node, (child) => collectIdentifiers(child, into));
+}
+
+function hasCssPropertiesType(node: ts.Node): boolean {
+    if (
+        (ts.isVariableDeclaration(node) ||
+            ts.isParameter(node) ||
+            ts.isFunctionDeclaration(node) ||
+            ts.isArrowFunction(node) ||
+            ts.isFunctionExpression(node)) &&
+        node.type
+    ) {
+        return /\bCSSProperties\b/.test(node.type.getText());
+    }
+    return false;
+}
+
 export function findAppearance(fileName: string, code: string) {
     const source = ts.createSourceFile(
         fileName,
@@ -58,30 +87,147 @@ export function findAppearance(fileName: string, code: string) {
         fileName.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.TSX,
     );
     const found: string[] = [];
+    const seen = new Set<string>();
     const report = (node: ts.Node, what: string) => {
         const { line } = source.getLineAndCharacterOfPosition(node.getStart());
-        found.push(`${fileName}:${line + 1} ${what}`);
+        const entry = `${fileName}:${line + 1} ${what}`;
+        if (seen.has(entry)) return;
+        seen.add(entry);
+        found.push(entry);
     };
+
+    // Index local variable and function declarations by name so we can follow
+    // class constants, class helper functions and style variables.
+    const decls = new Map<string, ts.Node[]>();
+    const addDecl = (name: string, node: ts.Node) => {
+        const list = decls.get(name) ?? [];
+        list.push(node);
+        decls.set(name, list);
+    };
+    const controlClassSeed = new Set<string>();
+    const anyClassSeed = new Set<string>();
+    const styleSeed = new Set<string>();
+    const styleTypedNodes = new Set<ts.Node>();
+
+    const indexAst = (node: ts.Node) => {
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+            if (node.initializer) addDecl(node.name.text, node.initializer);
+            if (hasCssPropertiesType(node) && node.initializer) {
+                styleTypedNodes.add(node.initializer);
+            }
+        } else if (ts.isFunctionDeclaration(node) && node.name && node.body) {
+            addDecl(node.name.text, node.body);
+            if (hasCssPropertiesType(node)) {
+                styleTypedNodes.add(node.body);
+            }
+        } else if (
+            (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
+            hasCssPropertiesType(node)
+        ) {
+            styleTypedNodes.add(node.body);
+        }
+
+        if (ts.isJsxAttribute(node) && node.initializer) {
+            const attrName = node.name.getText();
+            const tag = node.parent.parent.tagName.getText();
+            const isControl = /^[A-Z]/.test(tag) || NATIVE_CONTROLS.has(tag);
+            if (/class/i.test(attrName)) {
+                collectIdentifiers(node.initializer, anyClassSeed);
+                if (isControl) {
+                    collectIdentifiers(node.initializer, controlClassSeed);
+                }
+            } else if (attrName === "style") {
+                collectIdentifiers(node.initializer, styleSeed);
+            }
+        }
+        ts.forEachChild(node, indexAst);
+    };
+    indexAst(source);
+
+    const expandNodes = (seeds: Set<string>) => {
+        const visitedNames = new Set<string>();
+        const nodes = new Set<ts.Node>();
+        const queue = [...seeds];
+        while (queue.length > 0) {
+            const name = queue.pop();
+            if (!name || visitedNames.has(name)) continue;
+            visitedNames.add(name);
+            for (const declNode of decls.get(name) ?? []) {
+                nodes.add(declNode);
+                const refs = new Set<string>();
+                collectIdentifiers(declNode, refs);
+                for (const ref of refs) {
+                    if (!visitedNames.has(ref) && decls.has(ref)) {
+                        queue.push(ref);
+                    }
+                }
+            }
+        }
+        return nodes;
+    };
+
+    const controlClassDeclNodes = expandNodes(controlClassSeed);
+    const anyClassDeclNodes = expandNodes(anyClassSeed);
+    const styleDeclNodes = expandNodes(styleSeed);
+    for (const typed of styleTypedNodes) styleDeclNodes.add(typed);
+
     const checkText = (node: ts.Node, text: string, isControl: boolean) => {
         for (const token of text.split(/\s+/)) {
             const utility = utilityOf(token);
+            if (!utility) continue;
+            const isArbitraryAppearance =
+                ARBITRARY_PROPERTY.test(utility) &&
+                !ARBITRARY_LAYOUT.test(utility);
+            const isControlOnly =
+                isControl &&
+                (PADDING.test(utility) ||
+                    CONTROL_HEIGHT.test(utility) ||
+                    ARBITRARY_CONTROL.test(utility));
             if (
                 COLOR_OR_SIZE.test(utility) ||
-                ARBITRARY.test(utility) ||
-                (isControl &&
-                    (PADDING.test(utility) || ARBITRARY_PADDING.test(utility)))
+                isArbitraryAppearance ||
+                isControlOnly
             ) {
                 report(node, token);
             }
         }
     };
+
+    /** Whether the node stands inside a className attribute or class helper/const. */
+    const classContextOf = (
+        node: ts.Node,
+    ): { inClassContext: boolean; isControl: boolean } => {
+        let inClassContext = false;
+        let isControl = false;
+        for (let at: ts.Node | undefined = node; at; at = at.parent) {
+            if (controlClassDeclNodes.has(at)) {
+                inClassContext = true;
+                isControl = true;
+            } else if (anyClassDeclNodes.has(at)) {
+                inClassContext = true;
+            }
+            if (ts.isJsxAttribute(at)) {
+                if (/class/i.test(at.name.getText())) {
+                    inClassContext = true;
+                    const tag = at.parent.parent.tagName.getText();
+                    if (/^[A-Z]/.test(tag) || NATIVE_CONTROLS.has(tag)) {
+                        isControl = true;
+                    }
+                }
+                break;
+            }
+        }
+        return { inClassContext, isControl };
+    };
+
     /** Whether the text is a class list by where it stands. */
-    const isOtherText = (node: ts.Node): boolean => {
+    const isOtherText = (node: ts.Node, inClassContext: boolean): boolean => {
         const { parent } = node;
         if (ts.isBinaryExpression(parent)) {
             return /^[!=]==?$/.test(parent.operatorToken.getText());
         }
         if (ts.isCallExpression(parent)) {
+            if (inClassContext) return false;
             return !CLASS_CALLS.test(parent.expression.getText());
         }
         if (ts.isJsxAttribute(parent)) {
@@ -98,17 +244,7 @@ export function findAppearance(fileName: string, code: string) {
                 parent.name === node)
         );
     };
-    /** The control a class list is written on, if it is written on one. */
-    const isOnControl = (node: ts.Node) => {
-        for (let at = node.parent; at; at = at.parent) {
-            if (ts.isJsxAttribute(at)) {
-                const tag = at.parent.parent.tagName.getText();
-                return /^[A-Z]/.test(tag) || NATIVE_CONTROLS.has(tag);
-            }
-            if (ts.isJsxElement(at) || ts.isStatement(at)) return false;
-        }
-        return false;
-    };
+
     const checkStyle = (node: ts.Node) => {
         if (ts.isObjectLiteralExpression(node)) {
             for (const property of node.properties) {
@@ -121,13 +257,16 @@ export function findAppearance(fileName: string, code: string) {
         }
         ts.forEachChild(node, checkStyle);
     };
+
     const visit = (node: ts.Node) => {
         if (
             ts.isImportDeclaration(node) &&
-            ts.isStringLiteral(node.moduleSpecifier) &&
-            node.moduleSpecifier.text.startsWith("@radix-ui/")
+            ts.isStringLiteral(node.moduleSpecifier)
         ) {
-            report(node, node.moduleSpecifier.text);
+            const spec = node.moduleSpecifier.text;
+            if (spec.startsWith("@radix-ui/") || spec.endsWith(".module.css")) {
+                report(node, spec);
+            }
         }
         if (
             (ts.isJsxOpeningElement(node) ||
@@ -143,12 +282,18 @@ export function findAppearance(fileName: string, code: string) {
         ) {
             checkStyle(node.initializer);
         }
+        if (styleDeclNodes.has(node)) {
+            checkStyle(node);
+        }
         if (
-            (ts.isStringLiteralLike(node) && !isOtherText(node)) ||
+            ts.isStringLiteralLike(node) ||
             ts.isTemplateHead(node) ||
             ts.isTemplateMiddleOrTemplateTail(node)
         ) {
-            checkText(node, node.text, isOnControl(node));
+            const { inClassContext, isControl } = classContextOf(node);
+            if (!isOtherText(node, inClassContext)) {
+                checkText(node, node.text, isControl);
+            }
         }
         ts.forEachChild(node, visit);
     };
@@ -167,6 +312,24 @@ function pageFiles() {
             .map((file) => path.posix.join(root, file)),
     )
         .concat(shell)
+        .filter(
+            (file) =>
+                !file.startsWith("src/app/dev/") &&
+                !file.startsWith("src/app/api/"),
+        );
+}
+
+export function findPageModuleCss(roots = ROOTS, shell = SHELL) {
+    const shellCss = readdirSync(shell)
+        .filter((file) => file.endsWith(".module.css"))
+        .map((file) => path.posix.join(shell, file));
+    return roots
+        .flatMap((root) =>
+            readdirSync(root, { recursive: true, encoding: "utf8" })
+                .filter((file) => file.endsWith(".module.css"))
+                .map((file) => path.posix.join(root, file)),
+        )
+        .concat(shellCss)
         .filter((file) => !file.startsWith("src/app/dev/"));
 }
 
@@ -185,23 +348,19 @@ describe("appearance stays inside components", () => {
         expect(leaks).toEqual([]);
     });
 
-    it("reads the hooks and helpers of the page layer too", () => {
-        expect([...results.keys()]).toContain(
-            "src/features/dashboard/use-source-rows.ts",
+    it("reads the hooks and helpers of the page layer, excluding API routes", () => {
+        const files = [...results.keys()];
+        expect(files).toContain("src/features/dashboard/use-source-rows.ts");
+        expect(files.some((file) => file.startsWith("src/app/api/"))).toBe(
+            false,
         );
         expect(
             findAppearance("x.ts", 'export const ROW = "rounded-lg";'),
         ).toEqual(["x.ts:1 rounded-lg"]);
     });
 
-    it("keeps style sheets out of the page layer", () => {
-        expect(
-            ROOTS.flatMap((root) =>
-                readdirSync(root, { recursive: true, encoding: "utf8" })
-                    .filter((file) => file.endsWith(".module.css"))
-                    .map((file) => path.posix.join(root, file)),
-            ).filter((file) => !file.startsWith("src/app/dev/")),
-        ).toEqual([]);
+    it("keeps style sheets out of the page layer and top-level shell", () => {
+        expect(findPageModuleCss()).toEqual([]);
     });
 
     it("drops files from the pending list once they are clean", () => {
@@ -233,6 +392,36 @@ describe("appearance stays inside components", () => {
         ['<X className="![padding:4px]" />', ["![padding:4px]"]],
         ['<b style={on ? { "color": "red" } : {}} />', ["style.color"]],
         ["<button />", ["<button>"]],
+        // B4 additions:
+        ['<span className="tabular-nums" />', ["tabular-nums"]],
+        ['<div className="opacity-50" />', ["opacity-50"]],
+        [
+            '<div className="[opacity:0.4] [filter:blur(2px)]" />',
+            ["[opacity:0.4]", "[filter:blur(2px)]"],
+        ],
+        ['<Button className="h-9" />', ["h-9"]],
+        ['<Skeleton className="h-[41px]" />', ["h-[41px]"]],
+        [
+            'const BTN = "px-4 h-9"; const el = <Button className={BTN} />;',
+            ["px-4", "h-9"],
+        ],
+        [
+            'function btnCls(a: boolean) { return a ? "px-3 h-8" : "px-2"; } const el = <Button className={btnCls(true)} />;',
+            ["px-3", "h-8", "px-2"],
+        ],
+        [
+            'const join = (...x: string[]) => x.join(" "); const el = <div className={join("opacity-50")} />;',
+            ["opacity-50"],
+        ],
+        [
+            'const cardStyle = { color: "red", opacity: 0.5 }; const el = <div style={cardStyle} />;',
+            ["style.color", "style.opacity"],
+        ],
+        [
+            'function makeStyle() { return { backgroundColor: "black" }; } const el = <div style={makeStyle()} />;',
+            ["style.backgroundColor"],
+        ],
+        ['import styles from "./page.module.css";', ["./page.module.css"]],
     ])("reports %s", (code, expected) => {
         expect(
             findAppearance("x.tsx", code).map((line) =>
@@ -242,14 +431,16 @@ describe("appearance stays inside components", () => {
     });
 
     it.each([
-        '<div className="flex gap-2 px-4 text-left truncate" />',
+        '<div className="flex gap-2 px-4 text-left truncate h-screen" />',
         '<Panel className="flex-1 mt-3 max-[861px]:hidden" />',
         '<i className={state === "text-only" ? "w-4" : undefined} />',
         "<div style={{ width: size }} />",
+        "const boxStyle = { width: 120 }; const el = <div style={boxStyle} />;",
         '<table className="border-collapse border-spacing-0" />',
         'const isFont = key.includes("font-x");',
         'const text = map["text-only"];',
         '<X data-kind="text-only" />',
+        '<div className="[grid-template-columns:1fr_2fr]" />',
     ])("allows layout in %s", (code) => {
         expect(findAppearance("x.tsx", code)).toEqual([]);
     });

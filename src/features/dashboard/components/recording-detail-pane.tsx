@@ -16,20 +16,17 @@ import {
     type SourceReportPaneProps,
 } from "@/features/dashboard/components/source-report-pane";
 import { TranscriptionPanel } from "@/features/dashboard/components/transcription-panel";
+import { isRetxActive } from "@/features/dashboard/retranscription-state";
 import { RecordingPlayer } from "@/features/recordings/components/recording-player";
 import { RecordingTagManager } from "@/features/recordings/components/recording-tag-manager";
 import { formatTimeAgo } from "@/lib/format-date";
 import type { Recording } from "@/types/recording";
 
-/** Reading the full transcript of a recording and saving its speakers. */
+/** Reading the full transcript of a recording. */
 type TranscriptContent = {
     isTranscriptLoading: boolean;
     transcriptLoadError: string | null;
     loadRecordingTranscription: (recordingId: string) => Promise<unknown>;
-    handleSpeakersChanged: (
-        recordingId: string,
-        speakerMap: Record<string, string>,
-    ) => void;
 };
 
 /** The banner of a transcription run. */
@@ -59,6 +56,10 @@ type RecordingDetailPaneProps = {
         onActiveTabChange: ComponentProps<
             typeof TranscriptionPanel
         >["onActiveTabChange"];
+        onSpeakersChanged: (
+            recordingId: string,
+            speakerMap: Record<string, string>,
+        ) => void;
         turns: ComponentProps<typeof TranscriptionPanel>["turns"];
         language: ComponentProps<
             typeof TranscriptionPanel
@@ -85,9 +86,7 @@ export function RecordingDetailPane({
 }: RecordingDetailPaneProps) {
     const { language, t } = useLanguage();
     const { content, retranscription } = transcript;
-    const retxBusy =
-        retranscription.state === "queued" ||
-        retranscription.state === "running";
+    const retxBusy = isRetxActive(retranscription.state);
     return (
         <>
             <Scrim
@@ -139,7 +138,7 @@ export function RecordingDetailPane({
                                     recording.id,
                                 );
                             }}
-                            onSpeakersChanged={content.handleSpeakersChanged}
+                            onSpeakersChanged={transcript.onSpeakersChanged}
                             recording={recording}
                             retranscription={{
                                 description: retranscription.description,

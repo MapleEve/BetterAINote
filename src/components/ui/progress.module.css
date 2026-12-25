@@ -44,4 +44,11 @@
     .sm.indeterminate .bar {
         width: 36%;
     }
+    .xs {
+        min-width: 0;
+        height: 4px;
+    }
+    .accent .bar {
+        background: var(--accent);
+    }
 }

@@ -17,6 +17,7 @@ import {
     type RecordingQueryResponse,
     recordingAfter,
 } from "@/features/dashboard/recording-list-view";
+import { isRetxActive } from "@/features/dashboard/retranscription-state";
 import { providerLabel } from "@/features/dashboard/source-filter-state";
 import {
     localTranscriptCopyStateOf,
@@ -239,7 +240,6 @@ export function Workstation({
         recordingId: selectedRecordingId,
         transcription: selectedTranscription,
         recordReadTranscript: list.recordReadTranscript,
-        renameSpeakers: list.renameSpeakers,
         t,
     });
     const sourceReport = useSourceReport({
@@ -542,9 +542,7 @@ export function Workstation({
                                     rename.start();
                                 },
                                 rename: rename.editor,
-                                retranscribeBusy:
-                                    retx.state === "queued" ||
-                                    retx.state === "running",
+                                retranscribeBusy: isRetxActive(retx.state),
                             }}
                             onClose={() => closeRecordingDetail()}
                             panelRef={detailPanelRef}
@@ -577,6 +575,7 @@ export function Workstation({
                                     setDetailTab(value);
                                     chrome.closePopovers();
                                 },
+                                onSpeakersChanged: list.renameSpeakers,
                                 retranscription: retx.banner,
                                 turns,
                             }}

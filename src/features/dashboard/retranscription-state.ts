@@ -13,6 +13,10 @@ export type RetxState =
     | "completed"
     | "unavailable";
 
+export function isRetxActive(state: string): boolean {
+    return state === "queued" || state === "running";
+}
+
 export function getRetxStateFromActiveJob(
     job: TranscriptionJobData | null | undefined,
 ): Extract<RetxState, "queued" | "running"> | null {

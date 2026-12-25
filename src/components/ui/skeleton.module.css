@@ -16,6 +16,21 @@
     .round {
         border-radius: 999px;
     }
+    .xs {
+        height: 12px;
+    }
+    .sm {
+        height: 14px;
+    }
+    .md {
+        height: 32px;
+    }
+    .lg {
+        height: 40px;
+    }
+    .row {
+        height: 41px;
+    }
     @media (prefers-reduced-motion: reduce) {
         .skeleton {
             animation: none;

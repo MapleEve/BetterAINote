@@ -13,6 +13,7 @@ import {
     OptionList,
     OptionListItem,
 } from "@/components/ui/option-list";
+import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import type { SpeakerSaveRequest } from "@/hooks/use-speaker-review";
@@ -102,18 +103,15 @@ function SpeakerShareBar({ share }: { share: number }) {
     const { t } = useLanguage();
     const label = t("speakerReview.share", { percent: share });
     return (
-        <div
-            aria-label={label}
-            aria-valuemax={100}
-            aria-valuemin={0}
-            aria-valuenow={share}
-            aria-valuetext={label}
+        <Progress
             className={styles.share}
             data-part="speaker-row-share"
-            role="progressbar"
-        >
-            <div className={styles.shareFill} style={{ width: `${share}%` }} />
-        </div>
+            label={label}
+            size="xs"
+            tone="accent"
+            value={share}
+            valueText={label}
+        />
     );
 }
 

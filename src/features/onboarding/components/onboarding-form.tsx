@@ -87,9 +87,9 @@ export function OnboardingForm({ onConnected }: { onConnected?: () => void }) {
                             <output className="sr-only">
                                 {t("onboarding.restoring")}
                             </output>
-                            <Skeleton className="h-[41px]" />
-                            <Skeleton className="h-[41px]" />
-                            <Skeleton className="h-[41px]" />
+                            <Skeleton size="row" />
+                            <Skeleton size="row" />
+                            <Skeleton size="row" />
                         </div>
                     ) : activeStep === "source" ? (
                         <SourceStep

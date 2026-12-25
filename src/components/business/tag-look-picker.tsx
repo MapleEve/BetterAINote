@@ -58,13 +58,13 @@ export function TagLookPicker({
                 <span className={styles.label}>{labels.icon}</span>
                 <PickerGroup
                     aria-label={labels.icon}
-                    className={variant === "cards" ? styles.grid : undefined}
                     disabled={disabled}
                     items={RECORDING_TAG_ICONS.map((value) => ({
                         icon: <UserTagIcon icon={value} />,
                         label: labels.icons[value],
                         value,
                     }))}
+                    layout={variant === "cards" ? "grid" : "wrap"}
                     onValueChange={onIconChange}
                     size={size}
                     value={icon}

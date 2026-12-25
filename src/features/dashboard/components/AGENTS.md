@@ -17,14 +17,10 @@
 - `recording-list-pane.tsx`
 - `recording-list-state.tsx`
 - `recording-list.tsx`
-- `source-filter-stack-strip.tsx`
 - `source-filter-strip.tsx`
-- `source-provider-rows.tsx`
 - `source-report-pane.tsx`
 - `source-report-view.tsx`
-- `sync-status.tsx`
 - `system-banner.tsx`
-- `topbar-overlay-portal.tsx`
 - `transcription-panel.tsx`
 
 ## 下级入口

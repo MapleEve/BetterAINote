@@ -16,7 +16,6 @@ export function useTranscriptContent({
     recordingId: selectedRecordingId,
     transcription: selectedTranscription,
     recordReadTranscript,
-    renameSpeakers,
     t,
 }: {
     recordingId: string | null;
@@ -24,10 +23,6 @@ export function useTranscriptContent({
     recordReadTranscript: (
         recordingId: string,
         transcription: TranscriptionPollTranscriptData | null | undefined,
-    ) => void;
-    renameSpeakers: (
-        recordingId: string,
-        speakerMap: Record<string, string>,
     ) => void;
     t: Translator;
 }) {
@@ -147,6 +142,5 @@ export function useTranscriptContent({
             ? (transcriptLoadErrors.get(selectedRecordingId) ?? null)
             : null,
         loadRecordingTranscription,
-        handleSpeakersChanged: renameSpeakers,
     };
 }

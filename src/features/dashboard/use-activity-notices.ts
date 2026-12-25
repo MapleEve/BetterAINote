@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { SOURCE_PROVIDER_MARKS } from "@/components/business/source-providers";
 import {
     type ActivityActionState,
+    type ActivitySyncResult,
+    type ActivitySyncState,
+    type ActivityWorkerStatus,
     buildActivityItems,
     countPendingActivityItems,
     failedActivitySources,
@@ -15,11 +18,21 @@ import {
 import type { TranscriptionJobData } from "@/features/dashboard/transcript-data";
 import type { Translator } from "@/features/dashboard/translator";
 import { useActivityDismissals } from "@/features/dashboard/use-activity-dismissals";
-import type { useDashboardSync } from "@/features/dashboard/use-dashboard-sync";
 import { useTranscriptionActivity } from "@/features/dashboard/use-transcription-activity";
+import type { DataSourceDisplayState } from "@/lib/data-sources/presentation";
 import type { UiLanguage } from "@/lib/i18n";
 import type { PublicTranscriptionJob } from "@/lib/transcription/job-state";
 import type { Recording } from "@/types/recording";
+
+type SyncNoticeSnapshot = {
+    buttonState: ActivitySyncState;
+    dataSources: readonly DataSourceDisplayState[];
+    isAutoSyncing: boolean;
+    lastSyncResult: ActivitySyncResult | null;
+    workerStatus: ActivityWorkerStatus | null;
+    syncFinishedAt: number | null | undefined;
+    lastFinishedAt: number | null;
+};
 
 /**
  * The entries of the notice panel and of the bell: syncs and transcription runs
@@ -43,7 +56,7 @@ export function useActivityNotices({
     language,
     t,
 }: {
-    sync: ReturnType<typeof useDashboardSync>;
+    sync: SyncNoticeSnapshot;
     liveJobs: Map<string, TranscriptionJobData>;
     liveRecordings: Recording[];
     onListBehind: () => void;
@@ -164,7 +177,6 @@ export function useActivityNotices({
             onDismissItem: dismissActivityItem,
         },
         setItemActionState,
-        dismiss: dismissActivityItem,
         canRetranscribe: activity.canRetranscribe,
         /** Drops a deleted recording at once. */
         forget: activity.forget,

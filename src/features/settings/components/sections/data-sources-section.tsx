@@ -32,10 +32,9 @@ import {
     readBrowserStorage,
     writeBrowserStorage,
 } from "@/lib/platform/browser-shell";
+import { SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY } from "@/types/settings";
 import { SourceProviderDetail } from "./source-provider-detail";
 
-const SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY =
-    "settings-data-source-provider";
 const SOURCE_PROVIDER_DETAIL_ID = "data-source-provider-detail";
 const DIMMED_STATES = ["expired", "needs-setup", "paused", "planned"];
 

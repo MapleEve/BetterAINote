@@ -65,19 +65,9 @@
         margin-left: auto;
     }
     .share {
-        position: relative;
         flex: none;
         width: 100px;
-        height: 4px;
         margin-right: 4px;
-        overflow: hidden;
-        border-radius: 999px;
-        background: color-mix(in srgb, var(--fg-tertiary) 14%, transparent);
-    }
-    .shareFill {
-        height: 100%;
-        border-radius: inherit;
-        background: var(--accent);
     }
     .suggestion {
         display: inline-flex;

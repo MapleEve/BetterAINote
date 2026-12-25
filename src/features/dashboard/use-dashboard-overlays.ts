@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { CanonicalSettingsSection } from "@/types/settings";
-
-const SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY =
-    "settings-data-source-provider";
+import {
+    type CanonicalSettingsSection,
+    SETTINGS_DATA_SOURCE_PROVIDER_STORAGE_KEY,
+} from "@/types/settings";
 
 /**
  * Which popover or dialog of the page is open. Opening the settings dialog

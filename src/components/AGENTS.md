@@ -5,7 +5,6 @@
 
 ## 真实文件
 - `app-route-shell.tsx`
-- `footer.tsx`
 - `language-provider.tsx`
 - `theme-provider.tsx`
 

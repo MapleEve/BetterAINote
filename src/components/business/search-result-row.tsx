@@ -64,12 +64,7 @@ export function SearchResultRow({
             </span>
             <span className={styles.body}>
                 {tag ? (
-                    <UserTag
-                        className={styles.tag}
-                        tag={{ ...tag, name: title }}
-                    >
-                        {label}
-                    </UserTag>
+                    <UserTag tag={{ ...tag, name: title }}>{label}</UserTag>
                 ) : (
                     <span className={styles.title}>{label}</span>
                 )}
