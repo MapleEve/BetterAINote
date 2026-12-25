@@ -70,9 +70,6 @@
     .title {
         font: 600 12.5px var(--font-sans);
     }
-    .tag {
-        max-width: 100%;
-    }
     .meta {
         color: var(--fg-tertiary);
         font: 500 11px var(--font-mono);

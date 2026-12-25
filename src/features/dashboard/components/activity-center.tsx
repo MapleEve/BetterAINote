@@ -67,6 +67,7 @@ export interface ActivityCenterProps {
     panelState: ActivityPanelState;
     status: {
         state: ActivitySyncState;
+        paused?: boolean;
         line: string;
         sub: string;
     };
@@ -115,7 +116,9 @@ export function ActivityCenter({
               ? "syncing"
               : status.state === "error"
                 ? "error"
-                : "ok";
+                : status.paused
+                  ? "paused"
+                  : "ok";
     const statusLine =
         panelState === "worker-down"
             ? t("activityOverlay.status.workerDownLine")

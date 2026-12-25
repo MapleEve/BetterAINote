@@ -1,8 +1,14 @@
 @layer components {
     .group {
+        gap: 4px;
+    }
+    .wrap {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
+    }
+    .grid {
+        display: grid;
+        grid-template-columns: repeat(6, 28px);
     }
     .md {
         gap: 6px;

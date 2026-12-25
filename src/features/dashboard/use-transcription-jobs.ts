@@ -17,9 +17,10 @@ import {
     type RetxState,
     resolveRetxState,
 } from "@/features/dashboard/retranscription-state";
-import type {
-    TranscriptionData,
-    TranscriptionJobData,
+import {
+    type TranscriptionData,
+    type TranscriptionJobData,
+    transcriptionDataFromPoll,
 } from "@/features/dashboard/transcript-data";
 import type { Translator } from "@/features/dashboard/translator";
 import {
@@ -178,16 +179,10 @@ export function useTranscriptionJobs({
                     }
 
                     if (snapshot.transcript) {
-                        mergeTranscript(recordingId, {
-                            hasTranscript: Boolean(
-                                snapshot.transcript.text.trim(),
-                            ),
-                            text: snapshot.transcript.text ?? null,
-                            language:
-                                snapshot.transcript.detectedLanguage ?? null,
-                            speakerMap: snapshot.transcript.speakerMap ?? null,
-                            segments: snapshot.transcript.segments ?? null,
-                        });
+                        mergeTranscript(
+                            recordingId,
+                            transcriptionDataFromPoll(snapshot.transcript),
+                        );
                     }
 
                     setJob(recordingId, snapshot.job ?? null);
@@ -283,13 +278,10 @@ export function useTranscriptionJobs({
             }
 
             if (data.transcript) {
-                mergeTranscript(recordingId, {
-                    hasTranscript: Boolean(data.transcript.text.trim()),
-                    text: data.transcript.text ?? null,
-                    language: data.transcript.detectedLanguage ?? null,
-                    speakerMap: data.transcript.speakerMap ?? null,
-                    segments: data.transcript.segments ?? null,
-                });
+                mergeTranscript(
+                    recordingId,
+                    transcriptionDataFromPoll(data.transcript),
+                );
                 reloadQuietly();
             }
 
@@ -434,6 +426,7 @@ export function useTranscriptionJobs({
         job: selectedJob,
         /** Recordings whose run finished while this page was open. */
         resolvedIds: resolvedTranscriptionIds,
+        replacesTranscript,
         run: runRecordingTranscription,
         retranscribe,
         markUnavailable,

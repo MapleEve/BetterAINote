@@ -57,7 +57,9 @@ export function RouteChrome({
             <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] max-[861px]:grid-cols-[minmax(0,1fr)]">
                 <Sidebar
                     className="w-(--sidebar-w) max-[861px]:hidden"
-                    footer={busy ? <Skeleton className="h-10 w-full" /> : null}
+                    footer={
+                        busy ? <Skeleton className="w-full" size="lg" /> : null
+                    }
                     navLabel={t("appShell.appNavigation")}
                     subtitle={t("appShell.privateWorkspace")}
                 >
@@ -65,8 +67,9 @@ export function RouteChrome({
                         <div className="flex flex-col gap-4 px-2.5 pt-4">
                             {NAV_ROWS.map((row) => (
                                 <Skeleton
-                                    className={cn("h-3.5", row.width)}
+                                    className={row.width}
                                     key={row.key}
+                                    size="sm"
                                 />
                             ))}
                         </div>
@@ -107,7 +110,7 @@ export function RouteDetailLoading({ label }: { label: string }) {
     return (
         <Panel>
             <PanelHeader>
-                <Skeleton className="h-8 w-60" />
+                <Skeleton className="w-60" size="md" />
             </PanelHeader>
             <PanelScroll>
                 <div className="px-5 pt-4">

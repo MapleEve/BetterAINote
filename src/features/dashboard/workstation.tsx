@@ -17,6 +17,7 @@ import {
     type RecordingQueryResponse,
     recordingAfter,
 } from "@/features/dashboard/recording-list-view";
+import { isRetxActive } from "@/features/dashboard/retranscription-state";
 import { providerLabel } from "@/features/dashboard/source-filter-state";
 import {
     localTranscriptCopyStateOf,
@@ -88,6 +89,7 @@ export function Workstation({
         sidebarCollapsed,
         drawerOpen,
         setDrawerOpen,
+        closeDrawer,
         sourceDrawerRef,
         drawerTriggerRef,
         toggleCollapsed,
@@ -225,6 +227,7 @@ export function Workstation({
         liveJobs,
         liveRecordings,
         onListBehind: reload.reloadQuietly,
+        replacesTranscript: retx.replacesTranscript,
         resolvedRecordingIds: retx.resolvedIds,
         language,
         t,
@@ -237,7 +240,6 @@ export function Workstation({
         recordingId: selectedRecordingId,
         transcription: selectedTranscription,
         recordReadTranscript: list.recordReadTranscript,
-        renameSpeakers: list.renameSpeakers,
         t,
     });
     const sourceReport = useSourceReport({
@@ -339,7 +341,7 @@ export function Workstation({
     function handleAudioEnded() {
         if (!playbackSettings.autoPlayNext || !selectedRecording) return;
         const nextRecording = recordingAfter(
-            filteredRecordings,
+            list.displayedRecordings,
             selectedRecording.id,
         );
         if (!nextRecording) return;
@@ -411,7 +413,9 @@ export function Workstation({
                 )}
             >
                 <DashboardSidebar
+                    drawerOpen={drawerOpen}
                     drawerRef={sourceDrawerRef}
+                    onCloseDrawer={() => closeDrawer(true)}
                     favorites={{
                         counts: list.facets?.favorites ?? undefined,
                         onSelect: selectSidebarFavorite,
@@ -538,9 +542,7 @@ export function Workstation({
                                     rename.start();
                                 },
                                 rename: rename.editor,
-                                retranscribeBusy:
-                                    retx.state === "queued" ||
-                                    retx.state === "running",
+                                retranscribeBusy: isRetxActive(retx.state),
                             }}
                             onClose={() => closeRecordingDetail()}
                             panelRef={detailPanelRef}
@@ -573,6 +575,7 @@ export function Workstation({
                                     setDetailTab(value);
                                     chrome.closePopovers();
                                 },
+                                onSpeakersChanged: list.renameSpeakers,
                                 retranscription: retx.banner,
                                 turns,
                             }}

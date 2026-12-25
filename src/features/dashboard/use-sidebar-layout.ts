@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MOBILE_DETAIL_MEDIA_QUERY } from "@/features/dashboard/use-detail-sheet";
 import {
     readBrowserStorage,
     writeBrowserStorage,
@@ -20,6 +21,15 @@ export function useSidebarLayout() {
     const [drawerOpen, setDrawerOpen] = useState(false);
     const sourceDrawerRef = useRef<HTMLElement | null>(null);
     const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+    const closeDrawer = useCallback((restoreFocus = false) => {
+        setDrawerOpen(false);
+        if (restoreFocus) {
+            window.requestAnimationFrame(() => {
+                drawerTriggerRef.current?.focus({ preventScroll: true });
+            });
+        }
+    }, []);
 
     useEffect(() => {
         setCollapsed(
@@ -66,22 +76,26 @@ export function useSidebarLayout() {
 
             if (event.key !== "Escape") return;
             event.preventDefault();
-            if (drawerOpen) {
-                setDrawerOpen(false);
-                window.setTimeout(() => {
-                    drawerTriggerRef.current?.focus({ preventScroll: true });
-                }, 180);
-            }
+            closeDrawer(true);
         };
 
         const handlePointerDown = (event: PointerEvent) => {
             const target = event.target;
-            if (!(target instanceof Node)) return;
+            if (!target || typeof target !== "object") return;
+            // Let the drawer Scrim handle its own click so it can close and
+            // restore focus instead of hiding before pointerup/click fires.
             if (
-                drawerOpen &&
+                typeof (target as Element).closest === "function" &&
+                (target as Element).closest(
+                    '[data-panel="dashboard-drawer-scrim"]',
+                )
+            ) {
+                return;
+            }
+            if (
                 sourceDrawerRef.current &&
-                !sourceDrawerRef.current.contains(target) &&
-                !drawerTriggerRef.current?.contains(target)
+                !sourceDrawerRef.current.contains(target as Node) &&
+                !drawerTriggerRef.current?.contains(target as Node)
             ) {
                 setDrawerOpen(false);
             }
@@ -93,7 +107,7 @@ export function useSidebarLayout() {
             document.removeEventListener("keydown", handleKeyDown);
             document.removeEventListener("pointerdown", handlePointerDown);
         };
-    }, [drawerOpen]);
+    }, [closeDrawer, drawerOpen]);
 
     useEffect(() => {
         if (!drawerOpen) return;
@@ -114,6 +128,15 @@ export function useSidebarLayout() {
         return () => media.removeEventListener("change", update);
     }, []);
 
+    useEffect(() => {
+        const media = window.matchMedia(MOBILE_DETAIL_MEDIA_QUERY);
+        const handleChange = () => {
+            if (!media.matches) setDrawerOpen(false);
+        };
+        media.addEventListener("change", handleChange);
+        return () => media.removeEventListener("change", handleChange);
+    }, []);
+
     const toggleCollapsed = () => {
         const nextCollapsed = !collapsed;
         setCollapsed(nextCollapsed);
@@ -130,6 +153,7 @@ export function useSidebarLayout() {
         sidebarCollapsed: (collapsed || narrowViewport) && !drawerOpen,
         drawerOpen,
         setDrawerOpen,
+        closeDrawer,
         sourceDrawerRef,
         drawerTriggerRef,
         toggleCollapsed,

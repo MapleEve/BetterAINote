@@ -13,6 +13,7 @@ Vitest 测试目录，覆盖边界、服务、UI 回归和公开发布卫生。
 - `dashboard-transcription-activity.test.ts`
 - `dashboard-transcription-polling.test.ts`
 - `dashboard-ui-foundation.test.ts`
+- `dashboard-workbench-polish.test.ts`
 - `data-source-utils.test.ts`
 - `data-sources-presentation.test.ts`
 - `data-sources-route.test.ts`

@@ -76,7 +76,7 @@ export function RecordingListPane({
                     count={
                         <>
                             {t("recordingList.totalCount", {
-                                count: visibleCount,
+                                count: pagination.total,
                             })}
                             {source === "all"
                                 ? null

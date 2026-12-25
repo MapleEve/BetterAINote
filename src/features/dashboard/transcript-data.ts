@@ -38,6 +38,23 @@ export type TranscriptionJobData = {
     failureReason?: string;
 };
 
+export function transcriptionDataFromPoll(
+    transcription: TranscriptionPollTranscriptData,
+    keepExisting = false,
+): TranscriptionData {
+    return {
+        hasTranscript:
+            hasTranscriptContent({
+                text: transcription.text,
+                segments: transcription.segments,
+            }) || keepExisting,
+        text: transcription.text ?? null,
+        language: transcription.detectedLanguage ?? null,
+        speakerMap: transcription.speakerMap ?? null,
+        segments: transcription.segments ?? null,
+    };
+}
+
 export function mergeTranscriptionData(
     current: TranscriptionData | undefined,
     incoming: TranscriptionData,

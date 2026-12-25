@@ -8,6 +8,7 @@ import { SourceRow } from "@/components/business/source-row";
 import { SyncPill } from "@/components/business/sync-pill";
 import { TagGlyph } from "@/components/icons/glyphs";
 import { useLanguage } from "@/components/language-provider";
+import { Scrim } from "@/components/ui/scrim";
 import {
     type DashboardFavoriteFilter,
     getFavoriteLabel,
@@ -29,9 +30,12 @@ const FAVORITES: {
 ];
 
 type DashboardSidebarProps = {
+    /** Whether the sidebar is open as a modal drawer on a narrow page. */
+    drawerOpen: boolean;
     /** Whether it shows as its icons only. */
     folded: boolean;
     drawerRef: Ref<HTMLElement>;
+    onCloseDrawer: () => void;
     sync: Pick<
         ComponentProps<typeof SyncPill>,
         "busy" | "detail" | "state" | "title"
@@ -51,8 +55,10 @@ type DashboardSidebarProps = {
 
 /** Favorites, sources and the sync status; a drawer on a narrow page. */
 export function DashboardSidebar({
+    drawerOpen,
     folded,
     drawerRef,
+    onCloseDrawer,
     sync,
     favorites,
     sources,
@@ -61,6 +67,12 @@ export function DashboardSidebar({
     return (
         <>
             <Sidebar
+                aria-label={
+                    drawerOpen
+                        ? t("recordingDetail.shell.recordingFilters")
+                        : undefined
+                }
+                aria-modal={drawerOpen ? true : undefined}
                 className="max-[861px]:hidden max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:fixed max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:inset-y-0 max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:left-0 max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:z-(--z-drawer) max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:flex max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:w-[min(320px,calc(100vw-32px))]"
                 collapsed={folded}
                 data-panel="dashboard-sidebar"
@@ -73,7 +85,9 @@ export function DashboardSidebar({
                 }
                 navLabel={t("recordingDetail.shell.recordingFilters")}
                 ref={drawerRef}
+                role={drawerOpen ? "dialog" : undefined}
                 subtitle={t("recordingDetail.shell.privateWorkspace")}
+                tabIndex={drawerOpen ? -1 : undefined}
             >
                 <SidebarSection
                     collapsed={folded}
@@ -165,10 +179,11 @@ export function DashboardSidebar({
                 </SidebarSection>
             </Sidebar>
 
-            <div
-                aria-hidden="true"
-                className="pointer-events-none fixed inset-0 z-(--z-drawer-scrim) hidden max-[861px]:block max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:pointer-events-auto"
+            <Scrim
+                aria-label={t("dashboardChrome.closeFilters")}
+                className="pointer-events-none z-(--z-drawer-scrim) hidden max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:pointer-events-auto max-[861px]:group-data-[drawer-state=open]/dashboard-workstation:block"
                 data-panel="dashboard-drawer-scrim"
+                onClick={onCloseDrawer}
             />
         </>
     );
