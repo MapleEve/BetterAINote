@@ -51,4 +51,17 @@ describe("public release hygiene", () => {
         expect(packageJson).not.toContain("@remotion");
         expect(packageJson).not.toContain('"remotion"');
     });
+
+    it("keeps compiled native .node binaries out of tracked git source files", () => {
+        const trackedNativeBinaries = execFileSync(
+            "git",
+            ["ls-files", "*.node"],
+            { cwd: ROOT, encoding: "utf8" },
+        )
+            .trim()
+            .split("\n")
+            .filter(Boolean);
+
+        expect(trackedNativeBinaries).toEqual([]);
+    });
 });

@@ -3,6 +3,10 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
 
+const VSTREAM_PACKAGE_DIR = "node_modules/@mapleeve/vstream-asr";
+const VSTREAM_INDEX_FILE = `${VSTREAM_PACKAGE_DIR}/index.js`;
+const VSTREAM_DARWIN_ARM64_BINARY = `${VSTREAM_PACKAGE_DIR}/libvstream-asr.darwin-arm64.node`;
+
 /** What the packaged app cannot start without. */
 const REQUIRED_SERVER_FILES = [
     "server.cjs",
@@ -19,6 +23,27 @@ const REQUIRED_SERVER_FILES = [
         (shard) => `src/db/migrations/${shard}/meta/_journal.json`,
     ),
 ];
+
+function normalizeArch(arch) {
+    if (arch === 3 || arch === "arm64") return "arm64";
+    if (arch === 1 || arch === "x64") return "x64";
+    if (typeof arch === "string" && arch) return arch;
+    return process.arch;
+}
+
+export function getRequiredVstreamFiles({
+    platform = process.platform,
+    arch = process.arch,
+    installedDir = path.join(root, VSTREAM_PACKAGE_DIR),
+} = {}) {
+    if (platform === "darwin" && arch === "arm64") {
+        return [VSTREAM_INDEX_FILE, VSTREAM_DARWIN_ARM64_BINARY];
+    }
+    if (existsSync(installedDir)) {
+        return [VSTREAM_INDEX_FILE];
+    }
+    return [];
+}
 
 export default function createBuilderConfig({ appDir, serverDir, output }) {
     const { devDependencies } = JSON.parse(
@@ -67,13 +92,24 @@ export default function createBuilderConfig({ appDir, serverDir, output }) {
                     "BetterAINote connects to the transcription and recording services you set up on your local network.",
             },
         },
-        afterPack({ appOutDir, packager }) {
+        afterPack({ appOutDir, packager, electronPlatformName, arch }) {
             const packaged = path.join(
                 appOutDir,
                 `${packager.appInfo.productFilename}.app`,
                 "Contents/Resources/server",
             );
-            const missing = REQUIRED_SERVER_FILES.filter(
+            const targetPlatform = electronPlatformName ?? process.platform;
+            const targetArch =
+                arch === undefined ? process.arch : normalizeArch(arch);
+            const requiredFiles = [
+                ...REQUIRED_SERVER_FILES,
+                ...getRequiredVstreamFiles({
+                    platform: targetPlatform,
+                    arch: targetArch,
+                    installedDir: path.join(serverDir, VSTREAM_PACKAGE_DIR),
+                }),
+            ];
+            const missing = requiredFiles.filter(
                 (file) => !existsSync(path.join(packaged, file)),
             );
             if (missing.length > 0) {

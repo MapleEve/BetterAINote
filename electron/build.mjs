@@ -100,7 +100,12 @@ function stage() {
         "electron",
     ]);
 
-    const native = ["libsql", "@libsql/client"];
+    const native = [
+        "libsql",
+        "@libsql/client",
+        "@mapleeve/vstream-asr",
+        "vstream-asr",
+    ];
     bundle(
         "electron/server-entry.ts",
         path.join(serverDir, "server.cjs"),
@@ -139,6 +144,19 @@ function stage() {
         path.join(root, "node_modules", nativePackage),
         path.join(serverDir, "node_modules", nativePackage),
     );
+    // Bundle the prebuilt vstream ASR plugin when installed (required on macOS arm64).
+    const vstreamPackage = "@mapleeve/vstream-asr";
+    const vstreamSource = path.join(root, "node_modules", vstreamPackage);
+    if (existsSync(vstreamSource)) {
+        copy(
+            vstreamSource,
+            path.join(serverDir, "node_modules", vstreamPackage),
+        );
+    } else if (process.platform === "darwin" && process.arch === "arm64") {
+        throw new Error(
+            `Missing build input: ${path.relative(root, vstreamSource)}`,
+        );
+    }
     for (const guide of readdirSync(serverDir, { recursive: true })) {
         if (/(?:^|\/)(?:AGENTS|CLAUDE)\.md$/.test(guide)) {
             rmSync(path.join(serverDir, guide));
