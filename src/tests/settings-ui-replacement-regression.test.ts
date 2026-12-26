@@ -1209,6 +1209,20 @@ describe("settings replacement runtime regressions", () => {
         const vstreamHtml = renderSettings("transcription");
         expect(vstreamHtml).toContain("不包含说话人识别与声纹");
         expect(vstreamHtml).toContain("已就绪");
+        expect(vstreamHtml).toContain("无需额外配置");
+
+        resetCaptures();
+        harness.transcription.settings = {
+            ...harness.transcription.settings,
+            transcriptionEngine: "vstream",
+            vstreamPluginStatus: {
+                ready: false,
+                reason: "not-installed",
+            },
+        };
+        const missingVstreamHtml = renderSettings("transcription");
+        expect(missingVstreamHtml).toContain("未安装");
+        expect(missingVstreamHtml).toContain("当前环境未检测到可用插件");
 
         resetCaptures();
         const miscHtml = renderSettings("misc");

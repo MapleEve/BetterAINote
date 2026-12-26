@@ -1,6 +1,7 @@
 import {
     chmodSync,
     existsSync,
+    mkdirSync,
     mkdtempSync,
     readFileSync,
     rmSync,
@@ -8,9 +9,11 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
     probeVstreamPluginStatus,
+    resolveVstreamRequireAnchors,
     VSTREAM_NOT_CONFIGURED_ERROR,
     VstreamPluginNotInstalledError,
     VstreamTranscriptionError,
@@ -582,6 +585,147 @@ module.exports = { startSession() {}, feedPcm() {}, finalizeSession() {}, closeS
         expect(probeVstreamPluginStatus()).toEqual({
             ready: true,
             reason: "ready",
+        });
+    });
+
+    it("resolves bundled @mapleeve/vstream-asr from server/worker/resources anchors even when process.cwd() differs", () => {
+        const isolatedCwd = path.join(tempDir, "other-cwd");
+        const resourcesDir = path.join(tempDir, "App.app/Contents/Resources");
+        const serverDir = path.join(resourcesDir, "server");
+        const pkgDir = path.join(
+            serverDir,
+            "node_modules/@mapleeve/vstream-asr",
+        );
+        mkdirSync(isolatedCwd, { recursive: true });
+        mkdirSync(pkgDir, { recursive: true });
+        writeFileSync(
+            path.join(pkgDir, "package.json"),
+            JSON.stringify({ name: "@mapleeve/vstream-asr", main: "index.js" }),
+            "utf8",
+        );
+        writeFileSync(
+            path.join(pkgDir, "index.js"),
+            `module.exports = { startSession() {}, feedPcm() {}, finalizeSession() {}, closeSession() {}, audioFormat() { return { sampleRate: 16000, channels: 1 }; } };`,
+            "utf8",
+        );
+
+        // Isolated anchors without any node_modules report not-installed cleanly.
+        expect(
+            probeVstreamPluginStatus(null, {
+                cwd: isolatedCwd,
+                moduleFilename: null,
+                importMetaUrl: null,
+                entryScript: null,
+                resourcesPath: null,
+            }),
+        ).toEqual({
+            ready: false,
+            reason: "not-installed",
+        });
+
+        // worker.cjs (__filename) anchor inside Contents/Resources/server
+        expect(
+            probeVstreamPluginStatus(null, {
+                cwd: isolatedCwd,
+                moduleFilename: path.join(serverDir, "worker.cjs"),
+                importMetaUrl: null,
+                entryScript: null,
+                resourcesPath: null,
+            }),
+        ).toEqual({
+            ready: true,
+            reason: "ready",
+        });
+
+        // Next.js standalone nested server chunk (import.meta.url) walks up to server/node_modules
+        const nextChunkUrl = pathToFileURL(
+            path.join(serverDir, ".next/server/chunks/vstream-chunk.js"),
+        ).href;
+        expect(
+            probeVstreamPluginStatus(null, {
+                cwd: isolatedCwd,
+                moduleFilename: null,
+                importMetaUrl: nextChunkUrl,
+                entryScript: null,
+                resourcesPath: null,
+            }),
+        ).toEqual({
+            ready: true,
+            reason: "ready",
+        });
+
+        // Entry script (server.cjs) anchor
+        expect(
+            probeVstreamPluginStatus(null, {
+                cwd: isolatedCwd,
+                moduleFilename: null,
+                importMetaUrl: null,
+                entryScript: path.join(serverDir, "server.cjs"),
+                resourcesPath: null,
+            }),
+        ).toEqual({
+            ready: true,
+            reason: "ready",
+        });
+
+        // Electron resourcesPath anchor
+        expect(
+            probeVstreamPluginStatus(null, {
+                cwd: isolatedCwd,
+                moduleFilename: null,
+                importMetaUrl: null,
+                entryScript: null,
+                resourcesPath: resourcesDir,
+            }),
+        ).toEqual({
+            ready: true,
+            reason: "ready",
+        });
+
+        // Deduplicates identical anchors while preserving resolution order.
+        const anchors = resolveVstreamRequireAnchors({
+            cwd: serverDir,
+            moduleFilename: path.join(serverDir, "worker.cjs"),
+            importMetaUrl: pathToFileURL(path.join(serverDir, "worker.cjs"))
+                .href,
+            entryScript: path.join(serverDir, "worker.cjs"),
+            resourcesPath: resourcesDir,
+        });
+        expect(anchors).toEqual([
+            path.join(serverDir, "package.json"),
+            path.join(serverDir, "worker.cjs"),
+        ]);
+    });
+
+    it("treats a platform-mismatched native binding MODULE_NOT_FOUND inside the package as not-installed", () => {
+        const serverDir = path.join(tempDir, "linux-server");
+        const pkgDir = path.join(
+            serverDir,
+            "node_modules/@mapleeve/vstream-asr",
+        );
+        mkdirSync(pkgDir, { recursive: true });
+        writeFileSync(
+            path.join(pkgDir, "package.json"),
+            JSON.stringify({ name: "@mapleeve/vstream-asr", main: "index.js" }),
+            "utf8",
+        );
+        writeFileSync(
+            path.join(pkgDir, "index.js"),
+            `const err = new Error("Cannot find module 'vstream-asr-linux-x64-gnu'"); err.code = "MODULE_NOT_FOUND"; throw err;`,
+            "utf8",
+        );
+
+        expect(
+            probeVstreamPluginStatus(null, {
+                cwd: serverDir,
+                moduleFilename: null,
+                importMetaUrl: null,
+                entryScript: null,
+                resourcesPath: null,
+            }),
+        ).toEqual({
+            ready: false,
+            reason: "not-installed",
         });
     });
 });

@@ -187,8 +187,8 @@ export function TranscriptionSection({
                             data-part="vstream-engine-notice"
                             description={
                                 isZh
-                                    ? "vstream 为可选外部 Node 插件，不包含说话人识别与声纹匹配。使用 vstream 转写的录音在详情页会自动隐藏「说话人」标签页。"
-                                    : "vstream is an optional external Node plugin without speaker identification or voiceprint matching. Recordings transcribed with vstream hide the Speakers tab."
+                                    ? "vstream 流式转写插件不包含说话人识别与声纹匹配。使用 vstream 转写的录音在详情页会自动隐藏「说话人」标签页。"
+                                    : "The vstream streaming plugin does not include speaker identification or voiceprint matching. Recordings transcribed with vstream hide the Speakers tab."
                             }
                             icon={<Info />}
                             title={
@@ -202,9 +202,13 @@ export function TranscriptionSection({
                         <FieldRow
                             variant="setting"
                             description={
-                                isZh
-                                    ? "默认按顺序检测 vstream-asr 与 @mapleeve/vstream-asr，也可通过环境变量 BETTERAINOTE_VSTREAM_MODULE 或 VSTREAM_ASR_MODULE 指定。"
-                                    : "Checks vstream-asr and @mapleeve/vstream-asr by default, or use BETTERAINOTE_VSTREAM_MODULE / VSTREAM_ASR_MODULE."
+                                pluginReady
+                                    ? isZh
+                                        ? "已检测到可用插件，无需额外配置即可直接使用；如需替换，可在下方填写其他 npm 包名或通过环境变量覆盖。"
+                                        : "Plugin detected and ready to use with no extra configuration. You can optionally override the npm package name below or via environment variables."
+                                    : isZh
+                                      ? "当前环境未检测到可用插件。默认按顺序检测 vstream-asr 与 @mapleeve/vstream-asr，请确认插件已安装，或在下方填写已安装的 npm 包名 / 通过环境变量 BETTERAINOTE_VSTREAM_MODULE 或 VSTREAM_ASR_MODULE 指定。"
+                                      : "No compatible plugin detected in this environment. Checks vstream-asr and @mapleeve/vstream-asr by default; install the plugin, enter an installed npm package name below, or set BETTERAINOTE_VSTREAM_MODULE / VSTREAM_ASR_MODULE."
                             }
                             name={isZh ? "插件状态" : "Plugin status"}
                         >
@@ -223,8 +227,8 @@ export function TranscriptionSection({
                             htmlFor="transcription-vstream-module"
                             description={
                                 isZh
-                                    ? "可选填写已安装的 npm 包名（留空则按默认包名检测）。如需指定本机自定义路径，请通过服务端环境变量 BETTERAINOTE_VSTREAM_MODULE 或 VSTREAM_ASR_MODULE 配置。"
-                                    : "Optional installed npm package name (leave empty for defaults). To load a custom local file path, set BETTERAINOTE_VSTREAM_MODULE or VSTREAM_ASR_MODULE on the server."
+                                    ? "留空将自动使用内置或默认插件（vstream-asr / @mapleeve/vstream-asr）；如需使用其他已安装的 npm 包，可在此覆盖。本机自定义路径请通过服务端环境变量 BETTERAINOTE_VSTREAM_MODULE 或 VSTREAM_ASR_MODULE 配置。"
+                                    : "Leave empty to use the bundled or default plugin (vstream-asr / @mapleeve/vstream-asr), or enter another installed npm package name. For a custom local file path, set BETTERAINOTE_VSTREAM_MODULE or VSTREAM_ASR_MODULE on the server."
                             }
                             name={
                                 isZh
@@ -255,7 +259,7 @@ export function TranscriptionSection({
                                             saveModuleSpecifier();
                                         }
                                     }}
-                                    placeholder="vstream-asr"
+                                    placeholder="@mapleeve/vstream-asr"
                                     value={moduleDraft}
                                 />
                                 <SettingsButton

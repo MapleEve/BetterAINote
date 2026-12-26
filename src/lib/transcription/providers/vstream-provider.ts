@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import Module from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { detectAudioFormat } from "@/lib/audio/detect-format";
 import { isValidVstreamPackageName } from "@/lib/settings/transcription-settings-body";
 import type {
@@ -148,12 +149,120 @@ function resolveVstreamModuleCandidates(explicitSpecifier?: string | null): {
     };
 }
 
-function loadOptionalNodeModule(specifier: string): unknown {
-    const createRuntimeRequire = Module.createRequire;
-    const runtimeRequire = createRuntimeRequire(
-        path.join(process.cwd(), "package.json"),
+function fileUrlToLocalPath(url: string | null | undefined): string | null {
+    if (!url || !url.startsWith("file:")) {
+        return null;
+    }
+    try {
+        const localPath = fileURLToPath(url);
+        return path.isAbsolute(localPath) ? localPath : null;
+    } catch {
+        return null;
+    }
+}
+
+function isDirectPathSpecifier(specifier: string): boolean {
+    return (
+        path.isAbsolute(specifier) ||
+        specifier.startsWith("./") ||
+        specifier.startsWith("../") ||
+        specifier.startsWith(".\\") ||
+        specifier.startsWith("..\\")
     );
-    return runtimeRequire(specifier);
+}
+
+export interface VstreamRequireAnchorOptions {
+    cwd?: string;
+    moduleFilename?: string | null;
+    importMetaUrl?: string | null;
+    entryScript?: string | null;
+    resourcesPath?: string | null;
+}
+
+export function resolveVstreamRequireAnchors(
+    options: VstreamRequireAnchorOptions = {},
+): string[] {
+    const cwd = options.cwd ?? process.cwd();
+    const moduleFilename =
+        options.moduleFilename !== undefined
+            ? options.moduleFilename
+            : typeof __filename === "string"
+              ? __filename
+              : null;
+    const importMetaUrl = options.importMetaUrl ?? null;
+    const entryScript =
+        options.entryScript !== undefined
+            ? options.entryScript
+            : typeof process.argv[1] === "string" && process.argv[1].trim()
+              ? path.resolve(cwd, process.argv[1])
+              : null;
+    const runtimeResourcesPath = (
+        process as NodeJS.Process & { resourcesPath?: unknown }
+    ).resourcesPath;
+    const resourcesPath =
+        options.resourcesPath !== undefined
+            ? options.resourcesPath
+            : typeof runtimeResourcesPath === "string"
+              ? runtimeResourcesPath
+              : null;
+
+    const rawCandidates = [
+        path.join(cwd, "package.json"),
+        moduleFilename && path.isAbsolute(moduleFilename)
+            ? moduleFilename
+            : null,
+        fileUrlToLocalPath(importMetaUrl),
+        entryScript && path.isAbsolute(entryScript) ? entryScript : null,
+        resourcesPath && path.isAbsolute(resourcesPath)
+            ? path.join(resourcesPath, "server", "package.json")
+            : null,
+    ];
+
+    const anchors: string[] = [];
+    const seen = new Set<string>();
+    for (const candidate of rawCandidates) {
+        if (!candidate) continue;
+        const normalized = path.resolve(candidate);
+        if (!seen.has(normalized)) {
+            seen.add(normalized);
+            anchors.push(normalized);
+        }
+    }
+    return anchors;
+}
+
+function loadOptionalNodeModule(
+    specifier: string,
+    anchorOptions?: VstreamRequireAnchorOptions,
+): unknown {
+    const createRuntimeRequire = Module.createRequire;
+    const allAnchors = resolveVstreamRequireAnchors(anchorOptions);
+    const anchors = isDirectPathSpecifier(specifier)
+        ? allAnchors.slice(0, 1)
+        : allAnchors;
+
+    let lastNotFoundError: unknown = null;
+    for (const anchor of anchors) {
+        const runtimeRequire = createRuntimeRequire(anchor);
+        let resolvedPath: string;
+        try {
+            resolvedPath = runtimeRequire.resolve(specifier);
+        } catch (error) {
+            if (isModuleNotFoundError(error)) {
+                lastNotFoundError = error;
+                continue;
+            }
+            throw error;
+        }
+        return runtimeRequire(resolvedPath);
+    }
+
+    throw (
+        lastNotFoundError ??
+        Object.assign(new Error(`Cannot find module '${specifier}'`), {
+            code: "MODULE_NOT_FOUND",
+        })
+    );
 }
 
 function isModuleNotFoundError(error: unknown): boolean {
@@ -164,7 +273,10 @@ function isModuleNotFoundError(error: unknown): boolean {
     return code === "MODULE_NOT_FOUND" || code === "ERR_MODULE_NOT_FOUND";
 }
 
-function resolveVstreamAddon(explicitSpecifier?: string | null): {
+function resolveVstreamAddon(
+    explicitSpecifier?: string | null,
+    anchorOptions?: VstreamRequireAnchorOptions,
+): {
     addon: VstreamAsrAddon | null;
     status: VstreamPluginStatus;
 } {
@@ -181,7 +293,7 @@ function resolveVstreamAddon(explicitSpecifier?: string | null): {
 
     for (const specifier of candidates) {
         try {
-            const loaded = loadOptionalNodeModule(specifier);
+            const loaded = loadOptionalNodeModule(specifier, anchorOptions);
             const addon = unwrapAddonExport(loaded);
             if (addon) {
                 return {
@@ -208,8 +320,9 @@ function resolveVstreamAddon(explicitSpecifier?: string | null): {
 
 export function probeVstreamPluginStatus(
     moduleSpecifier?: string | null,
+    anchorOptions?: VstreamRequireAnchorOptions,
 ): VstreamPluginStatus {
-    return resolveVstreamAddon(moduleSpecifier).status;
+    return resolveVstreamAddon(moduleSpecifier, anchorOptions).status;
 }
 
 function positiveFiniteInt(value: unknown, fallback: number): number {
