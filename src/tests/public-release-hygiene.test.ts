@@ -64,4 +64,23 @@ describe("public release hygiene", () => {
 
         expect(trackedNativeBinaries).toEqual([]);
     });
+
+    it("keeps private vstream package URLs out of package.json and bun.lock", () => {
+        const pkg = JSON.parse(
+            readFileSync(path.join(ROOT, "package.json"), "utf8"),
+        ) as {
+            dependencies?: Record<string, string>;
+            optionalDependencies?: Record<string, string>;
+            devDependencies?: Record<string, string>;
+        };
+        const bunLock = readFileSync(path.join(ROOT, "bun.lock"), "utf8");
+
+        expect(pkg.dependencies?.["@mapleeve/vstream-asr"]).toBeUndefined();
+        expect(
+            pkg.optionalDependencies?.["@mapleeve/vstream-asr"],
+        ).toBeUndefined();
+        expect(pkg.devDependencies?.["@mapleeve/vstream-asr"]).toBeUndefined();
+        expect(bunLock).not.toMatch(/https?:\/\/[^\s"]*vstream-asr/i);
+        expect(bunLock).not.toContain("@mapleeve/vstream-asr");
+    });
 });

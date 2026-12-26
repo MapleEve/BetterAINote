@@ -9,12 +9,18 @@ import {
     mkdirSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
+    statSync,
     writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { build as packageApp } from "electron-builder";
-import createBuilderConfig from "./builder-config.mjs";
+import createBuilderConfig, {
+    getVstreamBinaryFilename,
+    isVstreamBundleRequired,
+} from "./builder-config.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const output = path.join(root, "out/electron");
@@ -22,6 +28,173 @@ const appDir = path.join(output, "app");
 const serverDir = path.join(output, "server");
 const standalone = path.join(root, ".next/standalone");
 const isDev = process.argv.includes("--dev");
+const VSTREAM_TARGET_PACKAGE = "@mapleeve/vstream-asr";
+
+/**
+ * @param {string} dir
+ * @param {{ platform?: string; arch?: string }} [options]
+ */
+export function validateVstreamBundleDir(
+    dir,
+    { platform = process.platform, arch = process.arch } = {},
+) {
+    const requiredFiles = [
+        "package.json",
+        "index.js",
+        getVstreamBinaryFilename(platform, arch),
+    ];
+    if (!existsSync(dir)) {
+        return { valid: false, dirExists: false, missing: requiredFiles };
+    }
+    let isDir = false;
+    try {
+        isDir = statSync(dir).isDirectory();
+    } catch {
+        isDir = false;
+    }
+    if (!isDir) {
+        return { valid: false, dirExists: false, missing: requiredFiles };
+    }
+
+    const missing = requiredFiles.filter(
+        (file) => !existsSync(path.join(dir, file)),
+    );
+    return {
+        valid: missing.length === 0,
+        dirExists: true,
+        missing,
+    };
+}
+
+/**
+ * @param {{
+ *   rootDir?: string;
+ *   env?: Record<string, string | undefined>;
+ *   platform?: string;
+ *   arch?: string;
+ * }} [options]
+ */
+export function resolveVstreamBundleSource({
+    rootDir = root,
+    env = process.env,
+    platform = process.platform,
+    arch = process.arch,
+} = {}) {
+    const explicitDir = env.BETTERAINOTE_VSTREAM_BUNDLE_DIR?.trim();
+    if (explicitDir) {
+        const resolvedDir = path.isAbsolute(explicitDir)
+            ? explicitDir
+            : path.resolve(rootDir, explicitDir);
+        const validation = validateVstreamBundleDir(resolvedDir, {
+            platform,
+            arch,
+        });
+        if (!validation.valid) {
+            const detail = validation.dirExists
+                ? `missing required files: ${validation.missing.join(", ")}`
+                : "directory does not exist";
+            throw new Error(
+                `Invalid BETTERAINOTE_VSTREAM_BUNDLE_DIR (${resolvedDir}): ${detail}`,
+            );
+        }
+        return { sourceDir: resolvedDir, sourceKind: "env" };
+    }
+
+    const fallbackCandidates = [
+        {
+            sourceDir: path.join(rootDir, "node_modules/@mapleeve/vstream-asr"),
+            sourceKind: "node_modules",
+        },
+        {
+            sourceDir: path.join(rootDir, "node_modules/vstream-asr"),
+            sourceKind: "node_modules",
+        },
+        {
+            sourceDir: path.join(rootDir, "tmp/vstream-asr"),
+            sourceKind: "tmp",
+        },
+    ];
+
+    for (const candidate of fallbackCandidates) {
+        const validation = validateVstreamBundleDir(candidate.sourceDir, {
+            platform,
+            arch,
+        });
+        if (validation.valid) {
+            return candidate;
+        }
+    }
+
+    if (isVstreamBundleRequired(env)) {
+        const binaryFile = getVstreamBinaryFilename(platform, arch);
+        throw new Error(
+            `BETTERAINOTE_REQUIRE_VSTREAM_BUNDLE=1 is set, but no valid ${VSTREAM_TARGET_PACKAGE} bundle (package.json, index.js, ${binaryFile}) was found in BETTERAINOTE_VSTREAM_BUNDLE_DIR, node_modules/@mapleeve/vstream-asr, node_modules/vstream-asr, or tmp/vstream-asr.`,
+        );
+    }
+
+    return null;
+}
+
+/**
+ * @param {{
+ *   targetServerDir: string;
+ *   rootDir?: string;
+ *   env?: Record<string, string | undefined>;
+ *   platform?: string;
+ *   arch?: string;
+ *   logger?: { info: (message: string) => void };
+ * }} options
+ */
+export function stageVstreamBundle({
+    targetServerDir,
+    rootDir = root,
+    env = process.env,
+    platform = process.platform,
+    arch = process.arch,
+    logger = console,
+}) {
+    const resolved = resolveVstreamBundleSource({
+        rootDir,
+        env,
+        platform,
+        arch,
+    });
+
+    if (!resolved) {
+        logger.info(
+            `[electron:build] Optional ${VSTREAM_TARGET_PACKAGE} bundle not found; continuing open-source build without bundled vstream plugin.`,
+        );
+        return {
+            bundled: false,
+            sourceDir: null,
+            sourceKind: null,
+            targetDir: null,
+        };
+    }
+
+    const targetDir = path.join(
+        targetServerDir,
+        "node_modules",
+        VSTREAM_TARGET_PACKAGE,
+    );
+    rmSync(targetDir, { recursive: true, force: true });
+    mkdirSync(path.dirname(targetDir), { recursive: true });
+    cpSync(resolved.sourceDir, targetDir, {
+        recursive: true,
+        dereference: true,
+        filter: (src) => path.basename(src) !== ".git",
+    });
+
+    logger.info(
+        `[electron:build] Bundled ${VSTREAM_TARGET_PACKAGE} from ${resolved.sourceKind}.`,
+    );
+    return {
+        bundled: true,
+        sourceDir: resolved.sourceDir,
+        sourceKind: resolved.sourceKind,
+        targetDir,
+    };
+}
 
 function run(command, args, env = process.env) {
     const { status } = spawnSync(command, args, {
@@ -144,25 +317,15 @@ function stage() {
         path.join(root, "node_modules", nativePackage),
         path.join(serverDir, "node_modules", nativePackage),
     );
-    // Bundle the prebuilt vstream ASR plugin when installed (required on macOS arm64).
-    const vstreamPackage = "@mapleeve/vstream-asr";
-    const vstreamSource = path.join(root, "node_modules", vstreamPackage);
-    if (existsSync(vstreamSource)) {
-        copy(
-            vstreamSource,
-            path.join(serverDir, "node_modules", vstreamPackage),
-        );
-    } else if (process.platform === "darwin" && process.arch === "arm64") {
-        throw new Error(
-            `Missing build input: ${path.relative(root, vstreamSource)}`,
-        );
-    }
+    // Inject the optional vstream ASR plugin when configured or available locally.
+    const vstreamStage = stageVstreamBundle({ targetServerDir: serverDir });
     for (const guide of readdirSync(serverDir, { recursive: true })) {
         if (/(?:^|\/)(?:AGENTS|CLAUDE)\.md$/.test(guide)) {
             rmSync(path.join(serverDir, guide));
         }
     }
     removeBuildPaths(serverDir);
+    return { vstreamBundled: vstreamStage.bundled };
 }
 
 function runDev() {
@@ -175,16 +338,45 @@ function runDev() {
     });
 }
 
-if (!process.argv.includes("--reuse-next")) {
-    run("bun", ["run", "build"]);
+async function main() {
+    // Validate explicit or required vstream bundle configuration before Next
+    // build so misconfigured internal release builds fail fast.
+    resolveVstreamBundleSource();
+    if (!process.argv.includes("--reuse-next")) {
+        run("bun", ["run", "build"]);
+    }
+    const { vstreamBundled } = stage();
+    if (isDev) {
+        runDev();
+    } else {
+        await packageApp({
+            projectDir: root,
+            config: createBuilderConfig({
+                appDir,
+                serverDir,
+                output,
+                vstreamBundled,
+            }),
+            publish: "never",
+        });
+    }
 }
-stage();
-if (isDev) {
-    runDev();
-} else {
-    await packageApp({
-        projectDir: root,
-        config: createBuilderConfig({ appDir, serverDir, output }),
-        publish: "never",
+
+function isDirectExecution() {
+    const entry = process.argv[1];
+    if (!entry) return false;
+    try {
+        return (
+            realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url))
+        );
+    } catch {
+        return path.resolve(entry) === fileURLToPath(import.meta.url);
+    }
+}
+
+if (isDirectExecution()) {
+    main().catch((error) => {
+        console.error(error instanceof Error ? error.message : error);
+        process.exit(1);
     });
 }
