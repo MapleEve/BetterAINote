@@ -5,7 +5,6 @@ const root = path.resolve(import.meta.dirname, "..");
 
 const VSTREAM_PACKAGE_DIR = "node_modules/@mapleeve/vstream-asr";
 const VSTREAM_INDEX_FILE = `${VSTREAM_PACKAGE_DIR}/index.js`;
-const VSTREAM_DARWIN_ARM64_BINARY = `${VSTREAM_PACKAGE_DIR}/libvstream-asr.darwin-arm64.node`;
 
 /** What the packaged app cannot start without. */
 const REQUIRED_SERVER_FILES = [
@@ -31,21 +30,63 @@ function normalizeArch(arch) {
     return process.arch;
 }
 
+/**
+ * @param {string} [platform]
+ * @param {string} [arch]
+ */
+export function getVstreamBinaryFilename(
+    platform = process.platform,
+    arch = process.arch,
+) {
+    return `libvstream-asr.${platform}-${arch}.node`;
+}
+
+/**
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function isVstreamBundleRequired(env = process.env) {
+    return env.BETTERAINOTE_REQUIRE_VSTREAM_BUNDLE?.trim() === "1";
+}
+
+/**
+ * @param {{
+ *   platform?: string;
+ *   arch?: string;
+ *   vstreamBundled?: boolean;
+ *   requireVstreamBundle?: boolean;
+ * }} [options]
+ */
 export function getRequiredVstreamFiles({
     platform = process.platform,
     arch = process.arch,
-    installedDir = path.join(root, VSTREAM_PACKAGE_DIR),
+    vstreamBundled = false,
+    requireVstreamBundle = isVstreamBundleRequired(),
 } = {}) {
-    if (platform === "darwin" && arch === "arm64") {
-        return [VSTREAM_INDEX_FILE, VSTREAM_DARWIN_ARM64_BINARY];
+    if (!vstreamBundled && !requireVstreamBundle) {
+        return [];
     }
-    if (existsSync(installedDir)) {
-        return [VSTREAM_INDEX_FILE];
-    }
-    return [];
+    return [
+        VSTREAM_INDEX_FILE,
+        `${VSTREAM_PACKAGE_DIR}/${getVstreamBinaryFilename(platform, arch)}`,
+    ];
 }
 
-export default function createBuilderConfig({ appDir, serverDir, output }) {
+/**
+ * @param {{
+ *   appDir: string;
+ *   serverDir: string;
+ *   output: string;
+ *   vstreamBundled?: boolean;
+ *   env?: Record<string, string | undefined>;
+ * }} options
+ */
+export default function createBuilderConfig({
+    appDir,
+    serverDir,
+    output,
+    vstreamBundled = false,
+    env = process.env,
+}) {
     const { devDependencies } = JSON.parse(
         readFileSync(path.join(root, "package.json"), "utf8"),
     );
@@ -106,7 +147,8 @@ export default function createBuilderConfig({ appDir, serverDir, output }) {
                 ...getRequiredVstreamFiles({
                     platform: targetPlatform,
                     arch: targetArch,
-                    installedDir: path.join(serverDir, VSTREAM_PACKAGE_DIR),
+                    vstreamBundled,
+                    requireVstreamBundle: isVstreamBundleRequired(env),
                 }),
             ];
             const missing = requiredFiles.filter(
