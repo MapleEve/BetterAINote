@@ -122,6 +122,7 @@ function restrictPermissions(appSession: Session) {
 }
 
 function createWindow(state: AppStateFile) {
+    const isMac = process.platform === "darwin";
     const window = new BrowserWindow({
         width: 1440,
         height: 900,
@@ -129,9 +130,13 @@ function createWindow(state: AppStateFile) {
         minHeight: 760,
         show: false,
         title: "BetterAINote",
-        // The page draws the title bar; the traffic lights sit in its row.
-        titleBarStyle: "hiddenInset",
-        trafficLightPosition: { x: 16, y: 12 },
+        ...(isMac
+            ? {
+                  // The page draws the title bar; the traffic lights sit in its row.
+                  titleBarStyle: "hiddenInset" as const,
+                  trafficLightPosition: { x: 16, y: 12 },
+              }
+            : {}),
         backgroundColor: windowBackground(),
         webPreferences: {
             preload: path.join(app.getAppPath(), "preload.cjs"),
@@ -211,9 +216,9 @@ function showWindow(state: AppStateFile) {
 }
 
 async function start(paths: DataPaths, state: AppStateFile) {
-    const messages = getMessages(app.getLocale());
+    const messages = getMessages(app.getLocale(), process.platform);
     Menu.setApplicationMenu(
-        Menu.buildFromTemplate(buildMenuTemplate(messages)),
+        Menu.buildFromTemplate(buildMenuTemplate(messages, process.platform)),
     );
 
     const secrets = loadOrCreateSecrets({
@@ -270,7 +275,7 @@ async function start(paths: DataPaths, state: AppStateFile) {
 }
 
 function reportStartFailure(error: unknown, paths: DataPaths) {
-    const messages = getMessages(app.getLocale());
+    const messages = getMessages(app.getLocale(), process.platform);
     console.error("[main] failed to start:", error);
     try {
         mkdirSync(paths.logs, { recursive: true });
@@ -317,8 +322,12 @@ function run() {
     const state = openAppState(paths.state);
     app.on("second-instance", () => showWindow(state));
     app.on("activate", () => showWindow(state));
-    // Sync keeps running without a window; quitting is explicit.
-    app.on("window-all-closed", () => {});
+    // On macOS, sync keeps running without a window; quitting is explicit.
+    app.on("window-all-closed", () => {
+        if (process.platform !== "darwin") {
+            app.quit();
+        }
+    });
     app.on("before-quit", (event) => {
         // Holding this event back would cancel the user's logout.
         if (!services || systemShutdown) return;

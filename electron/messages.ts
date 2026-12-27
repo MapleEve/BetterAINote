@@ -6,6 +6,7 @@ const en = {
     copy: "Copy",
     cut: "Cut",
     edit: "Edit",
+    file: "File",
     fullscreen: "Toggle Full Screen",
     hide: "Hide BetterAINote",
     hideOthers: "Hide Others",
@@ -46,6 +47,7 @@ const zh: Messages = {
     copy: "复制",
     cut: "剪切",
     edit: "编辑",
+    file: "文件",
     fullscreen: "切换全屏",
     hide: "隐藏 BetterAINote",
     hideOthers: "隐藏其他",
@@ -78,8 +80,60 @@ const zh: Messages = {
         "已保存的密钥无法解密。如果 macOS 询问过钥匙串权限，请重新打开 BetterAINote 并选择允许。没有改动任何数据。密钥文件：",
 };
 
-export function getMessages(locale: string): Messages {
-    return locale.toLowerCase().startsWith("zh") ? zh : en;
+const platformSecretsOverrides: Record<
+    "win32" | "linux",
+    {
+        en: Pick<Messages, "secretsUnavailable" | "secretsUnreadable">;
+        zh: Pick<Messages, "secretsUnavailable" | "secretsUnreadable">;
+    }
+> = {
+    win32: {
+        en: {
+            secretsUnavailable:
+                "Windows credential storage is not available, so the saved keys cannot be read. Sign in to the same Windows user account and open BetterAINote again. Nothing was changed.",
+            secretsUnreadable:
+                "The saved keys could not be decrypted with Windows credential storage. Sign in to the same Windows user account and open BetterAINote again. Nothing was changed. Key file:",
+        },
+        zh: {
+            secretsUnavailable:
+                "无法使用 Windows 凭据存储，因此读不出已保存的密钥。请登录同一 Windows 用户账户后重新打开 BetterAINote。没有改动任何数据。",
+            secretsUnreadable:
+                "无法通过 Windows 凭据存储解密已保存的密钥。请确认已登录同一 Windows 用户账户后重新打开 BetterAINote。没有改动任何数据。密钥文件：",
+        },
+    },
+    linux: {
+        en: {
+            secretsUnavailable:
+                "The system keyring is not available, so the saved keys cannot be read. Unlock your system keyring and open BetterAINote again. Nothing was changed.",
+            secretsUnreadable:
+                "The saved keys could not be decrypted. If your system keyring asked for access, unlock it and open BetterAINote again. Nothing was changed. Key file:",
+        },
+        zh: {
+            secretsUnavailable:
+                "无法使用系统密钥环，因此读不出已保存的密钥。请解锁系统密钥环后重新打开 BetterAINote。没有改动任何数据。",
+            secretsUnreadable:
+                "已保存的密钥无法解密。如果系统密钥环询问过访问权限，请解锁并重新打开 BetterAINote。没有改动任何数据。密钥文件：",
+        },
+    },
+};
+
+export function getMessages(
+    locale: string,
+    platform: NodeJS.Platform = process.platform,
+): Messages {
+    const isZh = locale.toLowerCase().startsWith("zh");
+    const base = isZh ? zh : en;
+    if (platform === "darwin") {
+        return base;
+    }
+    const key = platform === "win32" ? "win32" : "linux";
+    const overrides = isZh
+        ? platformSecretsOverrides[key].zh
+        : platformSecretsOverrides[key].en;
+    return {
+        ...base,
+        ...overrides,
+    };
 }
 
 export function describeSecretsError(
