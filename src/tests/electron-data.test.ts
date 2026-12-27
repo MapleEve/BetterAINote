@@ -21,6 +21,7 @@ import {
     readConfiguredDataDir,
 } from "../../electron/data-dir";
 import { ensureLocalUser, LOCAL_USER_ID } from "../../electron/local-user";
+import { buildMenuTemplate } from "../../electron/menu";
 import { describeSecretsError, getMessages } from "../../electron/messages";
 import { loadOrCreateSecrets, type SecretCipher } from "../../electron/secrets";
 
@@ -91,25 +92,182 @@ describe("desktop data directory", () => {
         }
     });
 
-    it("builds the service environment without the user's own variables except explicit vstream plugin overrides", () => {
-        vi.stubEnv("DATABASE_PATH", "/tmp/other.db");
-        vi.stubEnv("HTTP_PROXY", "http://proxy.example.test");
-        vi.stubEnv("BETTERAINOTE_VSTREAM_MODULE", "/opt/vstream/index.cjs");
-        vi.stubEnv("VSTREAM_ASR_MODULE", "/opt/vstream/fallback.cjs");
-        const paths = getDataPaths(directory);
-        const env = buildServiceEnv(paths, {
+    it("builds the service environment without the user's own variables except explicit vstream plugin and decoder overrides", () => {
+        const secrets = {
             authSecret: "a".repeat(64),
             encryptionKey: "b".repeat(64),
-        });
-        vi.unstubAllEnvs();
+        };
+        const paths = getDataPaths(directory);
+        const poisonedHostEnv: Record<string, string | undefined> = {
+            DATABASE_PATH: "/tmp/other.db",
+            ENCRYPTION_KEY: "c".repeat(64),
+            BETTER_AUTH_SECRET: "d".repeat(64),
+            HTTP_PROXY: "http://proxy.example.test",
+            NODE_OPTIONS: "--require /tmp/evil.cjs",
+            UNRELATED_SECRET: "leak",
+            HOME: "/Users/example",
+            XDG_CACHE_HOME: "/Users/example/.cache",
+            BETTERAINOTE_VSTREAM_MODULE: "/opt/vstream/index.cjs",
+            VSTREAM_ASR_MODULE: "/opt/vstream/fallback.cjs",
+            FFMPEG_PATH: "/opt/homebrew/bin/ffmpeg",
+        };
 
-        expect(env.DATABASE_PATH).toBe(paths.database);
-        expect(env.LOCAL_STORAGE_PATH).toBe(paths.audio);
-        expect(path.isAbsolute(env.LOCAL_STORAGE_PATH)).toBe(true);
-        expect(env.ENCRYPTION_KEY).toBe("b".repeat(64));
-        expect(env).not.toHaveProperty("HTTP_PROXY");
-        expect(env.BETTERAINOTE_VSTREAM_MODULE).toBe("/opt/vstream/index.cjs");
-        expect(env.VSTREAM_ASR_MODULE).toBe("/opt/vstream/fallback.cjs");
+        const darwinEnv = buildServiceEnv(
+            paths,
+            secrets,
+            poisonedHostEnv,
+            "darwin",
+        );
+        expect(darwinEnv.DATABASE_PATH).toBe(paths.database);
+        expect(darwinEnv.LOCAL_STORAGE_PATH).toBe(paths.audio);
+        expect(path.isAbsolute(darwinEnv.LOCAL_STORAGE_PATH)).toBe(true);
+        expect(darwinEnv.ENCRYPTION_KEY).toBe(secrets.encryptionKey);
+        expect(darwinEnv.BETTER_AUTH_SECRET).toBe(secrets.authSecret);
+        expect(darwinEnv.PATH).toBe(
+            "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        );
+        expect(darwinEnv.HOME).toBe("/Users/example");
+        expect(darwinEnv.XDG_CACHE_HOME).toBe("/Users/example/.cache");
+        expect(darwinEnv.BETTERAINOTE_VSTREAM_MODULE).toBe(
+            "/opt/vstream/index.cjs",
+        );
+        expect(darwinEnv.VSTREAM_ASR_MODULE).toBe("/opt/vstream/fallback.cjs");
+        expect(darwinEnv.FFMPEG_PATH).toBe("/opt/homebrew/bin/ffmpeg");
+        expect(darwinEnv).not.toHaveProperty("HTTP_PROXY");
+        expect(darwinEnv).not.toHaveProperty("NODE_OPTIONS");
+        expect(darwinEnv).not.toHaveProperty("UNRELATED_SECRET");
+
+        const linuxEnv = buildServiceEnv(
+            paths,
+            secrets,
+            {
+                ...poisonedHostEnv,
+                HOME: "/home/example",
+                XDG_CACHE_HOME: "/home/example/.cache",
+                FFMPEG_PATH: "/usr/bin/ffmpeg",
+            },
+            "linux",
+        );
+        expect(linuxEnv.PATH).toBe(
+            "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        );
+        expect(linuxEnv.HOME).toBe("/home/example");
+        expect(linuxEnv.XDG_CACHE_HOME).toBe("/home/example/.cache");
+        expect(linuxEnv.FFMPEG_PATH).toBe("/usr/bin/ffmpeg");
+        expect(linuxEnv.DATABASE_PATH).toBe(paths.database);
+        expect(linuxEnv.ENCRYPTION_KEY).toBe(secrets.encryptionKey);
+        expect(linuxEnv).not.toHaveProperty("HTTP_PROXY");
+        expect(linuxEnv).not.toHaveProperty("NODE_OPTIONS");
+        expect(linuxEnv).not.toHaveProperty("UNRELATED_SECRET");
+
+        const winEnv = buildServiceEnv(
+            paths,
+            secrets,
+            {
+                ...poisonedHostEnv,
+                SYSTEMROOT: "C:\\Windows",
+                ComSpec: "C:\\Windows\\System32\\cmd.exe",
+                PATHEXT: ".COM;.EXE;.BAT;.CMD",
+                USERPROFILE: "C:\\Users\\example",
+                LOCALAPPDATA: "C:\\Users\\example\\AppData\\Local",
+                APPDATA: "C:\\Users\\example\\AppData\\Roaming",
+                TEMP: "C:\\Users\\example\\AppData\\Local\\Temp",
+                TMP: "C:\\Users\\example\\AppData\\Local\\Temp",
+                Path: "C:\\Windows\\System32;C:\\ffmpeg\\bin",
+                FFMPEG_PATH: "C:\\ffmpeg\\bin\\ffmpeg.exe",
+            },
+            "win32",
+        );
+        expect(winEnv.PATH).toBe("C:\\Windows\\System32;C:\\ffmpeg\\bin");
+        expect(winEnv.SystemRoot).toBe("C:\\Windows");
+        expect(winEnv.ComSpec).toBe("C:\\Windows\\System32\\cmd.exe");
+        expect(winEnv.PATHEXT).toBe(".COM;.EXE;.BAT;.CMD");
+        expect(winEnv.USERPROFILE).toBe("C:\\Users\\example");
+        expect(winEnv.LOCALAPPDATA).toBe("C:\\Users\\example\\AppData\\Local");
+        expect(winEnv.APPDATA).toBe("C:\\Users\\example\\AppData\\Roaming");
+        expect(winEnv.TEMP).toBe("C:\\Users\\example\\AppData\\Local\\Temp");
+        expect(winEnv.TMP).toBe("C:\\Users\\example\\AppData\\Local\\Temp");
+        expect(winEnv.FFMPEG_PATH).toBe("C:\\ffmpeg\\bin\\ffmpeg.exe");
+        expect(winEnv.DATABASE_PATH).toBe(paths.database);
+        expect(winEnv.ENCRYPTION_KEY).toBe(secrets.encryptionKey);
+        expect(winEnv).not.toHaveProperty("HTTP_PROXY");
+        expect(winEnv).not.toHaveProperty("NODE_OPTIONS");
+        expect(winEnv).not.toHaveProperty("UNRELATED_SECRET");
+        expect(winEnv).not.toHaveProperty("HOME");
+
+        const winFallbackEnv = buildServiceEnv(paths, secrets, {}, "win32");
+        expect(winFallbackEnv.PATH).toBe("C:\\Windows\\System32;C:\\Windows");
+    });
+
+    it("builds platform-appropriate application menus and localized messages for darwin, win32, and linux", () => {
+        const darwinEn = getMessages("en-US", "darwin");
+        const winEn = getMessages("en-US", "win32");
+        const linuxEn = getMessages("en-US", "linux");
+        const darwinZh = getMessages("zh-CN", "darwin");
+        const winZh = getMessages("zh-CN", "win32");
+        const linuxZh = getMessages("zh-CN", "linux");
+
+        expect(darwinEn.file).toBe("File");
+        expect(darwinZh.file).toBe("文件");
+
+        expect(darwinEn.secretsUnavailable).toContain("macOS keychain");
+        expect(darwinZh.secretsUnavailable).toContain("macOS 钥匙串");
+
+        expect(winEn.secretsUnavailable).toContain(
+            "Windows credential storage",
+        );
+        expect(winEn.secretsUnavailable).not.toContain("macOS");
+        expect(winEn.secretsUnreadable).toContain("Windows credential storage");
+        expect(winZh.secretsUnavailable).toContain("Windows 凭据存储");
+        expect(winZh.secretsUnavailable).not.toContain("macOS");
+
+        expect(linuxEn.secretsUnavailable).toContain("system keyring");
+        expect(linuxEn.secretsUnavailable).not.toContain("macOS");
+        expect(linuxEn.secretsUnreadable).toContain("system keyring");
+        expect(linuxZh.secretsUnavailable).toContain("系统密钥环");
+        expect(linuxZh.secretsUnavailable).not.toContain("macOS");
+
+        const macMenu = buildMenuTemplate(darwinEn, "darwin");
+        expect(macMenu.map((item) => item.label)).toEqual([
+            "BetterAINote",
+            "Edit",
+            "View",
+            "Window",
+        ]);
+        expect(
+            (macMenu[3].submenu as Array<{ role?: string }>).map(
+                (item) => item.role,
+            ),
+        ).toEqual(["minimize", "zoom", "close"]);
+
+        for (const platform of ["win32", "linux"] as const) {
+            const menu = buildMenuTemplate(
+                getMessages("en-US", platform),
+                platform,
+            );
+            expect(menu.map((item) => item.label)).toEqual([
+                "File",
+                "Edit",
+                "View",
+                "Window",
+            ]);
+            expect(
+                (menu[0].submenu as Array<{ role?: string }>).map(
+                    (item) => item.role,
+                ),
+            ).toEqual(["quit"]);
+            expect(
+                (menu[3].submenu as Array<{ role?: string }>).map(
+                    (item) => item.role,
+                ),
+            ).toEqual(["minimize", "close"]);
+
+            const zhMenu = buildMenuTemplate(
+                getMessages("zh-CN", platform),
+                platform,
+            );
+            expect(zhMenu[0].label).toBe("文件");
+        }
     });
 });
 

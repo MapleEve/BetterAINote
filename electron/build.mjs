@@ -1,7 +1,12 @@
 // Builds the desktop client.
-//   bun run electron:build    packages the .app and .dmg into out/electron
+//   bun run electron:build    packages the desktop client into out/electron
 //   bun run electron:dev      runs the client unpackaged, on test data
-// --reuse-next skips the Next build when only electron/ changed.
+// Flags:
+//   --reuse-next              skips the Next build when only electron/ changed
+//   --platform=<darwin|win32|linux>
+//   --arch=<arm64|x64>
+//   --libc=<gnu|musl>
+//   --dir                     builds an unpacked app directory instead of an installer
 import { spawnSync } from "node:child_process";
 import {
     cpSync,
@@ -16,8 +21,13 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { build as packageApp } from "electron-builder";
+import {
+    archFromString,
+    Platform,
+    build as packageApp,
+} from "electron-builder";
 import createBuilderConfig, {
+    getLibsqlNativePackage,
     getVstreamBinaryFilename,
     isVstreamBundleRequired,
 } from "./builder-config.mjs";
@@ -31,17 +41,150 @@ const isDev = process.argv.includes("--dev");
 const VSTREAM_TARGET_PACKAGE = "@mapleeve/vstream-asr";
 
 /**
+ * @param {readonly string[]} argv
+ * @param {string} flag
+ */
+function readCliOption(argv, flag) {
+    const prefix = `--${flag}=`;
+    for (let index = 0; index < argv.length; index += 1) {
+        const arg = argv[index];
+        if (arg.startsWith(prefix)) {
+            return arg.slice(prefix.length);
+        }
+        if (arg === `--${flag}`) {
+            const next = argv[index + 1];
+            if (next !== undefined && !next.startsWith("--")) {
+                return next;
+            }
+            return "";
+        }
+    }
+    return undefined;
+}
+
+/**
+ * @param {readonly string[]} [argv]
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function parseBuildTarget(
+    argv = process.argv.slice(2),
+    env = process.env,
+) {
+    const cliPlatform = readCliOption(argv, "platform");
+    const cliArch = readCliOption(argv, "arch");
+    const cliLibc = readCliOption(argv, "libc");
+
+    const platform = (
+        cliPlatform !== undefined
+            ? cliPlatform
+            : env.BETTERAINOTE_ELECTRON_PLATFORM?.trim() || process.platform
+    ).trim();
+    const arch = (
+        cliArch !== undefined
+            ? cliArch
+            : env.BETTERAINOTE_ELECTRON_ARCH?.trim() || process.arch
+    ).trim();
+    const rawLibc = (
+        cliLibc !== undefined
+            ? cliLibc
+            : env.BETTERAINOTE_ELECTRON_LIBC?.trim() || ""
+    ).trim();
+    const libc = rawLibc || undefined;
+
+    if (libc !== undefined && libc !== "gnu" && libc !== "musl") {
+        throw new Error(
+            `Unsupported libc "${libc}" (expected "gnu" or "musl")`,
+        );
+    }
+
+    // Fail fast on unsupported platform/arch combinations before starting Next build.
+    getLibsqlNativePackage(platform, arch, libc);
+    getVstreamBinaryFilename(platform, arch, libc);
+
+    return {
+        platform,
+        arch,
+        libc,
+        dirOnly: argv.includes("--dir"),
+    };
+}
+
+/**
+ * @param {{
+ *   rootDir?: string;
+ *   env?: Record<string, string | undefined>;
+ *   platform?: string;
+ *   arch?: string;
+ *   libc?: string;
+ * }} [options]
+ */
+export function resolveLibsqlNativeDir({
+    rootDir = root,
+    env = process.env,
+    platform = process.platform,
+    arch = process.arch,
+    libc,
+} = {}) {
+    const nativePackage = getLibsqlNativePackage(platform, arch, libc);
+    const explicitDir = env.BETTERAINOTE_LIBSQL_NATIVE_DIR?.trim();
+
+    if (explicitDir) {
+        const resolvedDir = path.isAbsolute(explicitDir)
+            ? explicitDir
+            : path.resolve(rootDir, explicitDir);
+        let isDir = false;
+        try {
+            isDir =
+                existsSync(resolvedDir) && statSync(resolvedDir).isDirectory();
+        } catch {
+            isDir = false;
+        }
+        if (!isDir) {
+            throw new Error(
+                `Invalid BETTERAINOTE_LIBSQL_NATIVE_DIR (${resolvedDir}) for ${nativePackage}: directory does not exist`,
+            );
+        }
+        if (!existsSync(path.join(resolvedDir, "index.node"))) {
+            throw new Error(
+                `Invalid BETTERAINOTE_LIBSQL_NATIVE_DIR (${resolvedDir}) for ${nativePackage}: missing required file: index.node`,
+            );
+        }
+        return { nativePackage, sourceDir: resolvedDir, sourceKind: "env" };
+    }
+
+    const defaultDir = path.join(rootDir, "node_modules", nativePackage);
+    let isDefaultDir = false;
+    try {
+        isDefaultDir =
+            existsSync(defaultDir) && statSync(defaultDir).isDirectory();
+    } catch {
+        isDefaultDir = false;
+    }
+    if (isDefaultDir && existsSync(path.join(defaultDir, "index.node"))) {
+        return {
+            nativePackage,
+            sourceDir: defaultDir,
+            sourceKind: "node_modules",
+        };
+    }
+
+    throw new Error(
+        `Missing native SQLite package ${nativePackage} (${path.join(defaultDir, "index.node")}). For cross-target packaging, unpack ${nativePackage} and set BETTERAINOTE_LIBSQL_NATIVE_DIR to that directory.`,
+    );
+}
+
+/**
  * @param {string} dir
- * @param {{ platform?: string; arch?: string }} [options]
+ * @param {{ platform?: string; arch?: string; libc?: string }} [options]
  */
 export function validateVstreamBundleDir(
     dir,
-    { platform = process.platform, arch = process.arch } = {},
+    { platform = process.platform, arch = process.arch, libc } = {},
 ) {
     const requiredFiles = [
         "package.json",
         "index.js",
-        getVstreamBinaryFilename(platform, arch),
+        getVstreamBinaryFilename(platform, arch, libc),
     ];
     if (!existsSync(dir)) {
         return { valid: false, dirExists: false, missing: requiredFiles };
@@ -72,6 +215,7 @@ export function validateVstreamBundleDir(
  *   env?: Record<string, string | undefined>;
  *   platform?: string;
  *   arch?: string;
+ *   libc?: string;
  * }} [options]
  */
 export function resolveVstreamBundleSource({
@@ -79,6 +223,7 @@ export function resolveVstreamBundleSource({
     env = process.env,
     platform = process.platform,
     arch = process.arch,
+    libc,
 } = {}) {
     const explicitDir = env.BETTERAINOTE_VSTREAM_BUNDLE_DIR?.trim();
     if (explicitDir) {
@@ -88,6 +233,7 @@ export function resolveVstreamBundleSource({
         const validation = validateVstreamBundleDir(resolvedDir, {
             platform,
             arch,
+            libc,
         });
         if (!validation.valid) {
             const detail = validation.dirExists
@@ -119,6 +265,7 @@ export function resolveVstreamBundleSource({
         const validation = validateVstreamBundleDir(candidate.sourceDir, {
             platform,
             arch,
+            libc,
         });
         if (validation.valid) {
             return candidate;
@@ -126,7 +273,7 @@ export function resolveVstreamBundleSource({
     }
 
     if (isVstreamBundleRequired(env)) {
-        const binaryFile = getVstreamBinaryFilename(platform, arch);
+        const binaryFile = getVstreamBinaryFilename(platform, arch, libc);
         throw new Error(
             `BETTERAINOTE_REQUIRE_VSTREAM_BUNDLE=1 is set, but no valid ${VSTREAM_TARGET_PACKAGE} bundle (package.json, index.js, ${binaryFile}) was found in BETTERAINOTE_VSTREAM_BUNDLE_DIR, node_modules/@mapleeve/vstream-asr, node_modules/vstream-asr, or tmp/vstream-asr.`,
         );
@@ -142,6 +289,7 @@ export function resolveVstreamBundleSource({
  *   env?: Record<string, string | undefined>;
  *   platform?: string;
  *   arch?: string;
+ *   libc?: string;
  *   logger?: { info: (message: string) => void };
  * }} options
  */
@@ -151,6 +299,7 @@ export function stageVstreamBundle({
     env = process.env,
     platform = process.platform,
     arch = process.arch,
+    libc,
     logger = console,
 }) {
     const resolved = resolveVstreamBundleSource({
@@ -158,6 +307,7 @@ export function stageVstreamBundle({
         env,
         platform,
         arch,
+        libc,
     });
 
     if (!resolved) {
@@ -169,30 +319,40 @@ export function stageVstreamBundle({
             sourceDir: null,
             sourceKind: null,
             targetDir: null,
+            binaryFile: null,
         };
     }
 
+    const binaryFile = getVstreamBinaryFilename(platform, arch, libc);
     const targetDir = path.join(
         targetServerDir,
         "node_modules",
         VSTREAM_TARGET_PACKAGE,
     );
     rmSync(targetDir, { recursive: true, force: true });
-    mkdirSync(path.dirname(targetDir), { recursive: true });
-    cpSync(resolved.sourceDir, targetDir, {
-        recursive: true,
-        dereference: true,
-        filter: (src) => path.basename(src) !== ".git",
-    });
+    mkdirSync(targetDir, { recursive: true });
+
+    const filesToStage = ["package.json", "index.js", binaryFile];
+    if (existsSync(path.join(resolved.sourceDir, "index.d.ts"))) {
+        filesToStage.push("index.d.ts");
+    }
+    for (const file of filesToStage) {
+        cpSync(
+            path.join(resolved.sourceDir, file),
+            path.join(targetDir, file),
+            { dereference: true },
+        );
+    }
 
     logger.info(
-        `[electron:build] Bundled ${VSTREAM_TARGET_PACKAGE} from ${resolved.sourceKind}.`,
+        `[electron:build] Bundled ${VSTREAM_TARGET_PACKAGE} (${binaryFile}) from ${resolved.sourceKind}.`,
     );
     return {
         bundled: true,
         sourceDir: resolved.sourceDir,
         sourceKind: resolved.sourceKind,
         targetDir,
+        binaryFile,
     };
 }
 
@@ -249,7 +409,7 @@ function removeBuildPaths(directory) {
     }
 }
 
-function stage() {
+function stage(target) {
     rmSync(output, { recursive: true, force: true });
     mkdirSync(appDir, { recursive: true });
     mkdirSync(serverDir, { recursive: true });
@@ -312,15 +472,22 @@ function stage() {
         });
     }
     // Next's tracing misses the native SQLite binary.
-    const nativePackage = `@libsql/${process.platform}-${process.arch}`;
-    copy(
-        path.join(root, "node_modules", nativePackage),
-        path.join(serverDir, "node_modules", nativePackage),
+    const libsqlNative = resolveLibsqlNativeDir(target);
+    const libsqlTargetDir = path.join(
+        serverDir,
+        "node_modules",
+        libsqlNative.nativePackage,
     );
+    rmSync(libsqlTargetDir, { recursive: true, force: true });
+    mkdirSync(path.dirname(libsqlTargetDir), { recursive: true });
+    copy(libsqlNative.sourceDir, libsqlTargetDir);
     // Inject the optional vstream ASR plugin when configured or available locally.
-    const vstreamStage = stageVstreamBundle({ targetServerDir: serverDir });
+    const vstreamStage = stageVstreamBundle({
+        targetServerDir: serverDir,
+        ...target,
+    });
     for (const guide of readdirSync(serverDir, { recursive: true })) {
-        if (/(?:^|\/)(?:AGENTS|CLAUDE)\.md$/.test(guide)) {
+        if (/(?:^|[/\\])(?:AGENTS|CLAUDE)\.md$/.test(guide)) {
             rmSync(path.join(serverDir, guide));
         }
     }
@@ -339,22 +506,35 @@ function runDev() {
 }
 
 async function main() {
-    // Validate explicit or required vstream bundle configuration before Next
-    // build so misconfigured internal release builds fail fast.
-    resolveVstreamBundleSource();
+    const target = parseBuildTarget();
+    // Validate explicit or required vstream bundle and @libsql native addon
+    // before Next build so misconfigured release builds fail fast.
+    resolveVstreamBundleSource(target);
+    resolveLibsqlNativeDir(target);
     if (!process.argv.includes("--reuse-next")) {
         run("bun", ["run", "build"]);
     }
-    const { vstreamBundled } = stage();
+    const { vstreamBundled } = stage(target);
     if (isDev) {
         runDev();
     } else {
+        const builderPlatform =
+            target.platform === "win32"
+                ? "windows"
+                : target.platform === "darwin"
+                  ? "mac"
+                  : "linux";
         await packageApp({
             projectDir: root,
+            targets: Platform.fromString(builderPlatform).createTarget(
+                null,
+                archFromString(target.arch),
+            ),
             config: createBuilderConfig({
                 appDir,
                 serverDir,
                 output,
+                ...target,
                 vstreamBundled,
             }),
             publish: "never",

@@ -1,7 +1,7 @@
 # electron 分层指南
 
 ## 目录职责
-macOS 桌面客户端：主进程、本机服务入口和打包脚本。界面和 API 仍在 `src/`，这里不重复实现。
+桌面客户端（macOS arm64 / x64、Windows x64、Linux x64）：主进程、本机服务入口和打包脚本。界面和 API 仍在 `src/`，这里不重复实现。
 
 ## 真实文件
 - `main.ts`：启动顺序、窗口、单实例、退出。
@@ -17,8 +17,8 @@ macOS 桌面客户端：主进程、本机服务入口和打包脚本。界面�
 
 ## 命令
 - `bun run electron:dev`：构建后直接运行，数据在 `tmp/electron-dev`，不使用系统钥匙串。
-- `bun run electron:build`：在 `out/electron/dist` 生成 `.app` 和 `.dmg`。
-- 两个命令都可以加 `--reuse-next`，跳过没有改动的 Next 构建。
+- `bun run electron:build`：按目标平台在 `out/electron/dist` 生成桌面安装包（macOS `.app`/`.dmg`、Windows NSIS、Linux `AppImage`/`tar.gz`）。
+- 支持构建参数：`--reuse-next`（跳过没有改动的 Next 构建）、`--platform=<darwin|win32|linux>`、`--arch=<arm64|x64>`、`--libc=<gnu|musl>`、`--dir`（仅生成未压缩应用目录）。跨平台打包可通过 `BETTERAINOTE_LIBSQL_NATIVE_DIR` 指定目标平台的 `@libsql/*` 原生包目录。
 
 ## 禁止事项
 - 测试和验收必须用 `--data-dir=` 或 `BETTERAINOTE_DATA_DIR` 指定临时目录，日常测试另加 `--use-mock-keychain`；禁止使用默认数据目录。

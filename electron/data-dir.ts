@@ -57,21 +57,33 @@ export function hasExistingData(paths: DataPaths) {
     );
 }
 
+function pickNonEmpty(
+    env: Record<string, string | undefined>,
+    ...keys: string[]
+): string | undefined {
+    for (const key of keys) {
+        const value = env[key]?.trim();
+        if (value) {
+            return value;
+        }
+    }
+    return undefined;
+}
+
 /**
  * The whole environment of the server, worker and migration processes. Nothing
- * is inherited, so a variable set on the user's machine cannot redirect the
- * database or replace a key. Only explicit optional vstream plugin overrides
- * are forwarded.
+ * unrelated is inherited, so a variable set on the user's machine cannot
+ * redirect the database, replace a key, or alter runtime behavior. Only minimal
+ * platform variables and explicit optional plugin/decoder overrides are
+ * forwarded.
  */
 export function buildServiceEnv(
     paths: DataPaths,
     secrets: AppSecrets,
     hostEnv: Record<string, string | undefined> = process.env,
-) {
-    const vstreamModule = hostEnv.BETTERAINOTE_VSTREAM_MODULE?.trim();
-    const vstreamAsrModule = hostEnv.VSTREAM_ASR_MODULE?.trim();
-
-    return {
+    platform: NodeJS.Platform = process.platform,
+): Record<string, string> {
+    const env: Record<string, string> = {
         APP_URL: APP_ORIGIN,
         BETTER_AUTH_SECRET: secrets.authSecret,
         DATABASE_PATH: paths.database,
@@ -79,10 +91,39 @@ export function buildServiceEnv(
         LOCAL_STORAGE_PATH: paths.audio,
         NEXT_TELEMETRY_DISABLED: "1",
         NODE_ENV: "production",
-        PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
-        ...(vstreamModule
-            ? { BETTERAINOTE_VSTREAM_MODULE: vstreamModule }
-            : {}),
-        ...(vstreamAsrModule ? { VSTREAM_ASR_MODULE: vstreamAsrModule } : {}),
     };
+
+    const forward = (targetKey: string, ...sourceKeys: string[]) => {
+        const value = pickNonEmpty(hostEnv, ...sourceKeys);
+        if (value) {
+            env[targetKey] = value;
+        }
+    };
+
+    if (platform === "win32") {
+        env.PATH =
+            pickNonEmpty(hostEnv, "PATH", "Path") ??
+            "C:\\Windows\\System32;C:\\Windows";
+        forward("SystemRoot", "SystemRoot", "SYSTEMROOT");
+        forward("ComSpec", "ComSpec", "COMSPEC");
+        forward("PATHEXT", "PATHEXT");
+        forward("USERPROFILE", "USERPROFILE");
+        forward("LOCALAPPDATA", "LOCALAPPDATA");
+        forward("APPDATA", "APPDATA");
+        forward("TEMP", "TEMP");
+        forward("TMP", "TMP");
+    } else {
+        env.PATH =
+            platform === "darwin"
+                ? "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+                : "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+        forward("HOME", "HOME");
+        forward("XDG_CACHE_HOME", "XDG_CACHE_HOME");
+    }
+
+    forward("BETTERAINOTE_VSTREAM_MODULE", "BETTERAINOTE_VSTREAM_MODULE");
+    forward("VSTREAM_ASR_MODULE", "VSTREAM_ASR_MODULE");
+    forward("FFMPEG_PATH", "FFMPEG_PATH");
+
+    return env;
 }
